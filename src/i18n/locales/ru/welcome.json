@@ -1,0 +1,18 @@
+{
+    "title": "TAOApp Wallet",
+    "subtitle": "Кошелёк экосистемы Bittensor",
+    "createWallet": "Создать новый аккаунт",
+    "createDescription": "Новый аккаунт с сид-фразой. Можно выбрать sr25519 или ed25519 и длину от 12 до 24 слов.",
+    "importWallet": "Импорт аккаунта",
+    "importDescription": "Вернуть аккаунт, который у вас уже есть. Сид-фраза или hex-секрет - sr25519 или ed25519, в том числе 64- и 128-символьные hex-ключи.",
+    "connectLedger": "Подключить Ledger",
+    "ledgerDescription": "Добавить аккаунты с вашего Ledger. Загрузить следующие по порядку или указать номер аккаунта.",
+    "connectVault": "Подключить Polkadot Vault",
+    "vaultDescription": "Подключить Polkadot Vault по QR-коду. Ключи остаются на устройстве Vault - в кошелёк ничего не вводится.",
+    "restoreBackup": "Восстановить бэкап",
+    "restoreDescription": "Загрузить ранее экспортированный файл бэкапа",
+    "disclaimer": "Продолжая, вы соглашаетесь сами управлять ключами.",
+    "disclaimerStorage": "TAOApp Wallet не хранит вашу сид-фразу на серверах.",
+    "viewSidePanel": "Панель",
+    "viewPopup": "Popup"
+}

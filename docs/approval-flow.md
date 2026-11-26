@@ -1,0 +1,61 @@
+---
+title: 'Bittensor dApp Approval Flow'
+description: 'Review connection and signature requests from dApps.'
+---
+
+# Approval Flow
+
+A dApp request opens a separate approval window. It is different from the wallet popup and side panel. Requests expire if they are not answered within the displayed time.
+
+## Review a connection request
+
+The window shows the requesting site's name, origin, and available wallet accounts. Localhost and unencrypted HTTP origins receive visible warnings.
+
+1. Confirm that the origin belongs to the site you intended to connect.
+2. Select only the accounts the site needs.
+3. Choose **Connect** or **Reject**.
+
+If the wallet is locked, unlock it first. Unlocking does not connect the site automatically.
+
+## Review a signature request
+
+### Review
+
+Read the decoded transaction or message, requesting site, selected account, amount, destination, and any warning. If the wallet cannot find a valid signer, controller, or signatory, the request stops here.
+
+### Sign As
+
+This step appears when an execution route must be chosen. Depending on the account setup, you can be asked to choose:
+
+- a proxy delegate;
+- a pure proxy controller;
+- a multisig signatory;
+- a proxy or pure proxy used by a multisig.
+
+Check which account the dApp requested, which account will be changed, who signs, and who pays the fee.
+
+### Confirm
+
+The final step shows the selected execution method and fee breakdown. Select **Approve**, then authenticate or confirm with the signing device:
+
+- software accounts use the wallet password or passkey;
+- Ledger confirms on the hardware device;
+- Polkadot Vault uses the transaction and signed-response QR exchange;
+- multisig can create or continue a threshold operation.
+
+When no routed execution is needed, Review and Confirm can appear together on one screen.
+
+## Network mismatch
+
+If the request targets a different network, the wallet shows a mismatch warning instead of the approval steps. Close the request, switch only to the network you trust, and ask the dApp to send a new request.
+
+## Reopen or reject a request
+
+Use [Sites and Permissions](./sites-and-permissions.md) to reopen or reject a pending request. If another window already resolved it, the approval window shows that final status instead of signing again.
+
+## Related pages
+
+- [Sites and Permissions](./sites-and-permissions.md)
+- [Ledger Wallet for Bittensor](./accounts/ledger.md)
+- [Polkadot Vault for Bittensor](./accounts/polkadot-vault.md)
+- [dApp Integration](./technical/dapp-integration.md)

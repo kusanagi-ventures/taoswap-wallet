@@ -1,0 +1,810 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import type { ComponentChildren } from 'preact';
+import { i18n, initLanguage } from '../../../../i18n';
+import { fromBufferToBase58 } from '@polkadot-api/substrate-bindings';
+import { DEFAULT_NETWORK } from '../../../../shared/constants';
+import { KIND, type PopupState, type VaultAccountPublicInfo } from '../../../../shared/types';
+import {
+    activeAccount,
+    addProxyViaMultisig,
+    killPureProxyTarget,
+    newOperationPrefilledType,
+    newOperationPureProxy,
+    newOperationRegularProxy,
+    revokeProxyViaMultisig,
+    selectedAddress,
+    walletState,
+    withdrawPureProxyTarget,
+} from '../../../lib/store';
+import { currentScreen, pop, push, screenStack, switchTab } from '../../../lib/navigate';
+import { isMultisigStakeTransferSelfDestination, MultisigInitiate } from '../MultisigInitiate';
+
+const { sendMessageMock, feeBreakdownPropsMock, balanceAlertPropsMock, warningPropsMock, authPropsMock } = vi.hoisted(
+    () => ({
+        sendMessageMock: vi.fn(),
+        feeBreakdownPropsMock: vi.fn(),
+        balanceAlertPropsMock: vi.fn(),
+        warningPropsMock: vi.fn(),
+        authPropsMock: vi.fn(),
+    }),
+);
+
+vi.mock('../../../lib/api', () => ({
+    sendMessage: (...args: unknown[]) => sendMessageMock(...args),
+}));
+
+vi.mock('../../../components/Header', () => ({
+    Header: ({ title, onBack }: { title: string; onBack?: () => void }) => (
+        <div>
+            {title}
+            <button data-testid="header-back" onClick={onBack}>
+                Back
+            </button>
+        </div>
+    ),
+}));
+
+vi.mock('../../../components/ui', () => ({
+    Badge: ({ children }: { children: ComponentChildren }) => <span>{children}</span>,
+    Button: ({
+        children,
+        onClick,
+        disabled,
+    }: {
+        children: ComponentChildren;
+        onClick?: () => void;
+        disabled?: boolean;
+    }) => (
+        <button type="button" onClick={onClick} disabled={disabled}>
+            {children}
+        </button>
+    ),
+    Checkbox: ({
+        checked,
+        onChange,
+        label,
+    }: {
+        checked: boolean;
+        onChange: (value: boolean) => void;
+        label: string;
+    }) => (
+        <label>
+            <input type="checkbox" checked={checked} onChange={() => onChange(!checked)} />
+            {label}
+        </label>
+    ),
+    CopyButton: () => null,
+    Identicon: () => null,
+    Input: ({ value, onInput, label }: { value: string; onInput: (event: Event) => void; label?: string }) => (
+        <input data-testid="value-input" aria-label={label} value={value} onInput={onInput} />
+    ),
+}));
+
+vi.mock('../../../components/AddressField', () => ({
+    AddressField: ({ value, onInput, label, children }: any) => (
+        <label>
+            {label}
+            <input
+                data-testid="address-input"
+                aria-label={label}
+                value={value}
+                onInput={(event) => onInput(event.currentTarget.value)}
+            />
+            {children}
+        </label>
+    ),
+}));
+
+vi.mock('../../../components/BottomSheet', () => ({
+    BottomSheet: ({ open, children }: { open: boolean; children: ComponentChildren }) =>
+        open ? <div data-testid="bottom-sheet">{children}</div> : null,
+}));
+
+vi.mock('../../../components/FeeBreakdown', () => ({
+    FeeBreakdown: (props: any) => {
+        feeBreakdownPropsMock(props);
+        return (
+            <div data-testid="fee-breakdown">
+                {props.items.map((item: any, index: number) => (
+                    <span
+                        key={index}
+                        data-testid={`fee-item-${index}`}
+                        data-amount={item.amountRao}
+                        data-excluded={String(Boolean(item.excludeFromTotal))}
+                    />
+                ))}
+            </div>
+        );
+    },
+    InfoLabel: ({ text }: { text: string }) => <span>{text}</span>,
+}));
+
+vi.mock('../../../components/AuthConfirm', () => ({
+    AuthConfirm: (props: any) => {
+        authPropsMock(props);
+        return (
+            <div data-testid="auth-confirm" data-disabled={String(Boolean(props.disabled))}>
+                <button
+                    data-testid="auth-password"
+                    disabled={props.disabled}
+                    onClick={() => props.onAuth({ password: 'pw' })}
+                >
+                    Password
+                </button>
+                <button
+                    data-testid="auth-passkey"
+                    disabled={props.disabled}
+                    onClick={() => props.onAuth({ passkeyPrfOutput: 'prf' })}
+                >
+                    Passkey
+                </button>
+                <button data-testid="auth-force" onClick={() => props.onAuth({ password: 'pw' })}>
+                    Force
+                </button>
+            </div>
+        );
+    },
+}));
+
+vi.mock('../../../components/BalanceAlertSheet', () => ({
+    BalanceAlertSheet: (props: any) => {
+        balanceAlertPropsMock(props);
+        return props.open ? (
+            <div data-testid="balance-alert" data-balance={props.balanceRao ?? 'unavailable'}>
+                {props.accountLabel}
+            </div>
+        ) : null;
+    },
+}));
+
+vi.mock('../../../components/WarningCallout', () => ({
+    WarningCallout: (props: any) => {
+        warningPropsMock(props);
+        return <div data-testid="funding-warning">{props.messages?.join('|')}</div>;
+    },
+}));
+
+vi.mock('../../components/SignatoryPicker', () => ({
+    SignatoryPicker: ({ selected }: { selected: string | null }) => (
+        <div data-testid="signatory-picker" data-selected={selected ?? ''} />
+    ),
+}));
+
+const { operationState } = vi.hoisted(() => ({ operationState: { done: false } }));
+vi.mock('../../../lib/useTxOperationStatus', () => ({
+    useTxOperationStatus: (operationId: string | null) => ({
+        status: operationId && operationState.done ? { phase: 'done', txHash: '0xtx' } : null,
+        countdownSec: 0,
+    }),
+}));
+
+vi.mock('../../../lib/useQrSigningFlow', () => ({
+    useQrSigningFlow: () => ({
+        showQrFlow: false,
+        uosPayloadHex: null,
+        dismissQrFlow: vi.fn(),
+        regeneratePayload: vi.fn(),
+    }),
+}));
+
+vi.mock('../../../lib/useDeviceError', () => ({
+    useDeviceError: () => ({ error: '', errorCode: null, setDeviceError: vi.fn(), clearDeviceError: vi.fn() }),
+}));
+
+const { decodeState } = vi.hoisted(() => ({ decodeState: { data: null as unknown } }));
+
+vi.mock('../../../lib/useDecodeCallData', () => ({
+    useDecodeCallData: () => ({ data: decodeState.data, loading: false, error: null }),
+}));
+
+vi.mock('../stake/useStakingQuote', () => ({
+    useStakingQuote: () => ({ limitPriceRao: '1' }),
+}));
+
+vi.mock('../stake/StakingSlippageControl', () => ({ StakingSlippageControl: () => null }));
+vi.mock('../../../components/TxProgressInline', () => ({ TxProgressInline: () => null }));
+vi.mock('../../../components/DeviceErrorSheet', () => ({ DeviceErrorSheet: () => null }));
+vi.mock('../../../components/QrSigningFlow', () => ({ QrSigningFlow: () => null }));
+vi.mock('../../../components/ErrorSheet', () => ({ ErrorSheet: () => null }));
+vi.mock('../../../components/InnerCallsSheet', () => ({
+    InnerCallsSheet: () => <div data-testid="inner-calls-sheet" />,
+}));
+vi.mock('../../../components/CallSummary', () => ({
+    CallSummary: ({ presentation }: { presentation?: string }) => (
+        <div data-testid="call-summary" data-presentation={presentation ?? 'default'} />
+    ),
+}));
+vi.mock('../../../components/OperationResultScreen', () => ({
+    OperationResultScreen: ({ primaryAction }: { primaryAction: { label: string; onClick: () => void } }) => (
+        <button data-testid="result-action" onClick={primaryAction.onClick}>
+            {primaryAction.label}
+        </button>
+    ),
+}));
+vi.mock('../../../components/BalanceSpinner', () => ({ BalanceSpinner: () => <span>...</span> }));
+vi.mock('../../../components/icons', () => ({
+    ChevronDownIcon: () => null,
+    WarningTriangleIcon: () => null,
+    LedgerIcon: () => null,
+    VaultIcon: () => null,
+}));
+
+const SIGNATORY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+const OTHER_SIGNATORY = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
+const MULTISIG = fromBufferToBase58(42)(new Uint8Array(32).fill(9));
+const RECIPIENT = '5DAAnrj7VHTz5yQY9eEzQQjiXLWoepSeP5XjB9QfGqWxgTuh';
+const PROXY = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
+
+interface FeePreview {
+    estimatedFeeRao: string;
+    operationalFreeBalanceRao?: string;
+    multisigFreeBalanceRao?: string;
+    signatoryFreeBalanceRao?: string;
+    operationalAddress?: string;
+    announcementDepositRao?: string;
+}
+
+function signerAccount(kind: 'software' | 'ledger' | 'qr_signer'): VaultAccountPublicInfo {
+    return {
+        id: 'signatory',
+        label: 'Signer',
+        address: SIGNATORY,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        signer: { kind } as never,
+    };
+}
+
+function makeState(threshold: number, kind: 'software' | 'ledger' | 'qr_signer', delayedProxy = false): PopupState {
+    const accounts: VaultAccountPublicInfo[] = [
+        signerAccount(kind),
+        {
+            id: 'multisig',
+            label: 'Treasury',
+            address: MULTISIG,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            signer: { kind: KIND.multisig, threshold, signatories: [SIGNATORY, OTHER_SIGNATORY] },
+        },
+    ];
+    if (delayedProxy) {
+        accounts.push({
+            id: 'proxy',
+            label: 'Delayed Proxy',
+            address: PROXY,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            signer: { kind: KIND.pure_proxy },
+        });
+    }
+    return {
+        hasVault: true,
+        isLocked: false,
+        accounts,
+        network: { ...DEFAULT_NETWORK },
+        autoLockMinutes: 15,
+        blockTimeSeconds: 12,
+        permissions: [],
+        pendingRequests: [],
+        developerMode: false,
+        devModeAutoDisableHours: 4,
+        devModeEnabledAt: null,
+        devModeExpiredNotice: false,
+        verboseLogging: false,
+        showTxCountdown: false,
+        passkeyEnabled: false,
+        pendingPureProxySetup: null,
+        enabledDevAccounts: [],
+        proxyRelationships: delayedProxy
+            ? [
+                  {
+                      id: 'rel-1',
+                      kind: KIND.pure_proxy,
+                      delegateAddress: MULTISIG,
+                      realAddress: PROXY,
+                      proxyType: 'Any',
+                      delay: 5,
+                      createdAt: '2026-01-01T00:00:00.000Z',
+                      realPaysFee: false,
+                  },
+              ]
+            : [],
+        pendingAnnouncements: [],
+        pureProxyMetas: [],
+        taoPriceInFiat: null,
+        fiatCurrency: 'usd',
+        stakingPreferences: { slippagePercent: 0.5, allowPartial: false } as never,
+        minStakeRao: null,
+    };
+}
+
+function setPreview(preview: FeePreview): void {
+    sendMessageMock.mockImplementation(async (action: string) => {
+        if (action === 'get_account_balances') {
+            return preview.multisigFreeBalanceRao === undefined ? {} : { [MULTISIG]: preview.multisigFreeBalanceRao };
+        }
+        if (action === 'get_alpha_prices') return { prices: {} };
+        if (action === 'estimate_multisig_fee') return preview;
+        if (action === 'get_multisig_deposit_info') return { depositBase: '10', depositFactor: '5' };
+        if (action === 'start_multisig_operation') return { operationId: 'operation-1' };
+        return {};
+    });
+}
+
+async function renderConfirm({
+    threshold = 2,
+    kind = 'software',
+    preview,
+    operation = 'transfer',
+    delayedProxy = false,
+}: {
+    threshold?: number;
+    kind?: 'software' | 'ledger' | 'qr_signer';
+    preview: FeePreview;
+    operation?: 'transfer' | 'stake' | 'unstake';
+    delayedProxy?: boolean;
+}) {
+    walletState.value = makeState(threshold, kind, delayedProxy);
+    selectedAddress.value = MULTISIG;
+    setPreview(preview);
+    if (delayedProxy) newOperationPureProxy.value = PROXY;
+
+    render(<MultisigInitiate />);
+    await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+    await waitFor(() => expect(screen.getByTestId('signatory-picker').dataset.selected).toBe(SIGNATORY));
+
+    if (operation !== 'transfer') {
+        fireEvent.click(screen.getByText('Transfer'));
+        fireEvent.click(screen.getByText(operation === 'stake' ? 'Stake' : 'Unstake'));
+    }
+
+    if (operation === 'transfer') {
+        fireEvent.input(screen.getByTestId('address-input'), { target: { value: RECIPIENT } });
+        fireEvent.input(screen.getByTestId('value-input'), { target: { value: '1' } });
+    } else {
+        fireEvent.input(screen.getByTestId('address-input'), { target: { value: RECIPIENT } });
+        const inputs = screen.getAllByTestId('value-input');
+        fireEvent.input(inputs[0], { target: { value: '1' } });
+        fireEvent.input(inputs[1], { target: { value: '1' } });
+    }
+
+    const continueButton = screen.getByText('Continue').closest('button')!;
+    await waitFor(() => expect(continueButton.disabled).toBe(false));
+    fireEvent.click(continueButton);
+    await waitFor(() => expect(screen.getByText('Confirm Multisig Operation')).toBeDefined());
+}
+
+beforeAll(async () => {
+    await initLanguage();
+});
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    decodeState.data = null;
+    operationState.done = false;
+    switchTab('home');
+    selectedAddress.value = null;
+    killPureProxyTarget.value = null;
+    withdrawPureProxyTarget.value = null;
+    newOperationPureProxy.value = null;
+    newOperationRegularProxy.value = null;
+    addProxyViaMultisig.value = null;
+    revokeProxyViaMultisig.value = null;
+    newOperationPrefilledType.value = null;
+});
+
+afterEach(cleanup);
+
+describe('MultisigInitiate preliminary funding', () => {
+    it('uses immediate-close operation choices as actions outside a radio group', async () => {
+        walletState.value = makeState(2, 'software', false);
+        selectedAddress.value = MULTISIG;
+        setPreview({
+            estimatedFeeRao: '10',
+            operationalFreeBalanceRao: '100',
+            multisigFreeBalanceRao: '100',
+            signatoryFreeBalanceRao: '100',
+        });
+
+        render(<MultisigInitiate />);
+        await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+        fireEvent.click(screen.getByText('Send TAO to another address').closest('button')!);
+
+        const sheet = screen.getByTestId('bottom-sheet');
+        const transfer = within(sheet).getByText('Send TAO to another address').closest('button')!;
+        const stake = within(sheet).getByText('Delegate TAO to a hotkey on a subnet').closest('button')!;
+        expect(transfer.getAttribute('role')).toBe('button');
+        expect(transfer.getAttribute('aria-pressed')).toBe('true');
+        expect(stake.getAttribute('role')).toBe('button');
+        expect(screen.queryByRole('radiogroup')).toBeNull();
+
+        fireEvent.click(stake);
+        expect(screen.queryByTestId('bottom-sheet')).toBeNull();
+        expect(screen.getByText('Delegate TAO to a hotkey on a subnet').closest('button')?.getAttribute('role')).toBe(
+            null,
+        );
+    });
+
+    it('uses both immediate-close proxy choice kinds as actions outside a radio group', async () => {
+        const state = makeState(2, 'software', true);
+        state.accounts.push({
+            id: 'regular-proxy',
+            label: 'Regular Proxy',
+            address: RECIPIENT,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            signer: { kind: KIND.watch_only },
+        });
+        state.proxyRelationships.push({
+            id: 'rel-2',
+            kind: KIND.proxy,
+            delegateAddress: MULTISIG,
+            realAddress: RECIPIENT,
+            proxyType: 'NonTransfer',
+            delay: 0,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            realPaysFee: false,
+        });
+        walletState.value = state;
+        selectedAddress.value = MULTISIG;
+        setPreview({
+            estimatedFeeRao: '10',
+            operationalFreeBalanceRao: '100',
+            multisigFreeBalanceRao: '100',
+            signatoryFreeBalanceRao: '100',
+        });
+
+        render(<MultisigInitiate />);
+        await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+        fireEvent.click(screen.getByLabelText('Execute via Proxy'));
+        fireEvent.click(screen.getByText('Select Proxy...').closest('button')!);
+
+        let sheet = screen.getByTestId('bottom-sheet');
+        const pureProxy = within(sheet).getByText('Delayed Proxy').closest('button')!;
+        const regularProxy = within(sheet).getByText('Regular Proxy').closest('button')!;
+        expect(pureProxy.getAttribute('role')).toBe('button');
+        expect(regularProxy.getAttribute('role')).toBe('button');
+        expect(within(sheet).queryByRole('radiogroup')).toBeNull();
+
+        fireEvent.click(pureProxy);
+        expect(screen.queryByTestId('bottom-sheet')).toBeNull();
+        fireEvent.click(screen.getByText('Delayed Proxy').closest('button')!);
+
+        sheet = screen.getByTestId('bottom-sheet');
+        fireEvent.click(within(sheet).getByText('Regular Proxy').closest('button')!);
+        expect(screen.queryByTestId('bottom-sheet')).toBeNull();
+        expect(screen.getByText('Regular Proxy')).toBeDefined();
+    });
+
+    it('requires an exact amount and rejects a canonical self destination for stake transfer', async () => {
+        walletState.value = makeState(2, 'software', false);
+        selectedAddress.value = MULTISIG;
+        newOperationPrefilledType.value = 'transferStake';
+        setPreview({
+            estimatedFeeRao: '10',
+            operationalFreeBalanceRao: '100',
+            multisigFreeBalanceRao: '100',
+            signatoryFreeBalanceRao: '100',
+        });
+
+        render(<MultisigInitiate />);
+        await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+        await waitFor(() => expect(screen.getByText('Destination Coldkey')).toBeDefined());
+
+        expect(screen.queryByText('Transfer all stake')).toBeNull();
+        const canonicalKey = new Uint8Array(32).fill(7);
+        expect(
+            isMultisigStakeTransferSelfDestination(
+                fromBufferToBase58(43)(canonicalKey),
+                fromBufferToBase58(42)(canonicalKey),
+            ),
+        ).toBe(true);
+    });
+
+    it.each(['auth-password', 'auth-passkey'])(
+        'warns but permits threshold-greater-than-one transfer through %s',
+        async (authTestId) => {
+            await renderConfirm({
+                preview: {
+                    estimatedFeeRao: '10',
+                    operationalFreeBalanceRao: '0',
+                    multisigFreeBalanceRao: '0',
+                    signatoryFreeBalanceRao: '30',
+                },
+            });
+
+            expect(screen.getByTestId('funding-warning')).toBeDefined();
+            expect(screen.queryByTestId('balance-alert')).toBeNull();
+            expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false');
+            fireEvent.click(screen.getByTestId(authTestId));
+            await waitFor(() =>
+                expect(sendMessageMock).toHaveBeenCalledWith('start_multisig_operation', expect.anything()),
+            );
+        },
+    );
+
+    it.each([
+        ['ledger', 'Confirm & Sign with Ledger'],
+        ['qr_signer', 'Confirm & Sign with Vault'],
+    ] as const)('warns but permits threshold-greater-than-one transfer through %s', async (kind, label) => {
+        await renderConfirm({
+            kind,
+            preview: {
+                estimatedFeeRao: '10',
+                operationalFreeBalanceRao: '0',
+                multisigFreeBalanceRao: '0',
+                signatoryFreeBalanceRao: '30',
+            },
+        });
+
+        expect(screen.getByTestId('funding-warning')).toBeDefined();
+        const submit = screen.getByText(label).closest('button')!;
+        expect(submit.disabled).toBe(false);
+        fireEvent.click(submit);
+        await waitFor(() =>
+            expect(sendMessageMock).toHaveBeenCalledWith('start_multisig_operation', expect.anything()),
+        );
+    });
+
+    it.each(['software', 'ledger', 'qr_signer'] as const)(
+        'blocks unavailable required future balance for %s',
+        async (kind) => {
+            await renderConfirm({
+                kind,
+                preview: {
+                    estimatedFeeRao: '10',
+                    multisigFreeBalanceRao: '0',
+                    signatoryFreeBalanceRao: '30',
+                },
+            });
+
+            expect(screen.getByTestId('balance-alert').dataset.balance).toBe('unavailable');
+            if (kind === 'software') {
+                expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('true');
+                expect((screen.getByTestId('auth-password') as HTMLButtonElement).disabled).toBe(true);
+                expect((screen.getByTestId('auth-passkey') as HTMLButtonElement).disabled).toBe(true);
+                fireEvent.click(screen.getByTestId('auth-force'));
+            } else {
+                const label = kind === 'ledger' ? 'Confirm & Sign with Ledger' : 'Confirm & Sign with Vault';
+                expect(screen.getByText(label).closest('button')!.disabled).toBe(true);
+            }
+            expect(sendMessageMock).not.toHaveBeenCalledWith('start_multisig_operation', expect.anything());
+        },
+    );
+
+    it.each(['software', 'ledger', 'qr_signer'] as const)(
+        'blocks current signatory insufficiency for %s and guards handler bypass',
+        async (kind) => {
+            await renderConfirm({
+                kind,
+                preview: {
+                    estimatedFeeRao: '10',
+                    operationalFreeBalanceRao: '1000000000',
+                    multisigFreeBalanceRao: '0',
+                    signatoryFreeBalanceRao: '29',
+                },
+            });
+
+            expect(screen.getByTestId('balance-alert')).toBeDefined();
+            if (kind === 'software') {
+                expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('true');
+                expect((screen.getByTestId('auth-password') as HTMLButtonElement).disabled).toBe(true);
+                expect((screen.getByTestId('auth-passkey') as HTMLButtonElement).disabled).toBe(true);
+                fireEvent.click(screen.getByTestId('auth-force'));
+            } else {
+                const label = kind === 'ledger' ? 'Confirm & Sign with Ledger' : 'Confirm & Sign with Vault';
+                expect(screen.getByText(label).closest('button')!.disabled).toBe(true);
+            }
+            expect(sendMessageMock).not.toHaveBeenCalledWith('start_multisig_operation', expect.anything());
+        },
+    );
+
+    it('does not compare unstake with free TAO for threshold greater than one', async () => {
+        await renderConfirm({
+            operation: 'unstake',
+            preview: {
+                estimatedFeeRao: '10',
+                operationalFreeBalanceRao: '0',
+                multisigFreeBalanceRao: '0',
+                signatoryFreeBalanceRao: '30',
+            },
+        });
+
+        expect(screen.queryByTestId('funding-warning')).toBeNull();
+        expect(screen.queryByTestId('balance-alert')).toBeNull();
+        expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false');
+    });
+
+    it('keeps threshold-one transfer insufficiency blocking', async () => {
+        await renderConfirm({
+            threshold: 1,
+            preview: {
+                estimatedFeeRao: '10',
+                operationalFreeBalanceRao: '0',
+                multisigFreeBalanceRao: '0',
+                signatoryFreeBalanceRao: '10',
+            },
+        });
+
+        expect(screen.queryByTestId('funding-warning')).toBeNull();
+        expect(screen.getByTestId('balance-alert')).toBeDefined();
+        expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('true');
+    });
+
+    it('shows an underfunded future announcement as a warning and excludes it from current total', async () => {
+        await renderConfirm({
+            delayedProxy: true,
+            preview: {
+                estimatedFeeRao: '10',
+                operationalFreeBalanceRao: '1000000000',
+                operationalAddress: PROXY,
+                multisigFreeBalanceRao: '0',
+                signatoryFreeBalanceRao: '30',
+                announcementDepositRao: '50',
+            },
+        });
+
+        expect(screen.getByTestId('funding-warning')).toBeDefined();
+        expect(screen.queryByTestId('balance-alert')).toBeNull();
+        const announcementItem = feeBreakdownPropsMock.mock.calls.at(-1)![0].items.at(-1);
+        expect(announcementItem.amountRao).toBe('50');
+        expect(announcementItem.excludeFromTotal).toBe(true);
+        expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false');
+    });
+});
+
+describe('MultisigInitiate estimated fee explanation', () => {
+    const preview = {
+        estimatedFeeRao: '10',
+        operationalFreeBalanceRao: '1000000000',
+        multisigFreeBalanceRao: '1000000000',
+        signatoryFreeBalanceRao: '1000000000',
+    };
+
+    it('explains that the executor pays for the operation when threshold is greater than one', async () => {
+        await renderConfirm({ threshold: 2, preview });
+
+        const feeLabel = feeBreakdownPropsMock.mock.calls.at(-1)![0].items[0].label;
+        expect(feeLabel.props).toEqual({
+            text: i18n.t('accounts:multisig.initiate.labelEstimatedFee'),
+            tooltip: i18n.t('accounts:multisig.initiate.estimatedFeeTooltip'),
+        });
+    });
+
+    it('keeps a plain fee label for a threshold-one multisig that executes immediately', async () => {
+        await renderConfirm({ threshold: 1, preview });
+
+        const feeLabel = feeBreakdownPropsMock.mock.calls.at(-1)![0].items[0].label;
+        expect(feeLabel).toBe(i18n.t('accounts:multisig.initiate.labelEstimatedFee'));
+    });
+});
+
+describe('MultisigInitiate raw call confirmation layout', () => {
+    const RAW_CALL_HEX = '0x0500';
+    const preview = {
+        estimatedFeeRao: '10',
+        operationalFreeBalanceRao: '1000000000',
+        multisigFreeBalanceRao: '1000000000',
+        signatoryFreeBalanceRao: '1000000000',
+    };
+
+    async function renderRawConfirm(decoded: unknown) {
+        decodeState.data = decoded;
+        walletState.value = makeState(2, 'software');
+        selectedAddress.value = MULTISIG;
+        setPreview(preview);
+
+        const view = render(<MultisigInitiate />);
+        await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+        await waitFor(() => expect(screen.getByTestId('signatory-picker').dataset.selected).toBe(SIGNATORY));
+        fireEvent.click(screen.getByText('Transfer'));
+        fireEvent.click(screen.getByText('Raw'));
+        fireEvent.input(screen.getByLabelText(i18n.t('accounts:multisig.initiate.labelCallDataHex')), {
+            target: { value: RAW_CALL_HEX },
+        });
+
+        const continueButton = screen.getByText('Continue').closest('button')!;
+        await waitFor(() => expect(continueButton.disabled).toBe(false));
+        fireEvent.click(continueButton);
+        await waitFor(() => expect(screen.getByText('Confirm Multisig Operation')).toBeDefined());
+        return view;
+    }
+
+    it('shows the call data and a single decoded call as rows of one summary card', async () => {
+        const view = await renderRawConfirm({ section: 'balances', method: 'transferKeepAlive', args: [] });
+
+        const callSummary = screen.getByTestId('call-summary');
+        expect(callSummary.dataset.presentation).toBe('data-summary');
+        const card = callSummary.closest('.data-summary') as HTMLElement | null;
+        expect(card).not.toBeNull();
+        expect(card!.closest('.multisig-confirm')).not.toBeNull();
+        expect(within(card!).getByText(RAW_CALL_HEX)).toBeDefined();
+        expect(view.container.querySelector('[style*="margin-top"]')).toBeNull();
+    });
+
+    it('shows nested decoded calls as a standalone sheet below the summary card', async () => {
+        await renderRawConfirm({
+            section: 'utility',
+            method: 'batchAll',
+            args: [],
+            innerCalls: [{ section: 'balances', method: 'transferKeepAlive', args: [] }],
+        });
+
+        expect(screen.queryByTestId('call-summary')).toBeNull();
+        expect(screen.getByTestId('inner-calls-sheet').closest('.data-summary')).toBeNull();
+        expect(screen.getByText(RAW_CALL_HEX).closest('.data-summary')).not.toBeNull();
+    });
+});
+
+it('retains the full rotating recipient and backend prepared quote through separate multisig confirmation', async () => {
+    const recipient = `tao_${'c'.repeat(220)}`;
+    const transferQuote = { recipient, callDataHex: '0xprepared', feeRao: '10' };
+    walletState.value = makeState(2, 'software', false);
+    selectedAddress.value = MULTISIG;
+    setPreview({
+        estimatedFeeRao: '10',
+        operationalFreeBalanceRao: '2000000000',
+        multisigFreeBalanceRao: '2000000000',
+        signatoryFreeBalanceRao: '1000',
+    });
+    const base = sendMessageMock.getMockImplementation()!;
+    sendMessageMock.mockImplementation(async (action: string, payload?: unknown) => {
+        const result = await base(action, payload);
+        return action === 'estimate_multisig_fee' ? { ...result, transferQuote } : result;
+    });
+    render(<MultisigInitiate />);
+    await waitFor(() => expect(screen.getByTestId('signatory-picker').dataset.selected).toBe(SIGNATORY));
+    fireEvent.input(screen.getByTestId('address-input'), { target: { value: recipient } });
+    fireEvent.input(screen.getByTestId('value-input'), { target: { value: '1' } });
+    fireEvent.click(screen.getByText('Continue').closest('button')!);
+    await waitFor(() => expect(screen.getByText('Confirm Multisig Operation')).toBeDefined());
+    fireEvent.click(screen.getByTestId('auth-password'));
+    await waitFor(() =>
+        expect(sendMessageMock).toHaveBeenCalledWith(
+            'start_multisig_operation',
+            expect.objectContaining({
+                transferQuote,
+                params: expect.objectContaining({ toAddress: recipient }),
+            }),
+        ),
+    );
+});
+
+describe('MultisigInitiate completed navigation', () => {
+    const preview = {
+        estimatedFeeRao: '10',
+        operationalFreeBalanceRao: '10000000000',
+        multisigFreeBalanceRao: '10000000000',
+        signatoryFreeBalanceRao: '10000000000',
+    };
+
+    it.each([false, true])('returns Home after completed details Back (pure proxy: %s)', async (delayedProxy) => {
+        push('multisig-details');
+        push('multisig-initiate');
+        operationState.done = true;
+        await renderConfirm({ preview, delayedProxy });
+        fireEvent.click(screen.getByTestId('auth-password'));
+        await waitFor(() => expect(screen.getByTestId('result-action')).toBeDefined());
+        const submissions = () =>
+            sendMessageMock.mock.calls.filter(([action]) => action === 'start_multisig_operation');
+        expect(submissions()).toHaveLength(1);
+        fireEvent.click(screen.getByTestId('result-action'));
+        expect(currentScreen.value).toBe('multisig-details');
+        expect(selectedAddress.value).toBe(MULTISIG);
+        expect(screenStack.value).toEqual(['home', 'multisig-details']);
+        pop();
+        expect(currentScreen.value).toBe('home');
+        expect(selectedAddress.value).toBe(MULTISIG);
+        expect(submissions()).toHaveLength(1);
+    });
+
+    it('keeps confirm Back on the unfinished form and form Back on details', async () => {
+        push('multisig-details');
+        push('multisig-initiate');
+        await renderConfirm({ preview });
+        fireEvent.click(screen.getByTestId('header-back'));
+        await waitFor(() => expect(screen.getByText('Continue')).toBeDefined());
+        expect(screenStack.value).toEqual(['home', 'multisig-details', 'multisig-initiate']);
+        fireEvent.click(screen.getByTestId('header-back'));
+        expect(screenStack.value).toEqual(['home', 'multisig-details']);
+        expect(sendMessageMock.mock.calls.filter(([action]) => action === 'start_multisig_operation')).toHaveLength(0);
+    });
+});

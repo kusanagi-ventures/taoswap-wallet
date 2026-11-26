@@ -1,0 +1,99 @@
+# TAOApp Wallet Extension
+
+An open-source Manifest V3 browser extension for Bittensor/Subtensor, built with TypeScript
+and Preact for Chromium browsers.
+
+The repository's original code is licensed under the [MIT License](LICENSE). Bundled code,
+fonts, and other third-party materials retain their own licenses; see
+[Third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Features
+
+- Software wallets, encrypted backups, passkey unlock, and account management.
+- Ledger and Polkadot Vault signing, watch-only accounts, proxies, pure proxies, and multisigs.
+- TAO transfers, staking, portfolio views, and pending operations.
+- Per-origin dApp permissions and explicit signing approvals.
+- Popup and side panel interfaces, custom RPC endpoints, and developer tools.
+
+## Build and load locally
+
+Use Node.js 22 from [`.node-version`](.node-version) and the committed Yarn 4.17.0 release.
+A compatible Chromium browser is required; the manifest specifies Chrome 127 or newer.
+
+```bash
+git clone https://github.com/latent-to/wallet-tao-app-open.git
+cd wallet-tao-app-open
+corepack enable
+yarn install --immutable
+yarn build:chromium
+```
+
+Open your browser's extensions page, enable Developer Mode, choose **Load unpacked**, and
+select `dist/chromium`. Use a dedicated development profile and disposable accounts.
+`yarn dev` rebuilds on changes; reload the extension after rebuilding background or manifest code.
+
+The normal extension build uses the committed crypto WASM and glue. Rust is required only
+when rebuilding those artifacts; see [crypto/README.md](crypto/README.md).
+
+## Configuration and external services
+
+No account credentials are required to compile the extension. It contacts the selected
+Bittensor RPC node and configured public services for network data, prices, and optional
+relay features. Hosted services have their own availability and access requirements; this
+source release does not provide privileged access to them.
+
+Change RPC endpoints through Settings → Network. Service URLs, permissions, and browser CSP
+are defined in the source and manifest; changing a service may require coordinated edits.
+See [development and hosting](docs/technical/development.md) before distributing a fork.
+The [privacy notes](docs/privacy.md) describe local data and external requests.
+
+## Checks
+
+```bash
+yarn format:check
+yarn lint
+yarn test
+yarn build
+```
+
+`yarn c` formats files and then runs lint, tests, and builds. `yarn c+` also runs E2E checks
+that require Playwright Chromium and Docker. See the [E2E guide](tests/e2e/extension/STRATEGY.md)
+and [dApp testbed](tests/e2e/extension/testbed/README.md).
+
+To create a local extension archive, use `yarn package:chromium`. Packaging does not upload
+or publish it to a browser store.
+
+## Documentation
+
+The `docs/` directory contains user guides and contributor documentation, built with VitePress:
+
+```bash
+yarn docs:dev
+yarn docs:build
+yarn docs:preview
+```
+
+The source documentation site has analytics disabled by default and no deployment account
+configured. See [documentation hosting](docs/technical/development.md#documentation-hosting)
+for your own domain, optional consent-based measurement, and mobile app association files.
+The official hosted site and browser-store releases are separate distributions.
+
+## Project layout
+
+| Path                                 | Purpose                                                     |
+| ------------------------------------ | ----------------------------------------------------------- |
+| `manifest/`                          | Browser extension manifest                                  |
+| `src/background/`                    | MV3 service worker, wallet state, approvals, and signing    |
+| `src/content-script/`, `src/inpage/` | Page bridge and injected provider                           |
+| `src/domain/`                        | Account, vault, crypto, and signing logic                   |
+| `src/platform/`, `src/shared/`       | Browser wrappers, shared types, messages, and constants     |
+| `src/ui/`                            | Popup, side panel, approval windows, components, and styles |
+| `crypto/`                            | Rust wrapper and crypto artifact build sources              |
+| `tests/e2e/`                         | Extension and chain integration test harnesses              |
+| `docs/`                              | User guides and technical documentation                     |
+
+## Contributing and security
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), and the
+[technical documentation](docs/technical/index.md). Report vulnerabilities privately as
+explained in [SECURITY.md](SECURITY.md). Never include wallet secrets in issues or reports.

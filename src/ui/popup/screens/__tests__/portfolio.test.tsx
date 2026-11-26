@@ -1,0 +1,319 @@
+/**
+ * Unit tests for Portfolio screen — zero balance filter.
+ */
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initLanguage } from '../../../../i18n';
+import { signal } from '@preact/signals';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { KIND, type PopupState, type VaultAccountPublicInfo, type PortfolioAggregate } from '../../../../shared/types';
+import { DEFAULT_NETWORK, DEFAULT_BLOCK_TIME_SECONDS, FINNEY_GENESIS_HASH } from '../../../../shared/constants';
+import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
+
+const ALICE_ADDR = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+const BOB_ADDR = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
+const CHARLIE_ADDR = '5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y';
+
+function makeAccount(label: string, address: string): VaultAccountPublicInfo {
+    return {
+        id: `acct_${label.toLowerCase()}`,
+        label,
+        address,
+        createdAt: '2024-01-01T00:00:00.000Z',
+        signer: { kind: KIND.software },
+    };
+}
+
+function makeMultisig(label: string, address: string): VaultAccountPublicInfo {
+    return {
+        id: `acct_${label.toLowerCase()}`,
+        label,
+        address,
+        createdAt: '2024-01-01T00:00:00.000Z',
+        signer: { kind: KIND.multisig, signatories: [ALICE_ADDR, BOB_ADDR], threshold: 2 },
+    };
+}
+
+const ALICE = makeAccount('Alice', ALICE_ADDR);
+const BOB = makeAccount('Bob', BOB_ADDR);
+const CHARLIE = makeAccount('Charlie', CHARLIE_ADDR);
+
+const MSIG_ADDR = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
+const MSIG = makeMultisig('Treasury', MSIG_ADDR);
+
+const walletStateSig = signal<PopupState>({
+    hasVault: true,
+    isLocked: false,
+    accounts: [ALICE, BOB, CHARLIE],
+    network: { ...DEFAULT_NETWORK, genesisHash: FINNEY_GENESIS_HASH },
+    autoLockMinutes: 15,
+    blockTimeSeconds: DEFAULT_BLOCK_TIME_SECONDS,
+    permissions: [],
+    pendingRequests: [],
+    developerMode: false,
+    devModeAutoDisableHours: 4,
+    devModeEnabledAt: null,
+    devModeExpiredNotice: false,
+    verboseLogging: false,
+    showTxCountdown: false,
+    passkeyEnabled: false,
+    pendingPureProxySetup: null,
+    enabledDevAccounts: [],
+    proxyRelationships: [],
+    pendingAnnouncements: [],
+    pureProxyMetas: [],
+    taoPriceInFiat: 400,
+    fiatCurrency: 'usd',
+    stakingPreferences: DEFAULT_STAKING_PREFERENCES,
+    minStakeRao: null,
+});
+
+const showBalancesSig = signal<boolean>(true);
+const activeAccountSig = signal<VaultAccountPublicInfo | null>(null);
+
+const { sendMessageMock, switchTabMock, pushMock, selectAccountMock, toggleShowBalancesMock, openTaoAppPortfolioMock } =
+    vi.hoisted(() => ({
+        sendMessageMock: vi.fn(),
+        switchTabMock: vi.fn(),
+        pushMock: vi.fn(),
+        selectAccountMock: vi.fn(),
+        toggleShowBalancesMock: vi.fn(),
+        openTaoAppPortfolioMock: vi.fn(),
+    }));
+
+vi.mock('../../../lib/api', () => ({
+    sendMessage: (...args: unknown[]) => sendMessageMock(...args),
+}));
+
+vi.mock('../../../lib/navigate', () => ({
+    switchTab: (...args: unknown[]) => switchTabMock(...args),
+    push: (...args: unknown[]) => pushMock(...args),
+}));
+
+vi.mock('../../../lib/store', () => ({
+    walletState: walletStateSig,
+    showBalances: showBalancesSig,
+    activeAccount: activeAccountSig,
+    toggleShowBalances: (...args: unknown[]) => toggleShowBalancesMock(...args),
+    selectAccount: (...args: unknown[]) => selectAccountMock(...args),
+}));
+
+vi.mock('../../../components/Header', () => ({
+    Header: ({ title, right }: { title: string; right?: any }) => (
+        <div data-testid="header">
+            <span>{title}</span>
+            {right}
+        </div>
+    ),
+}));
+
+vi.mock('../../../components/ui', () => ({
+    OrbitSpinner: () => <div data-testid="spinner" />,
+    Identicon: ({ address }: { address: string }) => <span data-testid={`id-${address.slice(0, 6)}`} />,
+    Tooltip: ({ children }: { children: any }) => <>{children}</>,
+    Badge: ({ children }: { children: any }) => <span data-testid="badge">{children}</span>,
+    SelectCheckbox: ({ checked }: { checked: boolean }) => (
+        <span data-testid="select-checkbox" data-checked={checked ? 'true' : 'false'} />
+    ),
+}));
+
+vi.mock('../../../components/icons', () => ({
+    CheckIcon: () => <svg data-testid="check-icon" />,
+    MoreVerticalIcon: () => <svg data-testid="more-icon" />,
+    PieChartIcon: () => null,
+    EyeIcon: () => null,
+    EyeOffIcon: () => null,
+}));
+
+vi.mock('../../../../shared/links', () => ({
+    taoAppPortfolioUrl: (addr: string) => `https://tao.app/portfolio/${addr}`,
+    urlMatchPatternsWithQuery: (url: string) => [url, `${url}?*`],
+}));
+
+vi.mock('../../../lib/external-links', () => ({
+    openTaoAppPortfolio: (...args: unknown[]) => openTaoAppPortfolioMock(...args),
+}));
+
+const MOCK_AGGREGATE: PortfolioAggregate = {
+    accounts: [
+        { address: ALICE_ADDR, available: 10, staked: 5 },
+        { address: BOB_ADDR, available: 0, staked: 0 },
+        { address: CHARLIE_ADDR, available: 0.5, staked: 0 },
+    ],
+    taoPriceInFiat: 400,
+    fiatCurrency: 'usd',
+    fetchedAt: Date.now(),
+};
+
+let Portfolio: typeof import('../Portfolio').Portfolio;
+
+beforeAll(async () => {
+    await initLanguage();
+});
+
+beforeEach(async () => {
+    sendMessageMock.mockReset();
+    switchTabMock.mockReset();
+    pushMock.mockReset();
+    selectAccountMock.mockReset();
+    openTaoAppPortfolioMock.mockReset();
+    showBalancesSig.value = true;
+    activeAccountSig.value = null;
+    walletStateSig.value = {
+        ...walletStateSig.value,
+        accounts: [ALICE, BOB, CHARLIE],
+    };
+    sendMessageMock.mockResolvedValue(MOCK_AGGREGATE);
+    ({ Portfolio } = await import('../Portfolio'));
+});
+
+afterEach(() => cleanup());
+
+describe('Portfolio — zero balance filter', () => {
+    function openMenu() {
+        fireEvent.click(screen.getByLabelText('More actions'));
+    }
+
+    it('hides zero-balance accounts by default', async () => {
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+        expect(screen.getByText('Charlie')).toBeDefined();
+        expect(screen.queryByText('Bob')).toBeNull();
+        expect(screen.queryByTestId('checkbox')).toBeNull();
+    });
+
+    it('shows zero-balance accounts when the menu item is toggled', async () => {
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+        openMenu();
+        fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Show zero balances/i }));
+        await vi.waitFor(() => {
+            expect(screen.getByText('Bob')).toBeDefined();
+        });
+    });
+
+    it('shows a trailing badge with the count of zero-balance accounts', async () => {
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+        openMenu();
+        const badges = screen.getAllByTestId('badge');
+        const zeroBadge = badges.find((b) => b.textContent === '1');
+        expect(zeroBadge).toBeDefined();
+    });
+});
+
+describe('Portfolio — include multisig default', () => {
+    function openMenu() {
+        fireEvent.click(screen.getByLabelText('More actions'));
+    }
+
+    function getIncludeMultisigMenuItem(): HTMLElement {
+        openMenu();
+        return screen.getByRole('menuitemcheckbox', { name: /Include multisig/i });
+    }
+
+    it('enables the multisig filter by default when arriving with a multisig active', async () => {
+        walletStateSig.value = { ...walletStateSig.value, accounts: [ALICE, BOB, CHARLIE, MSIG] };
+        activeAccountSig.value = MSIG;
+
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+
+        expect(getIncludeMultisigMenuItem().getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('keeps the multisig filter off by default for a regular active account', async () => {
+        walletStateSig.value = { ...walletStateSig.value, accounts: [ALICE, BOB, CHARLIE, MSIG] };
+        activeAccountSig.value = ALICE;
+
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+
+        expect(getIncludeMultisigMenuItem().getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('uses title-case menu labels instead of uppercase checkbox labels', async () => {
+        walletStateSig.value = { ...walletStateSig.value, accounts: [ALICE, BOB, CHARLIE, MSIG] };
+
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+        openMenu();
+
+        expect(screen.getByText('Include multisig')).toBeDefined();
+        expect(screen.getByText('Show zero balances')).toBeDefined();
+        expect(screen.queryByText('INCLUDE MULTISIG')).toBeNull();
+        expect(screen.queryByText('SHOW ZERO BALANCES')).toBeNull();
+    });
+});
+
+describe('Portfolio — view portfolio link', () => {
+    async function renderAndGetAliceLink(): Promise<HTMLAnchorElement> {
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+        const link = screen.getAllByRole('link').find((el) => el.getAttribute('href')?.includes(ALICE_ADDR)) as
+            HTMLAnchorElement | undefined;
+        expect(link).toBeDefined();
+        return link!;
+    }
+
+    it('dedupes a plain left-click via openTaoAppPortfolio and prevents native navigation', async () => {
+        const link = await renderAndGetAliceLink();
+        const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+        link.dispatchEvent(ev);
+
+        expect(ev.defaultPrevented).toBe(true);
+        expect(openTaoAppPortfolioMock).toHaveBeenCalledTimes(1);
+        expect(openTaoAppPortfolioMock).toHaveBeenCalledWith(ALICE_ADDR);
+    });
+
+    it('preserves native link behavior for a modified (cmd/ctrl) click', async () => {
+        const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+        const link = await renderAndGetAliceLink();
+        const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, metaKey: true });
+        link.dispatchEvent(ev);
+
+        expect(ev.defaultPrevented).toBe(false);
+        expect(openTaoAppPortfolioMock).not.toHaveBeenCalled();
+        openSpy.mockRestore();
+    });
+});
+
+describe('Portfolio — account row actions', () => {
+    it('keeps one Home-selection action while balance stays visible and out of the tab order', async () => {
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+
+        const aliceLabel = screen.getByText('Alice');
+        const row = aliceLabel.closest('[data-list-row="true"]') as HTMLElement;
+        const select = screen.getByRole('button', { name: 'Select Alice' });
+        const balanceLabel = Array.from(row.querySelectorAll<HTMLElement>('*')).find((element) =>
+            element.textContent?.startsWith('Balance:'),
+        );
+        const focusable = Array.from(row.querySelectorAll<HTMLElement>('button, a[href]'));
+
+        expect(balanceLabel).toBeDefined();
+        expect(balanceLabel?.closest('button, a[href]')).toBeNull();
+        expect(focusable.filter((element) => element.textContent?.includes('Balance:'))).toHaveLength(0);
+        expect(focusable.filter((element) => element.getAttribute('aria-label') === 'Select Alice')).toEqual([select]);
+
+        fireEvent.click(select);
+        expect(selectAccountMock).toHaveBeenCalledExactlyOnceWith(ALICE_ADDR);
+        expect(switchTabMock).toHaveBeenCalledExactlyOnceWith('home');
+    });
+
+    it('keeps stake navigation behavior distinct from selecting the account', async () => {
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+
+        const row = screen.getByText('Alice').closest('[data-list-row="true"]') as HTMLElement;
+        const stake = Array.from(row.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+            button.textContent?.startsWith('Stake:'),
+        );
+        expect(stake).toBeDefined();
+
+        fireEvent.click(stake!);
+        expect(selectAccountMock).toHaveBeenCalledExactlyOnceWith(ALICE_ADDR);
+        expect(pushMock).toHaveBeenCalledExactlyOnceWith('stakes');
+        expect(switchTabMock).not.toHaveBeenCalled();
+    });
+});

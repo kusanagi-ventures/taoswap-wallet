@@ -1,0 +1,9 @@
+{
+    "source": "https://github.com/RaoFoundation/subtensor",
+    "branch": "main",
+    "revision": "d967d13588834f4f5aaa8ef4c8fc1a865d581462",
+    "rust": "rustc 1.89.0 (29483883e 2025-08-04)",
+    "wasmBindgen": "0.2.104",
+    "wasmSha256": "5ff4781e02fc09786ca4c2a8e23ada15b18a2a896367a8171920ade0950d6846",
+    "glueSha256": "ba21cae41903a7b628260f1604922355f8a0e047a7be71832244a7be551c9056"
+}

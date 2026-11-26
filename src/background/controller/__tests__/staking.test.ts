@@ -1,0 +1,1407 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+    estimateStakeFee,
+    estimateSwapStakeFee,
+    estimateTransferStakeFee,
+    startStake,
+    startUnstake,
+    startSwapStake,
+    startTransferStake,
+    getAlphaPrices,
+} from '../staking';
+import { getProxyFilterData } from '../../proxy-filter';
+import { fetchStakePositions, invalidateStakePositions } from '../../balance';
+import { fetchLockForSubnet, fetchStakeAvailability } from '../../lock-state';
+import {
+    prepareEncryptedFeeQuote,
+    signAndSendExtrinsic,
+    signAndSubmitEncrypted,
+    signEncryptAndSubmitViaRelay,
+} from '../../signing/engine-papi';
+import { verifyInnerTransaction } from '../../mev-verify';
+import { persistAnnouncementFromApproval } from '../extrinsic';
+import { debug, errDetail } from '../../../shared/logger';
+import { toLedgerUserError } from '../../../shared/ledger-errors';
+import { SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
+import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
+
+const VALID_HOTKEY = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
+const VALID_DESTINATION_COLDKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+const ROUTE_ID = 'proxy-route-1';
+
+const { mockChainHandle } = vi.hoisted(() => {
+    const ch: any = {
+        buildCall: vi.fn(() => new Uint8Array([5, 1])),
+        buildBatchAll: vi.fn(() => new Uint8Array([26, 0])),
+        flattenBatch: vi.fn(() => new Uint8Array([26, 1])),
+        getSignerPayload: vi.fn(async () => ({ payload: { method: '0x0501' } })),
+        getFeeEstimate: vi.fn(async () => 100000n),
+        decodeCall: vi.fn(() => ({ palletName: 'SubtensorModule', methodName: 'add_stake_limit', args: {} })),
+        getMetadataHex: vi.fn(() => '0x'),
+        getNonce: vi.fn(async () => 0),
+        ensureAlive: vi.fn(async () => {}),
+        assembleSignedExtrinsic: vi.fn(async () => ({
+            signedTxBytes: new Uint8Array([1]),
+            signedTxHex: '0x01',
+            txHash: '0xabc',
+        })),
+        submitAndWatch: vi.fn(async () => ({
+            txHash: '0xabc',
+            blockHash: '0xblock',
+            blockNumber: '1',
+            events: [],
+        })),
+        submitExtrinsic: vi.fn(async () => '0xabc'),
+        subscribe: vi.fn(),
+        getStorage: vi.fn(),
+        getBlockEvents: vi.fn(async () => []),
+        runtimeCall: vi.fn(),
+        disconnect: vi.fn(),
+        endpoint: 'wss://test.com',
+        genesisHash: '0x',
+        specVersion: 1,
+        transactionVersion: 1,
+        getConstant: vi.fn(),
+        decodeCallFromPayload: vi.fn(),
+        decodeModuleError: vi.fn(),
+    };
+    return { mockChainHandle: ch };
+});
+
+vi.mock('../../chain', () => ({
+    getChainHandle: vi.fn().mockResolvedValue(mockChainHandle),
+    PALLETS: {
+        Balances: 'Balances',
+        SubtensorModule: 'SubtensorModule',
+        Utility: 'Utility',
+        Proxy: 'Proxy',
+        MevShield: 'MevShield',
+    },
+    CALLS: {
+        Balances: { transfer_keep_alive: 'transfer_keep_alive' },
+        SubtensorModule: {
+            add_stake: 'add_stake',
+            add_stake_limit: 'add_stake_limit',
+            remove_stake: 'remove_stake',
+            remove_stake_limit: 'remove_stake_limit',
+            remove_stake_full_limit: 'remove_stake_full_limit',
+            swap_stake_limit: 'swap_stake_limit',
+            move_stake: 'move_stake',
+            transfer_stake: 'transfer_stake',
+        },
+        Proxy: { proxy: 'proxy', announce: 'announce' },
+        MevShield: { submit_encrypted: 'submit_encrypted' },
+    },
+    STORAGE: {
+        SubtensorModule: {
+            SubtokenEnabled: 'SubtokenEnabled',
+            TransferToggle: 'TransferToggle',
+            MinerCollateral: 'MinerCollateral',
+            ColdkeyMinerCollateral: 'ColdkeyMinerCollateral',
+        },
+    },
+}));
+
+vi.mock('../extrinsic', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../extrinsic')>()),
+    persistAnnouncementFromApproval: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../../rpc', () => ({
+    wsRpcCall: vi.fn(),
+    closeConnection: vi.fn(),
+}));
+
+vi.mock('../../signing/engine-papi', () => ({
+    prepareEncryptedFeeQuote: vi.fn().mockResolvedValue({ innerPayload: { method: '0x0501' }, wrapperFee: 50000n }),
+    signAndSendExtrinsic: vi.fn().mockResolvedValue({ txHash: '0xabc' }),
+    signAndSubmitEncrypted: vi.fn().mockResolvedValue({ txHash: '0xabc', innerTxHash: '0xinner' }),
+    signEncryptAndSubmitViaRelay: vi.fn().mockResolvedValue({
+        innerTxHash: '0xinner',
+        relayResult: { success: true },
+    }),
+    signAndSubmitWrapperOnly: vi.fn().mockResolvedValue({ txHash: '0xabc' }),
+}));
+
+vi.mock('../../mev-verify', () => ({
+    verifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
+    scanRecentBlocks: vi.fn().mockResolvedValue({ found: true, success: true }),
+    waitAndVerifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
+}));
+
+vi.mock('../../signing', () => ({
+    signAndSendExtrinsic: vi.fn().mockResolvedValue({ txHash: '0xabc' }),
+    QrSignerAdapter: vi.fn(),
+}));
+
+vi.mock('../tx-ops', () => ({
+    buildProgressCallback: vi.fn().mockReturnValue(() => {}),
+}));
+
+vi.mock('../../balance', () => ({
+    invalidateStakePositions: vi.fn(),
+    fetchAlphaPrices: vi.fn().mockResolvedValue({ '1': 0.5, '2': 1.0 }),
+    fetchStakePositions: vi.fn().mockResolvedValue([
+        {
+            netuid: 1,
+            hotkey: '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj',
+            alphaAmount: 1000,
+            taoValue: 1000,
+            alphaAmountRao: '1000000000000',
+        },
+        {
+            netuid: 2,
+            hotkey: '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj',
+            alphaAmount: 1000,
+            taoValue: 1000,
+            alphaAmountRao: '1000000000000',
+        },
+    ]),
+    fetchBalances: vi.fn().mockResolvedValue({}),
+}));
+
+vi.mock('../../lock-state', () => ({
+    fetchLockForSubnet: vi.fn().mockResolvedValue(null),
+    fetchStakeAvailability: vi.fn().mockResolvedValue({
+        1: { totalRao: '1000000000000', lockedRao: '0', availableRao: '1000000000000' },
+    }),
+}));
+
+vi.mock('../../../shared/logger', () => ({
+    debug: vi.fn(),
+    errDetail: vi.fn().mockReturnValue(''),
+}));
+
+vi.mock('../../../shared/ledger-errors', () => ({
+    toLedgerUserError: vi.fn((e) => e),
+}));
+
+vi.mock('../../proxy-filter', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../proxy-filter')>();
+    return {
+        ...actual,
+        getProxyFilterData: vi.fn().mockResolvedValue({
+            specVersion: 1,
+            types: [{ name: 'Staking', index: 8, deprecated: false }],
+            filters: [
+                {
+                    proxyType: 'Staking',
+                    mode: 'Allow',
+                    calls: [{ palletName: 'subtensorModule', callName: '*' }],
+                },
+            ],
+        }),
+    };
+});
+
+const mockCtx: any = {
+    requireInitialized: vi.fn(),
+    vault: {
+        requireUnlockedState: vi.fn().mockReturnValue({
+            settings: { network: { rpcEndpoint: 'wss://test.com', name: 'test', ss58Format: 42 } },
+            accounts: [
+                { address: '5Test', label: 'Test', signer: { kind: 'software' } },
+                { address: '5Real', label: 'Real', signer: { kind: 'software' } },
+                { address: '5Delegate', label: 'Delegate', signer: { kind: 'software' } },
+            ],
+            proxyRelationships: [
+                {
+                    id: ROUTE_ID,
+                    kind: 'proxy',
+                    realAddress: '5Real',
+                    delegateAddress: '5Delegate',
+                    proxyType: 'Staking',
+                    delay: 5,
+                    createdAt: '2026-06-05T00:00:00.000Z',
+                    realPaysFee: false,
+                },
+            ],
+        }),
+        touchActivity: vi.fn().mockResolvedValue(undefined),
+        getPureProxyChainStatuses: vi.fn().mockReturnValue({}),
+    },
+    resolveAccount: vi.fn().mockReturnValue({ address: '5Test', label: 'Test', signer: { kind: 'software' } }),
+    verifyAuthForTransaction: vi.fn().mockResolvedValue(undefined),
+    createAdapterFromUnlockedState: vi.fn().mockReturnValue({
+        signerKind: 'software',
+        isHardware: false,
+        signingTimeoutMs: 60000,
+        signPayload: vi.fn().mockResolvedValue({ signature: '0x' + '00'.repeat(64) }),
+    }),
+    createTxOperation: vi.fn().mockResolvedValue({ operationId: 'op-123' }),
+    updateTxOperation: vi.fn().mockResolvedValue(undefined),
+};
+const defaultUnlockedState = mockCtx.vault.requireUnlockedState();
+
+describe('estimateStakeFee', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
+        mockChainHandle.getStorage.mockResolvedValue(undefined);
+        mockChainHandle.getFeeEstimate.mockResolvedValue(100000n);
+    });
+
+    it('estimates fee for stake on root (netuid=0)', async () => {
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 0,
+            amountRao: '1000000000',
+            operation: 'stake',
+        });
+        expect(result.estimatedFeeRao).toBe('100000');
+        expect(result.callJson).toEqual({
+            section: 'SubtensorModule',
+            method: 'add_stake_limit',
+            args: {},
+        });
+    });
+
+    it('estimates fee for unstake on non-root', async () => {
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '500000000',
+            operation: 'unstake',
+            limitPrice: '900000000',
+        });
+        expect(result.estimatedFeeRao).toBe('100000');
+    });
+
+    it('estimates fee for unstakeAll with removeStakeFullLimit', async () => {
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '1',
+            operation: 'unstake',
+            limitPrice: '900000000',
+            unstakeAll: true,
+        });
+        expect(result.estimatedFeeRao).toBe('100000');
+    });
+
+    it('estimates fee for delayed proxy staking by building a proxy announcement for the delegate signer', async () => {
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Delegate',
+            selectedExecutionRouteId: ROUTE_ID,
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '1000000000',
+            operation: 'stake',
+            limitPrice: '1050000000',
+        });
+
+        expect(result.estimatedFeeRao).toBe('100000');
+        expect(mockChainHandle.getSignerPayload).toHaveBeenCalled();
+        expect(mockChainHandle.getFeeEstimate).toHaveBeenCalled();
+    });
+
+    it('rejects frontend-provided proxyFor even when a route id is present', async () => {
+        await expect(
+            estimateStakeFee(mockCtx, {
+                fromAddress: '5Delegate',
+                selectedExecutionRouteId: ROUTE_ID,
+                proxyFor: { realAddress: '5Real', proxyType: 'Staking', delay: 5 },
+                hotkey: VALID_HOTKEY,
+                netuid: 1,
+                amountRao: '1000000000',
+                operation: 'stake',
+                limitPrice: '1050000000',
+            }),
+        ).rejects.toThrow('Frontend-provided proxyFor is not accepted for staking proxy execution.');
+    });
+
+    it('rejects route mismatch when transaction sender is not the proxy delegate', async () => {
+        await expect(
+            estimateStakeFee(mockCtx, {
+                fromAddress: '5Real',
+                selectedExecutionRouteId: ROUTE_ID,
+                hotkey: VALID_HOTKEY,
+                netuid: 1,
+                amountRao: '1000000000',
+                operation: 'stake',
+                limitPrice: '1050000000',
+            }),
+        ).rejects.toThrow('Proxy route signer must match transaction sender.');
+    });
+
+    it('rejects self-proxy relationships on submit lookup', async () => {
+        mockCtx.vault.requireUnlockedState.mockReturnValue({
+            ...defaultUnlockedState,
+            proxyRelationships: [
+                {
+                    id: 'self-proxy',
+                    kind: 'proxy',
+                    realAddress: '5Delegate',
+                    delegateAddress: '5Delegate',
+                    proxyType: 'Any',
+                    delay: 0,
+                    createdAt: '2026-06-05T00:00:00.000Z',
+                    realPaysFee: false,
+                },
+            ],
+        });
+
+        await expect(
+            estimateStakeFee(mockCtx, {
+                fromAddress: '5Delegate',
+                selectedExecutionRouteId: 'self-proxy',
+                hotkey: VALID_HOTKEY,
+                netuid: 1,
+                amountRao: '1000000000',
+                operation: 'stake',
+                limitPrice: '1050000000',
+            }),
+        ).rejects.toThrow('Selected staking proxy route was not found.');
+    });
+
+    it('rejects unsupported proxy type for the exact staking call', async () => {
+        vi.mocked(getProxyFilterData).mockResolvedValueOnce({
+            specVersion: 1,
+            types: [{ name: 'Staking', index: 8, deprecated: false }],
+            filters: [
+                {
+                    proxyType: 'Staking',
+                    mode: 'Allow',
+                    calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: 'removeStake' }],
+                },
+            ],
+        });
+
+        await expect(
+            estimateStakeFee(mockCtx, {
+                fromAddress: '5Delegate',
+                selectedExecutionRouteId: ROUTE_ID,
+                hotkey: VALID_HOTKEY,
+                netuid: 1,
+                amountRao: '1000000000',
+                operation: 'stake',
+                limitPrice: '1050000000',
+            }),
+        ).rejects.toThrow('Proxy type "Staking" cannot execute addStakeLimit.');
+    });
+
+    it('supports delegate-first proxy route when the real account is not a wallet account', async () => {
+        mockCtx.vault.requireUnlockedState.mockReturnValue({
+            ...defaultUnlockedState,
+            accounts: [{ address: '5Delegate', label: 'Delegate', signer: { kind: 'software' } }],
+            proxyRelationships: [
+                {
+                    id: 'external-real-route',
+                    kind: 'proxy',
+                    realAddress: '5ExternalReal',
+                    delegateAddress: '5Delegate',
+                    proxyType: 'Staking',
+                    delay: 0,
+                    createdAt: '2026-06-05T00:00:00.000Z',
+                    realPaysFee: false,
+                },
+            ],
+        });
+
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Delegate',
+            selectedExecutionRouteId: 'external-real-route',
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '1000000000',
+            operation: 'stake',
+            limitPrice: '1050000000',
+        });
+
+        expect(result.estimatedFeeRao).toBe('100000');
+    });
+
+    it('rejects staking proxy payloads without selected proxy route id', async () => {
+        await expect(
+            estimateStakeFee(mockCtx, {
+                fromAddress: '5Real',
+                stakingAccountAddress: '5Real',
+                executionSignerAddress: '5Delegate',
+                proxyFor: { realAddress: '5Real', proxyType: 'Any', delay: 0 },
+                hotkey: VALID_HOTKEY,
+                netuid: 1,
+                amountRao: '1000000000',
+                operation: 'stake',
+                limitPrice: '1050000000',
+            }),
+        ).rejects.toThrow('Selected staking proxy route is required for proxy staking.');
+    });
+
+    it('fails open for staking via proxy when runtime proxy permissions are unavailable', async () => {
+        vi.mocked(getProxyFilterData).mockResolvedValueOnce({
+            specVersion: 1,
+            types: [],
+            filters: [],
+        });
+
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Delegate',
+            selectedExecutionRouteId: ROUTE_ID,
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '1000000000',
+            operation: 'stake',
+            limitPrice: '1050000000',
+        });
+
+        expect(result.estimatedFeeRao).toBe('100000');
+    });
+
+    it('estimates wrapper fee from relay address when personal relay is active', async () => {
+        mockChainHandle.getFeeEstimate.mockResolvedValueOnce(100000n).mockResolvedValueOnce(50000n);
+
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '1000000000',
+            operation: 'stake',
+            mevShield: true,
+            useRelay: true,
+            relayAddress: '5Relay',
+        });
+
+        expect(result.estimatedWrapperFeeRao).toBe('50000');
+    });
+
+    it('quotes the external service batch without a wallet-owned wrapper fee', async () => {
+        mockChainHandle.getFeeEstimate.mockResolvedValueOnce(100000n).mockResolvedValueOnce(50000n);
+
+        const result = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '1000000000',
+            operation: 'stake',
+            mevShield: true,
+            useRelay: true,
+        });
+
+        expect(result.estimatedWrapperFeeRao).toBeUndefined();
+        expect(result.estimatedFeeRao).toBe('50000');
+        expect(prepareEncryptedFeeQuote).not.toHaveBeenCalled();
+    });
+});
+
+describe('estimateSwapStakeFee', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
+        mockChainHandle.getFeeEstimate.mockResolvedValue(100000n);
+    });
+
+    it('estimates wrapper fee from relay address when personal relay is active', async () => {
+        mockChainHandle.getFeeEstimate.mockResolvedValueOnce(100000n).mockResolvedValueOnce(50000n);
+
+        const result = await estimateSwapStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            originNetuid: 1,
+            destinationNetuid: 2,
+            amountRao: '1000000000',
+            mevShield: true,
+            useRelay: true,
+            relayAddress: '5Relay',
+        });
+
+        expect(result.estimatedWrapperFeeRao).toBe('50000');
+    });
+
+    it('estimates wrapper fee from execution signer when personal relay is inactive', async () => {
+        mockChainHandle.getFeeEstimate.mockResolvedValueOnce(100000n).mockResolvedValueOnce(50000n);
+
+        const result = await estimateSwapStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            originNetuid: 1,
+            destinationNetuid: 2,
+            amountRao: '1000000000',
+            mevShield: true,
+        });
+
+        expect(result.estimatedWrapperFeeRao).toBe('50000');
+    });
+});
+
+describe('estimateTransferStakeFee', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
+        mockChainHandle.getFeeEstimate.mockResolvedValue(100000n);
+    });
+
+    it('estimates the exact transfer_stake call', async () => {
+        const result = await estimateTransferStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            destinationColdkey: VALID_DESTINATION_COLDKEY,
+            hotkey: VALID_HOTKEY,
+            originNetuid: 1,
+            destinationNetuid: 1,
+            amountRao: '1000000000',
+        });
+
+        expect(result.estimatedFeeRao).toBe('100000');
+        expect(mockChainHandle.buildCall).toHaveBeenCalledWith('SubtensorModule', 'transfer_stake', [
+            VALID_DESTINATION_COLDKEY,
+            VALID_HOTKEY,
+            1,
+            1,
+            '1000000000',
+        ]);
+    });
+
+    it('rejects an empty sender before constructing the fee payload', async () => {
+        await expect(
+            estimateTransferStakeFee(mockCtx, {
+                fromAddress: '',
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 1,
+                amountRao: '1000000000',
+            }),
+        ).rejects.toThrow('Sender address is required.');
+
+        expect(mockChainHandle.getSignerPayload).not.toHaveBeenCalled();
+    });
+
+    it('rejects a proxy type that cannot execute transferStake', async () => {
+        vi.mocked(getProxyFilterData).mockResolvedValueOnce({
+            specVersion: 1,
+            types: [{ name: 'Staking', index: 8, deprecated: false }],
+            filters: [
+                {
+                    proxyType: 'Staking',
+                    mode: 'Allow',
+                    calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: 'moveStake' }],
+                },
+            ],
+        });
+
+        await expect(
+            estimateTransferStakeFee(mockCtx, {
+                fromAddress: '5Delegate',
+                selectedExecutionRouteId: ROUTE_ID,
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 1,
+                amountRao: '1000000000',
+            }),
+        ).rejects.toThrow('Proxy type "Staking" cannot execute transferStake.');
+    });
+
+    it('rejects the staking account as the destination coldkey', async () => {
+        await expect(
+            estimateTransferStakeFee(mockCtx, {
+                fromAddress: VALID_DESTINATION_COLDKEY,
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 2,
+                amountRao: '1000000000',
+            }),
+        ).rejects.toThrow('Destination coldkey must differ from the staking account.');
+    });
+});
+
+describe('startStake', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('returns operationId', async () => {
+        const result = await startStake(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            amountRao: '1000000000',
+            limitPrice: '1050000000',
+            password: 'pass',
+        });
+        expect(result.operationId).toBe('op-123');
+        expect(mockCtx.createTxOperation).toHaveBeenCalledWith(expect.objectContaining({ kind: 'stake' }));
+    });
+});
+
+describe('startUnstake', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('returns operationId for partial unstake', async () => {
+        const result = await startUnstake(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 2,
+            amountRao: '500000000',
+            limitPrice: '950000000',
+            password: 'pass',
+        });
+        expect(result.operationId).toBe('op-123');
+    });
+
+    it('returns operationId for full unstake', async () => {
+        const result = await startUnstake(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 2,
+            amountRao: '1',
+            unstakeAll: true,
+            limitPrice: '950000000',
+            password: 'pass',
+        });
+        expect(result.operationId).toBe('op-123');
+    });
+});
+
+describe('startSwapStake', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('returns operationId', async () => {
+        const result = await startSwapStake(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            originNetuid: 1,
+            destinationNetuid: 2,
+            amountRao: '1000000000',
+            limitPrice: '470000000',
+            password: 'pass',
+        });
+        expect(result.operationId).toBe('op-123');
+    });
+});
+
+describe('startTransferStake', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
+            storage === 'TransferToggle' ? true : undefined,
+        );
+    });
+
+    it('rejects a transfer when the origin subnet disables transfers', async () => {
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
+            storage === 'TransferToggle' ? false : undefined,
+        );
+
+        await expect(
+            startTransferStake(mockCtx, {
+                fromAddress: '5Test',
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 1,
+                amountRao: '1000000000',
+                password: 'pass',
+            }),
+        ).rejects.toThrow('Stake transfers are disabled on subnet 1.');
+
+        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
+    });
+
+    it('rejects a cross-subnet transfer when the destination subnet disables transfers', async () => {
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string, keys?: unknown[]) =>
+            storage === 'TransferToggle' ? keys?.[0] !== 2 : undefined,
+        );
+
+        await expect(
+            startTransferStake(mockCtx, {
+                fromAddress: '5Test',
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 2,
+                amountRao: '1000000000',
+                password: 'pass',
+            }),
+        ).rejects.toThrow('Stake transfers are disabled on subnet 2.');
+
+        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
+    });
+
+    it('rejects a proxy route that cannot submit transferStake', async () => {
+        vi.mocked(getProxyFilterData).mockResolvedValueOnce({
+            specVersion: 1,
+            types: [{ name: 'Staking', index: 8, deprecated: false }],
+            filters: [
+                {
+                    proxyType: 'Staking',
+                    mode: 'Allow',
+                    calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: 'moveStake' }],
+                },
+            ],
+        });
+
+        await expect(
+            startTransferStake(mockCtx, {
+                fromAddress: '5Delegate',
+                selectedExecutionRouteId: ROUTE_ID,
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 1,
+                amountRao: '1000000000',
+                password: 'pass',
+            }),
+        ).rejects.toThrow('Proxy type "Staking" cannot execute transferStake.');
+    });
+
+    it('allows same-subnet transfer of locked alpha because the lock follows the stake', async () => {
+        vi.mocked(fetchLockForSubnet).mockResolvedValueOnce({
+            lockedMassRao: '900000000000',
+            conviction: '0',
+            lastUpdate: 1,
+            perpetual: false,
+        });
+
+        const result = await startTransferStake(mockCtx, {
+            fromAddress: '5Test',
+            destinationColdkey: VALID_DESTINATION_COLDKEY,
+            hotkey: VALID_HOTKEY,
+            originNetuid: 1,
+            destinationNetuid: 1,
+            amountRao: '500000000000',
+            password: 'pass',
+        });
+
+        expect(result.operationId).toBe('op-123');
+    });
+
+    it('uses coldkey-wide runtime availability for cross-subnet transfer', async () => {
+        vi.mocked(fetchStakePositions).mockResolvedValueOnce([
+            {
+                netuid: 1,
+                hotkey: VALID_HOTKEY,
+                alphaAmount: 30,
+                taoValue: 30,
+                alphaAmountRao: '30000000000',
+            },
+            {
+                netuid: 1,
+                hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+                alphaAmount: 70,
+                taoValue: 70,
+                alphaAmountRao: '70000000000',
+            },
+        ]);
+        vi.mocked(fetchStakeAvailability).mockResolvedValueOnce({
+            1: { totalRao: '100000000000', lockedRao: '50000000000', availableRao: '50000000000' },
+        });
+
+        const result = await startTransferStake(mockCtx, {
+            fromAddress: '5Test',
+            destinationColdkey: VALID_DESTINATION_COLDKEY,
+            hotkey: VALID_HOTKEY,
+            originNetuid: 1,
+            destinationNetuid: 2,
+            amountRao: '30000000000',
+            password: 'pass',
+        });
+
+        expect(result.operationId).toBe('op-123');
+        expect(fetchStakeAvailability).toHaveBeenCalledWith('wss://test.com', '5Test', { requireRuntime: true });
+    });
+
+    it('rejects transfer that would uncover collateral on the selected hotkey', async () => {
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
+            storage === 'TransferToggle' ? true : storage === 'MinerCollateral' ? { locked: 400000000000n } : undefined,
+        );
+
+        await expect(
+            startTransferStake(mockCtx, {
+                fromAddress: '5Test',
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 1,
+                amountRao: '700000000000',
+                password: 'pass',
+            }),
+        ).rejects.toThrow(
+            'Only 600 α is available on this validator. The remaining stake is reserved for miner collateral.',
+        );
+    });
+
+    it('rejects same-subnet transfer beyond coldkey-wide collateral availability', async () => {
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
+            storage === 'TransferToggle' ? true : storage === 'ColdkeyMinerCollateral' ? 500000000000n : undefined,
+        );
+
+        await expect(
+            startTransferStake(mockCtx, {
+                fromAddress: '5Test',
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 1,
+                amountRao: '700000000000',
+                password: 'pass',
+            }),
+        ).rejects.toThrow(
+            'Only 500 α is available for transfer. The remaining stake is reserved for miner collateral.',
+        );
+    });
+
+    it('rejects cross-subnet transfer beyond runtime availability including collateral', async () => {
+        vi.mocked(fetchStakeAvailability).mockResolvedValueOnce({
+            1: { totalRao: '1000000000000', lockedRao: '0', availableRao: '600000000000' },
+        });
+
+        await expect(
+            startTransferStake(mockCtx, {
+                fromAddress: '5Test',
+                destinationColdkey: VALID_DESTINATION_COLDKEY,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 2,
+                amountRao: '1000000000000',
+                password: 'pass',
+            }),
+        ).rejects.toThrow(
+            'Only 600 α is available for cross-subnet transfer. The remaining stake is locked or reserved for miner collateral.',
+        );
+    });
+
+    it('rejects the staking account encoded with a different SS58 prefix as destination', async () => {
+        const alternatePrefix = encodeAddress(decodeAddress(VALID_DESTINATION_COLDKEY), 43);
+
+        await expect(
+            startTransferStake(mockCtx, {
+                fromAddress: VALID_DESTINATION_COLDKEY,
+                destinationColdkey: alternatePrefix,
+                hotkey: VALID_HOTKEY,
+                originNetuid: 1,
+                destinationNetuid: 1,
+                amountRao: '1000000000',
+                password: 'pass',
+            }),
+        ).rejects.toThrow('Destination coldkey must differ from the staking account.');
+    });
+});
+
+describe('getAlphaPrices', () => {
+    it('returns prices', async () => {
+        const result = await getAlphaPrices(mockCtx);
+        expect(result.prices).toEqual({ '1': 0.5, '2': 1.0 });
+    });
+});
+
+describe('Transfer Stake execution errors', () => {
+    const payload = {
+        fromAddress: '5Test',
+        destinationColdkey: VALID_DESTINATION_COLDKEY,
+        hotkey: VALID_HOTKEY,
+        originNetuid: 1,
+        destinationNetuid: 2,
+        amountRao: '1000000000',
+        password: 'pass',
+        mevShield: true,
+    };
+    const routes = [
+        { name: 'same signer', useRelay: false, relayAddress: undefined, compensateRelayFee: false },
+        { name: 'personal relay', useRelay: true, relayAddress: '5Relay', compensateRelayFee: false },
+        { name: 'external relay', useRelay: true, relayAddress: undefined, compensateRelayFee: false },
+    ];
+    const errors = [
+        ['TransferDisallowed', 'staking:error.transferDisallowed'],
+        ['SubtokenDisabled', 'staking:error.transferSubtokenDisabled'],
+        ['AmountTooLow', 'staking:error.transferAmountTooLow'],
+        ['RootStakeLocked', 'staking:error.transferRootStakeLocked'],
+        ['StakeUnavailable', 'staking:error.transferStakeUnavailable'],
+        ['AccountRejectsLockedAlpha', 'staking:error.transferAccountRejectsLockedAlpha'],
+        ['LockHotkeyMismatch', 'staking:error.transferLockHotkeyMismatch'],
+    ];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockCtx.vault.requireUnlockedState.mockReturnValue({
+            ...defaultUnlockedState,
+            accounts: [
+                ...defaultUnlockedState.accounts,
+                { address: '5Relay', label: 'Relay', signer: { kind: 'software' } },
+            ],
+        });
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
+            storage === 'TransferToggle' ? true : undefined,
+        );
+        vi.mocked(signAndSubmitEncrypted).mockResolvedValue({
+            txHash: '0xwrapper',
+            blockHash: '0xblock',
+            innerTxHash: '0xinner',
+        });
+        vi.mocked(signEncryptAndSubmitViaRelay).mockResolvedValue({
+            innerTxHash: '0xrelayinner',
+            relayResult: { success: true, submissionId: 'relay-submission', blockHash: '0xrelayblock' },
+        });
+        vi.mocked(verifyInnerTransaction).mockReset().mockResolvedValue({ found: true, success: true });
+        vi.mocked(fetchLockForSubnet).mockResolvedValue(null);
+    });
+
+    describe.each(routes)('$name', (route) => {
+        const hashes =
+            route.name === 'external relay'
+                ? { txHash: 'relay-submission', blockHash: '0xrelayblock', innerTxHash: '0xrelayinner' }
+                : { txHash: '0xwrapper', blockHash: '0xblock', innerTxHash: '0xinner' };
+
+        it.each(errors)('maps inner %s and retains wrapper inclusion', async (code, expected) => {
+            const raw = `Chain error: SubtensorModule.${code}`;
+            vi.mocked(verifyInnerTransaction).mockResolvedValueOnce({ found: true, success: false, error: raw });
+            await startTransferStake(mockCtx, { ...payload, ...route });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith('op-123', {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    ...hashes,
+                    viaMevShield: true,
+                    innerError: expected,
+                    finalizationStatus: 'in_block',
+                    error: expected,
+                }),
+            );
+            expect(mockCtx.updateTxOperation).not.toHaveBeenCalledWith(
+                'op-123',
+                expect.objectContaining({ phase: 'done' }),
+            );
+            expect(mockCtx.vault.touchActivity).not.toHaveBeenCalled();
+            expect(invalidateStakePositions).not.toHaveBeenCalled();
+            expect(verifyInnerTransaction).toHaveBeenCalledWith(mockChainHandle, hashes.blockHash, hashes.innerTxHash);
+            expect(errDetail).toHaveBeenCalledWith(expect.objectContaining({ message: raw }));
+            expect(debug).toHaveBeenCalledWith(
+                '[staking]',
+                expect.stringContaining('inner tx verification failed'),
+                expect.anything(),
+            );
+            expect(toLedgerUserError).not.toHaveBeenCalled();
+            if (route.name === 'external relay') {
+                expect(signEncryptAndSubmitViaRelay).toHaveBeenCalledTimes(1);
+                expect(signAndSubmitEncrypted).not.toHaveBeenCalled();
+            } else {
+                expect(signAndSubmitEncrypted).toHaveBeenCalledTimes(1);
+                expect(vi.mocked(signAndSubmitEncrypted).mock.calls[0][5]?.relayAddress).toBe(route.relayAddress);
+                expect(signEncryptAndSubmitViaRelay).not.toHaveBeenCalled();
+            }
+        });
+
+        it.each([
+            [new Error('Verification timed out.'), 'Verification timed out.'],
+            [null, 'Inner transaction failed.'],
+        ])('preserves unknown inner error %j', async (failure, expected) => {
+            vi.mocked(verifyInnerTransaction).mockRejectedValueOnce(failure);
+            await startTransferStake(mockCtx, { ...payload, ...route });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                    'op-123',
+                    expect.objectContaining({
+                        phase: 'error',
+                        ...hashes,
+                        error: expected,
+                        innerError: expected,
+                        finalizationStatus: 'in_block',
+                    }),
+                ),
+            );
+        });
+
+        it('retains success and activity after inner verification', async () => {
+            await startTransferStake(mockCtx, { ...payload, ...route });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                    'op-123',
+                    expect.objectContaining({
+                        phase: 'done',
+                        ...hashes,
+                        viaMevShield: true,
+                        finalizationStatus: 'in_block',
+                        error: undefined,
+                    }),
+                ),
+            );
+            expect(invalidateStakePositions).not.toHaveBeenCalled();
+            expect(mockCtx.vault.touchActivity).toHaveBeenCalledTimes(1);
+            expect(mockCtx.updateTxOperation).not.toHaveBeenCalledWith(
+                'op-123',
+                expect.objectContaining({ phase: 'error' }),
+            );
+        });
+
+        it.each(['stake', 'unstake', 'swap'] as const)('does not remap %s inner errors', async (operation) => {
+            const raw = 'Chain error: SubtensorModule.StakeUnavailable';
+            vi.mocked(verifyInnerTransaction).mockResolvedValueOnce({ found: true, success: false, error: raw });
+            const base = {
+                fromAddress: '5Test',
+                hotkey: VALID_HOTKEY,
+                amountRao: '1000000000',
+                password: 'pass',
+                mevShield: true,
+                ...route,
+            };
+            if (operation === 'stake') await startStake(mockCtx, { ...base, netuid: 1, limitPrice: '1000000000' });
+            else if (operation === 'unstake')
+                await startUnstake(mockCtx, { ...base, netuid: 1, limitPrice: '1000000000' });
+            else await startSwapStake(mockCtx, { ...base, originNetuid: 1, destinationNetuid: 2 });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                    'op-123',
+                    expect.objectContaining({
+                        phase: 'error',
+                        ...hashes,
+                        error: raw,
+                        innerError: raw,
+                        finalizationStatus: 'in_block',
+                    }),
+                ),
+            );
+        });
+
+        it('maps Ledger wrapper failures after the existing device normalization', async () => {
+            mockCtx.createAdapterFromUnlockedState.mockReturnValueOnce({
+                signerKind: 'ledger',
+                isHardware: true,
+                signingTimeoutMs: 120000,
+            });
+            const failure = new Error('device failure');
+            vi.mocked(toLedgerUserError).mockReturnValueOnce(new Error('AmountTooLow'));
+            if (route.name === 'external relay') vi.mocked(signEncryptAndSubmitViaRelay).mockRejectedValueOnce(failure);
+            else vi.mocked(signAndSubmitEncrypted).mockRejectedValueOnce(failure);
+            await startTransferStake(mockCtx, { ...payload, ...route });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith('op-123', {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    finalizationStatus: 'failed',
+                    error: 'staking:error.transferAmountTooLow',
+                }),
+            );
+            expect(toLedgerUserError).toHaveBeenCalledWith(failure);
+            expect(verifyInnerTransaction).not.toHaveBeenCalled();
+        });
+
+        it('keeps wrapper submission failures in the outer handler', async () => {
+            const failure = new Error('Wrapper submission failed.');
+            if (route.name === 'external relay') vi.mocked(signEncryptAndSubmitViaRelay).mockRejectedValueOnce(failure);
+            else vi.mocked(signAndSubmitEncrypted).mockRejectedValueOnce(failure);
+            await startTransferStake(mockCtx, { ...payload, ...route });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith('op-123', {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    finalizationStatus: 'failed',
+                    error: failure.message,
+                }),
+            );
+            expect(verifyInnerTransaction).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('standard transfer verification', () => {
+        const inclusion = { txHash: '0xtransfer', blockHash: '0xblock', blockNumber: '123' };
+
+        beforeEach(() => {
+            vi.mocked(signAndSendExtrinsic).mockResolvedValue(inclusion);
+        });
+
+        it('marks done only after verifying the exact included transfer', async () => {
+            await startTransferStake(mockCtx, { ...payload, mevShield: false });
+            await vi.waitFor(() => expect(mockCtx.vault.touchActivity).toHaveBeenCalledTimes(1));
+            expect(verifyInnerTransaction).toHaveBeenCalledExactlyOnceWith(mockChainHandle, '0xblock', '0xtransfer');
+            expect(mockCtx.updateTxOperation).toHaveBeenCalledExactlyOnceWith('op-123', {
+                phase: 'done',
+                deadlineAt: undefined,
+                ...inclusion,
+                message: expect.any(String),
+                finalizationStatus: 'in_block',
+                error: undefined,
+            });
+            expect(signAndSendExtrinsic).toHaveBeenCalledTimes(1);
+            expect(invalidateStakePositions).toHaveBeenCalledExactlyOnceWith('5Test', 'wss://test.com');
+            expect(vi.mocked(invalidateStakePositions).mock.invocationCallOrder[0]).toBeLessThan(
+                mockCtx.updateTxOperation.mock.invocationCallOrder[0],
+            );
+        });
+
+        it('waits for verification and invalidates the captured network even after selection changes', async () => {
+            let resolveVerification!: (value: { found: boolean; success: boolean }) => void;
+            vi.mocked(verifyInnerTransaction).mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveVerification = resolve;
+                }),
+            );
+            await startTransferStake(mockCtx, { ...payload, mevShield: false });
+            await vi.waitFor(() => expect(verifyInnerTransaction).toHaveBeenCalledTimes(1));
+            expect(invalidateStakePositions).not.toHaveBeenCalled();
+            expect(mockCtx.updateTxOperation).not.toHaveBeenCalled();
+            mockCtx.vault.requireUnlockedState.mockReturnValue({
+                ...defaultUnlockedState,
+                network: { ...defaultUnlockedState.network, rpcEndpoint: 'wss://other' },
+            });
+            resolveVerification({ found: true, success: true });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                    'op-123',
+                    expect.objectContaining({ phase: 'done' }),
+                ),
+            );
+            expect(invalidateStakePositions).toHaveBeenCalledExactlyOnceWith('5Test', 'wss://test.com');
+        });
+
+        it.each(errors)('retains inclusion and maps verified %s', async (code, expected) => {
+            vi.mocked(verifyInnerTransaction).mockResolvedValueOnce({
+                found: true,
+                success: false,
+                error: `SubtensorModule.${code}`,
+            });
+            await startTransferStake(mockCtx, { ...payload, mevShield: false });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledExactlyOnceWith('op-123', {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    ...inclusion,
+                    finalizationStatus: 'failed',
+                    error: expected,
+                }),
+            );
+            expect(mockCtx.vault.touchActivity).not.toHaveBeenCalled();
+            expect(invalidateStakePositions).not.toHaveBeenCalled();
+            expect(signAndSendExtrinsic).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            {
+                name: 'read failure',
+                verdict: { found: false, success: false, error: 'RPC unavailable' },
+                status: 'submitted',
+            },
+            { name: 'missing transaction', verdict: { found: false, success: false }, status: 'submitted' },
+            { name: 'missing success event', verdict: { found: true, success: false }, status: 'in_block' },
+        ])('keeps $name unknown without resending or reporting failure', async ({ verdict, status }) => {
+            vi.mocked(verifyInnerTransaction).mockResolvedValueOnce(verdict);
+            await startTransferStake(mockCtx, { ...payload, mevShield: false });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledExactlyOnceWith('op-123', {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    ...inclusion,
+                    finalizationStatus: status,
+                    error: 'staking:error.transferVerificationUnknown',
+                }),
+            );
+            expect(mockCtx.vault.touchActivity).not.toHaveBeenCalled();
+            expect(invalidateStakePositions).not.toHaveBeenCalled();
+            expect(signAndSendExtrinsic).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps a missing inclusion block unknown without attempting verification', async () => {
+            vi.mocked(signAndSendExtrinsic).mockResolvedValueOnce({ txHash: inclusion.txHash });
+            await startTransferStake(mockCtx, { ...payload, mevShield: false });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledExactlyOnceWith('op-123', {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    txHash: inclusion.txHash,
+                    blockHash: undefined,
+                    blockNumber: undefined,
+                    finalizationStatus: 'submitted',
+                    error: 'staking:error.transferVerificationUnknown',
+                }),
+            );
+            expect(verifyInnerTransaction).not.toHaveBeenCalled();
+            expect(mockCtx.vault.touchActivity).not.toHaveBeenCalled();
+            expect(invalidateStakePositions).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            { delay: 0, mevShield: false, outcome: 'success' },
+            { delay: 0, mevShield: false, outcome: 'unknown' },
+            { delay: 5, mevShield: false, outcome: 'success' },
+            { delay: 5, mevShield: true, outcome: 'success' },
+            { delay: 5, mevShield: false, outcome: 'unknown' },
+            { delay: 5, mevShield: true, outcome: 'unknown' },
+            { delay: 5, mevShield: true, outcome: 'failed' },
+            { delay: 5, mevShield: true, outcome: 'persist failure' },
+        ])('preserves proxy delay=$delay future MEV=$mevShield on $outcome', async ({ delay, mevShield, outcome }) => {
+            mockCtx.vault.requireUnlockedState.mockReturnValue({
+                ...defaultUnlockedState,
+                proxyRelationships: defaultUnlockedState.proxyRelationships.map((route: any) => ({ ...route, delay })),
+            });
+            vi.mocked(verifyInnerTransaction).mockResolvedValueOnce(
+                outcome === 'success'
+                    ? { found: true, success: true }
+                    : outcome === 'failed'
+                      ? { found: true, success: false, error: 'AmountTooLow' }
+                      : { found: false, success: false, error: 'RPC unavailable' },
+            );
+            if (outcome === 'persist failure')
+                vi.mocked(persistAnnouncementFromApproval).mockRejectedValueOnce(new Error('storage unavailable'));
+            await startTransferStake(mockCtx, {
+                ...payload,
+                fromAddress: '5Delegate',
+                selectedExecutionRouteId: ROUTE_ID,
+                mevShield,
+            });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledExactlyOnceWith(
+                    'op-123',
+                    expect.objectContaining({
+                        phase: outcome === 'success' ? 'done' : 'error',
+                        ...inclusion,
+                        finalizationStatus:
+                            outcome === 'success' ? 'in_block' : outcome === 'failed' ? 'failed' : 'submitted',
+                        error:
+                            outcome === 'success'
+                                ? undefined
+                                : outcome === 'failed'
+                                  ? 'staking:error.transferAmountTooLow'
+                                  : 'staking:error.transferVerificationUnknown',
+                    }),
+                ),
+            );
+            expect(signAndSendExtrinsic).toHaveBeenCalledTimes(1);
+            expect(verifyInnerTransaction).toHaveBeenCalledExactlyOnceWith(
+                mockChainHandle,
+                inclusion.blockHash,
+                inclusion.txHash,
+            );
+            expect(signAndSubmitEncrypted).not.toHaveBeenCalled();
+            expect(signEncryptAndSubmitViaRelay).not.toHaveBeenCalled();
+            if (delay === 0 && outcome === 'success') {
+                expect(invalidateStakePositions).toHaveBeenCalledExactlyOnceWith('5Real', 'wss://test.com');
+                expect(vi.mocked(invalidateStakePositions).mock.invocationCallOrder[0]).toBeLessThan(
+                    mockCtx.updateTxOperation.mock.invocationCallOrder[0],
+                );
+            } else expect(invalidateStakePositions).not.toHaveBeenCalled();
+            if (delay > 0 && outcome !== 'failed') {
+                expect(persistAnnouncementFromApproval).toHaveBeenCalledExactlyOnceWith(mockCtx, 'wss://test.com', {
+                    callDataHex: '0x0501',
+                    callHash: expect.stringMatching(/^0x[0-9a-f]{64}$/),
+                    delay,
+                    realAddress: '5Real',
+                    delegateAddress: '5Delegate',
+                    proxyType: 'Staking',
+                    mevShield: mevShield || undefined,
+                });
+            } else expect(persistAnnouncementFromApproval).not.toHaveBeenCalled();
+            if (outcome === 'persist failure')
+                expect(debug).toHaveBeenCalledWith(
+                    '[staking]',
+                    'persist uncertain transfer announcement failed',
+                    expect.anything(),
+                );
+        });
+
+        it.each(['stake', 'unstake', 'swap'] as const)(
+            'does not add verification to standard %s',
+            async (operation) => {
+                const base = {
+                    fromAddress: '5Test',
+                    hotkey: VALID_HOTKEY,
+                    amountRao: '1000000000',
+                    password: 'pass',
+                    mevShield: false,
+                };
+                if (operation === 'stake') await startStake(mockCtx, { ...base, netuid: 1 });
+                else if (operation === 'unstake') await startUnstake(mockCtx, { ...base, netuid: 1 });
+                else await startSwapStake(mockCtx, { ...base, originNetuid: 1, destinationNetuid: 2 });
+                await vi.waitFor(() => expect(mockCtx.vault.touchActivity).toHaveBeenCalledTimes(1));
+                expect(invalidateStakePositions).not.toHaveBeenCalled();
+                expect(verifyInnerTransaction).not.toHaveBeenCalled();
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                    'op-123',
+                    expect.objectContaining({ phase: 'done' }),
+                );
+            },
+        );
+    });
+
+    describe.each([
+        { name: 'same-subnet', destinationNetuid: 1, amountRao: '500000000000', prefix: '' },
+        {
+            name: 'cross-subnet',
+            destinationNetuid: 2,
+            amountRao: '1000000000',
+            prefix: 'Chain error: SubtensorModule.',
+        },
+    ])('standard $name errors', ({ destinationNetuid, amountRao, prefix }) => {
+        it.each(errors)('maps %s through the same transfer mapping', async (code, expected) => {
+            vi.mocked(signAndSendExtrinsic).mockRejectedValueOnce(new Error(`${prefix}${code}`));
+            await startTransferStake(mockCtx, { ...payload, destinationNetuid, amountRao, mevShield: false });
+            await vi.waitFor(() =>
+                expect(mockCtx.updateTxOperation).toHaveBeenCalledWith('op-123', {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    finalizationStatus: 'failed',
+                    error: expected,
+                }),
+            );
+            expect(verifyInnerTransaction).not.toHaveBeenCalled();
+        });
+    });
+
+    it('preserves standard non-transfer StakeUnavailable handling', async () => {
+        vi.mocked(signAndSendExtrinsic).mockRejectedValueOnce(new Error('StakeUnavailable'));
+        await startUnstake(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 1,
+            limitPrice: '1000000000',
+            amountRao: '1000000000',
+            password: 'pass',
+        });
+        await vi.waitFor(() =>
+            expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                'op-123',
+                expect.objectContaining({
+                    phase: 'error',
+                    finalizationStatus: 'failed',
+                    error: 'Stake is locked and cannot be unstaked. Check lock details on the position.',
+                }),
+            ),
+        );
+    });
+
+    it('preserves mapping priority when an error contains multiple known codes', async () => {
+        vi.mocked(signAndSendExtrinsic).mockRejectedValueOnce(
+            new Error(
+                errors
+                    .map(([code]) => code)
+                    .reverse()
+                    .join(' '),
+            ),
+        );
+        await startTransferStake(mockCtx, { ...payload, mevShield: false });
+        await vi.waitFor(() =>
+            expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                'op-123',
+                expect.objectContaining({
+                    phase: 'error',
+                    error: 'staking:error.transferDisallowed',
+                }),
+            ),
+        );
+    });
+
+    it('preserves HTTP relay rejection without attempting inner verification', async () => {
+        vi.mocked(signEncryptAndSubmitViaRelay).mockResolvedValueOnce({
+            innerTxHash: '0xinner',
+            relayResult: { success: false, error: 'Relay rejected submission.' },
+        });
+        await startTransferStake(mockCtx, { ...payload, useRelay: true });
+        await vi.waitFor(() =>
+            expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                'op-123',
+                expect.objectContaining({
+                    phase: 'error',
+                    finalizationStatus: 'failed',
+                    error: 'Relay rejected submission.',
+                }),
+            ),
+        );
+        expect(verifyInnerTransaction).not.toHaveBeenCalled();
+    });
+});

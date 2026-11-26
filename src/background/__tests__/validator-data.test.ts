@@ -1,0 +1,311 @@
+/**
+ * Unit tests for validator-data (ChainHandle-based implementation).
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockRuntimeCall = vi.fn();
+const mockGetStorage = vi.fn();
+
+const { mockChainHandle } = vi.hoisted(() => {
+    const ch: any = {
+        getStorage: vi.fn(),
+        runtimeCall: vi.fn(),
+        endpoint: 'wss://test',
+    };
+    return { mockChainHandle: ch };
+});
+
+vi.mock('../chain', () => ({
+    getChainHandle: vi.fn(() => Promise.resolve(mockChainHandle)),
+}));
+
+vi.mock('../chain/pallets', () => ({
+    PALLETS: { SubtensorModule: 'SubtensorModule' },
+    STORAGE: {
+        SubtensorModule: {
+            Owner: 'Owner',
+            IdentitiesV2: 'IdentitiesV2',
+        },
+    },
+    RUNTIME_APIS: { SubnetInfoRuntimeApi: 'SubnetInfoRuntimeApi' },
+    RUNTIME_API_METHODS: {
+        SubnetInfoRuntimeApi: { getSelectiveMechagraph: 'get_selective_mechagraph' },
+    },
+}));
+
+vi.mock('../../shared/logger', () => ({
+    debug: vi.fn(),
+    errDetail: (e: unknown) => String(e),
+}));
+
+describe('fetchSubnetValidators', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.resetModules();
+        mockChainHandle.runtimeCall = mockRuntimeCall;
+        mockChainHandle.getStorage = mockGetStorage;
+    });
+
+    it('returns validator hotkeys mapped from UIDs', async () => {
+        mockRuntimeCall.mockResolvedValue({
+            hotkeys: ['5HotA', '5HotB', '5HotC', '5HotD'],
+            validators: [0, 2],
+        });
+
+        const { fetchSubnetValidators, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        const result = await fetchSubnetValidators(1, 'wss://test');
+        expect(result).toEqual(['5HotA', '5HotC']);
+        expect(mockRuntimeCall).toHaveBeenCalledWith('SubnetInfoRuntimeApi', 'get_selective_mechagraph', [
+            1,
+            0,
+            [52, 72],
+        ]);
+    });
+
+    it('returns empty when result is null', async () => {
+        mockRuntimeCall.mockResolvedValue(null);
+
+        const { fetchSubnetValidators, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        const result = await fetchSubnetValidators(1, 'wss://test');
+        expect(result).toEqual([]);
+    });
+
+    it('filters out-of-bounds UIDs', async () => {
+        mockRuntimeCall.mockResolvedValue({
+            hotkeys: ['5HotA', '5HotB'],
+            validators: [0, 5, -1, 1],
+        });
+
+        const { fetchSubnetValidators, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        const result = await fetchSubnetValidators(1, 'wss://test');
+        expect(result).toEqual(['5HotA', '5HotB']);
+    });
+
+    it('uses cache on second call', async () => {
+        mockRuntimeCall.mockResolvedValue({
+            hotkeys: ['5HotA'],
+            validators: [0],
+        });
+
+        const { fetchSubnetValidators, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        await fetchSubnetValidators(1, 'wss://test');
+        await fetchSubnetValidators(1, 'wss://test');
+        expect(mockRuntimeCall).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws when runtime call fails', async () => {
+        mockRuntimeCall.mockRejectedValue(new Error('runtime unavailable'));
+
+        const { fetchSubnetValidators, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        await expect(fetchSubnetValidators(1, 'wss://test')).rejects.toThrow('unavailable');
+    });
+});
+
+describe('getValidatorNames', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.resetModules();
+        mockChainHandle.runtimeCall = mockRuntimeCall;
+        mockChainHandle.getStorage = mockGetStorage;
+    });
+
+    it('resolves names via owner → identitiesV2', async () => {
+        mockGetStorage.mockImplementation(async (_pallet: string, entry: string, keys: unknown[]) => {
+            const key = String(keys[0]);
+            if (entry === 'Owner') {
+                const ownerMap: Record<string, string> = { '5HotA': '5Cold1', '5HotB': '5Cold2' };
+                return ownerMap[key] ?? '';
+            }
+            if (entry === 'IdentitiesV2') {
+                const idMap: Record<string, Record<string, unknown>> = {
+                    '5Cold1': { name: 'Alice' },
+                    '5Cold2': { name: '0x426f62' },
+                };
+                return idMap[key] ?? null;
+            }
+            return null;
+        });
+
+        const { getValidatorNames, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        const names = await getValidatorNames(['5HotA', '5HotB'], 'wss://test');
+        expect(names['5HotA']).toBe('Alice');
+        expect(names['5HotB']).toBe('Bob');
+    });
+
+    it('returns empty string for empty identities', async () => {
+        mockGetStorage.mockImplementation(async (_pallet: string, entry: string, keys: unknown[]) => {
+            if (entry === 'Owner') return '5Cold1';
+            if (entry === 'IdentitiesV2') return null;
+            return null;
+        });
+
+        const { getValidatorNames, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        const names = await getValidatorNames(['5HotA'], 'wss://test');
+        expect(names['5HotA']).toBe('');
+    });
+
+    it('returns empty for empty input', async () => {
+        const { getValidatorNames } = await import('../validator-data');
+        const names = await getValidatorNames([], 'wss://test');
+        expect(names).toEqual({});
+    });
+
+    it('handles RPC error gracefully', async () => {
+        mockGetStorage.mockRejectedValue(new Error('Connection lost'));
+
+        const { getValidatorNames, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        const names = await getValidatorNames(['5HotA'], 'wss://test');
+        expect(names['5HotA']).toBe('');
+    });
+});
+
+describe('getHotkeyOwners', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.resetModules();
+        mockChainHandle.runtimeCall = mockRuntimeCall;
+        mockChainHandle.getStorage = mockGetStorage;
+    });
+
+    it('maps each hotkey to its owning coldkey via getStorage', async () => {
+        mockGetStorage.mockImplementation(async (_pallet: string, _entry: string, keys: unknown[]) => {
+            const map: Record<string, string> = { '5HotA': '5Cold1', '5HotB': '5Cold2' };
+            return map[String(keys[0])] ?? '';
+        });
+
+        const { getHotkeyOwners } = await import('../validator-data');
+        const owners = await getHotkeyOwners(['5HotA', '5HotB'], 'wss://test');
+        expect(mockGetStorage).toHaveBeenCalledWith('SubtensorModule', 'Owner', ['5HotA']);
+        expect(mockGetStorage).toHaveBeenCalledWith('SubtensorModule', 'Owner', ['5HotB']);
+        expect(owners).toEqual({ '5HotA': '5Cold1', '5HotB': '5Cold2' });
+    });
+
+    it('deduplicates hotkeys before querying', async () => {
+        mockGetStorage.mockResolvedValue('5Cold1');
+
+        const { getHotkeyOwners } = await import('../validator-data');
+        const owners = await getHotkeyOwners(['5HotA', '5HotA'], 'wss://test');
+        expect(mockGetStorage).toHaveBeenCalledTimes(1);
+        expect(owners).toEqual({ '5HotA': '5Cold1' });
+    });
+
+    it('returns empty for empty input without querying', async () => {
+        const { getHotkeyOwners } = await import('../validator-data');
+        const owners = await getHotkeyOwners([], 'wss://test');
+        expect(owners).toEqual({});
+        expect(mockGetStorage).not.toHaveBeenCalled();
+    });
+
+    it('handles RPC error gracefully', async () => {
+        mockGetStorage.mockRejectedValue(new Error('Connection lost'));
+
+        const { getHotkeyOwners } = await import('../validator-data');
+        const owners = await getHotkeyOwners(['5HotA'], 'wss://test');
+        expect(owners['5HotA']).toBe('');
+    });
+});
+
+describe('getColdkeyNames', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.resetModules();
+        mockChainHandle.getStorage = mockGetStorage;
+    });
+
+    it('resolves coldkey identity directly and shares the validator owner identity cache', async () => {
+        mockGetStorage.mockImplementation(async (_pallet: string, entry: string) =>
+            entry === 'Owner' ? '5Cold1' : { name: '0x416c696365' },
+        );
+        const { getValidatorNames, getColdkeyNames } = await import('../validator-data');
+        expect(await getValidatorNames(['5HotA'], 'wss://test')).toEqual({ '5HotA': 'Alice' });
+        mockGetStorage.mockClear();
+        expect(await getColdkeyNames(['5Cold1'], 'wss://test')).toEqual({ '5Cold1': 'Alice' });
+        expect(mockGetStorage).not.toHaveBeenCalled();
+    });
+
+    it('does not resolve a coldkey through Owner or substitute a validator name', async () => {
+        mockGetStorage.mockResolvedValue(null);
+        const { getColdkeyNames } = await import('../validator-data');
+        expect(await getColdkeyNames(['5Cold1'], 'wss://test')).toEqual({ '5Cold1': '' });
+        expect(mockGetStorage).toHaveBeenCalledExactlyOnceWith('SubtensorModule', 'IdentitiesV2', ['5Cold1']);
+    });
+
+    it('isolates identities by endpoint, expires them and clears them with validator caches', async () => {
+        const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+        try {
+            mockGetStorage.mockResolvedValue({ name: 'Alice' });
+            const { getColdkeyNames, clearValidatorCache } = await import('../validator-data');
+            const { VALIDATOR_NAME_CACHE_TTL_MS } = await import('../../shared/constants');
+            await getColdkeyNames(['5Cold1'], 'wss://a');
+            mockGetStorage.mockResolvedValue({ name: 'Bob' });
+            expect(await getColdkeyNames(['5Cold1'], 'wss://b')).toEqual({ '5Cold1': 'Bob' });
+            expect(await getColdkeyNames(['5Cold1'], 'wss://a')).toEqual({ '5Cold1': 'Alice' });
+            now.mockReturnValue(1_000_000 + VALIDATOR_NAME_CACHE_TTL_MS);
+            expect(await getColdkeyNames(['5Cold1'], 'wss://a')).toEqual({ '5Cold1': 'Bob' });
+            clearValidatorCache();
+            mockGetStorage.mockClear();
+            await getColdkeyNames(['5Cold1'], 'wss://a');
+            expect(mockGetStorage).toHaveBeenCalledTimes(1);
+        } finally {
+            now.mockRestore();
+        }
+    });
+
+    it('shares cached identity across SS58 prefixes', async () => {
+        const { encodeAddress } = await import('@polkadot/util-crypto');
+        const key = new Uint8Array(32).fill(11);
+        const first = encodeAddress(key, 42);
+        const alternate = encodeAddress(key, 0);
+        mockGetStorage.mockResolvedValue({ name: 'Alice' });
+        const { getColdkeyNames } = await import('../validator-data');
+        expect(await getColdkeyNames([first, alternate, first], 'wss://test')).toEqual({
+            [first]: 'Alice',
+            [alternate]: 'Alice',
+        });
+        expect(await getColdkeyNames([alternate], 'wss://test')).toEqual({ [alternate]: 'Alice' });
+        expect(mockGetStorage).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        [null, ''],
+        [{}, ''],
+        [{ name: 'Alice' }, 'Alice'],
+        [{ name: '0x416c696365' }, 'Alice'],
+        [{ name: [65, 108, 105, 99, 101] }, 'Alice'],
+    ])('decodes coldkey identity %j', async (identity, name) => {
+        mockGetStorage.mockResolvedValue(identity);
+        const { getColdkeyNames } = await import('../validator-data');
+        expect(await getColdkeyNames(['5Cold1'], 'wss://test')).toEqual({ '5Cold1': name });
+    });
+
+    it('does not cache RPC failures', async () => {
+        const { getColdkeyNames } = await import('../validator-data');
+        expect(await getColdkeyNames([], 'wss://test')).toEqual({});
+        mockGetStorage.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ name: 'Alice' });
+        await expect(getColdkeyNames(['5Cold1'], 'wss://test')).rejects.toThrow('offline');
+        expect(await getColdkeyNames(['5Cold1'], 'wss://test')).toEqual({ '5Cold1': 'Alice' });
+    });
+    it('keeps 64 concurrent endpoint identities isolated when storage resolves in reverse order', async () => {
+        const pending: ((value: { name: string }) => void)[] = [];
+        mockGetStorage.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+        const { getColdkeyNames } = await import('../validator-data');
+        const requests = Array.from({ length: 64 }, (_, i) => getColdkeyNames(['5Cold1'], `wss://network-${i}`));
+        await vi.waitFor(() => expect(pending).toHaveLength(64));
+        for (let i = pending.length - 1; i >= 0; i--) pending[i]({ name: `Name ${i}` });
+        const results = await Promise.all(requests);
+        mockGetStorage.mockClear();
+        for (let i = 0; i < requests.length; i++) {
+            expect(results[i]).toEqual({ '5Cold1': `Name ${i}` });
+            expect(await getColdkeyNames(['5Cold1'], `wss://network-${i}`)).toEqual(results[i]);
+        }
+        expect(mockGetStorage).not.toHaveBeenCalled();
+    });
+});

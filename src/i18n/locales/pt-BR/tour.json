@@ -1,0 +1,117 @@
+{
+    "common": {
+        "skip": "Pular",
+        "start": "Começar",
+        "back": "Voltar",
+        "next": "Avançar",
+        "done": "Concluir",
+        "close": "Fechar tours guiados"
+    },
+    "firstLaunch": {
+        "intro": {
+            "title": "Boas-vindas ao TAOApp Wallet",
+            "body": "Configure sua carteira, conecte assinadores e comece"
+        },
+        "preferences": {
+            "title": "Ajuste a visualização da carteira",
+            "body": "Altere aqui o modo, o tema ou o idioma. Recomendamos o painel lateral: mais espaço, tamanho ajustável e aprovações com passkey ou impressão digital mais fluidas."
+        },
+        "create": {
+            "title": "Crie sua conta",
+            "body": "Comece aqui para gerar uma conta nova neste dispositivo. Sua frase de recuperação fica sob seu controle."
+        },
+        "import": {
+            "title": "Importe uma conta existente",
+            "body": "Use esta opção se você já tem uma frase de recuperação, segredo hex, Ledger ou outra fonte de conta."
+        },
+        "external": {
+            "title": "Conecte assinadores externos",
+            "body": "Ledger e Polkadot Vault permitem assinar sem inserir a chave privada diretamente na carteira."
+        },
+        "restore": {
+            "title": "Restaure um backup",
+            "body": "Use um arquivo de backup quando quiser recuperar uma configuração do TAOApp Wallet exportada anteriormente."
+        }
+    },
+    "homeFirstAccount": {
+        "controls": {
+            "title": "Controles da carteira",
+            "body": {
+                "software": "A linha superior mostra a rede, a conta ativa e Quick Controls. Use para trocar de conta ou ajustar a carteira rapidamente.",
+                "details": "A linha superior mostra a rede, a conta ativa e Quick Controls. O badge da conta abre detalhes com mais opções de gerenciamento.",
+                "ledger": "A linha superior mostra a rede, a conta ativa e Quick Controls. O badge Ledger abre detalhes para gerenciamento da hardware wallet.",
+                "vault": "A linha superior mostra a rede, a conta ativa e Quick Controls. O badge Polkadot Vault abre detalhes para gerenciamento do signer offline.",
+                "multisig": "A linha superior mostra a rede, a conta ativa e Quick Controls. O badge multisig abre detalhes de signatários e threshold.",
+                "proxy": "A linha superior mostra a rede, a conta ativa e Quick Controls. O badge proxy abre detalhes de relações proxy e controles."
+            }
+        },
+        "balance": {
+            "title": "Seu saldo",
+            "body": "O saldo total aparece aqui. Toque no sufixo TAO ou fiat para alternar a forma de exibição do valor."
+        },
+        "actions": {
+            "title": "Ações principais",
+            "body": {
+                "default": "Use estas ações para trocar, enviar, receber ou gerenciar locked stake na conta selecionada.",
+                "limited": "As ações disponíveis dependem do tipo de conta. Contas watch-only ou restritas podem receber e revisar saldos, mas ações de assinatura ficam desativadas."
+            }
+        },
+        "overview": {
+            "title": "Visão da conta",
+            "body": {
+                "base": "Available TAO e Staked positions levam direto às telas de fundos e staking.",
+                "withDetails": "Available TAO e Staked positions abrem fundos e staking. Account details abre opções extras de gerenciamento para este tipo de conta."
+            }
+        },
+        "navigation": {
+            "title": "Navegue pela carteira",
+            "body": "Use a navegação inferior para Wallet, Discover, Pending e Settings. Pending mostra approvals e solicitações importantes."
+        },
+        "savant": {
+            "title": "Pergunte ao Savant AI",
+            "body": "Savant ajuda a entender subnets, staking, atividade e termos da Bittensor sem sair da carteira."
+        }
+    },
+    "discover": {
+        "overview": {
+            "title": "Descobrir subnets",
+            "body": "Compare preços, atividade e emissões das subnets em um só lugar."
+        }
+    },
+    "pending": {
+        "overview": {
+            "title": "Revisar atividade pendente",
+            "body": "Acompanhe anúncios de proxy com atraso e operações multisig que ainda precisam de atenção."
+        }
+    },
+    "settings": {
+        "overview": {
+            "title": "Configurações da carteira",
+            "body": "Gerencie contas, segurança, aparência, preferências de rede e opções avançadas."
+        },
+        "reference": {
+            "title": "Tours guiados",
+            "body": "Repita um tour sempre que precisar de uma revisão rápida."
+        }
+    },
+    "reference": {
+        "title": "Tours guiados",
+        "subtitle": "Escolha uma tela da carteira para revisar.",
+        "home": {
+            "label": "Carteira",
+            "description": "Revise saldos, controles de conta, ações e navegação."
+        },
+        "discover": {
+            "label": "Descobrir",
+            "description": "Revise a busca de subnets, filtros e dados de mercado."
+        },
+        "pending": {
+            "label": "Pendentes",
+            "description": "Revise anúncios e operações multisig."
+        },
+        "settings": {
+            "label": "Ajustes",
+            "description": "Revise as preferências da carteira e as opções de segurança."
+        }
+    }
+}

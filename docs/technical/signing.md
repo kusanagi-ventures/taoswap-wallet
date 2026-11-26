@@ -1,0 +1,252 @@
+---
+title: 'Signing implementation'
+description: 'Understand signer adapters, proxy and multisig wrapping, authority checks, and verified submission outcomes.'
+---
+
+# Signing
+
+This document explains how signing works inside the extension: adapters, wrapping rules, and timeouts. The dApp-visible API is summarized in [dApp integration](dapp-integration.md).
+
+## Signing adapters
+
+Adapter selection depends on account type.
+
+### Software adapter
+
+For legacy software accounts, `src/background/signing/software.ts` uses
+`buildSigningKey` / `signPayloadWithKey` from `src/domain/accounts.ts`. Request-owned
+sensitive buffers are cleared after use. When `withSignedTransaction` is requested,
+`buildSignedExtrinsic` in `src/background/signing/build-extrinsic.ts` assembles the
+legacy extrinsic; versioned SDK results already contain the complete extrinsic.
+
+The software adapter also accepts a prepared `PreparedCryptoContext` for the eight
+SDK authorization profiles. The SDK is a bundled, lazy WASM instance;
+keys are derived and freed per request. The context supplies finalized authority
+and a vault-session validity check. It is not selected from dApp-supplied fields.
+Account recovery and chain-state integration must supply that context before a
+new profile can be exposed as usable. The key-type selector offers a profile only
+when `requireCryptoNetworkProfiles` accepts it at the active network's finalized
+block, the same check signing uses; while unknown or unreachable it offers only
+sr25519 and ed25519.
+
+Versioned transaction results preserve `id`, require `withSignedTransaction: true`
+for the actual signer, and carry `signature`, `signedTransaction` and
+`signatureFormat` (`subtensor-authorization-v1` or `subtensor-authorization-v2`).
+Versioned raw results carry `id`, `signature`, `genesisHash` and `signatureFormat`
+(`subtensor-hashed-message-v1`). PQ profiles reject arbitrary-message requests; all eight
+profiles support transaction authorization. Hashed-message
+genesis identifies verification state; its envelope does not cryptographically
+bind genesis. Legacy responses retain their existing shape.
+
+### Ledger adapter
+
+`LedgerSignerAdapter` is exported from `src/background/ledger/adapter.ts` and wired through `src/background/signing/engine-papi.ts`. Signing opens `src/ui/ledger-auth/`, enriches the payload for the device display, and waits for user confirmation. A complete `signedTransaction` is returned when the request sets `withSignedTransaction`.
+
+### Dev adapter
+
+`src/background/signing/dev.ts` uses `DEV_ACCOUNTS` and related helpers in `src/shared/constants.ts` (well-known Substrate dev keys). No mnemonic is stored for those accounts.
+
+### QR signer adapter (Polkadot Vault)
+
+`QrSignerAdapter` in `src/background/qr-signer/adapter.ts` handles air-gapped signing. Unlike other adapters, it holds no private key. Instead, `signPayload` encodes the extrinsic into a UOS payload (`src/background/qr-signer/uos.ts`) and blocks until the UI scans the signed QR code and calls `submitSignature`. The UI flow is driven by `useQrSigningFlow` (`src/ui/lib/useQrSigningFlow.ts`) and `QrSigningFlow` (`src/ui/components/QrSigningFlow.tsx`).
+
+Vault v7 mode (`src/shared/vault-settings.ts`) controls whether the payload includes a Merkle proof (`CMD_SIGN_TX_WITH_PROOF`). Legacy mode falls back to `CMD_SIGN_TX` or `CMD_SIGN_TX_HASH` when the method exceeds `QR_HASH_THRESHOLD` (5000 bytes).
+
+Camera authorization happens in a standalone tab (`src/ui/vault-scan/`) that grants `getUserMedia` permission to the extension origin.
+
+## Proxy wrapping
+
+Proxy routing is implemented in `src/background/proxy-chain.ts`.
+
+A dApp's top-level `MevShield.submit_encrypted` request must remain top-level.
+The approval controller rejects any resolved proxy, announcement, or multisig route
+for that request before wrapping or signing: Subtensor's shielded-transaction
+decoder does not recognize a carrier nested inside another call. Direct signing
+keeps the original carrier unchanged. This check does not recursively classify
+calls already wrapped by the dApp, or change wallet-initiated MEV construction.
+
+### Direct proxy (`proxy.proxy`)
+
+When delay is zero, the wallet wraps the inner call with `proxy.proxy(real, forceProxyType, call)` so the delegate signs the outer extrinsic.
+
+### Delayed proxy (`proxy.announce`)
+
+Non-zero delay uses `proxy.announce(real, callHash)` to register intent on-chain. After the delay in blocks, execution continues via `proxy.proxyAnnounced`. The wallet surfaces these operations in the Pending UI; see [Pending operations](../pending-operations.md).
+
+`buildProxyCallDataOrAnnounce` in `src/background/proxy-chain.ts` centralizes the announce versus direct decision.
+
+### Proxy-pallet calls
+
+A call that targets the proxy pallet is wrapped like any other call. Only `proxy.proxy` and
+`proxy.proxyAnnounced` carry an inner call of their own; `isProxyWrapperCall`
+(`src/background/chain/wrapper-calls.ts`) is the single source of truth for that distinction.
+
+When the request already is one of those two wrappers, the wallet suppresses the **optional** routes —
+executing via a delegate, or acting on behalf of another account — because the request can be signed
+directly and another wrapper would only be an extra choice. **Mandatory** routes are never suppressed:
+a pure proxy or a multisig has no other way to produce a signature at all, so those keep their
+controller resolution and signatory selection even for a pre-wrapped call. The result is that a
+`proxy.proxy(...)` addressed to a pure proxy gets one more wrapper around it, which the chain verifies
+hop by hop.
+
+### When no signer is available
+
+A pure proxy whose controller is not in the wallet, or a multisig none of whose signatories it holds,
+produces a blocked plan rather than a signature: `pure_incomplete` and `multisig_incomplete` carry the
+addresses that would unblock the request, and the approval window names them instead of offering a
+route it cannot take. A controller the wallet cannot act with is not treated as a controller at all —
+`findPureProxyController` requires `can_be_pure_controller`, so a watch-only account yields the blocked
+plan instead of a plan whose signer has no key.
+
+Blocked is not terminal. The window keeps polling while the request is pending, the backend recomputes
+the plan on every pass and refreshes pure proxy delegates from chain — throttled by
+`APPROVAL_INCOMPLETE_PLAN_REFRESH_MIN_MS` and scoped to the account the request signs for — so
+importing the missing account revives the same window and the dApp never has to resubmit. A locked
+vault reads those delegates without writing them, since the encrypted store is only rewritten while
+unlocked, and that snapshot keeps serving the plan until a persisting refresh replaces it.
+
+A signer-missing failure at approve time follows the same rule: the request stays `pending` so the
+cause can be fixed in place. Raw signing is the exception — its signer is the requested account
+itself, so a missing signer resolves the request instead of leaving it open. A versioned
+message-authority setup prerequisite is recoverable separately: that live raw request stays
+pending while the owner explicitly approves setup.
+
+## Multisig wrapping
+
+Multisig assembly uses `maybeWrapForMultisig` in `src/background/proxy-chain.ts` (also referenced from `src/background/controller/approval.ts`). Flow:
+
+- First approval paths use `asMulti` / `approveAsMulti` depending on whether full call data is required.
+- Later approvals reference the same call hash until the threshold is met.
+- Final approval dispatches the wrapped call.
+
+## Pure proxy resolution
+
+When a dApp asks to sign as a pure proxy account, the wallet resolves controllers, substitutes the real signer, and wraps with `proxy.proxy` so the chain sees the pure proxy as the dispatch origin. The dApp still passes the pure proxy address in the payload; the wallet rewrites the signing plan internally. The top-level MEV carrier exception above still applies. Calls into the proxy pallet itself can be wrapped: `proxy.addProxy` sent from a pure proxy is signed by the controller and lands on the pure proxy.
+
+Routing resolves the payload address to a vault account by canonical AccountId, not by SS58 text, so a dApp that re-encodes the injected address with its own network prefix still reaches the same plan.
+
+## dApp signing flow
+
+1. dApp calls `signPayload` or `signRaw` through the injected provider.
+2. Background checks the requesting origin against the effective fail-closed permission projection.
+3. Background creates an approval request and records the logical AccountId requested by the dApp.
+4. User confirms, optionally picking proxy or multisig paths in the wizard.
+5. Controller code resolves the actual signer and applies pure-proxy, proxy, or multisig wrapping (`maybeWrapForProxy` / `maybeWrapForMultisig` in `src/background/proxy-chain.ts`, orchestrated from `src/background/controller/approval.ts`).
+6. The logical dApp account remains distinct from the software, Ledger, QR, proxy-controller, or multisig signatory that produces the signature.
+7. The selected adapter produces `{ signature, signedTransaction? }`.
+8. The dApp broadcasts the transaction. The wallet does not submit on behalf of dApps.
+
+Current limitation: signing authorization is still origin-scoped at request creation, and approving a signature can add the requested account to that origin. Review request admission and final account authorization together when changing this behavior.
+
+## Internal signing flow
+
+Wallet-initiated flows (Send TAO, staking, multisig tooling, proxy management) build calls in controller/domain modules, then use the PAPI v2 pipeline in `src/background/signing/engine-papi.ts`. `signAndSendExtrinsic` builds the signing payload, delegates signing to the selected adapter, submits through the PAPI transport, watches status updates, and honors `TX_INCLUSION_TIMEOUT_MS` from `src/shared/constants.ts` (120 seconds).
+
+Final multisig execution obtains `max_weight` for the complete inner call (including proxy/batch wrapping) from `TransactionPaymentCallApi.query_call_info`, using the active Subtensor runtime without headroom or a static fallback. Before signing and again before submission, it verifies runtime compatibility and the required inner weight at a pinned block, then checks the complete extrinsic against `System.BlockWeights` and `System.BlockLength`. The post-signing check uses the actual signed bytes. Unavailable weight data, an incompatible runtime, insufficient `max_weight`, or exceeded limits stop the operation with a localized error; already signed bytes are never modified. These checks do not guarantee future block capacity or successful inner dispatch.
+
+## Timeouts
+
+Shared signing and RPC timeouts live in `src/shared/constants.ts`:
+
+- `SOFTWARE_SIGNING_TIMEOUT_MS` - software signing budget (30 seconds)
+- `LEDGER_APPROVAL_TIMEOUT_MS` - Ledger user confirmation budget (120 seconds)
+- `QR_SIGNING_TIMEOUT_MS` - Vault QR signing budget (5 minutes / 300 seconds)
+- `TX_INCLUSION_TIMEOUT_MS` - inclusion wait for wallet-submitted extrinsics (120 seconds)
+
+Ledger signing also applies `RPC_TIMEOUT_MS` to the device-signing operation.
+
+The software timeout remains 30 seconds for every profile. Browser crypto timings
+are measurements, not an alternate timeout or a performance acceptance budget.
+The fixture in `tests/e2e/extension/specs/crypto-wasm.spec.ts` measures the bundled
+SDK in a minimal MV3 worker; it does not by itself prove installed wallet approval,
+vault, controller or chain behavior.
+
+## Versioned software authorization
+
+The eight SDK profiles use the existing `SoftwareSignerAdapter` and PAPI engine.
+`signing/authority.ts` reads activation, runtime support, the registered descriptor,
+generation, commitment and System nonce at one finalized hash. Rotating accounts
+also require `system_accountNextIndex` to equal that finalized nonce. Fixed profiles
+keep generation zero and use the ordinary pending nonce. Recovery comes from the
+actual encrypted vault, is checked against the public authority, and is derived only
+inside the scoped WASM key lifetime. Public account projections never supply recovery.
+
+A `SerialTaskQueue` keyed by actual signer AccountId and genesis serializes authority
+preparation and signing across wallet and page requests. There is no durable generation
+reservation: an undelivered signature does not consume chain authority or cancel an
+older proof. Session revision, vault replacement, network and finalized authority are
+checked again after asynchronous work and before delivery/submission. Approval-store
+finalization runs its last recheck inside the existing store queue.
+
+Versioned results carry their full SDK-encoded signed extrinsic; the engine never
+parses them as legacy 64/65-byte signatures. Fee/payment-info calls carry the actual
+signer's profile and use upstream SCALE-encoded zero proofs from the WASM wrapper,
+without deriving a key or producing a real signature. Same-signer MEV uses outer
+nonce/generation `n/g` and inner `n+1/g+1`; fixed profiles retain generation zero.
+The pair shares one queue scope. Separate actual signers use independent authority and
+acquire their existing queues in canonical AccountId order, including preparation.
+Context resolution/rechecks are bounded by the software signing timeout. Ending an
+engine scope invalidates late continuations before secret loading/signing; an expired
+request cannot keep the queue reserved. A retry can reuse public authority checks,
+without retaining a derived key.
+
+MEV fee compensation quotes the canonical dummy inner extrinsic, its encrypted size,
+and the actual outer signer proof. It converges the compact-encoded compensation amount
+before signing; no fixed ciphertext size or real pre-approval signature is used.
+
+Ciphertext retry checks its original genesis/RPC, nonce, live authority, runtime versions,
+canonical mortality checkpoint and remaining block/time lifetime.
+An unknown submission is verified before any retry. A proven failed wrapper permits
+reuse only if the inner proof remains valid: a separate signer can use a fresh wrapper
+nonce, whereas a consumed same-signer nonce requires a new inner proof and confirmation.
+
+## Message authority setup
+
+Raw approvals store their creation-time genesis and RPC. Network changes reject pending
+raw approvals; final approval checks the same binding, expiry and permission barrier.
+Hashed Sr/Ed accounts require finalized registration and generation-zero retirement.
+An explicit fee-approved empty `System.remark` retires generation zero. These messages
+have no invented expiry or revocation.
+
+PQ arbitrary-message signing and capability management were removed upstream.
+The six PQ profiles reject raw requests before approval or recovery loading.
+Hashed retirement setup never returns a message proof or resolves the pending raw
+request. A still-live request can be explicitly approved after setup finalizes;
+an expired request must be replaced by the dApp.
+
+## Verified submission outcomes
+
+`signing/dispatch.ts` requires positive evidence scoped to the submitted extrinsic index.
+Outer success is insufficient for proxy, multisig and utility wrappers: their required
+inner results must be recognized and successful. Missing/malformed evidence is unknown;
+a recognized inner failure wins over `ExtrinsicSuccess`. Multisig approval is distinct
+from execution. MEV separately verifies the actual inner extrinsic and its nested calls.
+
+The progress callback is asynchronous. The engine awaits persistence of the tx hash,
+`verificationContext`, `submissionWindow` and initial unknown outcome before calling the submission transport.
+The window uses the signed preparation checkpoint and that route's mortal lifetime
+(standard 64 blocks, MEV wrapper/retry 8, relay inner 16), never a later active-network head.
+Explicit verification-only refresh can recover a lost inclusion callback by scanning this
+original finite window on the pinned endpoint, limited to canonical finalized blocks.
+Malformed stored windows remain unknown; old receipts without bounds retain only the recent
+bounded fallback and are not assigned an invented checkpoint. Operation retention is unchanged.
+Verified success permits `done` and account cleanup. Failure/unknown preserve the hash,
+block and error receipt and become `error`. Announcement reconciliation may remove a
+consumed chain announcement without declaring its transfer successful.
+
+## Pure creation and block inspection
+
+Pure creation selects `create_protected_pure` when the finalized dispatch origin
+has ML-DSA/Falcon registration or a derived protection record. Classical hashed
+and ordinary origins, including unregistered fixed PQ accounts, retain
+`create_pure`. Both calls retain the legacy pure address derivation. Confirmation
+separates the permanent derived-registration reserve from the refundable proxy
+reserve. The exact creation call and costs are rechecked before signing and
+submission. Two-step multisig setup rejects an incompatible target before protected
+creation; failures after step one retain the existing pending setup recovery.
+
+Block inspection uses the shared canonical SDK authorization decoder for actual
+AccountId, profile and exact u64 generation. It shares scoped nested dispatch
+verification with signing and distinguishes multisig approval from execution.
+A finalized label requires the requested hash to match the canonical block at its
+height below the finalized head; height alone is insufficient.

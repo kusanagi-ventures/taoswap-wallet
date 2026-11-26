@@ -1,0 +1,117 @@
+{
+    "common": {
+        "skip": "건너뛰기",
+        "start": "시작",
+        "back": "뒤로",
+        "next": "다음",
+        "done": "완료",
+        "close": "가이드 투어 닫기"
+    },
+    "firstLaunch": {
+        "intro": {
+            "title": "TAOApp Wallet에 오신 것을 환영합니다",
+            "body": "지갑을 설정하고 서명자를 연결한 뒤 시작하세요"
+        },
+        "preferences": {
+            "title": "지갑 보기 설정",
+            "body": "여기서 모드, 테마, 언어를 바꿀 수 있습니다. 사이드 패널은 공간이 넓고 크기 조절이 쉬우며 passkey나 지문 승인 흐름이 더 안정적이라 권장합니다."
+        },
+        "create": {
+            "title": "계정 만들기",
+            "body": "여기서 이 기기에 새 계정을 생성합니다. 복구 구문은 계속 사용자가 직접 관리합니다."
+        },
+        "import": {
+            "title": "기존 계정 가져오기",
+            "body": "복구 구문, hex 시크릿, Ledger 또는 다른 계정 소스가 이미 있을 때 사용합니다."
+        },
+        "external": {
+            "title": "외부 서명자 연결",
+            "body": "Ledger와 Polkadot Vault를 사용하면 개인 키를 지갑에 직접 입력하지 않고 서명할 수 있습니다."
+        },
+        "restore": {
+            "title": "백업 복원",
+            "body": "이전에 내보낸 TAOApp Wallet 설정을 복구하려면 지갑 백업 파일을 사용합니다."
+        }
+    },
+    "homeFirstAccount": {
+        "controls": {
+            "title": "지갑 컨트롤",
+            "body": {
+                "software": "상단 행에는 네트워크, 활성 계정, Quick Controls가 표시됩니다. 여기서 계정을 전환하거나 지갑 설정을 빠르게 조정할 수 있습니다.",
+                "details": "상단 행에는 네트워크, 활성 계정, Quick Controls가 표시됩니다. 계정 배지는 더 많은 관리 옵션이 있는 상세 화면을 엽니다.",
+                "ledger": "상단 행에는 네트워크, 활성 계정, Quick Controls가 표시됩니다. Ledger 배지는 하드웨어 지갑 관리를 위한 계정 상세 화면을 엽니다.",
+                "vault": "상단 행에는 네트워크, 활성 계정, Quick Controls가 표시됩니다. Polkadot Vault 배지는 오프라인 서명자 관리를 위한 계정 상세 화면을 엽니다.",
+                "multisig": "상단 행에는 네트워크, 활성 계정, Quick Controls가 표시됩니다. multisig 배지는 서명자와 threshold 상세 정보를 엽니다.",
+                "proxy": "상단 행에는 네트워크, 활성 계정, Quick Controls가 표시됩니다. proxy 배지는 proxy 관계와 제어 상세 정보를 엽니다."
+            }
+        },
+        "balance": {
+            "title": "잔액",
+            "body": "총 잔액이 여기에 표시됩니다. TAO 또는 법정화폐 접미사를 눌러 표시 방식을 전환할 수 있습니다."
+        },
+        "actions": {
+            "title": "주요 작업",
+            "body": {
+                "default": "선택한 계정에서 스왑, 전송, 수신 또는 locked stake 관리를 수행합니다.",
+                "limited": "사용 가능한 작업은 계정 유형에 따라 달라집니다. watch-only 또는 제한된 계정은 수신과 잔액 확인은 가능하지만 서명 작업은 비활성화됩니다."
+            }
+        },
+        "overview": {
+            "title": "계정 개요",
+            "body": {
+                "base": "Available TAO와 Staked positions는 자금 및 staking 화면으로 바로 이동합니다.",
+                "withDetails": "Available TAO와 Staked positions는 자금 및 staking 화면을 엽니다. Account details는 이 계정 유형의 추가 관리 옵션을 엽니다."
+            }
+        },
+        "navigation": {
+            "title": "지갑 이동",
+            "body": "하단 내비게이션에서 Wallet, Discover, Pending, Settings로 이동합니다. Pending에는 approvals와 중요한 지갑 요청이 표시됩니다."
+        },
+        "savant": {
+            "title": "Savant AI에게 묻기",
+            "body": "Savant는 지갑을 떠나지 않고 subnets, staking, 활동, Bittensor 용어를 이해하도록 도와줍니다."
+        }
+    },
+    "discover": {
+        "overview": {
+            "title": "서브넷 찾기",
+            "body": "한곳에서 서브넷 가격, 활동, 배출량을 비교하세요."
+        }
+    },
+    "pending": {
+        "overview": {
+            "title": "대기 중인 활동 검토",
+            "body": "지연된 프록시 공지와 아직 확인이 필요한 멀티시그 작업을 추적하세요."
+        }
+    },
+    "settings": {
+        "overview": {
+            "title": "지갑 설정",
+            "body": "계정, 보안, 외관, 네트워크 설정 및 고급 옵션을 관리하세요."
+        },
+        "reference": {
+            "title": "가이드 투어",
+            "body": "빠르게 다시 확인해야 할 때 언제든 투어를 재생하세요."
+        }
+    },
+    "reference": {
+        "title": "가이드 투어",
+        "subtitle": "검토할 지갑 화면을 선택하세요.",
+        "home": {
+            "label": "지갑",
+            "description": "잔액, 계정 제어, 작업 및 탐색을 검토하세요."
+        },
+        "discover": {
+            "label": "탐색",
+            "description": "서브넷 검색, 필터 및 시장 데이터를 검토하세요."
+        },
+        "pending": {
+            "label": "대기 중",
+            "description": "공지와 멀티시그 작업을 검토하세요."
+        },
+        "settings": {
+            "label": "설정",
+            "description": "지갑 설정 및 보안 옵션을 검토하세요."
+        }
+    }
+}

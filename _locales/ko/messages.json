@@ -1,0 +1,8 @@
+{
+    "extName": {
+        "message": "TAOApp: Bittensor TAO wallet by tao.app"
+    },
+    "extDescription": {
+        "message": "Bittensor용 tao.app 지갑: TAO 스테이킹, 서브넷 토큰(dTAO) 거래. Ledger, 멀티시그, Polkadot Vault. 비수탁형."
+    }
+}

@@ -1,0 +1,1827 @@
+import { getFeeAuthorizationProfile, withFeeAuthorization } from './context';
+/**
+ * Background controller: staking operations (stake, unstake, swap).
+ */
+import type { WrapperRetryData, ControllerContext } from './context';
+import { assertString } from '../../shared/guards';
+import type { NetworkConfig } from '../../shared/types';
+import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
+import { RPC_METHODS } from '../chain/consts';
+import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from '../chain';
+import type { SignerAdapter } from '../signing';
+import { QrSignerAdapter } from '../signing';
+import {
+    prepareEncryptedFeeQuote,
+    signAndSendExtrinsic,
+    signAndSubmitEncrypted,
+    signEncryptAndSubmitViaRelay,
+    signAndSubmitWrapperOnly,
+} from '../signing/engine-papi';
+import { toLedgerUserError } from '../../shared/ledger-errors';
+import { buildProgressCallback } from './tx-ops';
+import type { TxProgressRoute } from './tx-ops';
+import { buildTxMessages } from '../../shared/tx-messages';
+import type { TxProgressMessages } from '../../shared/tx-messages';
+import { fetchAlphaPrices, fetchBalances, fetchStakePositions, invalidateStakePositions } from '../balance';
+import type {
+    EstimateStakeFeePayload,
+    EstimateStakeFeeResult,
+    EstimateFeeResult,
+    GetStakingExecutionModelPayload,
+    GetStakingExecutionModelResult,
+    StartStakePayload,
+    StartUnstakePayload,
+    StartSwapStakePayload,
+    TransferStakePayload,
+    StartStakeResult,
+    StartLockStakePayload,
+    StartMoveLockPayload,
+    StartSetPerpetualLockPayload,
+    EstimateLockStakeFeePayload,
+    GetAlphaPricesResult,
+    SimulateSwapPayload,
+    SimulateSwapResult,
+    CheckSubtokenEnabledPayload,
+    CheckSubtokenEnabledResult,
+} from '../../shared/messages';
+import { isValidSS58Address, raoToTaoString } from '../../shared/utils';
+import { debug, errDetail } from '../../shared/logger';
+import { SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
+import {
+    EMPTY_PROXY_FILTERS,
+    evaluateProxyCallCapability,
+    getProxyFilterData,
+    PROXY_CALL_CAPABILITY,
+    type CachedProxyFilterData,
+    type ProxyFilterInfo,
+} from '../proxy-filter';
+import { buildStakingExecutionModel, findStakingProxyRouteById } from '../../domain/staking-proxy-routes';
+import { normalizeStakingMevRelayFields } from '../../domain/relay-policy';
+import type { StakingRoute } from '../../shared/staking-transaction-routes';
+import { accountAddressesEqual } from '../../shared/identity';
+import { fetchLockForSubnet, fetchStakeAvailability } from '../lock-state';
+import {
+    MEV_FEE_RECIPIENT,
+    MEV_FEE_RAO,
+    MIN_RELAY_BALANCE_RAO,
+    INNER_ERA_PERIOD,
+    ROOT_SUBNET,
+    ALPHA_SYMBOL,
+} from '../../shared/constants';
+import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../shared/tx-messages';
+import { verifyInnerTx } from './mev-utils';
+import { verifyInnerTransaction } from '../mev-verify';
+import {
+    buildBatchMoveStakeCallData,
+    buildBatchMoveStakeCalls,
+    buildBatchSwapStakeCalls,
+    buildBatchUnstakeCalls,
+    buildProxyBatchStakeCallData,
+    buildProxyAnnouncementCallData,
+    buildProxyStakeCallData,
+    buildBatchSwapStakeCallData,
+    buildBatchUnstakeCallData,
+    buildMoveStakeCallData,
+    buildTransferStakeCallData,
+    buildStakeCallData,
+    buildSwapStakeCallData,
+    buildUnstakeCallData,
+    shouldUseMoveStakeForSwap,
+    shouldUseMoveStakeForSwapBatch,
+    SWAP_SAME_SUBNET_SAME_HOTKEY_ERROR,
+    buildLockStakeBatchCallData,
+    buildMoveLockCallData,
+    buildSetPerpetualLockCallData,
+    type BatchEntry,
+} from './staking-tx';
+import type { AnnounceMetadata } from '../proxy-chain';
+import { persistAnnouncementFromApproval } from './extrinsic';
+
+export {
+    buildBatchMoveStakeCallData,
+    buildBatchSwapStakeCallData,
+    buildBatchUnstakeCallData,
+    shouldUseMoveStakeForSwap,
+    shouldUseMoveStakeForSwapBatch,
+    SWAP_SAME_SUBNET_SAME_HOTKEY_ERROR,
+};
+export type { BatchEntry };
+
+export async function getStakingExecutionModel(
+    ctx: ControllerContext,
+    payload: GetStakingExecutionModelPayload,
+): Promise<GetStakingExecutionModelResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    let proxyFilter: CachedProxyFilterData | undefined;
+    try {
+        const chain = await getChainHandle(state.settings.network.rpcEndpoint);
+        proxyFilter = await getProxyFilterData(chain, state.settings.network.rpcEndpoint);
+    } catch (err) {
+        debug('[staking]', 'staking execution model proxy filter refresh failed', errDetail(err));
+    }
+    return buildStakingExecutionModel({
+        input: payload,
+        accounts: state.accounts,
+        proxyRelationships: ctx.vault.getCachedProxyRelationships(),
+        pureProxyChainStatuses: ctx.vault.getPureProxyChainStatuses(state.settings.network.genesisHash),
+        proxyFilter,
+    });
+}
+
+interface StakingExecution {
+    operationId: string;
+    fromAddress: string;
+    stakingAccountAddress: string;
+    proxyFor?: { realAddress: string; proxyType: string; delay: number };
+    adapter: SignerAdapter;
+    network: NetworkConfig;
+    buildCallData: (chain: ChainHandle) => Uint8Array;
+    mevShield: boolean;
+    useRelay: boolean;
+    relayAdapter?: SignerAdapter;
+    relayAddress?: string;
+    compensateRelayFee?: boolean;
+    pendingAnnouncements: AnnounceMetadata[];
+    announcementMevShield?: boolean;
+    isStakeTransfer?: boolean;
+    msgs: TxProgressMessages;
+}
+
+interface NormalizedStakingExecutionPayload {
+    stakingAccountAddress: string;
+    executionSignerAddress: string;
+    proxyFor?: { realAddress: string; proxyType: string; delay: number };
+}
+
+function getStakingExecutionValidationState(
+    ctx: ControllerContext,
+    state: { accounts: any[]; proxyRelationships: any[] },
+) {
+    const proxyRelationships =
+        typeof ctx.vault.getCachedProxyRelationships === 'function'
+            ? ctx.vault.getCachedProxyRelationships()
+            : state.proxyRelationships;
+    return {
+        accounts: state.accounts,
+        proxyRelationships,
+    };
+}
+
+function normalizeStakingExecutionPayload(
+    payload: {
+        fromAddress: string;
+        stakingAccountAddress?: string;
+        executionSignerAddress?: string;
+        selectedExecutionRouteId?: string;
+        proxyFor?: { realAddress: string; proxyType: string; delay: number };
+    },
+    state: { accounts: any[]; proxyRelationships: any[] },
+): NormalizedStakingExecutionPayload {
+    if (payload.selectedExecutionRouteId) {
+        if (payload.proxyFor) {
+            throw new Error('Frontend-provided proxyFor is not accepted for staking proxy execution.');
+        }
+        const route = findStakingProxyRouteById(
+            payload.selectedExecutionRouteId,
+            state.accounts,
+            state.proxyRelationships,
+        );
+        if (!route) throw new Error('Selected staking proxy route was not found.');
+        if (route.executionSignerAddress !== payload.fromAddress) {
+            throw new Error('Proxy route signer must match transaction sender.');
+        }
+        if (payload.stakingAccountAddress && payload.stakingAccountAddress !== route.stakingAccountAddress) {
+            throw new Error('Proxy route staking account mismatch.');
+        }
+        if (payload.executionSignerAddress && payload.executionSignerAddress !== route.executionSignerAddress) {
+            throw new Error('Proxy route signer mismatch.');
+        }
+        if (!route.proxyFor.proxyType.trim()) {
+            throw new Error('Proxy type is required for staking via proxy.');
+        }
+        if (!Number.isInteger(route.proxyFor.delay) || route.proxyFor.delay < 0) {
+            throw new Error('Proxy delay must be a non-negative integer.');
+        }
+        return {
+            stakingAccountAddress: route.stakingAccountAddress,
+            executionSignerAddress: route.executionSignerAddress,
+            proxyFor: route.proxyFor,
+        };
+    }
+
+    const stakingAccountAddress = payload.stakingAccountAddress ?? payload.fromAddress;
+    const executionSignerAddress = payload.executionSignerAddress ?? payload.fromAddress;
+    if (
+        payload.proxyFor ||
+        stakingAccountAddress !== payload.fromAddress ||
+        executionSignerAddress !== payload.fromAddress
+    ) {
+        throw new Error('Selected staking proxy route is required for proxy staking.');
+    }
+
+    return { stakingAccountAddress: payload.fromAddress, executionSignerAddress: payload.fromAddress };
+}
+
+function resolveEffectiveMevRelayFields(
+    fields: {
+        mevShield?: boolean;
+        useRelay?: boolean;
+        relayAddress?: string;
+        compensateRelayFee?: boolean;
+    },
+    route: StakingRoute,
+    context: string,
+) {
+    const applied = normalizeStakingMevRelayFields(fields, route);
+    if (fields.mevShield !== applied.mevShield || fields.useRelay !== applied.useRelay) {
+        debug('[staking]', `${context}: normalized mev/relay flags for route`, {
+            route,
+            requested: {
+                mevShield: fields.mevShield,
+                useRelay: fields.useRelay,
+                relayAddress: fields.relayAddress,
+                compensateRelayFee: fields.compensateRelayFee,
+            },
+            applied,
+        });
+    }
+    return applied;
+}
+
+async function assertProxyCanPerformStakingCall(
+    rpcEndpoint: string,
+    proxyFor: { proxyType: string } | undefined,
+    callName: string,
+): Promise<void> {
+    if (!proxyFor) return;
+    let filters: readonly ProxyFilterInfo[] = EMPTY_PROXY_FILTERS;
+    try {
+        const chain = await getChainHandle(rpcEndpoint);
+        const data = await getProxyFilterData(chain, rpcEndpoint);
+        filters = data.filters;
+    } catch (err) {
+        debug('[staking]', 'proxy filter fetch failed; treating capability as unverified', errDetail(err));
+    }
+    const capability = evaluateProxyCallCapability(filters, proxyFor.proxyType, {
+        palletName: SUBTENSOR_MODULE_PALLET,
+        callName,
+    });
+    if (capability === PROXY_CALL_CAPABILITY.denied) {
+        throw new Error(`Proxy type "${proxyFor.proxyType}" cannot execute ${callName}.`);
+    }
+}
+
+function buildMaybeProxyCallData(
+    chain: ChainHandle,
+    innerCallData: Uint8Array,
+    proxyFor: { realAddress: string; proxyType: string; delay: number } | undefined,
+    delegateAddress?: string,
+    collectAnnouncement?: (metadata: AnnounceMetadata) => void,
+): Uint8Array {
+    if (!proxyFor) return innerCallData;
+    if (proxyFor.delay > 0) {
+        if (!delegateAddress) throw new Error('Proxy delegate address is required for delayed proxy staking.');
+        const announcement = buildProxyAnnouncementCallData(chain, innerCallData, proxyFor);
+        collectAnnouncement?.({
+            callHash: announcement.callHash,
+            callDataHex: announcement.callDataHex,
+            delay: proxyFor.delay,
+            realAddress: proxyFor.realAddress,
+            delegateAddress,
+            proxyType: proxyFor.proxyType,
+        });
+        return announcement.callData;
+    }
+    return buildProxyStakeCallData(chain, innerCallData, proxyFor);
+}
+
+function buildMaybeProxyBatchCallData(
+    chain: ChainHandle,
+    innerCalls: Uint8Array[],
+    proxyFor: { realAddress: string; proxyType: string; delay: number } | undefined,
+    delegateAddress?: string,
+    collectAnnouncement?: (metadata: AnnounceMetadata) => void,
+): Uint8Array {
+    if (proxyFor?.delay && proxyFor.delay > 0) {
+        if (!delegateAddress) throw new Error('Proxy delegate address is required for delayed proxy staking.');
+        const announcementCalls = innerCalls.map((call) => {
+            const announcement = buildProxyAnnouncementCallData(chain, call, proxyFor);
+            collectAnnouncement?.({
+                callHash: announcement.callHash,
+                callDataHex: announcement.callDataHex,
+                delay: proxyFor.delay,
+                realAddress: proxyFor.realAddress,
+                delegateAddress,
+                proxyType: proxyFor.proxyType,
+            });
+            return announcement.callData;
+        });
+        return announcementCalls.length === 1 ? announcementCalls[0] : chain.buildBatchAll(announcementCalls);
+    }
+    if (proxyFor) return buildProxyBatchStakeCallData(chain, innerCalls, proxyFor);
+    return innerCalls.length === 1 ? innerCalls[0] : chain.buildBatchAll(innerCalls);
+}
+
+async function assertCanUnstake(
+    ctx: ControllerContext,
+    params: {
+        fromAddress: string;
+        netuid: number;
+        hotkey?: string;
+        amountRao?: string;
+        batchEntries?: BatchEntry[];
+        unstakeAllHotkey?: string;
+    },
+): Promise<void> {
+    const rpcEndpoint = ctx.vault.requireUnlockedState().settings.network.rpcEndpoint;
+    const positions = await fetchStakePositions(params.fromAddress, rpcEndpoint);
+    if (!positions) throw new Error('Unable to verify stake availability. Try again.');
+
+    const unit = params.netuid === ROOT_SUBNET.netuid ? ROOT_SUBNET.tokenSymbol : ALPHA_SYMBOL;
+
+    const totalAlphaOnSubnet = positions
+        .filter((p) => p.netuid === params.netuid)
+        .reduce((sum, p) => sum + BigInt(p.alphaAmountRao), 0n);
+    const lock = await fetchLockForSubnet(rpcEndpoint, params.fromAddress, params.netuid);
+    const locked = lock ? BigInt(lock.lockedMassRao) : 0n;
+    const rawAvailable = totalAlphaOnSubnet - locked;
+    const available = rawAvailable > 0n ? rawAvailable : 0n;
+
+    if (rawAvailable < 0n) {
+        debug('[staking]', 'stake lock exceeds fetched stake positions', {
+            netuid: params.netuid,
+            totalAlphaOnSubnet: totalAlphaOnSubnet.toString(),
+            locked: locked.toString(),
+        });
+    }
+
+    const requested = params.batchEntries?.length
+        ? params.batchEntries.reduce((sum, entry) => sum + BigInt(entry.amountRao), 0n)
+        : params.unstakeAllHotkey
+          ? positions
+                .filter((p) => p.netuid === params.netuid && p.hotkey === params.unstakeAllHotkey)
+                .reduce((sum, p) => sum + BigInt(p.alphaAmountRao), 0n)
+          : BigInt(params.amountRao ?? '0');
+
+    if (requested > available) {
+        if (lock?.perpetual) throw new Error('Stake is permanently locked and cannot be unstaked.');
+        throw new Error(
+            `Only ${raoToTaoString(available)} ${unit} is available for unstaking. ${raoToTaoString(locked)} ${unit} is locked.`,
+        );
+    }
+
+    const hotkeyAmounts = new Map<string, bigint>();
+    if (params.batchEntries?.length) {
+        for (const entry of params.batchEntries) {
+            hotkeyAmounts.set(entry.hotkey, (hotkeyAmounts.get(entry.hotkey) ?? 0n) + BigInt(entry.amountRao));
+        }
+    } else if (params.hotkey && !params.unstakeAllHotkey) {
+        hotkeyAmounts.set(params.hotkey, BigInt(params.amountRao ?? '0'));
+    }
+
+    for (const [hotkey, amount] of hotkeyAmounts) {
+        const positionAlpha = positions
+            .filter((p) => p.netuid === params.netuid && p.hotkey === hotkey)
+            .reduce((sum, p) => sum + BigInt(p.alphaAmountRao), 0n);
+        if (amount > positionAlpha) {
+            throw new Error(
+                `Requested amount exceeds the ${raoToTaoString(positionAlpha)} ${unit} staked on this validator.`,
+            );
+        }
+    }
+}
+
+async function assertCanTransferStake(
+    ctx: ControllerContext,
+    params: {
+        fromAddress: string;
+        hotkey: string;
+        originNetuid: number;
+        destinationNetuid: number;
+        amountRao: string;
+    },
+): Promise<void> {
+    const rpcEndpoint = ctx.vault.requireUnlockedState().settings.network.rpcEndpoint;
+    const positions = await fetchStakePositions(params.fromAddress, rpcEndpoint);
+    if (!positions) throw new Error('Unable to verify stake availability. Try again.');
+
+    const requested = BigInt(params.amountRao);
+    const positionAlpha = positions
+        .filter((position) => position.netuid === params.originNetuid && position.hotkey === params.hotkey)
+        .reduce((sum, position) => sum + BigInt(position.alphaAmountRao), 0n);
+    const unit = params.originNetuid === ROOT_SUBNET.netuid ? ROOT_SUBNET.tokenSymbol : ALPHA_SYMBOL;
+    if (requested > positionAlpha) {
+        throw new Error(
+            `Requested amount exceeds the ${raoToTaoString(positionAlpha)} ${unit} staked on this validator.`,
+        );
+    }
+
+    const chain = await getChainHandle(rpcEndpoint);
+    const transferToggleNetuids =
+        params.originNetuid === params.destinationNetuid
+            ? [params.originNetuid]
+            : [params.originNetuid, params.destinationNetuid];
+    const transferToggles = await Promise.all(
+        transferToggleNetuids.map((netuid) =>
+            chain.getStorage(PALLETS.SubtensorModule, STORAGE.SubtensorModule.TransferToggle, [netuid]),
+        ),
+    );
+    const disabledTransferNetuid = transferToggleNetuids.find((_netuid, index) => transferToggles[index] !== true);
+    if (disabledTransferNetuid !== undefined) {
+        throw new Error(`Stake transfers are disabled on subnet ${disabledTransferNetuid}.`);
+    }
+    const hotkeyCollateralState = (await chain.getStorage(
+        PALLETS.SubtensorModule,
+        STORAGE.SubtensorModule.MinerCollateral,
+        [params.originNetuid, params.hotkey, params.fromAddress],
+    )) as { locked?: bigint } | undefined;
+    const hotkeyCollateral = hotkeyCollateralState?.locked ?? 0n;
+    const hotkeyAvailable = positionAlpha > hotkeyCollateral ? positionAlpha - hotkeyCollateral : 0n;
+    if (requested > hotkeyAvailable) {
+        throw new Error(
+            `Only ${raoToTaoString(hotkeyAvailable)} ${unit} is available on this validator. ` +
+                'The remaining stake is reserved for miner collateral.',
+        );
+    }
+
+    if (params.originNetuid === params.destinationNetuid) {
+        const aggregateCollateral = BigInt(
+            String(
+                (await chain.getStorage(PALLETS.SubtensorModule, STORAGE.SubtensorModule.ColdkeyMinerCollateral, [
+                    params.originNetuid,
+                    params.fromAddress,
+                ])) ?? 0n,
+            ),
+        );
+        const subnetTotal = positions
+            .filter((position) => position.netuid === params.originNetuid)
+            .reduce((sum, position) => sum + BigInt(position.alphaAmountRao), 0n);
+        const aggregateAvailable = subnetTotal > aggregateCollateral ? subnetTotal - aggregateCollateral : 0n;
+        if (requested > aggregateAvailable) {
+            throw new Error(
+                `Only ${raoToTaoString(aggregateAvailable)} ${unit} is available for transfer. ` +
+                    'The remaining stake is reserved for miner collateral.',
+            );
+        }
+        return;
+    }
+
+    let availability: Awaited<ReturnType<typeof fetchStakeAvailability>>;
+    try {
+        availability = await fetchStakeAvailability(rpcEndpoint, params.fromAddress, { requireRuntime: true });
+    } catch (error) {
+        debug('[staking]', 'strict transfer availability check failed', errDetail(error));
+        throw new Error('Unable to verify stake availability. Try again.');
+    }
+    const originAvailability = availability[params.originNetuid];
+    if (!originAvailability) throw new Error('Unable to verify stake availability. Try again.');
+    const available = BigInt(originAvailability.availableRao);
+    if (requested > available) {
+        throw new Error(
+            `Only ${raoToTaoString(available)} ${unit} is available for cross-subnet transfer. ` +
+                'The remaining stake is locked or reserved for miner collateral.',
+        );
+    }
+}
+
+async function estimateStakingCallFee(
+    ctx: ControllerContext,
+    chain: ChainHandle,
+    rpcEndpoint: string,
+    callData: Uint8Array,
+    normalized: NormalizedStakingExecutionPayload,
+    mevRelay: ReturnType<typeof normalizeStakingMevRelayFields>,
+): Promise<EstimateStakeFeeResult> {
+    const fromAddress = normalized.executionSignerAddress;
+    const { payload } = await chain.getSignerPayload(callData, fromAddress);
+    let fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, payload));
+    let estimatedWrapperFeeRao: string | undefined;
+    const isDelayedProxy = Boolean(normalized.proxyFor?.delay && normalized.proxyFor.delay > 0);
+    if (mevRelay.mevShield && !isDelayedProxy) {
+        try {
+            if (mevRelay.useRelay && !mevRelay.relayAddress) {
+                const servicePayment = chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
+                    MEV_FEE_RECIPIENT,
+                    MEV_FEE_RAO,
+                ]);
+                const { payload: innerPayload } = await chain.getSignerPayload(
+                    chain.flattenBatch(callData, servicePayment, true),
+                    fromAddress,
+                    { era: INNER_ERA_PERIOD },
+                );
+                fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, innerPayload));
+            } else {
+                const relayAddress = mevRelay.useRelay ? mevRelay.relayAddress : undefined;
+                const quote = await prepareEncryptedFeeQuote(chain, rpcEndpoint, fromAddress, callData, {
+                    authorizationProfile: getFeeAuthorizationProfile(ctx, fromAddress),
+                    relayAddress,
+                    wrapperAuthorizationProfile: relayAddress
+                        ? getFeeAuthorizationProfile(ctx, relayAddress)
+                        : undefined,
+                    feeBatchAddress:
+                        relayAddress && (mevRelay.compensateRelayFee ?? true) && !normalized.proxyFor
+                            ? relayAddress
+                            : undefined,
+                });
+                fee = await chain.getFeeEstimate(quote.innerPayload);
+                estimatedWrapperFeeRao = quote.wrapperFee.toString();
+            }
+        } catch (err) {
+            debug('[staking]', 'mevShield fee estimate unavailable', errDetail(err));
+        }
+    }
+    return { estimatedFeeRao: fee.toString(), estimatedWrapperFeeRao };
+}
+
+export async function estimateStakeFee(
+    ctx: ControllerContext,
+    payload: EstimateStakeFeePayload,
+): Promise<EstimateStakeFeeResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const rpcEndpoint = state.settings.network.rpcEndpoint;
+
+    const mevRelay = resolveEffectiveMevRelayFields(
+        payload,
+        { operation: payload.operation, selectedNetuid: payload.netuid },
+        'estimateStakeFee',
+    );
+
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    const limitPrice = payload.limitPrice ?? '0';
+    const allowPartial = payload.allowPartial ?? false;
+    const chain = await getChainHandle(rpcEndpoint);
+
+    let callData: Uint8Array;
+    if (payload.batchEntries?.length) {
+        if (payload.operation !== 'unstake') {
+            throw new Error('Batch entries are only supported for unstake operations.');
+        }
+        await assertProxyCanPerformStakingCall(
+            rpcEndpoint,
+            normalized.proxyFor,
+            payload.netuid === ROOT_SUBNET.netuid ? 'removeStake' : 'removeStakeFullLimit',
+        );
+        const calls = buildBatchUnstakeCalls(chain, payload.batchEntries, payload.netuid, limitPrice);
+        callData = buildMaybeProxyBatchCallData(chain, calls, normalized.proxyFor, normalized.executionSignerAddress);
+    } else {
+        const hotkey = assertString(payload.hotkey, 'Hotkey');
+        const amountRao = assertString(payload.amountRao, 'Amount');
+        if (payload.operation === 'stake') {
+            await assertProxyCanPerformStakingCall(
+                rpcEndpoint,
+                normalized.proxyFor,
+                payload.netuid === ROOT_SUBNET.netuid ? 'addStake' : 'addStakeLimit',
+            );
+            callData = buildMaybeProxyCallData(
+                chain,
+                buildStakeCallData(chain, hotkey, payload.netuid, amountRao, limitPrice, allowPartial),
+                normalized.proxyFor,
+                normalized.executionSignerAddress,
+            );
+        } else {
+            await assertProxyCanPerformStakingCall(
+                rpcEndpoint,
+                normalized.proxyFor,
+                payload.netuid === ROOT_SUBNET.netuid
+                    ? 'removeStake'
+                    : payload.unstakeAll
+                      ? 'removeStakeFullLimit'
+                      : 'removeStakeLimit',
+            );
+            callData = buildMaybeProxyCallData(
+                chain,
+                buildUnstakeCallData(
+                    chain,
+                    hotkey,
+                    payload.netuid,
+                    amountRao,
+                    limitPrice,
+                    Boolean(payload.unstakeAll),
+                    allowPartial,
+                ),
+                normalized.proxyFor,
+                normalized.executionSignerAddress,
+            );
+        }
+    }
+
+    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay);
+    let callJson: Record<string, unknown> | undefined;
+    try {
+        const decoded = chain.decodeCall('0x' + Buffer.from(callData).toString('hex'));
+        const args = Object.fromEntries(Object.entries(decoded.args).map(([k, v]) => [k, String(v)]));
+        callJson = { section: decoded.palletName, method: decoded.methodName, args };
+    } catch (err) {
+        debug('[staking]', 'estimateStakeFee decode failed', errDetail(err));
+    }
+    return { ...fees, callJson };
+}
+
+export async function estimateSwapStakeFee(
+    ctx: ControllerContext,
+    payload: StartSwapStakePayload,
+): Promise<EstimateStakeFeeResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const rpcEndpoint = state.settings.network.rpcEndpoint;
+
+    const mevRelay = resolveEffectiveMevRelayFields(
+        payload,
+        {
+            operation: 'swap',
+            selectedNetuid: payload.originNetuid,
+            destinationNetuid: payload.destinationNetuid,
+        },
+        'estimateSwapStakeFee',
+    );
+
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    const chain = await getChainHandle(rpcEndpoint);
+
+    let callData: Uint8Array;
+    if (payload.batchEntries?.length) {
+        const useMoveStake = shouldUseMoveStakeForSwapBatch(
+            payload.originNetuid,
+            payload.destinationNetuid,
+            payload.destinationHotkey,
+        );
+        await assertProxyCanPerformStakingCall(
+            rpcEndpoint,
+            normalized.proxyFor,
+            useMoveStake ? 'moveStake' : 'swapStakeLimit',
+        );
+        const calls = useMoveStake
+            ? buildBatchMoveStakeCalls(
+                  chain,
+                  payload.batchEntries,
+                  payload.destinationHotkey!,
+                  payload.originNetuid,
+                  payload.destinationNetuid,
+              )
+            : buildBatchSwapStakeCalls(
+                  chain,
+                  payload.batchEntries,
+                  payload.originNetuid,
+                  payload.destinationNetuid,
+                  payload.limitPrice ?? '0',
+                  payload.allowPartial ?? false,
+              );
+        callData = buildMaybeProxyBatchCallData(chain, calls, normalized.proxyFor, normalized.executionSignerAddress);
+    } else {
+        const hotkey = assertString(payload.hotkey, 'Hotkey');
+        const amountRao = assertString(payload.amountRao, 'Amount');
+        const useMoveStake = shouldUseMoveStakeForSwap(
+            payload.originNetuid,
+            payload.destinationNetuid,
+            hotkey,
+            payload.destinationHotkey,
+        );
+        await assertProxyCanPerformStakingCall(
+            rpcEndpoint,
+            normalized.proxyFor,
+            useMoveStake ? 'moveStake' : 'swapStakeLimit',
+        );
+        callData = buildMaybeProxyCallData(
+            chain,
+            useMoveStake
+                ? buildMoveStakeCallData(
+                      chain,
+                      hotkey,
+                      payload.destinationHotkey!,
+                      payload.originNetuid,
+                      payload.destinationNetuid,
+                      amountRao,
+                  )
+                : buildSwapStakeCallData(
+                      chain,
+                      hotkey,
+                      payload.originNetuid,
+                      payload.destinationNetuid,
+                      amountRao,
+                      payload.limitPrice ?? '0',
+                      payload.allowPartial ?? false,
+                  ),
+            normalized.proxyFor,
+            normalized.executionSignerAddress,
+        );
+    }
+
+    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay);
+    let callJson: Record<string, unknown> | undefined;
+    try {
+        const decoded = chain.decodeCall('0x' + Buffer.from(callData).toString('hex'));
+        const args = Object.fromEntries(Object.entries(decoded.args).map(([k, v]) => [k, String(v)]));
+        callJson = { section: decoded.palletName, method: decoded.methodName, args };
+    } catch (err) {
+        debug('[staking]', 'estimateSwapStakeFee decode failed', errDetail(err));
+    }
+    return { ...fees, callJson };
+}
+
+export async function estimateTransferStakeFee(
+    ctx: ControllerContext,
+    payload: TransferStakePayload,
+): Promise<EstimateStakeFeeResult> {
+    ctx.requireInitialized();
+    assertString(payload.fromAddress, 'Sender address');
+    const state = ctx.vault.requireUnlockedState();
+    const rpcEndpoint = state.settings.network.rpcEndpoint;
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    const destinationColdkey = assertString(payload.destinationColdkey, 'Destination coldkey');
+    const hotkey = assertString(payload.hotkey, 'Hotkey');
+    const amountRao = assertString(payload.amountRao, 'Amount');
+    if (BigInt(amountRao) <= 0n) throw new Error('Amount must be greater than zero.');
+    if (!isValidSS58Address(destinationColdkey)) throw new Error('Invalid destination coldkey address format.');
+    if (!isValidSS58Address(hotkey)) throw new Error('Invalid validator address format.');
+    if (accountAddressesEqual(destinationColdkey, normalized.stakingAccountAddress)) {
+        throw new Error('Destination coldkey must differ from the staking account.');
+    }
+
+    const mevRelay = resolveEffectiveMevRelayFields(
+        payload,
+        {
+            operation: 'transfer',
+            selectedNetuid: payload.originNetuid,
+            destinationNetuid: payload.destinationNetuid,
+        },
+        'estimateTransferStakeFee',
+    );
+    await assertProxyCanPerformStakingCall(rpcEndpoint, normalized.proxyFor, 'transferStake');
+    const chain = await getChainHandle(rpcEndpoint);
+    const callData = buildMaybeProxyCallData(
+        chain,
+        buildTransferStakeCallData(
+            chain,
+            destinationColdkey,
+            hotkey,
+            payload.originNetuid,
+            payload.destinationNetuid,
+            amountRao,
+        ),
+        normalized.proxyFor,
+        normalized.executionSignerAddress,
+    );
+    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay);
+    let callJson: Record<string, unknown> | undefined;
+    try {
+        const decoded = chain.decodeCall('0x' + Buffer.from(callData).toString('hex'));
+        const args = Object.fromEntries(Object.entries(decoded.args).map(([key, value]) => [key, String(value)]));
+        callJson = { section: decoded.palletName, method: decoded.methodName, args };
+    } catch (err) {
+        debug('[staking]', 'estimateTransferStakeFee decode failed', errDetail(err));
+    }
+    return { ...fees, callJson };
+}
+
+async function prepareStakingExecution(
+    ctx: ControllerContext,
+    fromAddress: string,
+    stakingAccountAddress: string,
+    proxyFor: { realAddress: string; proxyType: string; delay: number } | undefined,
+    password: string | undefined,
+    passkeyPrfOutput: string | undefined,
+    buildCallData: (chain: ChainHandle, collectAnnouncement: (metadata: AnnounceMetadata) => void) => Uint8Array,
+    progressMessages?: TxProgressMessages,
+): Promise<StakingExecution> {
+    ctx.requireInitialized();
+    let state = ctx.vault.requireUnlockedState();
+
+    const account = ctx.resolveAccount(state, fromAddress);
+    if (!account) throw new Error('Sender account not found.');
+
+    if (signerBehavior(account).needsAuth) {
+        await ctx.verifyAuthForTransaction(password, passkeyPrfOutput);
+        state = ctx.vault.requireUnlockedState();
+    }
+
+    const adapter = ctx.createAdapterFromUnlockedState(state, fromAddress);
+    const signerKind = adapter.signerKind;
+    const behavior = signerBehaviorByKind(signerKind);
+    const msgs = progressMessages ?? buildTxMessages('staking');
+    const operation = await ctx.createTxOperation({
+        kind: 'stake',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
+    });
+    const pendingAnnouncements: AnnounceMetadata[] = [];
+    const buildCallDataWithCapture = (chain: ChainHandle) => {
+        pendingAnnouncements.length = 0;
+        return buildCallData(chain, (metadata) => pendingAnnouncements.push(metadata));
+    };
+
+    return {
+        operationId: operation.operationId,
+        fromAddress,
+        stakingAccountAddress,
+        proxyFor,
+        adapter,
+        network: state.settings.network,
+        buildCallData: buildCallDataWithCapture,
+        mevShield: false,
+        useRelay: false,
+        pendingAnnouncements,
+        msgs,
+    };
+}
+
+async function persistPendingProxyAnnouncements(ctx: ControllerContext, exec: StakingExecution): Promise<void> {
+    if (exec.pendingAnnouncements.length === 0) return;
+    for (const metadata of exec.pendingAnnouncements) {
+        metadata.mevShield = exec.announcementMevShield || undefined;
+        await persistAnnouncementFromApproval(ctx, exec.network.rpcEndpoint, metadata);
+    }
+}
+
+function mapTransferStakeError(message: string): string {
+    if (message.includes('TransferDisallowed')) return 'staking:error.transferDisallowed';
+    if (message.includes('SubtokenDisabled')) return 'staking:error.transferSubtokenDisabled';
+    if (message.includes('AmountTooLow')) return 'staking:error.transferAmountTooLow';
+    if (message.includes('RootStakeLocked')) return 'staking:error.transferRootStakeLocked';
+    if (message.includes('StakeUnavailable')) return 'staking:error.transferStakeUnavailable';
+    if (message.includes('AccountRejectsLockedAlpha')) return 'staking:error.transferAccountRejectsLockedAlpha';
+    if (message.includes('LockHotkeyMismatch')) return 'staking:error.transferLockHotkeyMismatch';
+    return message;
+}
+
+async function runStakingExecution(ctx: ControllerContext, exec: StakingExecution): Promise<void> {
+    const { operationId, fromAddress, adapter, network, buildCallData, mevShield, useRelay } = exec;
+    const wrapperAdapter = exec.relayAdapter ?? (mevShield ? adapter : undefined);
+    // Route mirrors the branch selection below: Path 1 = standard,
+    // Path 4 (HTTP relay, no relay adapter) = mevRelay, Paths 2/3 = mevOnchain.
+    const route: TxProgressRoute = !mevShield ? 'standard' : useRelay && !exec.relayAdapter ? 'mevRelay' : 'mevOnchain';
+    const progressCb = buildProgressCallback(
+        ctx,
+        operationId,
+        exec.msgs,
+        wrapperAdapter?.signerKind,
+        wrapperAdapter ? signerBehaviorByKind(wrapperAdapter.signerKind).signingTimeoutMs : undefined,
+        route,
+    );
+
+    const saveCiphertextForRetry = (
+        ciphertextHex: string,
+        meta: {
+            fromAddress: string;
+            wrapperAddress: string;
+            wrapperNonce: number | undefined;
+            innerSignedAt: number;
+            sourceNonce: number;
+            sourcePayload: WrapperRetryData['sourcePayload'];
+            innerTxHash: string;
+            recheckInner?: () => Promise<void>;
+        },
+    ) => {
+        if (meta.wrapperNonce === undefined) return;
+        ctx.saveWrapperRetryData?.(operationId, {
+            ciphertextHex,
+            fromAddress: meta.fromAddress,
+            wrapperAddress: meta.wrapperAddress,
+            wrapperNonce: meta.wrapperNonce,
+            innerSignedAt: meta.innerSignedAt,
+            sourceNonce: meta.sourceNonce,
+            sourcePayload: meta.sourcePayload,
+            innerTxHash: meta.innerTxHash,
+            verificationContext: { genesisHash: network.genesisHash, rpcEndpoint: network.rpcEndpoint },
+            recheckInner: meta.recheckInner,
+        });
+    };
+
+    try {
+        const chain = await getChainHandle(network.rpcEndpoint);
+        const callData = buildCallData(chain);
+
+        if (!mevShield) {
+            const result = await signAndSendExtrinsic(
+                network.rpcEndpoint,
+                fromAddress,
+                callData,
+                adapter,
+                network,
+                progressCb,
+            );
+            if (exec.isStakeTransfer) {
+                const verification = result.blockHash
+                    ? await verifyInnerTransaction(chain, result.blockHash, result.txHash)
+                    : { found: false, success: false };
+                if (!verification.found || !verification.success) {
+                    const verifiedFailure = verification.found && Boolean(verification.error);
+                    if (!verifiedFailure) {
+                        try {
+                            await persistPendingProxyAnnouncements(ctx, exec);
+                        } catch (error) {
+                            debug('[staking]', 'persist uncertain transfer announcement failed', errDetail(error));
+                        }
+                    }
+                    await ctx.updateTxOperation(operationId, {
+                        phase: 'error',
+                        deadlineAt: undefined,
+                        txHash: result.txHash,
+                        blockHash: result.blockHash,
+                        blockNumber: result.blockNumber,
+                        finalizationStatus: verifiedFailure ? 'failed' : verification.found ? 'in_block' : 'submitted',
+                        error: verifiedFailure
+                            ? mapTransferStakeError(verification.error!)
+                            : 'staking:error.transferVerificationUnknown',
+                    });
+                    return;
+                }
+                if (exec.pendingAnnouncements.length === 0) {
+                    invalidateStakePositions(exec.stakingAccountAddress, network.rpcEndpoint);
+                }
+            }
+            await persistPendingProxyAnnouncements(ctx, exec);
+            await ctx.vault.touchActivity();
+            await ctx.updateTxOperation(operationId, {
+                phase: 'done',
+                deadlineAt: undefined,
+                txHash: result.txHash,
+                blockHash: result.blockHash,
+                blockNumber: result.blockNumber,
+                message: exec.msgs.done!,
+                finalizationStatus: 'in_block',
+                error: undefined,
+            });
+        } else if (useRelay && exec.relayAdapter) {
+            // Path 3: On-chain MEV Shield with personal relay
+            if (exec.compensateRelayFee && exec.relayAddress) {
+                const balances = await fetchBalances([exec.relayAddress], network.rpcEndpoint);
+                const relayBalance = balances[exec.relayAddress];
+                if (relayBalance === null) {
+                    debug('[staking]', 'relay balance check failed, skipping validation', undefined);
+                } else if (relayBalance < BigInt(MIN_RELAY_BALANCE_RAO)) {
+                    throw new Error(
+                        `Relay account balance (${relayBalance.toString()} rao) is insufficient ` +
+                            `to cover the wrapper transaction fee. Fund the relay account or disable fee compensation.`,
+                    );
+                }
+            }
+            const feeBatchAddr = exec.compensateRelayFee ? exec.relayAddress : undefined;
+            const isLedgerRelay = exec.relayAdapter.signerKind === 'ledger';
+            const isQrRelay = exec.relayAdapter.signerKind === 'qr_signer';
+            const result = await signAndSubmitEncrypted(
+                network.rpcEndpoint,
+                fromAddress,
+                callData,
+                adapter,
+                network,
+                {
+                    relayAdapter: exec.relayAdapter,
+                    relayAddress: exec.relayAddress,
+                    feeBatchAddress: feeBatchAddr,
+                    onBeforeWrapperSign: isQrRelay
+                        ? () => ctx.registerQrSigningSession?.(operationId, exec.relayAdapter!)
+                        : undefined,
+                    waitForRelayReady: isLedgerRelay ? ctx.createRelaySigningGate?.(operationId) : undefined,
+                    onCiphertextReady: saveCiphertextForRetry,
+                },
+                progressCb,
+            );
+            try {
+                await verifyInnerTx(network.rpcEndpoint, result.blockHash, result.innerTxHash, progressCb);
+            } catch (innerErr) {
+                debug('[staking]', 'inner tx verification failed (wrapper succeeded)', errDetail(innerErr));
+                let innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
+                if (exec.isStakeTransfer) innerMessage = mapTransferStakeError(innerMessage);
+                await ctx.updateTxOperation(operationId, {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    txHash: result.txHash,
+                    blockHash: result.blockHash,
+                    innerTxHash: result.innerTxHash,
+                    viaMevShield: true,
+                    innerError: innerMessage,
+                    finalizationStatus: 'in_block',
+                    error: innerMessage,
+                });
+                return;
+            }
+            await persistPendingProxyAnnouncements(ctx, exec);
+            await ctx.vault.touchActivity();
+            await ctx.updateTxOperation(operationId, {
+                phase: 'done',
+                deadlineAt: undefined,
+                txHash: result.txHash,
+                blockHash: result.blockHash,
+                innerTxHash: result.innerTxHash,
+                viaMevShield: true,
+                message: exec.msgs.done!,
+                finalizationStatus: 'in_block',
+                error: undefined,
+            });
+        } else if (useRelay) {
+            // Path 4: External HTTP relay (api.tao.app)
+            if (exec.proxyFor) {
+                throw new Error('External relay is unavailable for staking via proxy.');
+            }
+
+            const feeTransferCallData = chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
+                MEV_FEE_RECIPIENT,
+                MEV_FEE_RAO,
+            ]);
+            const batchedCallData = chain.flattenBatch(callData, feeTransferCallData, true);
+
+            const { innerTxHash, relayResult } = await signEncryptAndSubmitViaRelay(
+                network.rpcEndpoint,
+                fromAddress,
+                batchedCallData,
+                adapter,
+                network,
+                progressCb,
+            );
+            if (!relayResult.success) {
+                throw new Error(relayResult.error ?? 'Relay submission failed.');
+            }
+
+            try {
+                await verifyInnerTx(network.rpcEndpoint, relayResult.blockHash, innerTxHash, progressCb);
+            } catch (innerErr) {
+                debug('[staking]', 'inner tx verification failed (relay wrapper succeeded)', errDetail(innerErr));
+                let innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
+                if (exec.isStakeTransfer) innerMessage = mapTransferStakeError(innerMessage);
+                await ctx.updateTxOperation(operationId, {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    txHash: relayResult.submissionId ?? '',
+                    blockHash: relayResult.blockHash,
+                    innerTxHash,
+                    viaMevShield: true,
+                    innerError: innerMessage,
+                    finalizationStatus: 'in_block',
+                    error: innerMessage,
+                });
+                return;
+            }
+            await persistPendingProxyAnnouncements(ctx, exec);
+            await ctx.vault.touchActivity();
+            await ctx.updateTxOperation(operationId, {
+                phase: 'done',
+                deadlineAt: undefined,
+                txHash: relayResult.submissionId ?? '',
+                blockHash: relayResult.blockHash,
+                innerTxHash,
+                viaMevShield: true,
+                message: exec.msgs.done!,
+                finalizationStatus: 'in_block',
+                error: undefined,
+            });
+        } else {
+            // Path 2: On-chain MEV Shield, same signer (no relay)
+            const isLedgerSigner = adapter.signerKind === 'ledger';
+            const isQrSigner = adapter.signerKind === 'qr_signer';
+            const result = await signAndSubmitEncrypted(
+                network.rpcEndpoint,
+                fromAddress,
+                callData,
+                adapter,
+                network,
+                {
+                    onBeforeWrapperSign: isQrSigner
+                        ? () => ctx.registerQrSigningSession?.(operationId, adapter)
+                        : undefined,
+                    waitForRelayReady: isLedgerSigner ? ctx.createRelaySigningGate?.(operationId) : undefined,
+                    onCiphertextReady: saveCiphertextForRetry,
+                },
+                progressCb,
+            );
+            try {
+                await verifyInnerTx(network.rpcEndpoint, result.blockHash, result.innerTxHash, progressCb);
+            } catch (innerErr) {
+                debug('[staking]', 'inner tx verification failed (same-signer wrapper succeeded)', errDetail(innerErr));
+                let innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
+                if (exec.isStakeTransfer) innerMessage = mapTransferStakeError(innerMessage);
+                await ctx.updateTxOperation(operationId, {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    txHash: result.txHash,
+                    blockHash: result.blockHash,
+                    innerTxHash: result.innerTxHash,
+                    viaMevShield: true,
+                    innerError: innerMessage,
+                    finalizationStatus: 'in_block',
+                    error: innerMessage,
+                });
+                return;
+            }
+            await persistPendingProxyAnnouncements(ctx, exec);
+            await ctx.vault.touchActivity();
+            await ctx.updateTxOperation(operationId, {
+                phase: 'done',
+                deadlineAt: undefined,
+                txHash: result.txHash,
+                blockHash: result.blockHash,
+                innerTxHash: result.innerTxHash,
+                viaMevShield: true,
+                message: exec.msgs.done!,
+                finalizationStatus: 'in_block',
+                error: undefined,
+            });
+        }
+    } catch (error) {
+        debug('[staking]', 'execution failed', errDetail(error));
+        const isLedgerInvolved = adapter.signerKind === 'ledger' || exec.relayAdapter?.signerKind === 'ledger';
+        const mapped = isLedgerInvolved ? toLedgerUserError(error) : error;
+        let message =
+            mapped instanceof Error
+                ? ((mapped as Error & { i18nKey?: string }).i18nKey ?? mapped.message)
+                : 'Staking failed.';
+        if (exec.isStakeTransfer) {
+            message = mapTransferStakeError(message);
+        } else if (message.includes('StakeUnavailable')) {
+            message = 'Stake is locked and cannot be unstaked. Check lock details on the position.';
+        }
+        await ctx.updateTxOperation(operationId, {
+            phase: 'error',
+            deadlineAt: undefined,
+            finalizationStatus: 'failed',
+            error: message,
+        });
+    }
+}
+
+export async function startStake(ctx: ControllerContext, payload: StartStakePayload): Promise<StartStakeResult> {
+    assertString(payload.fromAddress, 'Sender address');
+    const state = ctx.vault.requireUnlockedState();
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    const hotkey = assertString(payload.hotkey, 'Hotkey');
+    const amountRao = assertString(payload.amountRao, 'Amount');
+    if (BigInt(amountRao) <= 0n) throw new Error('Amount must be greater than zero.');
+    if (!isValidSS58Address(hotkey)) throw new Error('Invalid validator address format.');
+    const limitPrice = payload.limitPrice ?? '0';
+    const allowPartial = payload.allowPartial ?? false;
+
+    const exec = await prepareStakingExecution(
+        ctx,
+        normalized.executionSignerAddress,
+        normalized.stakingAccountAddress,
+        normalized.proxyFor,
+        payload.password,
+        payload.passkeyPrfOutput,
+        (chain, collectAnnouncement) => {
+            return buildMaybeProxyCallData(
+                chain,
+                buildStakeCallData(chain, hotkey, payload.netuid, amountRao, limitPrice, allowPartial),
+                normalized.proxyFor,
+                normalized.executionSignerAddress,
+                collectAnnouncement,
+            );
+        },
+    );
+    const mevRelay = resolveEffectiveMevRelayFields(
+        payload,
+        { operation: 'stake', selectedNetuid: payload.netuid },
+        'startStake',
+    );
+    applyDelayedProxyMevFields(exec, normalized, mevRelay);
+    assignRelayFromPayload(ctx, exec, mevRelay);
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
+}
+
+export async function startUnstake(ctx: ControllerContext, payload: StartUnstakePayload): Promise<StartStakeResult> {
+    assertString(payload.fromAddress, 'Sender address');
+    const state = ctx.vault.requireUnlockedState();
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    const limitPrice = payload.limitPrice ?? '0';
+    const allowPartial = payload.allowPartial ?? false;
+
+    await assertCanUnstake(ctx, {
+        fromAddress: normalized.stakingAccountAddress,
+        netuid: payload.netuid,
+        hotkey: payload.hotkey,
+        amountRao: payload.amountRao,
+        batchEntries: payload.batchEntries,
+        unstakeAllHotkey: payload.unstakeAll ? payload.hotkey : undefined,
+    });
+
+    let exec: StakingExecution;
+    if (payload.batchEntries?.length) {
+        exec = await prepareStakingExecution(
+            ctx,
+            normalized.executionSignerAddress,
+            normalized.stakingAccountAddress,
+            normalized.proxyFor,
+            payload.password,
+            payload.passkeyPrfOutput,
+            (chain, collectAnnouncement) => {
+                return buildMaybeProxyBatchCallData(
+                    chain,
+                    buildBatchUnstakeCalls(chain, payload.batchEntries!, payload.netuid, limitPrice),
+                    normalized.proxyFor,
+                    normalized.executionSignerAddress,
+                    collectAnnouncement,
+                );
+            },
+        );
+    } else {
+        const hotkey = assertString(payload.hotkey, 'Hotkey');
+        const amountRao = assertString(payload.amountRao, 'Amount');
+        const unstakeAll = Boolean(payload.unstakeAll);
+        if (BigInt(amountRao) <= 0n && !unstakeAll) throw new Error('Amount must be greater than zero.');
+        if (!isValidSS58Address(hotkey)) throw new Error('Invalid validator address format.');
+        exec = await prepareStakingExecution(
+            ctx,
+            normalized.executionSignerAddress,
+            normalized.stakingAccountAddress,
+            normalized.proxyFor,
+            payload.password,
+            payload.passkeyPrfOutput,
+            (chain, collectAnnouncement) => {
+                return buildMaybeProxyCallData(
+                    chain,
+                    buildUnstakeCallData(
+                        chain,
+                        hotkey,
+                        payload.netuid,
+                        amountRao,
+                        limitPrice,
+                        unstakeAll,
+                        allowPartial,
+                    ),
+                    normalized.proxyFor,
+                    normalized.executionSignerAddress,
+                    collectAnnouncement,
+                );
+            },
+        );
+    }
+    const mevRelay = resolveEffectiveMevRelayFields(
+        payload,
+        { operation: 'unstake', selectedNetuid: payload.netuid },
+        'startUnstake',
+    );
+    applyDelayedProxyMevFields(exec, normalized, mevRelay);
+    assignRelayFromPayload(ctx, exec, mevRelay);
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
+}
+
+export async function startSwapStake(
+    ctx: ControllerContext,
+    payload: StartSwapStakePayload,
+): Promise<StartStakeResult> {
+    assertString(payload.fromAddress, 'Sender address');
+    const state = ctx.vault.requireUnlockedState();
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    const limitPrice = payload.limitPrice ?? '0';
+    const allowPartial = payload.allowPartial ?? false;
+
+    await assertCanUnstake(ctx, {
+        fromAddress: normalized.stakingAccountAddress,
+        netuid: payload.originNetuid,
+        hotkey: payload.hotkey,
+        amountRao: payload.amountRao,
+        batchEntries: payload.batchEntries,
+    });
+
+    let exec: StakingExecution;
+    if (payload.batchEntries?.length) {
+        const useMoveStake = shouldUseMoveStakeForSwapBatch(
+            payload.originNetuid,
+            payload.destinationNetuid,
+            payload.destinationHotkey,
+        );
+        exec = await prepareStakingExecution(
+            ctx,
+            normalized.executionSignerAddress,
+            normalized.stakingAccountAddress,
+            normalized.proxyFor,
+            payload.password,
+            payload.passkeyPrfOutput,
+            (chain, collectAnnouncement) => {
+                const calls = useMoveStake
+                    ? buildBatchMoveStakeCalls(
+                          chain,
+                          payload.batchEntries!,
+                          payload.destinationHotkey!,
+                          payload.originNetuid,
+                          payload.destinationNetuid,
+                      )
+                    : buildBatchSwapStakeCalls(
+                          chain,
+                          payload.batchEntries!,
+                          payload.originNetuid,
+                          payload.destinationNetuid,
+                          limitPrice,
+                          allowPartial,
+                      );
+                return buildMaybeProxyBatchCallData(
+                    chain,
+                    calls,
+                    normalized.proxyFor,
+                    normalized.executionSignerAddress,
+                    collectAnnouncement,
+                );
+            },
+        );
+    } else {
+        const hotkey = assertString(payload.hotkey, 'Hotkey');
+        const amountRao = assertString(payload.amountRao, 'Amount');
+        if (BigInt(amountRao) <= 0n) throw new Error('Amount must be greater than zero.');
+        if (!isValidSS58Address(hotkey)) throw new Error('Invalid validator address format.');
+        if (payload.destinationHotkey && !isValidSS58Address(payload.destinationHotkey)) {
+            throw new Error('Invalid destination validator address format.');
+        }
+        const useMoveStake = shouldUseMoveStakeForSwap(
+            payload.originNetuid,
+            payload.destinationNetuid,
+            hotkey,
+            payload.destinationHotkey,
+        );
+        exec = await prepareStakingExecution(
+            ctx,
+            normalized.executionSignerAddress,
+            normalized.stakingAccountAddress,
+            normalized.proxyFor,
+            payload.password,
+            payload.passkeyPrfOutput,
+            (chain, collectAnnouncement) => {
+                return buildMaybeProxyCallData(
+                    chain,
+                    useMoveStake
+                        ? buildMoveStakeCallData(
+                              chain,
+                              hotkey,
+                              payload.destinationHotkey!,
+                              payload.originNetuid,
+                              payload.destinationNetuid,
+                              amountRao,
+                          )
+                        : buildSwapStakeCallData(
+                              chain,
+                              hotkey,
+                              payload.originNetuid,
+                              payload.destinationNetuid,
+                              amountRao,
+                              limitPrice,
+                              allowPartial,
+                          ),
+                    normalized.proxyFor,
+                    normalized.executionSignerAddress,
+                    collectAnnouncement,
+                );
+            },
+        );
+    }
+    const mevRelay = resolveEffectiveMevRelayFields(
+        payload,
+        {
+            operation: 'swap',
+            selectedNetuid: payload.originNetuid,
+            destinationNetuid: payload.destinationNetuid,
+        },
+        'startSwapStake',
+    );
+    applyDelayedProxyMevFields(exec, normalized, mevRelay);
+    assignRelayFromPayload(ctx, exec, mevRelay);
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
+}
+
+export async function startTransferStake(
+    ctx: ControllerContext,
+    payload: TransferStakePayload,
+): Promise<StartStakeResult> {
+    assertString(payload.fromAddress, 'Sender address');
+    const state = ctx.vault.requireUnlockedState();
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    const destinationColdkey = assertString(payload.destinationColdkey, 'Destination coldkey');
+    const hotkey = assertString(payload.hotkey, 'Hotkey');
+    const amountRao = assertString(payload.amountRao, 'Amount');
+    if (BigInt(amountRao) <= 0n) throw new Error('Amount must be greater than zero.');
+    if (!isValidSS58Address(destinationColdkey)) throw new Error('Invalid destination coldkey address format.');
+    if (!isValidSS58Address(hotkey)) throw new Error('Invalid validator address format.');
+    if (accountAddressesEqual(destinationColdkey, normalized.stakingAccountAddress)) {
+        throw new Error('Destination coldkey must differ from the staking account.');
+    }
+
+    await assertProxyCanPerformStakingCall(state.settings.network.rpcEndpoint, normalized.proxyFor, 'transferStake');
+    await assertCanTransferStake(ctx, {
+        fromAddress: normalized.stakingAccountAddress,
+        hotkey,
+        originNetuid: payload.originNetuid,
+        destinationNetuid: payload.destinationNetuid,
+        amountRao,
+    });
+
+    const exec = await prepareStakingExecution(
+        ctx,
+        normalized.executionSignerAddress,
+        normalized.stakingAccountAddress,
+        normalized.proxyFor,
+        payload.password,
+        payload.passkeyPrfOutput,
+        (chain, collectAnnouncement) =>
+            buildMaybeProxyCallData(
+                chain,
+                buildTransferStakeCallData(
+                    chain,
+                    destinationColdkey,
+                    hotkey,
+                    payload.originNetuid,
+                    payload.destinationNetuid,
+                    amountRao,
+                ),
+                normalized.proxyFor,
+                normalized.executionSignerAddress,
+                collectAnnouncement,
+            ),
+    );
+    const mevRelay = resolveEffectiveMevRelayFields(
+        payload,
+        {
+            operation: 'transfer',
+            selectedNetuid: payload.originNetuid,
+            destinationNetuid: payload.destinationNetuid,
+        },
+        'startTransferStake',
+    );
+    exec.isStakeTransfer = true;
+    applyDelayedProxyMevFields(exec, normalized, mevRelay);
+    assignRelayFromPayload(ctx, exec, mevRelay);
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
+}
+
+function applyDelayedProxyMevFields(
+    exec: StakingExecution,
+    normalized: NormalizedStakingExecutionPayload,
+    mevRelay: { mevShield: boolean; useRelay: boolean },
+): void {
+    const isDelayedProxy = Boolean(normalized.proxyFor?.delay && normalized.proxyFor.delay > 0);
+    exec.mevShield = isDelayedProxy ? false : mevRelay.mevShield;
+    exec.useRelay = isDelayedProxy ? false : mevRelay.useRelay;
+    exec.announcementMevShield = isDelayedProxy ? mevRelay.mevShield : undefined;
+}
+
+function assignRelayFromPayload(
+    ctx: ControllerContext,
+    exec: StakingExecution,
+    payload: { relayAddress?: string; compensateRelayFee?: boolean },
+): void {
+    if (!exec.mevShield || !exec.useRelay) return;
+    const relayAddress = payload.relayAddress;
+    if (!relayAddress) return;
+    if (relayAddress === exec.fromAddress) {
+        throw new Error('Relay account cannot be the same as the transaction signer (nonce collision risk).');
+    }
+    const state = ctx.vault.requireUnlockedState();
+    exec.relayAdapter = ctx.createAdapterFromUnlockedState(state, relayAddress);
+    exec.relayAddress = relayAddress;
+    exec.compensateRelayFee = exec.proxyFor ? false : (payload.compensateRelayFee ?? true);
+}
+
+export async function retryWrapperSigning(
+    ctx: ControllerContext,
+    operationId: string,
+): Promise<{ ok: boolean; fallbackToConfirm?: boolean }> {
+    const data = ctx.getWrapperRetryData?.(operationId);
+    if (!data) {
+        throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+    }
+
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const network = state.settings.network;
+    const { rpcEndpoint } = network;
+
+    if (
+        data.verificationContext?.genesisHash !== network.genesisHash ||
+        data.verificationContext.rpcEndpoint !== rpcEndpoint
+    ) {
+        ctx.clearWrapperRetryData?.(operationId);
+        throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+    }
+    const operation = await ctx.getTxOperationStatus({ operationId });
+    if (operation?.txHash) {
+        // A timeout does not authorize another submission. Only a proven failure may reach validity checks.
+        const verified = await ctx.getTxOperationStatus({ operationId, refresh: true });
+        if (verified?.dispatchOutcome !== 'failure') {
+            if (verified?.dispatchOutcome === 'success') ctx.clearWrapperRetryData?.(operationId);
+            return { ok: verified?.dispatchOutcome === 'success' };
+        }
+    }
+    await data.recheckInner?.();
+    const chain = await getChainHandle(rpcEndpoint);
+    const assertOriginalPayload = async () => {
+        const source = data.sourcePayload;
+        if (!source) throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+        const [version, header, checkpoint] = await Promise.all([
+            chain.request(RPC_METHODS.state_getRuntimeVersion, []) as Promise<{
+                specVersion: number;
+                transactionVersion: number;
+            }>,
+            chain.request(RPC_METHODS.chain_getHeader, []) as Promise<{ number: string }>,
+            chain.request(RPC_METHODS.chain_getBlockHash, [source.blockNumber]),
+        ]);
+        if (
+            BigInt(version.specVersion) !== BigInt(source.specVersion) ||
+            BigInt(version.transactionVersion) !== BigInt(source.transactionVersion) ||
+            checkpoint !== source.blockHash ||
+            BigInt(header.number) < BigInt(source.blockNumber) ||
+            BigInt(header.number) >= BigInt(source.blockNumber) + BigInt(INNER_ERA_PERIOD)
+        )
+            throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+    };
+    await assertOriginalPayload();
+    const currentNonce = await chain.getNonce(data.wrapperAddress);
+    const sameSigner = accountAddressesEqual(data.wrapperAddress, data.fromAddress);
+    const retryNonce = sameSigner ? data.wrapperNonce : currentNonce;
+    if (
+        (await chain.getNonce(data.fromAddress)) !== data.sourceNonce ||
+        (sameSigner && currentNonce !== data.wrapperNonce)
+    ) {
+        ctx.clearWrapperRetryData?.(operationId);
+        throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+    }
+
+    const elapsed = Date.now() - data.innerSignedAt;
+    const innerEraMs = INNER_ERA_PERIOD * ctx.blockTimeSeconds * 1000;
+    if (elapsed > innerEraMs * 0.8) {
+        ctx.clearWrapperRetryData?.(operationId);
+        throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+    }
+
+    const wrapperAdapter = ctx.createAdapterFromUnlockedState(state, data.wrapperAddress);
+
+    ctx.cancelRelaySigningGate?.(operationId);
+    if (wrapperAdapter.signerKind === 'qr_signer') {
+        (wrapperAdapter as QrSignerAdapter).cancel();
+        ctx.registerQrSigningSession?.(operationId, wrapperAdapter);
+    }
+
+    const progressCb = buildProgressCallback(
+        ctx,
+        operationId,
+        buildTxMessages('staking'),
+        wrapperAdapter.signerKind,
+        signerBehaviorByKind(wrapperAdapter.signerKind).signingTimeoutMs,
+        'wrapperRetry',
+    );
+
+    await ctx.updateTxOperation(operationId, {
+        phase: 'signing',
+        message: buildTxMessages('staking').signingWrapper!,
+        error: undefined,
+    });
+
+    try {
+        const result = await signAndSubmitWrapperOnly(
+            rpcEndpoint,
+            data.ciphertextHex,
+            wrapperAdapter,
+            data.wrapperAddress,
+            retryNonce,
+            network,
+            {
+                preSubmitCheck: async () => {
+                    await data.recheckInner?.();
+                    await assertOriginalPayload();
+                    const active = ctx.vault.requireUnlockedState().settings.network;
+                    if (
+                        active.genesisHash !== network.genesisHash ||
+                        active.rpcEndpoint !== rpcEndpoint ||
+                        (await chain.getNonce(data.wrapperAddress)) !== retryNonce ||
+                        (await chain.getNonce(data.fromAddress)) !== data.sourceNonce ||
+                        Date.now() - data.innerSignedAt > innerEraMs * 0.8
+                    )
+                        throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+                },
+                waitForRelayReady:
+                    wrapperAdapter.signerKind === 'ledger' ? ctx.createRelaySigningGate?.(operationId) : undefined,
+                onBeforeWrapperSign: wrapperAdapter.signerKind === 'qr_signer' ? () => Promise.resolve() : undefined,
+            },
+            progressCb,
+        );
+        try {
+            await verifyInnerTx(rpcEndpoint, result.blockHash, data.innerTxHash, progressCb);
+        } catch (innerErr) {
+            debug('[staking]', 'inner tx verification failed (retry wrapper succeeded)', errDetail(innerErr));
+            const innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
+            await ctx.updateTxOperation(operationId, {
+                phase: 'error',
+                deadlineAt: undefined,
+                txHash: result.txHash,
+                blockHash: result.blockHash,
+                innerTxHash: data.innerTxHash,
+                viaMevShield: true,
+                innerError: innerMessage,
+                finalizationStatus: 'in_block',
+                error: innerMessage,
+            });
+            return { ok: false };
+        }
+        ctx.clearWrapperRetryData?.(operationId);
+        await ctx.vault.touchActivity();
+        await ctx.updateTxOperation(operationId, {
+            phase: 'done',
+            txHash: result.txHash,
+            blockHash: result.blockHash,
+            innerTxHash: data.innerTxHash,
+            viaMevShield: true,
+            message: buildTxMessages('staking').done!,
+            finalizationStatus: 'in_block',
+            deadlineAt: undefined,
+            error: undefined,
+        });
+        return { ok: true };
+    } catch (error) {
+        debug('[staking]', 'retryWrapperSigning failed', errDetail(error));
+        const isLedger = wrapperAdapter.signerKind === 'ledger';
+        const mapped = isLedger ? toLedgerUserError(error) : error;
+        const message =
+            mapped instanceof Error
+                ? ((mapped as Error & { i18nKey?: string }).i18nKey ?? mapped.message)
+                : 'Wrapper signing failed.';
+        await ctx.updateTxOperation(operationId, {
+            phase: 'error',
+            error: message,
+            deadlineAt: undefined,
+            finalizationStatus: 'failed',
+        });
+        return { ok: false };
+    }
+}
+
+export async function getAlphaPrices(ctx: ControllerContext): Promise<GetAlphaPricesResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const prices = await fetchAlphaPrices(state.settings.network.rpcEndpoint);
+    return { prices };
+}
+
+export async function simulateSwap(ctx: ControllerContext, payload: SimulateSwapPayload): Promise<SimulateSwapResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const rpcEndpoint = state.settings.network.rpcEndpoint;
+
+    const chain = await getChainHandle(rpcEndpoint);
+    const amountRao = BigInt(payload.amountRao);
+    const method =
+        payload.direction === 'tao_to_alpha'
+            ? RUNTIME_API_METHODS.SwapRuntimeApi.simSwapTaoForAlpha
+            : RUNTIME_API_METHODS.SwapRuntimeApi.simSwapAlphaForTao;
+
+    const result = (await chain.runtimeCall(RUNTIME_APIS.SwapRuntimeApi, method, [payload.netuid, amountRao])) as
+        { tao_amount: bigint; alpha_amount: bigint } | undefined;
+    if (!result) {
+        throw new Error('Swap simulation returned empty result. The subnet pool may have insufficient liquidity.');
+    }
+
+    return {
+        taoAmountRao: result.tao_amount.toString(),
+        alphaAmountRao: result.alpha_amount.toString(),
+    };
+}
+
+export async function checkSubtokenEnabled(
+    ctx: ControllerContext,
+    payload: CheckSubtokenEnabledPayload,
+): Promise<CheckSubtokenEnabledResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    try {
+        const chain = await getChainHandle(state.settings.network.rpcEndpoint);
+        const result = await chain.getStorage(PALLETS.SubtensorModule, STORAGE.SubtensorModule.SubtokenEnabled, [
+            payload.netuid,
+        ]);
+        return { enabled: result === true };
+    } catch (err) {
+        debug('[staking]', 'SubtokenEnabled query failed', errDetail(err));
+        return { enabled: false };
+    }
+}
+
+// --- Lock operations ---
+
+export async function startLockStake(
+    ctx: ControllerContext,
+    payload: StartLockStakePayload,
+): Promise<StartStakeResult> {
+    const fromAddress = assertString(payload.fromAddress, 'Sender address');
+    const hotkey = assertString(payload.hotkey, 'Hotkey');
+    const amountRao = assertString(payload.amountRao, 'Amount');
+    if (!isValidSS58Address(hotkey)) throw new Error('Invalid hotkey address.');
+    if (BigInt(amountRao) <= 0n) throw new Error('Amount must be greater than zero.');
+
+    const buildCallData = (chain: ChainHandle) =>
+        buildLockStakeBatchCallData(chain, {
+            hotkey,
+            netuid: payload.netuid,
+            amountRao,
+            moveExistingLock: payload.moveExistingLock,
+            setPerpetual: payload.setPerpetual,
+        });
+
+    const exec = await prepareStakingExecution(
+        ctx,
+        fromAddress,
+        fromAddress,
+        undefined,
+        payload.password,
+        payload.passkeyPrfOutput,
+        buildCallData,
+        buildTxMessages('lock'),
+    );
+
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
+}
+
+export async function startMoveLock(ctx: ControllerContext, payload: StartMoveLockPayload): Promise<StartStakeResult> {
+    const fromAddress = assertString(payload.fromAddress, 'Sender address');
+    const destinationHotkey = assertString(payload.destinationHotkey, 'Destination hotkey');
+    if (!isValidSS58Address(destinationHotkey)) throw new Error('Invalid destination hotkey address.');
+
+    const buildCallData = (chain: ChainHandle) => buildMoveLockCallData(chain, destinationHotkey, payload.netuid);
+
+    const exec = await prepareStakingExecution(
+        ctx,
+        fromAddress,
+        fromAddress,
+        undefined,
+        payload.password,
+        payload.passkeyPrfOutput,
+        buildCallData,
+        buildTxMessages('lock'),
+    );
+
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
+}
+
+export async function startSetPerpetualLock(
+    ctx: ControllerContext,
+    payload: StartSetPerpetualLockPayload,
+): Promise<StartStakeResult> {
+    const fromAddress = assertString(payload.fromAddress, 'Sender address');
+
+    const buildCallData = (chain: ChainHandle) => buildSetPerpetualLockCallData(chain, payload.netuid, payload.enabled);
+
+    const exec = await prepareStakingExecution(
+        ctx,
+        fromAddress,
+        fromAddress,
+        undefined,
+        payload.password,
+        payload.passkeyPrfOutput,
+        buildCallData,
+        buildTxMessages('lock'),
+    );
+
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
+}
+
+export async function estimateLockStakeFee(
+    ctx: ControllerContext,
+    payload: EstimateLockStakeFeePayload,
+): Promise<EstimateFeeResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const rpcEndpoint = state.settings.network.rpcEndpoint;
+    const chain = await getChainHandle(rpcEndpoint);
+
+    const callData = buildLockStakeBatchCallData(chain, {
+        hotkey: payload.hotkey,
+        netuid: payload.netuid,
+        amountRao: payload.amountRao,
+        moveExistingLock: payload.moveExistingLock,
+        setPerpetual: payload.setPerpetual,
+    });
+
+    const { payload: signerPayload } = await chain.getSignerPayload(callData, payload.fromAddress);
+    const fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, signerPayload));
+    return { estimatedFeeRao: fee.toString() };
+}
+
+export async function estimateMoveLockFee(
+    ctx: ControllerContext,
+    payload: { fromAddress: string; destinationHotkey: string; netuid: number },
+): Promise<EstimateFeeResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const chain = await getChainHandle(state.settings.network.rpcEndpoint);
+
+    const callData = buildMoveLockCallData(chain, payload.destinationHotkey, payload.netuid);
+    const { payload: signerPayload } = await chain.getSignerPayload(callData, payload.fromAddress);
+    const fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, signerPayload));
+    return { estimatedFeeRao: fee.toString() };
+}
+
+export async function estimateSetPerpetualLockFee(
+    ctx: ControllerContext,
+    payload: { fromAddress: string; netuid: number; enabled: boolean },
+): Promise<EstimateFeeResult> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const chain = await getChainHandle(state.settings.network.rpcEndpoint);
+
+    const callData = buildSetPerpetualLockCallData(chain, payload.netuid, payload.enabled);
+    const { payload: signerPayload } = await chain.getSignerPayload(callData, payload.fromAddress);
+    const fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, signerPayload));
+    return { estimatedFeeRao: fee.toString() };
+}

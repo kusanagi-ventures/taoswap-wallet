@@ -1,0 +1,1137 @@
+import { describe, expect, it } from 'vitest';
+import { ROOT_SUBNET, TAO_APP_VALIDATOR, TAO_APP_VALIDATOR_LABEL } from '../../../../../shared/constants';
+import type { StakePositionEntry } from '../../../../../shared/types';
+import {
+    type StakeFormResolveState,
+    resolveAfterFlip,
+    resolveAfterRecommended,
+    resolveAfterSelectSide,
+    resolveAmountSlots,
+    resolveStakeFormPatch,
+    resolveValidatorSlots,
+} from '../stakeFormResolve';
+import { FREE_TAO_SIDE, netuidSide, operationFromSides, taoAppDefaultSides, toWizardRouteInput } from '../stakeSides';
+import type { DestinationValidatorQuery } from '../recommendedValidator';
+
+const TAO = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
+const ROOT_QUERY: DestinationValidatorQuery = {
+    netuid: ROOT_SUBNET.netuid,
+    networkGenesisHash: '0xnetwork',
+    rpcEndpoint: 'wss://network',
+};
+
+function pos(netuid: number, hotkey: string, alpha = 10): StakePositionEntry {
+    return {
+        netuid,
+        hotkey,
+        alphaAmount: alpha,
+        taoValue: alpha,
+        alphaAmountRao: String(alpha * 1e9),
+    };
+}
+
+function baseState(over: Partial<StakeFormResolveState> = {}): StakeFormResolveState {
+    const defaults = taoAppDefaultSides();
+    return {
+        source: defaults.source,
+        dest: defaults.dest,
+        entryIntent: 'stake',
+        sidesTouched: false,
+        hadPrefillNetuid: false,
+        hotkey: '',
+        validatorDisplayName: '',
+        destHotkey: '',
+        destValidatorDisplayName: '',
+        allPositions: false,
+        amountStr: '',
+        outputAmountStr: '',
+        lastEditedField: 'input',
+        unstakeAll: false,
+        useRecommendedValidator: true,
+        buyMaxAutofilled: false,
+        ...over,
+    };
+}
+
+describe('resolveValidatorSlots', () => {
+    it('V1: swap changing only From preserves destHotkey', () => {
+        const prev = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(7),
+            hotkey: '5Src',
+            destHotkey: '5Dst',
+            destValidatorDisplayName: 'Dst',
+            allPositions: false,
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: netuidSide(9),
+            dest: netuidSide(7),
+            entryIntent: 'swap',
+            positions: [pos(9, '5Only', 5)],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: {},
+            useRecommendedValidator: false,
+            isFinney: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.destHotkey).toBe('5Dst');
+        expect(result.hotkey).toBe('5Only');
+        expect(result.allPositions).toBe(false);
+    });
+
+    it('V2: swap changing To selects TAO.app on Finney without waiting for RPC', () => {
+        const prev = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(7),
+            hotkey: '5Src',
+            destHotkey: '5Dst',
+            allPositions: false,
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: netuidSide(5),
+            dest: netuidSide(8),
+            entryIntent: 'swap',
+            positions: [pos(5, '5Src')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: {},
+            useRecommendedValidator: false,
+            isFinney: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.hotkey).toBe('5Src');
+        expect(result.destHotkey).toBe(TAO_APP_VALIDATOR);
+        expect(result.destValidatorDisplayName).toBe(TAO_APP_VALIDATOR_LABEL);
+    });
+
+    it('V3: stake recommended fills TAO.app on dest change', () => {
+        const prev = baseState({
+            hotkey: '5Old',
+            useRecommendedValidator: true,
+            dest: netuidSide(5),
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(7),
+            entryIntent: 'stake',
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: {},
+            useRecommendedValidator: true,
+            isFinney: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.hotkey).toBe(TAO_APP_VALIDATOR);
+        expect(result.validatorDisplayName).toBe(TAO_APP_VALIDATOR_LABEL);
+    });
+
+    it('keeps allPositions preference when resolving stake slots', () => {
+        const prev = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            allPositions: true,
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(5),
+            entryIntent: 'stake',
+            positions: [pos(5, '5A'), pos(5, '5B')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: {},
+            useRecommendedValidator: true,
+            isFinney: true,
+            forceInvalidateBoth: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.allPositions).toBe(true);
+        expect(result.hotkey).toBe(TAO_APP_VALIDATOR);
+    });
+
+    it('V5: single eligible auto-selects hotkey and keeps allPositions preference', () => {
+        const prev = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            allPositions: true,
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            entryIntent: 'unstake',
+            positions: [pos(5, '5Only')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: { '5Only': 'Only' },
+            useRecommendedValidator: false,
+            isFinney: true,
+            forceInvalidateBoth: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.hotkey).toBe('5Only');
+        // Preference is sticky; effective mode also requires multiple eligible positions.
+        expect(result.allPositions).toBe(true);
+        expect(result.validatorDisplayName).toBe('Only');
+    });
+
+    it('V5b: single eligible with preference off still auto-selects and keeps preference off', () => {
+        const prev = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            allPositions: false,
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            entryIntent: 'unstake',
+            positions: [pos(5, '5Only')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: { '5Only': 'Only' },
+            useRecommendedValidator: false,
+            isFinney: true,
+            forceInvalidateBoth: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.hotkey).toBe('5Only');
+        expect(result.allPositions).toBe(false);
+    });
+
+    it('keeps a transfer source that is below the staking dust threshold', () => {
+        const prev = baseState({
+            entryIntent: 'transfer',
+            source: netuidSide(5),
+            dest: netuidSide(5),
+            hotkey: '5Transferable',
+            allPositions: false,
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: netuidSide(5),
+            dest: netuidSide(5),
+            entryIntent: 'transfer',
+            positions: [pos(5, '5Transferable', 0.001)],
+            positionsLoaded: true,
+            minStakeRao: '2000000',
+            validatorNames: { '5Transferable': 'Transferable' },
+            useRecommendedValidator: false,
+            isFinney: true,
+        });
+
+        expect(result.hotkey).toBe('5Transferable');
+        expect(result.validatorDisplayName).toBe('Transferable');
+    });
+
+    it('V6: many positions + clearHotkey preserves prev allPositions false', () => {
+        const prev = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            allPositions: false,
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            entryIntent: 'unstake',
+            positions: [pos(5, '5A'), pos(5, '5B')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: {},
+            useRecommendedValidator: false,
+            isFinney: true,
+            forceInvalidateBoth: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.allPositions).toBe(false);
+        expect(result.hotkey).toBe('');
+    });
+
+    it('V6b: many positions + clearHotkey preserves prev allPositions true', () => {
+        const prev = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            allPositions: true,
+            hotkey: '5Stale',
+        });
+        const result = resolveValidatorSlots({
+            prev,
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            entryIntent: 'unstake',
+            positions: [pos(5, '5A'), pos(5, '5B')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            validatorNames: {},
+            useRecommendedValidator: false,
+            isFinney: true,
+            forceInvalidateBoth: true,
+            prevSource: prev.source,
+            prevDest: prev.dest,
+        });
+        expect(result.allPositions).toBe(true);
+        expect(result.hotkey).toBe('');
+    });
+});
+
+describe('resolveAfterSelectSide', () => {
+    it('keeps destination-first transfer selection incomplete until a source position is selected', () => {
+        const state = baseState({
+            entryIntent: 'transfer',
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(ROOT_SUBNET.netuid),
+            hotkey: '',
+            sidesTouched: false,
+        });
+        const patch = resolveAfterSelectSide({
+            state,
+            which: 'dest',
+            side: netuidSide(7),
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+        });
+        const next = { ...state, ...patch };
+
+        expect(next).toMatchObject({ source: FREE_TAO_SIDE, dest: netuidSide(7), sidesTouched: true, hotkey: '' });
+        expect(operationFromSides(next.source, next.dest, next.entryIntent)).toBe('transfer');
+        expect(
+            toWizardRouteInput({
+                source: next.source,
+                dest: next.dest,
+                entryIntent: next.entryIntent,
+                hotkey: next.hotkey,
+                destHotkey: next.destHotkey,
+                unstakeAll: next.unstakeAll,
+                allPositions: next.allPositions,
+            }),
+        ).toMatchObject({ operation: 'transfer', selectedNetuid: null, destNetuid: null });
+    });
+
+    it('selects TAO.app when a Finney stake destination subnet is selected with Recommended off', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+            hotkey: '5PreviousManualValidator',
+            validatorDisplayName: 'Previous',
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const patch = resolveAfterSelectSide({
+            state,
+            which: 'dest',
+            side: netuidSide(9),
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+        });
+
+        expect({ ...state, ...patch }).toMatchObject({
+            dest: netuidSide(9),
+            hotkey: TAO_APP_VALIDATOR,
+            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            useRecommendedValidator: false,
+        });
+    });
+
+    it('selects TAO.app when a Finney swap destination subnet is selected with Recommended off', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(6),
+            hotkey: '5Source',
+            destHotkey: '5PreviousManualValidator',
+            destValidatorDisplayName: 'Previous',
+            allPositions: false,
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const patch = resolveAfterSelectSide({
+            state,
+            which: 'dest',
+            side: netuidSide(9),
+            positions: [pos(5, '5Source')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: { '5Source': 'Source' },
+        });
+
+        expect({ ...state, ...patch }).toMatchObject({
+            dest: netuidSide(9),
+            hotkey: '5Source',
+            destHotkey: TAO_APP_VALIDATOR,
+            destValidatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            useRecommendedValidator: false,
+        });
+    });
+
+    it('selects the first chain validator when a non-Finney stake destination subnet is selected', () => {
+        const query: DestinationValidatorQuery = {
+            ...ROOT_QUERY,
+            netuid: 9,
+            networkGenesisHash: '0xnon-finney',
+        };
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+            hotkey: '',
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const patch = resolveAfterSelectSide({
+            state,
+            which: 'dest',
+            side: netuidSide(9),
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: { '5FirstAvailable': 'First available' },
+            destinationValidatorQuery: query,
+            destinationValidatorResource: {
+                status: 'ready',
+                query,
+                validators: ['5FirstAvailable', '5SecondAvailable'],
+            },
+        });
+
+        expect({ ...state, ...patch }).toMatchObject({
+            dest: netuidSide(9),
+            hotkey: '5FirstAvailable',
+            validatorDisplayName: 'First available',
+            useRecommendedValidator: false,
+        });
+    });
+
+    it('selects the first chain validator after a non-Finney swap validator list finishes loading', () => {
+        const query: DestinationValidatorQuery = {
+            ...ROOT_QUERY,
+            netuid: 9,
+            networkGenesisHash: '0xnon-finney',
+        };
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(6),
+            hotkey: '5Source',
+            destHotkey: '',
+            allPositions: false,
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const selectPatch = resolveAfterSelectSide({
+            state,
+            which: 'dest',
+            side: netuidSide(9),
+            positions: [pos(5, '5Source')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: {},
+            destinationValidatorQuery: query,
+            destinationValidatorResource: { status: 'loading', query },
+        });
+        const loadingState = { ...state, ...selectPatch };
+
+        expect(loadingState.destHotkey).toBe('');
+
+        const readyPatch = resolveStakeFormPatch({
+            state: loadingState,
+            reason: 'positions',
+            positions: [pos(5, '5Source')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: { '5FirstAvailable': 'First available' },
+            destinationValidatorQuery: query,
+            destinationValidatorResource: {
+                status: 'ready',
+                query,
+                validators: ['5FirstAvailable', '5SecondAvailable'],
+            },
+        });
+
+        expect({ ...loadingState, ...readyPatch }).toMatchObject({
+            destHotkey: '5FirstAvailable',
+            destValidatorDisplayName: 'First available',
+            useRecommendedValidator: false,
+        });
+    });
+
+    it('swap From change does not clear destHotkey', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(0),
+            hotkey: '',
+            destHotkey: '5Keep',
+            destValidatorDisplayName: 'Keep',
+            allPositions: true,
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const patch = resolveAfterSelectSide({
+            state,
+            which: 'source',
+            side: netuidSide(9),
+            positions: [pos(9, '5Solo')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: {},
+        });
+        expect(patch?.source).toEqual(netuidSide(9));
+        expect(patch?.destHotkey).toBeUndefined();
+        expect(patch?.hotkey).toBe('5Solo');
+    });
+});
+
+describe('resolveStakeFormPatch positions', () => {
+    it('upgrades Sell mount default to largest → Available TAO', () => {
+        const defaults = taoAppDefaultSides();
+        const state = baseState({
+            entryIntent: 'unstake',
+            ...defaults,
+            useRecommendedValidator: false,
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [pos(3, '5A', 1), pos(9, '5B', 99)],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+        });
+        expect(patch?.source).toEqual(netuidSide(9));
+        expect(patch?.dest).toEqual(FREE_TAO_SIDE);
+        expect(patch?.hotkey).toBe('5B');
+    });
+
+    it.each([
+        { entryIntent: 'unstake' as const, expectedDest: FREE_TAO_SIDE },
+        { entryIntent: 'swap' as const, expectedDest: netuidSide(ROOT_SUBNET.netuid) },
+    ])(
+        'replaces transient Buy Max when $entryIntent resolves to a single position',
+        ({ entryIntent, expectedDest }) => {
+            const defaults = taoAppDefaultSides();
+            const state = baseState({
+                entryIntent,
+                ...defaults,
+                hotkey: TAO_APP_VALIDATOR,
+                validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+                allPositions: true,
+                amountStr: '1.250000000',
+                outputAmountStr: '99',
+                buyMaxAutofilled: true,
+            });
+
+            const patch = resolveStakeFormPatch({
+                state,
+                reason: 'positions',
+                positions: [pos(5, TAO_APP_VALIDATOR, 7)],
+                positionsLoaded: true,
+                minStakeRao: null,
+                isFinney: true,
+                validatorNames: { [TAO_APP_VALIDATOR]: TAO_APP_VALIDATOR_LABEL },
+            });
+            const resolved = { ...state, ...patch };
+
+            expect(resolved.source).toEqual(netuidSide(5));
+            expect(resolved.dest).toEqual(expectedDest);
+            expect(resolved.amountStr).toBe('7.000000000');
+            expect(resolved.outputAmountStr).toBe('');
+            expect(resolved.lastEditedField).toBe('input');
+            expect(resolved.unstakeAll).toBe(false);
+            expect(resolved.buyMaxAutofilled).toBe(false);
+        },
+    );
+
+    it('replaces transient Buy Max with the all-positions sum after Swap resolves', () => {
+        const defaults = taoAppDefaultSides();
+        const state = baseState({
+            entryIntent: 'swap',
+            ...defaults,
+            hotkey: TAO_APP_VALIDATOR,
+            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            allPositions: true,
+            amountStr: '1.250000000',
+            outputAmountStr: '99',
+            buyMaxAutofilled: true,
+        });
+
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [pos(5, TAO_APP_VALIDATOR, 3), pos(5, '5Other', 7)],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: { [TAO_APP_VALIDATOR]: TAO_APP_VALIDATOR_LABEL },
+        });
+        const resolved = { ...state, ...patch };
+
+        expect(resolved.source).toEqual(netuidSide(5));
+        expect(resolved.dest).toEqual(netuidSide(ROOT_SUBNET.netuid));
+        expect(resolved.hotkey).toBe('');
+        expect(resolved.amountStr).toBe('10.000000000');
+        expect(resolved.outputAmountStr).toBe('');
+        expect(resolved.buyMaxAutofilled).toBe(false);
+    });
+
+    it('keeps Sell/Swap Stakes prefill while positions are unloading', () => {
+        for (const entryIntent of ['unstake', 'swap'] as const) {
+            const state = baseState({
+                entryIntent,
+                source: netuidSide(5),
+                dest: entryIntent === 'unstake' ? FREE_TAO_SIDE : netuidSide(0),
+                hadPrefillNetuid: true,
+                allPositions: true,
+                useRecommendedValidator: false,
+            });
+            const patch = resolveStakeFormPatch({
+                state,
+                reason: 'positions',
+                positions: [],
+                positionsLoaded: false,
+                minStakeRao: null,
+                isFinney: true,
+                validatorNames: {},
+            });
+            expect(patch?.source).toBeUndefined();
+            expect(patch?.dest).toBeUndefined();
+        }
+    });
+
+    it('keeps Sell/Swap Stakes prefill when loaded positions omit the netuid', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(0),
+            hadPrefillNetuid: true,
+            allPositions: true,
+            useRecommendedValidator: false,
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [pos(9, '5Other', 10)],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+        });
+        expect(patch?.source).toBeUndefined();
+        expect(patch?.dest).toBeUndefined();
+    });
+});
+
+describe('resolveAmountSlots', () => {
+    it('fills allPositions sell sum', () => {
+        const r = resolveAmountSlots({
+            operation: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            hotkey: '',
+            allPositions: true,
+            amountStr: '',
+            unstakeAll: false,
+            positions: [pos(5, '5A', 3), pos(5, '5B', 7)],
+            minStakeRao: null,
+            buyMaxAutofilled: false,
+        });
+        expect(r.amountStr).toBe((10).toFixed(9));
+        expect(r.unstakeAll).toBe(true);
+    });
+
+    it('keeps a user-entered amount editable when only one source position is eligible', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(6),
+            hotkey: '5Only',
+            allPositions: true,
+            amountStr: '4.25',
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [pos(5, '5Only', 10)],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: { '5Only': 'Only' },
+        });
+
+        expect(patch?.amountStr).toBeUndefined();
+        expect({ ...state, ...patch }.amountStr).toBe('4.25');
+    });
+
+    it('does not activate batch mode from stale positions while the current account is loading', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(6),
+            hotkey: '5Only',
+            allPositions: true,
+            amountStr: '4.25',
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [pos(5, '5OldA', 10), pos(5, '5OldB', 10)],
+            positionsLoaded: false,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+        });
+
+        expect(patch?.amountStr).toBeUndefined();
+        expect({ ...state, ...patch }.amountStr).toBe('4.25');
+    });
+
+    it('buy max autofills once', () => {
+        const r = resolveAmountSlots({
+            operation: 'stake',
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(ROOT_SUBNET.netuid),
+            hotkey: TAO,
+            allPositions: false,
+            amountStr: '',
+            unstakeAll: false,
+            positions: [],
+            minStakeRao: null,
+            buyMaxAutofilled: false,
+            buyMaxReady: true,
+            buyMaxAmountStr: '1.5',
+        });
+        expect(r.amountStr).toBe('1.5');
+        expect(r.buyMaxAutofilled).toBe(true);
+    });
+});
+
+describe('resolveAfterRecommended', () => {
+    it('disables automatic recommendations without clearing the selected Finney validator', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+            hotkey: TAO_APP_VALIDATOR,
+            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            useRecommendedValidator: true,
+        });
+        const patch = resolveAfterRecommended({
+            state,
+            enabled: false,
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+        });
+        expect(patch?.useRecommendedValidator).toBe(false);
+        expect(patch?.hotkey).toBeUndefined();
+        expect(patch?.validatorDisplayName).toBeUndefined();
+        expect({ ...state, ...patch }).toMatchObject({
+            hotkey: TAO_APP_VALIDATOR,
+            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+        });
+    });
+
+    it('keeps TAO.app selected for a Finney swap until the user chooses another validator', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(6),
+            hotkey: '5Source',
+            destHotkey: TAO_APP_VALIDATOR,
+            destValidatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            useRecommendedValidator: true,
+        });
+        const patch = resolveAfterRecommended({
+            state,
+            enabled: false,
+            positions: [pos(5, '5Source')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: { '5Source': 'Source' },
+        });
+
+        expect(patch?.useRecommendedValidator).toBe(false);
+        expect(patch?.destHotkey).toBeUndefined();
+        expect(patch?.destValidatorDisplayName).toBeUndefined();
+        expect({ ...state, ...patch }).toMatchObject({
+            destHotkey: TAO_APP_VALIDATOR,
+            destValidatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+        });
+    });
+
+    it('preserves a manually selected Finney swap validator during positions reconcile', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(6),
+            hotkey: '5Source',
+            destHotkey: '5ManualDestination',
+            destValidatorDisplayName: 'Manual destination',
+            allPositions: false,
+            useRecommendedValidator: false,
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [pos(5, '5Source')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {
+                '5Source': 'Source',
+                '5ManualDestination': 'Manual destination',
+            },
+        });
+
+        expect(patch?.destHotkey).toBeUndefined();
+        expect(patch?.destValidatorDisplayName).toBeUndefined();
+        expect({ ...state, ...patch }).toMatchObject({
+            destHotkey: '5ManualDestination',
+            destValidatorDisplayName: 'Manual destination',
+        });
+    });
+
+    it('commits useRecommendedValidator:true and selects the first RPC validator outside Finney', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+            hotkey: '5Other',
+            useRecommendedValidator: false,
+        });
+        const patch = resolveAfterRecommended({
+            state,
+            enabled: true,
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: {},
+            destinationValidatorQuery: ROOT_QUERY,
+            destinationValidatorResource: {
+                status: 'ready',
+                query: ROOT_QUERY,
+                validators: ['5FirstAvailable', '5SecondAvailable'],
+            },
+        });
+        expect(patch?.useRecommendedValidator).toBe(true);
+        expect(patch?.hotkey).toBe('5FirstAvailable');
+        expect({ ...state, ...patch }.validatorDisplayName).toBe('');
+    });
+
+    it('writes the first non-source candidate to destHotkey for a same-subnet swap outside Finney', () => {
+        const query: DestinationValidatorQuery = {
+            ...ROOT_QUERY,
+            netuid: 7,
+        };
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(7),
+            dest: netuidSide(7),
+            hotkey: '5SourceValidator',
+            destHotkey: '',
+            useRecommendedValidator: false,
+        });
+
+        const patch = resolveAfterRecommended({
+            state,
+            enabled: true,
+            positions: [pos(7, '5SourceValidator')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: { '5DestinationValidator': 'Destination' },
+            destinationValidatorQuery: query,
+            destinationValidatorResource: {
+                status: 'ready',
+                query,
+                validators: ['5SourceValidator', '5DestinationValidator'],
+            },
+        });
+
+        expect(patch?.useRecommendedValidator).toBe(true);
+        expect(patch?.hotkey).toBeUndefined();
+        expect(patch?.destHotkey).toBe('5DestinationValidator');
+        expect(patch?.destValidatorDisplayName).toBe('Destination');
+    });
+
+    it('selects TAO.app for Recommended on Finney even when the RPC list is empty', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+            hotkey: '5Other',
+            useRecommendedValidator: false,
+        });
+        const patch = resolveAfterRecommended({
+            state,
+            enabled: true,
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            destinationValidatorQuery: ROOT_QUERY,
+            destinationValidatorResource: { status: 'ready', query: ROOT_QUERY, validators: [] },
+        });
+
+        expect(patch?.useRecommendedValidator).toBe(true);
+        expect(patch?.hotkey).toBe(TAO_APP_VALIDATOR);
+        expect(patch?.validatorDisplayName).toBe(TAO_APP_VALIDATOR_LABEL);
+    });
+
+    it('keeps recommended ON across positions reconcile on non-Finney', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+            hotkey: '5FirstAvailable',
+            validatorDisplayName: 'First',
+            useRecommendedValidator: true,
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: { '5FirstAvailable': 'First' },
+            destinationValidatorQuery: ROOT_QUERY,
+            destinationValidatorResource: {
+                status: 'ready',
+                query: ROOT_QUERY,
+                validators: ['5FirstAvailable', '5SecondAvailable'],
+            },
+        });
+        expect(patch?.useRecommendedValidator).toBeUndefined();
+        expect(patch?.hotkey).toBeUndefined();
+    });
+
+    it('selects the first available validator outside Finney when Recommended is OFF', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+            hotkey: '',
+            useRecommendedValidator: false,
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: false,
+            validatorNames: {},
+            destinationValidatorQuery: ROOT_QUERY,
+            destinationValidatorResource: {
+                status: 'ready',
+                query: ROOT_QUERY,
+                validators: ['5OtherAAAAAAAAAAAAAAA111111111111111111111111'],
+            },
+        });
+        expect(patch?.hotkey).toBe('5OtherAAAAAAAAAAAAAAA111111111111111111111111');
+        expect({ ...state, ...patch }.hotkey).toBe('5OtherAAAAAAAAAAAAAAA111111111111111111111111');
+    });
+
+    it('regression: pre-mutating state drops the flag from the patch', () => {
+        const state = baseState({
+            hotkey: TAO_APP_VALIDATOR,
+            useRecommendedValidator: true,
+        });
+        // Broken call-site pattern — flag already false in input state.
+        const patch = resolveStakeFormPatch({
+            state: { ...state, useRecommendedValidator: false },
+            reason: 'recommended',
+            recommendedEnabled: false,
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+        });
+        // With recommendedEnabled the desired value is applied, but patchFromDiff
+        // still won't emit the flag if before/after both already false.
+        expect(patch?.useRecommendedValidator).toBeUndefined();
+    });
+});
+
+describe('resolveAfterFlip', () => {
+    it('swaps sides and clears validators for refill', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(5),
+            hotkey: TAO_APP_VALIDATOR,
+            amountStr: '10',
+            outputAmountStr: '20',
+            useRecommendedValidator: true,
+        });
+        const patch = resolveAfterFlip({
+            state,
+            positions: [pos(5, '5A')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            hasFreeTao: true,
+        });
+        expect(patch?.source).toEqual(netuidSide(5));
+        expect(patch?.dest).toEqual(FREE_TAO_SIDE);
+        // Flip swaps amounts, then sell auto-fill replaces input with position stake.
+        expect(patch?.amountStr).toBe('10.000000000');
+        expect(patch?.outputAmountStr).toBe('10');
+        expect(patch?.hotkey).toBe('5A');
+    });
+
+    it('smart-flips Buy Root with no Root stake to largest Sell', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(ROOT_SUBNET.netuid),
+            hotkey: TAO_APP_VALIDATOR,
+            useRecommendedValidator: true,
+        });
+        const patch = resolveAfterFlip({
+            state,
+            positions: [pos(5, '5A', 10)],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            hasFreeTao: true,
+        });
+        expect(patch?.source).toEqual(netuidSide(5));
+        expect(patch?.dest).toEqual(FREE_TAO_SIDE);
+        expect(patch?.hotkey).toBe('5A');
+    });
+
+    it('does not auto-enable allPositions on flip clearHotkey with multi positions', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(10),
+            allPositions: false,
+            hotkey: '5A',
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const patch = resolveAfterFlip({
+            state,
+            positions: [pos(5, '5A'), pos(5, '5B'), pos(10, '5C')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            hasFreeTao: true,
+        });
+        expect(patch?.allPositions === true).toBe(false);
+        expect(patch?.hadPrefillNetuid === false || patch?.hadPrefillNetuid === undefined).toBe(true);
+    });
+
+    it('keeps allPositions true on swap flip when still multi-eligible', () => {
+        const state = baseState({
+            entryIntent: 'swap',
+            source: netuidSide(5),
+            dest: netuidSide(10),
+            allPositions: true,
+            hadPrefillNetuid: true,
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const patch = resolveAfterFlip({
+            state,
+            positions: [pos(5, '5A'), pos(5, '5B'), pos(10, '5C'), pos(10, '5D')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            hasFreeTao: true,
+        });
+        // Flip 5→10 becomes From=10; multi on 10 → preference stays true (undefined patch = unchanged).
+        expect(patch?.allPositions).toBeUndefined();
+        expect(patch?.hadPrefillNetuid).toBe(false);
+    });
+
+    it('preserves allPositions preference across Sell → Buy flip', () => {
+        const state = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            allPositions: true,
+            useRecommendedValidator: false,
+            sidesTouched: true,
+        });
+        const toBuy = resolveAfterFlip({
+            state,
+            positions: [pos(5, '5A'), pos(5, '5B')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            hasFreeTao: true,
+        });
+        expect(toBuy?.source).toEqual(FREE_TAO_SIDE);
+        expect(toBuy?.allPositions).toBeUndefined(); // preference stays true
+
+        const afterBuy = { ...state, ...toBuy, allPositions: toBuy?.allPositions ?? state.allPositions };
+        expect(afterBuy.allPositions).toBe(true);
+
+        const backToSell = resolveAfterFlip({
+            state: afterBuy,
+            positions: [pos(5, '5A'), pos(5, '5B')],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            hasFreeTao: true,
+        });
+        expect(backToSell?.source).toEqual(netuidSide(5));
+        expect(backToSell?.allPositions === false).toBe(false);
+    });
+
+    it('returns null when smart flip is a no-op', () => {
+        const state = baseState({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(0),
+        });
+        expect(
+            resolveAfterFlip({
+                state,
+                positions: [],
+                positionsLoaded: true,
+                minStakeRao: null,
+                isFinney: true,
+                validatorNames: {},
+                hasFreeTao: false,
+            }),
+        ).toBeNull();
+    });
+});

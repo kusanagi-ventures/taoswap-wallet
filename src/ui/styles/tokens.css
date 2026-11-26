@@ -1,0 +1,675 @@
+@import '@fontsource-variable/onest';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Tensor design tokens — canonicalized from App onboarding.zip/ext.css. */
+:root {
+    color-scheme: dark;
+
+    /* Window dimensions — CSS-side source of truth (mirrors platform window constants). */
+    --popup-w: 380px;
+    --popup-h: 600px;
+    --app-shell-max-w: 420px;
+
+    /* One neutral surface ladder, anchored to the measured TAO.app dark scheme: its body
+       is #1c1c1c and its fills carry no hue. The wallet separates surfaces by ladder steps
+       where the web uses hairline borders. Every fill — resting, hovered, pressed — and the
+       border are steps of this ladder, so interaction reads as the same material catching
+       more light, never as a change of color; hue belongs to the accent, entities, and text. */
+    /* Seeds: the ground and the ink. Every surface below is color-mix(ink N%, ground),
+       so retuning the whole theme is editing these two values and the N-profile. */
+    --bg-0: #161616;
+    --bg-1: var(--bg-0);
+    /* Ladder profile: how much ink each elevation step carries. Fractions are chosen so
+       the resolved colors land exactly on the approved hexes (#1c1c1c page … #4b4b4b pressed). */
+    --mixp-page: 2.5751%;
+    --mixp-sheet: 5.5794%;
+    --mixp-control: 8.5837%;
+    --mixp-nested: 11.1588%;
+    --mixp-card: 13.7339%;
+    --mixp-hover: 16.5%;
+    --mixp-pressed: 19%;
+    --mixp-border: 19.3133%;
+    --bg-2: color-mix(in srgb, var(--text-1) var(--mixp-sheet), var(--bg-0));
+    --bg-3: color-mix(in srgb, var(--text-1) var(--mixp-control), var(--bg-0));
+    --bg-4: var(--bg-3);
+    --bg-elevated: var(--bg-2);
+    --surface-2: var(--bg-3);
+    --surface-page: color-mix(in srgb, var(--text-1) var(--mixp-page), var(--bg-0));
+    --surface-raised: var(--bg-2);
+    --surface-card: color-mix(in srgb, var(--text-1) var(--mixp-card), var(--bg-0));
+    --surface-control: var(--bg-3);
+    --surface-control-nested: color-mix(in srgb, var(--text-1) var(--mixp-nested), var(--bg-0));
+    --surface-inset: var(--surface-page);
+    --surface-hover: color-mix(in srgb, var(--text-1) var(--mixp-hover), var(--bg-0));
+    --surface-pressed: color-mix(in srgb, var(--text-1) var(--mixp-pressed), var(--bg-0));
+    --home-action-fill: transparent;
+    --home-action-hover: var(--surface-pressed);
+    --savant-field-fill: var(--surface-card);
+    --navbar-text: var(--text-3);
+    --account-row-action-fill: var(--surface-card);
+    --account-row-action-hover: var(--surface-hover);
+    --control-fill: var(--surface-control);
+    --control-fill-hover: var(--surface-hover);
+    --control-fill-active: var(--surface-pressed);
+    --sheet-surface: var(--bg-2);
+    --sheet-row: var(--surface-card);
+    --sheet-row-hover: var(--surface-hover);
+    --sheet-row-active: var(--surface-pressed);
+    --sheet-secondary: var(--surface-control);
+    --sheet-secondary-hover: var(--sheet-row-hover);
+    --sheet-content-fill: var(--sheet-row);
+    --sheet-content-inactive-text: var(--text-2);
+    --approval-card: var(--surface-card);
+    --approval-row: var(--surface-control);
+    --approval-row-hover: var(--surface-hover);
+    --approval-row-active: var(--surface-pressed);
+    --field-fill: var(--surface-control);
+    /* Separators divide content; they are not object outlines. Kept faint on purpose. */
+    --separator: rgb(232 240 255 / 0.08);
+    --separator-strong: rgb(232 240 255 / 0.14);
+    /* Fills for functional indicators: scrollbars, drag handles, progress dots. */
+    --indicator: rgb(241 244 248 / 0.3);
+    --indicator-strong: rgb(241 244 248 / 0.45);
+
+    --border: color-mix(in srgb, var(--text-1) var(--mixp-border), var(--bg-0));
+
+    /* Text ramp. Neutral like the surfaces it sits on, and derived from the same two seeds,
+       so every level keeps 4.5:1 on the lightest ground it can legally land on — including a
+       selected row, which rests on the pressed fill rather than a momentary one. */
+    --mixp-text-2: 78%;
+    --mixp-text-3: 66%;
+    --text-1: #ffffff;
+    --text-2: color-mix(in srgb, var(--text-1) var(--mixp-text-2), var(--bg-0));
+    --text-3: color-mix(in srgb, var(--text-1) var(--mixp-text-3), var(--bg-0));
+    --text-4: rgb(241 244 248 / 0.3);
+    --text-on-accent: #1a1a1a;
+    --text-on-action: var(--text-on-accent);
+
+    --accent: #a3befb;
+    --accent-text: #7fadfa;
+    /* Derived from the accent, so changing --accent alone retunes the whole family.
+       Hover leans toward the theme's ink, which brightens on dark and deepens on light. */
+    --accent-hover: color-mix(in srgb, var(--accent) 78%, var(--text-1));
+    --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
+    --action: var(--accent);
+    --action-hover: var(--accent-text);
+    --control-selection: var(--action);
+    --control-selection-soft: var(--accent-soft);
+    --control-selection-ink: var(--text-on-action);
+    --focus-ring: var(--accent);
+    --selection: color-mix(in srgb, var(--accent) 10%, transparent);
+    --section-badge-text: var(--accent);
+    /* Market direction is a status, so it reads from the status palette rather than from two
+       hand-picked hexes — a falling market was never contrast-checked and sat at 3.02:1 on light. */
+    --discover-trend-up: var(--success);
+    --discover-trend-down: var(--danger);
+    /* The Discover list is flat and transparent, so a row hover is the only ground its text ever
+       gets. The shared control hover is too heavy for that: at 16.5% ink it pushes every status
+       colour below 4.5:1. 9% is the one step that keeps success, danger and both muted text levels
+       readable in all four themes while the row still reads as hovered. */
+    --discover-row-hover: color-mix(in srgb, var(--text-1) 9%, var(--bg-0));
+
+    --multisig: #57a89a;
+    --multisig-text: var(--multisig);
+    --multisig-soft: color-mix(in srgb, var(--multisig) 13%, transparent);
+    --multisig-tint: color-mix(in srgb, var(--multisig) 7%, transparent);
+
+    --proxy: #7e93ad;
+    --proxy-text: var(--proxy);
+    --proxy-soft: color-mix(in srgb, var(--proxy) 13%, transparent);
+    /* An engaged signing-route card. Derived from the entity color over the resting
+       control step, so on dark the card gains hue without losing elevation. */
+    --route-active-fill: color-mix(in srgb, var(--proxy) 22%, var(--surface-control));
+    --pure-text: var(--proxy);
+    --pure-soft: var(--proxy-soft);
+
+    --watch: #8a97a8;
+    --watch-text: var(--watch);
+    --watch-soft: color-mix(in srgb, var(--watch) 14%, transparent);
+
+    --ledger: #8086c4;
+    --ledger-hover: #9499d2;
+    --ledger-text: var(--ledger-hover);
+    --ledger-soft: color-mix(in srgb, var(--ledger) 14%, transparent);
+
+    --vault: #bd7e95;
+    --vault-hover: #cc91a7;
+    --vault-text: var(--vault-hover);
+    --vault-soft: color-mix(in srgb, var(--vault) 14%, transparent);
+
+    /* Account-card badge blocks. One rule, two derivations from the entity seed pushed
+       apart: the fill is pulled toward the card, the ink toward the theme's own text.
+       Because both come from the same seed, a badge is vivid rather than a washed-out
+       plate, and the pair clears 4.5:1 in every theme without hand-tuned hexes. */
+    --badge-fill-mix: 34%;
+    --badge-ink-mix: 46%;
+    --badge-ledger-bg: color-mix(in srgb, var(--ledger) var(--badge-fill-mix), var(--surface-card));
+    --badge-ledger-text: color-mix(in srgb, var(--ledger) var(--badge-ink-mix), var(--text-1));
+    --badge-multisig-bg: color-mix(in srgb, var(--multisig) var(--badge-fill-mix), var(--surface-card));
+    --badge-multisig-text: color-mix(in srgb, var(--multisig) var(--badge-ink-mix), var(--text-1));
+    --badge-proxy-bg: color-mix(in srgb, var(--proxy) var(--badge-fill-mix), var(--surface-card));
+    --badge-proxy-text: color-mix(in srgb, var(--proxy) var(--badge-ink-mix), var(--text-1));
+    --badge-pure-bg: var(--badge-proxy-bg);
+    --badge-pure-text: var(--badge-proxy-text);
+    --badge-watch-bg: color-mix(in srgb, var(--watch) var(--badge-fill-mix), var(--surface-card));
+    --badge-watch-text: color-mix(in srgb, var(--watch) var(--badge-ink-mix), var(--text-1));
+    --badge-vault-bg: color-mix(in srgb, var(--vault) var(--badge-fill-mix), var(--surface-card));
+    --badge-vault-text: color-mix(in srgb, var(--vault) var(--badge-ink-mix), var(--text-1));
+    --badge-dev-bg: color-mix(in srgb, var(--warning) var(--badge-fill-mix), var(--surface-card));
+    --badge-dev-text: color-mix(in srgb, var(--warning) var(--badge-ink-mix), var(--text-1));
+
+    --info: var(--accent);
+    --info-soft: var(--accent-soft);
+    --success: #10b981;
+    --success-text: var(--success);
+    --success-soft: color-mix(in srgb, var(--success) 20%, transparent);
+    --caution: #facc15;
+    --stake-buy-fill: #2d6a4f;
+    --stake-sell-fill: #7f1d1d;
+    --stake-trade-text: #ffffff;
+    --warning: #f59e0b;
+    --warning-on-solid: #1a1a1a;
+    --warning-text: var(--warning);
+    --warning-soft: color-mix(in srgb, var(--warning) 20%, transparent);
+    --danger: #f87171;
+    --danger-text: var(--danger);
+    --danger-border: color-mix(in srgb, var(--danger) 30%, transparent);
+    --danger-soft: color-mix(in srgb, var(--danger) 20%, transparent);
+    --danger-ghost-text: var(--danger);
+    /* Ghost-danger ink on its own active fill: the fill is the danger tint, so the ink
+       must be lifted off it toward the theme's text — the same push the badges use. */
+    --danger-ghost-text-hover: color-mix(in srgb, var(--danger) 85%, var(--text-1));
+    --danger-ghost-bg: color-mix(in srgb, var(--danger) 10%, transparent);
+    --danger-ghost-bg-hover: var(--danger-soft);
+    --danger-ghost-bg-active: var(--danger-border);
+    --danger-ghost-border-hover: var(--danger-border);
+
+    --token-icon-bg: var(--accent-soft);
+    --token-icon-bg-hover: var(--selection);
+    /* Ink on a soft accent fill takes the pushed accent role, not the fill colour itself. */
+    --token-icon-text: var(--accent-text);
+    --token-icon-tao-bg: var(--accent-soft);
+    --token-icon-tao-bg-hover: var(--accent-soft);
+    --token-icon-tao-text: var(--accent-text);
+
+    --overlay: rgb(0 0 0 / 0.5);
+    --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.45);
+    --tour-scrim: rgb(0 0 0 / 0.78);
+    --tour-popover: var(--sheet-surface);
+    --tour-ring: rgb(236 242 252 / 0.12);
+    --tour-frame-inner: rgb(255 255 255 / 0.2);
+    --tour-glow: rgb(236 242 252 / 0.16);
+    --tour-intro-start: #000000;
+    --tour-intro-scrim: rgb(0 0 0 / 0.94);
+    --tour-intro-glow: rgb(236 242 252 / 0.12);
+    /* One disabled level for the whole product. A control that cannot be used reads as
+       de-emphasised at exactly one strength, instead of the 0.3/0.4/0.42/0.5 spread that
+       made the same state look like four different states. */
+    --opacity-disabled: 0.42;
+    --disabled-picker-content-opacity: var(--opacity-disabled);
+    --control-on-knob: var(--text-on-accent);
+    --qr-fg: #000000;
+    --qr-bg: #ffffff;
+    --savant: var(--accent);
+    --matrix-tau: var(--accent);
+    --matrix-code: var(--success);
+    --matrix-fade: rgb(0 0 0 / 0.08);
+
+    --syntax-json-key: var(--accent);
+    --syntax-json-string: #86b99a;
+    --syntax-json-number: #c9aa78;
+    --syntax-json-literal: var(--text-4);
+    --syntax-json-punctuation: var(--text-3);
+
+    /* ── Typography ──────────────────────────────────────────────────────────
+       The only place a typeface is named. Every rule elsewhere asks for a
+       role — display, body, medium, semibold, address, amount — and never for
+       a family or a weight of its own, so changing what the product is set in
+       is an edit here rather than in the hundreds of places that render text.
+
+       `--font-ui` is the proportional face the interface is set in.
+       `--font-mono` is kept for the things that genuinely need fixed width: an
+       ss58 address, a seed phrase, and figures that have to line up. Setting a
+       whole interface in monospace made the wallet read like a printed form
+       rather than a product, which is why only semantic fixed-width roles may reach for it. */
+    --font-ui:
+        'Onest Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+        'Helvetica Neue', Arial, 'Noto Sans', 'Liberation Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+        'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --font-mono:
+        'JetBrains Mono Variable', 'SF Mono', 'SFMono-Regular', ui-monospace, 'Cascadia Mono', 'Cascadia Code',
+        'Roboto Mono', 'JetBrains Mono', 'Liberation Mono', Consolas, 'Courier New', monospace;
+    /* Document default face, read by the reset and by the standalone windows. */
+    --font: var(--font-ui);
+
+    /* Roles. A role binds one weight to one face, and that pairing exists
+       nowhere else — a rule that wants bolder text takes a different role, it
+       does not invent a weight. */
+    /* Large display text and headings. */
+    --role-display-face: var(--font-ui);
+    --role-display-weight: 300;
+    /* Body text and descriptions. */
+    --role-body-face: var(--font-ui);
+    --role-body-weight: 400;
+    /* Labels, controls, compact text and emphasis. */
+    --role-medium-face: var(--font-ui);
+    --role-medium-weight: 500;
+    /* ss58 addresses, seed words, hashes — anything read character by character. */
+    --role-address-face: var(--font-mono);
+    --role-address-weight: 400;
+    /* Figures that have to line up in a column. */
+    --role-amount-face: var(--font-mono);
+    --role-amount-weight: 500;
+    /* Structured machine-readable payloads. */
+    --role-code-face: var(--font-mono);
+    --role-code-weight: 400;
+
+    /* Scale, in rem so that a reader who raises the browser's font size gets a larger wallet. */
+    --fs-badge: 0.6rem;
+    --fs-account-badge: var(--fs-badge);
+    /* Supporting metadata in dense surfaces. Below the body-text floor by explicit design decision. */
+    --fs-supporting: 0.6875rem;
+    --fs-xs: 0.8125rem;
+    --fs-sm: 0.875rem;
+    --fs-base: 0.9375rem;
+    --fs-md: 1.0625rem;
+    --fs-lg: 1.1875rem;
+    --fs-xl: 1.3125rem;
+    --fs-xxl: 1.5rem;
+    --fs-xxxl: 2rem;
+
+    /* Deliberately below the 13px floor. The staking execution mode picker packs three labels into
+       a third of a 380px popup; this is the size it rendered at before the scale existed. One rule
+       uses it — do not reach for it anywhere else. */
+    --fs-segment-dense: 0.5859375rem;
+
+    /* Line height, as a multiple of the size. Tight is for headings only. */
+    --lh-tight: 1.2;
+    --lh-normal: 1.4;
+    --lh-relaxed: 1.6;
+
+    /* Named styles: role, size and line height in one declaration. Spend one
+       with `font: var(--type-body)`; the matching `.u-type-*` utility adds the
+       text colour the style is defined with. */
+    --type-h1: var(--role-display-weight) var(--fs-xxxl) / var(--lh-tight) var(--role-display-face);
+    --type-h2: var(--role-display-weight) var(--fs-xxl) / var(--lh-tight) var(--role-display-face);
+    --type-h3: var(--role-display-weight) var(--fs-xl) / var(--lh-tight) var(--role-display-face);
+    --type-body-large: var(--role-body-weight) var(--fs-md) / var(--lh-normal) var(--role-body-face);
+    --type-body: var(--role-body-weight) var(--fs-base) / var(--lh-normal) var(--role-body-face);
+    --type-caption: var(--role-medium-weight) var(--fs-sm) / var(--lh-normal) var(--role-medium-face);
+    --type-label: var(--role-medium-weight) var(--fs-xs) / var(--lh-normal) var(--role-medium-face);
+    --type-address: var(--role-address-weight) var(--fs-sm) / var(--lh-normal) var(--role-address-face);
+    --type-code: var(--role-code-weight) var(--fs-supporting) / var(--lh-normal) var(--role-code-face);
+    /* The page title. Sized to the height it stood at before the wallet changed typeface: Inter
+       600 at 14.06px carried a 10.22px capital, and Onest 300 at 14px carries 10.01px, while the
+       h2 it briefly used stood at 17.16px and read as a banner across a 42px header. */
+    --type-page-title: var(--role-display-weight) var(--fs-sm) / var(--lh-tight) var(--role-display-face);
+
+    --detail-label-width: 110px;
+
+    --sp-micro: 2px;
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 20px;
+    --sp-6: 24px;
+    --sp-8: 32px;
+    --sp-12: 48px;
+
+    --r-xs: 6px;
+    --r-sm: 8px;
+    --r-md: 11px;
+    --r-lg: 12px;
+    --r-pill: 9999px;
+
+    --ls-normal: 0.02em;
+    --ls-wide: 0.03em;
+    --ls-wider: 0.04em;
+
+    --icon-lg: 24px;
+    --icon-xl: 32px;
+    --icon-stroke-width: 1.8; /* mirrors ICON_STROKE_WIDTH in icons.tsx */
+    --token-icon-size: 36px;
+    --token-icon-symbol-size: 1.29rem;
+    --subnet-icon-size: 36px;
+    --header-h: 42px;
+    --header-action-size: 32px;
+    --header-side-slot: 34px;
+    --nav-h: 56px;
+    --nav-icon-size: 20px;
+    --nav-tab-gap: 2px;
+    --nav-badge-size: 14px;
+    --nav-badge-offset-x: -8px;
+    --nav-badge-offset-y: -6px;
+    --ali-h: 46px;
+    --ali-h-popup: 50px;
+    --ali-h-sidepanel: 62px;
+    --welcome-action-width: 300px;
+    --home-network-dot-size: 8px;
+    --inline-action-size-sm: 18px;
+    --json-action-size: 28px;
+    --control-icon-square: 44px;
+    --approval-origin-min-h: 58px;
+    --approval-origin-gap: 10px;
+    --approval-origin-pad-y: 10px;
+    --approval-origin-pad-x: 14px;
+    --approval-origin-icon-size: 38px;
+    --approval-origin-details-offset-x: -7px;
+    --approval-origin-meta-gap: 5px;
+    --savant-submit-size: 28px;
+    --balance-hero-min-w: 120px;
+    --balance-hero-tracking: -0.01em;
+    --radio-control-size: 18px;
+    --seg-h: 40px;
+    --seg-h-sm: 32px;
+    --seg-pad: 2px;
+    --seg-border: 1px;
+
+    --z-base: 0;
+    --z-above: 1;
+    --z-above-active: 2;
+    --z-sticky: 10;
+    --z-menu: 50;
+    --z-sheet: 490;
+    --z-overlay: 500;
+    --z-sheet-content: 510;
+    --z-toast: 10000;
+
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --duration-fast: 150ms;
+    --duration-normal: 200ms;
+    --tour-intro-reveal-duration: 3000ms;
+    --tour-intro-logo-duration: 520ms;
+    --tour-intro-content-duration: 620ms;
+    --tour-step-content-duration: 220ms;
+    --tour-intro-exit-duration: 260ms;
+    --tour-exit-duration: 360ms;
+}
+
+:root[data-ui-mode='popup'] {
+    --fs-account-badge: 0.5rem;
+}
+
+:root[data-theme='light'] {
+    color-scheme: light;
+
+    /* Mobile light-palette equivalents. */
+
+    --bg-0: #f4f3ef;
+    /* Light inverts the ladder: ink is dark, so the same mix(ink N%, ground) formula
+       sinks a surface into the desk; raised paper surfaces take the white lift instead. */
+    --surface-lift: #ffffff;
+    --mixp-control: 5.05%;
+    --mixp-nested: 7.6%;
+    --mixp-card: 13.1%;
+    --mixp-hover: 17%;
+    --mixp-pressed: 19%;
+    --mixp-border: 9.6%;
+    --bg-2: var(--surface-lift);
+    --bg-3: #f5f5f0;
+    --surface-page: var(--bg-1);
+    --surface-raised: var(--surface-lift);
+    --surface-card: color-mix(in srgb, var(--text-1) var(--mixp-card), var(--bg-0));
+    --surface-control: color-mix(in srgb, var(--text-1) var(--mixp-control), var(--bg-0));
+    --surface-control-nested: color-mix(in srgb, var(--text-1) var(--mixp-nested), var(--bg-0));
+    /* States stay in the warm surface family: a hovered row darkens, it does not turn blue. */
+    --surface-hover: color-mix(in srgb, var(--text-1) var(--mixp-hover), var(--bg-0));
+    --surface-pressed: color-mix(in srgb, var(--text-1) var(--mixp-pressed), var(--bg-0));
+    --home-action-fill: transparent;
+    --home-action-hover: var(--surface-hover);
+    --navbar-text: var(--text-3);
+    --account-row-action-fill: var(--surface-card);
+    --account-row-action-hover: var(--surface-hover);
+    --sheet-surface: var(--surface-lift);
+    --sheet-row: var(--surface-card);
+    --sheet-row-hover: var(--surface-hover);
+    --sheet-row-active: var(--surface-pressed);
+    --sheet-secondary: var(--surface-control);
+    --sheet-secondary-hover: var(--surface-hover);
+    --approval-card: var(--surface-card);
+    --approval-row: var(--surface-control);
+    --approval-row-hover: var(--surface-hover);
+    --approval-row-active: var(--surface-pressed);
+    --field-fill: var(--surface-control);
+    --separator: rgb(20 25 34 / 0.08);
+    --separator-strong: rgb(20 25 34 / 0.14);
+    /* Dark ink on a light surface needs more weight than light ink on a dark one to stay legible. */
+    --indicator: rgb(20 25 34 / 0.34);
+    --indicator-strong: rgb(20 25 34 / 0.5);
+
+    --border: color-mix(in srgb, var(--text-1) var(--mixp-border), var(--bg-0));
+    --mixp-text-2: 82%;
+    --mixp-text-3: 73%;
+    --text-1: #1a1a1a;
+    --text-2: color-mix(in srgb, var(--text-1) var(--mixp-text-2), var(--bg-0));
+    --text-3: color-mix(in srgb, var(--text-1) var(--mixp-text-3), var(--bg-0));
+    --text-4: rgb(20 25 34 / 0.3);
+    --text-on-accent: #ffffff;
+    --text-on-action: #ffffff;
+
+    --accent: #4f7198;
+    --accent-text: #324f6e;
+    --section-badge-text: var(--accent-text);
+
+    --multisig: #2f7d70;
+    --multisig-text: #1f574e;
+    --multisig-soft: color-mix(in srgb, var(--multisig) 18%, transparent);
+    --multisig-tint: color-mix(in srgb, var(--multisig) 8%, transparent);
+
+    --proxy: #526c8a;
+    --proxy-text: #394f6a;
+    --proxy-soft: color-mix(in srgb, var(--proxy) 18%, transparent);
+    /* On light the engaged card lifts toward white with a cool cast — elevated, not muddied. */
+    --route-active-fill: color-mix(in srgb, var(--proxy) 9%, #ffffff);
+    --pure-text: var(--proxy-text);
+    --pure-soft: var(--proxy-soft);
+    --watch: #5c6979;
+    --watch-text: #414c59;
+    --watch-soft: color-mix(in srgb, var(--watch) 18%, transparent);
+    --ledger: #53599c;
+    --ledger-text: #41477e;
+    --ledger-hover: #373d73;
+    --ledger-soft: color-mix(in srgb, var(--ledger) 18%, transparent);
+    --vault: #914d68;
+    --vault-text: #74394f;
+    --vault-hover: #663246;
+    --vault-soft: color-mix(in srgb, var(--vault) 18%, transparent);
+
+    --success: #065f46;
+    --success-soft: color-mix(in srgb, var(--success) 20%, transparent);
+    --caution: #7c5c00;
+    --warning: #92400e;
+    --warning-on-solid: #ffffff;
+    --warning-soft: color-mix(in srgb, var(--warning) 20%, transparent);
+    --danger: #991b1b;
+    --danger-border: color-mix(in srgb, var(--danger) 30%, transparent);
+    --danger-soft: color-mix(in srgb, var(--danger) 20%, transparent);
+    --danger-ghost-bg: color-mix(in srgb, var(--danger) 10%, transparent);
+
+    --stake-buy-fill: #2d7a56;
+    --stake-sell-fill: #b03030;
+    --overlay: rgb(0 0 0 / 0.4);
+    --shadow-overlay: 0 14px 34px rgb(40 55 75 / 0.2);
+    --tour-scrim: rgb(248 251 253 / 0.76);
+    --tour-popover: #ffffff;
+    --tour-ring: rgb(255 255 255 / 0.72);
+    --tour-frame-inner: rgb(255 255 255 / 0.86);
+    --tour-glow: rgb(40 55 75 / 0.2);
+    --tour-intro-start: #ffffff;
+    --tour-intro-scrim: rgb(255 255 255 / 0.95);
+    --tour-intro-glow: rgb(63 112 153 / 0.12);
+    --syntax-json-string: #3d7950;
+    --syntax-json-number: #8d632f;
+}
+
+/* The two hidden themes predate the parity retune and share its dark surface ladder.
+   Declared once here; either theme can still override a value in its own block below. */
+:root[data-theme='deep-subnet'],
+:root[data-theme='rich'] {
+    --surface-card: #171a1e;
+    --surface-control: #20242a;
+    --surface-control-nested: #252b33;
+    --sheet-surface: #1b1e24;
+    --sheet-row: var(--surface-card);
+    --sheet-row-hover: #2e3540;
+    --sheet-row-active: #343d4a;
+    --sheet-secondary: #242931;
+    --sheet-secondary-hover: #303844;
+    --sheet-content-fill: var(--sheet-secondary);
+    --sheet-content-inactive-text: var(--text-3);
+    --stake-buy-fill: #385e47;
+    --stake-sell-fill: #67211e;
+    --stake-trade-text: #f6f1f1;
+}
+
+:root[data-theme='deep-subnet'] {
+    --bg-0: #05060b;
+    --bg-1: #05060b;
+    --bg-2: #121622;
+    --bg-3: #202638;
+    --bg-4: #2b3348;
+    --bg-elevated: #1d2332;
+    --surface-page: var(--bg-1);
+    --surface-hover: var(--bg-3);
+    --surface-pressed: var(--bg-4);
+    --control-fill: var(--bg-2);
+    --control-fill-hover: var(--bg-3);
+    --control-fill-active: var(--selection);
+    --field-fill: rgb(232 240 255 / 0.04);
+    --separator: rgb(232 240 255 / 0.08);
+    --separator-strong: rgb(232 240 255 / 0.14);
+    --indicator: rgb(232 240 255 / 0.3);
+    --indicator-strong: rgb(232 240 255 / 0.45);
+    --border: rgb(232 240 255 / 0.055);
+    --text-1: #e8f0ff;
+    --mixp-text-2: 75%;
+    --mixp-text-3: 64%;
+    --text-2: color-mix(in srgb, var(--text-1) var(--mixp-text-2), var(--bg-0));
+    --text-3: color-mix(in srgb, var(--text-1) var(--mixp-text-3), var(--bg-0));
+    --text-4: #495878;
+    --text-on-accent: #030306;
+    --text-on-action: #030306;
+    --accent: #00e5ff;
+    --accent-text: #00e5ff;
+    --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+    --action-hover: var(--accent-hover);
+    --focus-ring: rgb(0 229 255 / 0.42);
+    --selection: color-mix(in srgb, var(--accent) 12%, transparent);
+    --overlay: rgb(0 0 0 / 0.7);
+    --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.4);
+    --tour-scrim: rgb(0 0 0 / 0.8);
+    --tour-ring: rgb(232 240 255 / 0.11);
+    --tour-frame-inner: rgb(255 255 255 / 0.18);
+    --tour-glow: rgb(0 229 255 / 0.16);
+    --tour-intro-glow: rgb(0 229 255 / 0.12);
+    --syntax-json-string: #39ff9f;
+    --syntax-json-number: #ff6fd8;
+
+    --multisig: #0dd9c1;
+    --multisig-text: #0dd9c1;
+    --multisig-soft: rgb(13 217 193 / 0.12);
+    --multisig-tint: rgb(13 217 193 / 0.06);
+    --watch: #6b89b0;
+    --watch-text: #8faaca;
+    --watch-soft: rgb(107 137 176 / 0.15);
+    --ledger: #818cf8;
+    --ledger-hover: #a5b4fc;
+    --ledger-text: #a5b4fc;
+    --ledger-soft: rgb(129 140 248 / 0.11);
+    --vault: #d946ef;
+    --vault-hover: #e879f9;
+    --vault-text: #e879f9;
+    --vault-soft: rgb(217 70 239 / 0.1);
+
+    --info: #0ea5e9;
+    --info-soft: rgb(14 165 233 / 0.12);
+    --success: #22c55e;
+    --success-text: #39d873;
+    --success-soft: rgb(34 197 94 / 0.12);
+    --warning-on-solid: #030306;
+    --warning-text: #f5ad32;
+    --warning-soft: rgb(245 158 11 / 0.13);
+    --danger: #ef4444;
+    --danger-text: #f87171;
+    --danger-soft: rgb(239 68 68 / 0.12);
+    --danger-border: rgb(239 68 68 / 0.36);
+    --danger-ghost-text: #ff7b7b;
+    --danger-ghost-text-hover: #ff9a9a;
+    --danger-ghost-bg: rgb(239 68 68 / 0.09);
+    --danger-ghost-bg-hover: rgb(239 68 68 / 0.17);
+    --danger-ghost-bg-active: rgb(239 68 68 / 0.23);
+    --danger-ghost-border-hover: rgb(239 68 68 / 0.4);
+
+    --token-icon-tao-bg: #c8d8f0;
+    --token-icon-tao-bg-hover: #e0ecff;
+    --token-icon-tao-text: #030306;
+}
+
+:root[data-theme='rich'] {
+    --bg-0: #111318;
+    --bg-1: #111318;
+    --bg-2: #202633;
+    --bg-3: #30394a;
+    --bg-4: #3d485c;
+    --bg-elevated: #2c3444;
+    --surface-page: var(--bg-1);
+    --surface-hover: var(--bg-3);
+    --surface-pressed: var(--bg-4);
+    --control-fill: var(--bg-2);
+    --control-fill-hover: var(--bg-3);
+    --control-fill-active: var(--selection);
+    --field-fill: rgb(246 242 234 / 0.04);
+    --separator: rgb(246 242 234 / 0.09);
+    --separator-strong: rgb(246 242 234 / 0.15);
+    --indicator: rgb(246 242 234 / 0.3);
+    --indicator-strong: rgb(246 242 234 / 0.45);
+    --border: rgb(246 242 234 / 0.06);
+    --text-1: #f6f2ea;
+    --mixp-text-2: 86%;
+    --mixp-text-3: 73%;
+    --text-2: color-mix(in srgb, var(--text-1) var(--mixp-text-2), var(--bg-0));
+    --text-3: color-mix(in srgb, var(--text-1) var(--mixp-text-3), var(--bg-0));
+    --text-4: #645c51;
+    --text-on-accent: #11100c;
+    --text-on-action: #11100c;
+    --accent: #c9972b;
+    --accent-text: #d8ad4a;
+    --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    --action-hover: var(--accent-hover);
+    --focus-ring: rgb(201 151 43 / 0.38);
+    --selection: color-mix(in srgb, var(--accent) 12%, transparent);
+    --overlay: rgb(0 0 0 / 0.68);
+    --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.3);
+    --tour-ring: rgb(246 242 234 / 0.11);
+    --tour-frame-inner: rgb(255 255 255 / 0.18);
+    --tour-glow: rgb(201 151 43 / 0.14);
+    --tour-intro-scrim: rgb(0 0 0 / 0.93);
+    --tour-intro-glow: rgb(201 151 43 / 0.1);
+    --syntax-json-string: #8fbc8f;
+    --syntax-json-number: #deb887;
+
+    --watch: #9c9484;
+    --watch-text: #b8b0a0;
+    --watch-soft: rgb(156 148 132 / 0.15);
+    --success: #5fa977;
+    --success-soft: rgb(95 169 119 / 0.14);
+    --caution: #d6bd68;
+    --warning: #c2926a;
+    --warning-on-solid: #11100c;
+    --warning-soft: rgb(194 146 106 / 0.14);
+    --danger: #f07878;
+    --danger-text: #ff9a9a;
+    --danger-soft: rgb(240 120 120 / 0.13);
+    --danger-border: rgb(240 120 120 / 0.38);
+    --danger-ghost-text: #ff8f8f;
+    --danger-ghost-text-hover: #ffb0b0;
+    --danger-ghost-bg: color-mix(in srgb, var(--danger) 10%, transparent);
+    --danger-ghost-bg-hover: rgb(240 120 120 / 0.17);
+    --danger-ghost-bg-active: rgb(240 120 120 / 0.23);
+    --danger-ghost-border-hover: rgb(240 120 120 / 0.42);
+    --token-icon-tao-bg: #e8dcc8;
+    --token-icon-tao-bg-hover: #f0e8d8;
+    --token-icon-tao-text: #11100c;
+}

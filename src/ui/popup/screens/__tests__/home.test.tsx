@@ -1,0 +1,502 @@
+/**
+ * Unit tests for homex (src/ui/popup/screens/__tests__/home.test.tsx).
+ */
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initLanguage } from '../../../../i18n';
+import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
+import { signal } from '@preact/signals';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { APPROVAL_KIND, KIND, type PopupState, type VaultAccountPublicInfo } from '../../../../shared/types';
+import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES, DEFAULT_BLOCK_TIME_SECONDS } from '../../../../shared/constants';
+import { TOUR_TARGETS } from '../../../tour/tourTargets';
+
+const walletStateSig = signal<PopupState>({
+    hasVault: true,
+    isLocked: false,
+    accounts: [],
+    network: { ...DEFAULT_NETWORK },
+    autoLockMinutes: DEFAULT_AUTO_LOCK_MINUTES,
+    blockTimeSeconds: DEFAULT_BLOCK_TIME_SECONDS,
+    permissions: [],
+    pendingRequests: [],
+    developerMode: false,
+    devModeAutoDisableHours: 4,
+    devModeEnabledAt: null,
+    devModeExpiredNotice: false,
+    verboseLogging: false,
+    showTxCountdown: false,
+
+    passkeyEnabled: false,
+    pendingPureProxySetup: null,
+    enabledDevAccounts: [],
+    proxyRelationships: [],
+    pendingAnnouncements: [],
+    pureProxyMetas: [],
+    taoPriceInFiat: null,
+    fiatCurrency: 'usd',
+    stakingPreferences: DEFAULT_STAKING_PREFERENCES,
+    minStakeRao: null,
+});
+
+const activeAccountSig = signal<VaultAccountPublicInfo | null>(null);
+const networkHealthSig = signal<string>('ok');
+const isCustomNetworkSig = signal<boolean>(false);
+const showBalancesSig = signal<boolean>(true);
+const selectedAddressSig = signal<string | null>(null);
+const selectedProxyDetailIdSig = signal<string | null>(null);
+const showThemeShortcutSig = signal<boolean>(false);
+const showViewModeShortcutSig = signal<boolean>(false);
+const stakingEntryIntentPrefillSig = signal<'stake' | 'unstake' | 'swap' | null>(null);
+const stakingNetuidPrefillSig = signal<number | null>(null);
+const stakingHotkeyPrefillSig = signal<string | null>(null);
+
+const { pushMock, switchTabMock, requestPortfolioRefreshMock, selectAccountMock } = vi.hoisted(() => ({
+    pushMock: vi.fn(),
+    switchTabMock: vi.fn(),
+    requestPortfolioRefreshMock: vi.fn(),
+    selectAccountMock: vi.fn(),
+}));
+
+vi.mock('../../../lib/navigate', () => ({
+    push: (...args: unknown[]) => pushMock(...args),
+    switchTab: (...args: unknown[]) => switchTabMock(...args),
+}));
+
+vi.mock('../../../lib/store', () => ({
+    walletState: walletStateSig,
+    activeAccount: activeAccountSig,
+    selectedAddress: selectedAddressSig,
+    selectedProxyDetailId: selectedProxyDetailIdSig,
+    selectAccount: (...args: unknown[]) => selectAccountMock(...args),
+    networkHealth: networkHealthSig,
+    isCustomNetwork: isCustomNetworkSig,
+    showBalances: showBalancesSig,
+    toggleShowBalances: vi.fn(),
+    requestPortfolioRefresh: (...args: unknown[]) => requestPortfolioRefreshMock(...args),
+    portfolio: signal(null),
+    portfolioLoading: signal(false),
+    displayCurrency: signal('tao'),
+    showThemeShortcut: showThemeShortcutSig,
+    showViewModeShortcut: showViewModeShortcutSig,
+    stakingEntryIntentPrefill: stakingEntryIntentPrefillSig,
+    stakingNetuidPrefill: stakingNetuidPrefillSig,
+    stakingHotkeyPrefill: stakingHotkeyPrefillSig,
+    lockActionMode: signal(null),
+    lockNetuidPrefill: signal(null),
+    lockHotkeyPrefill: signal(null),
+}));
+
+vi.mock('../../../components/BalanceCard', () => ({
+    BalanceCard: ({ address }: { address: string }) => (
+        <div data-testid="balance-card" data-address={address}>
+            Balance
+        </div>
+    ),
+}));
+
+vi.mock('../../../components/BottomSheet', () => ({
+    BottomSheet: ({ open, children, title, footer }: { open: boolean; children: any; title: string; footer?: any }) =>
+        open ? (
+            <div data-testid="bottom-sheet" data-title={title} role="dialog">
+                {children}
+                {footer}
+            </div>
+        ) : null,
+}));
+
+vi.mock('../../../components/QuickControlsSheet', () => ({
+    QuickControlsSheet: ({ open }: { open: boolean }) =>
+        open ? (
+            <div data-testid="quick-controls-sheet" role="dialog">
+                QuickControls
+            </div>
+        ) : null,
+}));
+
+const ADDR = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
+const ACCOUNT: VaultAccountPublicInfo = {
+    id: 'acct_main',
+    label: 'Main',
+    address: ADDR,
+    createdAt: '2024-01-01T00:00:00.000Z',
+    signer: { kind: KIND.software },
+};
+
+function setupState() {
+    walletStateSig.value = {
+        hasVault: true,
+        isLocked: false,
+        accounts: [ACCOUNT],
+        network: { ...DEFAULT_NETWORK },
+        autoLockMinutes: DEFAULT_AUTO_LOCK_MINUTES,
+        blockTimeSeconds: DEFAULT_BLOCK_TIME_SECONDS,
+        permissions: [],
+        pendingRequests: [],
+        developerMode: false,
+        devModeAutoDisableHours: 4,
+        devModeEnabledAt: null,
+        devModeExpiredNotice: false,
+        verboseLogging: false,
+        showTxCountdown: false,
+
+        passkeyEnabled: false,
+        pendingPureProxySetup: null,
+        enabledDevAccounts: [],
+        proxyRelationships: [],
+        pendingAnnouncements: [],
+        pureProxyMetas: [],
+        pureProxyChainStatuses: {},
+        taoPriceInFiat: null,
+        fiatCurrency: 'usd',
+        stakingPreferences: DEFAULT_STAKING_PREFERENCES,
+        minStakeRao: null,
+    };
+    activeAccountSig.value = ACCOUNT;
+    networkHealthSig.value = 'ok';
+    isCustomNetworkSig.value = false;
+    showBalancesSig.value = true;
+    showThemeShortcutSig.value = false;
+    showViewModeShortcutSig.value = false;
+    stakingEntryIntentPrefillSig.value = null;
+}
+
+let Home: typeof import('../Home').Home;
+
+beforeAll(async () => {
+    await initLanguage();
+});
+
+beforeEach(async () => {
+    vi.useFakeTimers();
+    pushMock.mockReset();
+    switchTabMock.mockReset();
+    requestPortfolioRefreshMock.mockReset();
+    selectAccountMock.mockReset();
+    setupState();
+    ({ Home } = await import('../Home'));
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+    delete document.documentElement.dataset.uiMode;
+});
+
+describe('Home — rendering', () => {
+    it.each(['popup', 'sidepanel'] as const)('renders exactly the ordered Home actions in %s mode', (uiMode) => {
+        document.documentElement.dataset.uiMode = uiMode;
+        const { container } = render(<Home />);
+        const actionGrid = container.querySelector('.home-action-grid')!;
+        const controls = container.querySelector('.home-controls')!;
+        const actions = [...actionGrid.querySelectorAll('button')];
+
+        expect(controls.getAttribute('data-surface')).toBe('card');
+        expect(actions.map((button) => button.textContent?.trim())).toEqual(['Swap', 'Send', 'Receive', 'Lock']);
+        expect(actions.every((button) => button.tagName === 'BUTTON')).toBe(true);
+        expect(actionGrid.textContent).not.toContain('Buy');
+        expect(actionGrid.textContent).not.toContain('Sell');
+    });
+
+    it('attaches home tour targets to stable home groups', () => {
+        const { container } = render(<Home />);
+
+        expect(
+            container.querySelector(`[data-tour-id="${TOUR_TARGETS.homeFirstAccount.accountControls}"]`),
+        ).toBeTruthy();
+        expect(
+            container.querySelector(`[data-tour-id="${TOUR_TARGETS.homeFirstAccount.primaryActions}"]`),
+        ).toBeTruthy();
+        expect(
+            container.querySelector(
+                `.home-account-overview[data-tour-id="${TOUR_TARGETS.homeFirstAccount.accountOverview}"]`,
+            ),
+        ).toBeTruthy();
+    });
+
+    it('shows empty state with Add Account button when no active account', () => {
+        activeAccountSig.value = null;
+        render(<Home />);
+        expect(screen.getByText('No accounts yet')).toBeDefined();
+        expect(screen.getByText('Add Account')).toBeDefined();
+    });
+
+    it('includes block time in dot tooltip when blockTimeSeconds differs from default', () => {
+        walletStateSig.value = { ...walletStateSig.value, blockTimeSeconds: 0.25 };
+        render(<Home />);
+        expect(screen.getByLabelText(/250 ms/)).toBeDefined();
+    });
+
+    it('shows the network tooltip from the full network button hit area', () => {
+        walletStateSig.value = { ...walletStateSig.value, blockTimeSeconds: 0.25 };
+        render(<Home />);
+        const slot = screen.getByLabelText(/Network settings/).closest('.home-controls__network-slot');
+        fireEvent.mouseEnter(slot!);
+        act(() => {
+            vi.advanceTimersByTime(401);
+        });
+        expect(screen.getByRole('tooltip').textContent).toContain('250 ms');
+    });
+
+    it('does not include block time in dot tooltip for default block time', () => {
+        render(<Home />);
+        expect(screen.queryByLabelText(/\d+ ms/)).toBeNull();
+    });
+
+    it('disables Send button for watch-only accounts', () => {
+        const watchAccount: VaultAccountPublicInfo = {
+            id: 'acct_watch',
+            label: 'Watch',
+            address: ADDR,
+            createdAt: '2024-01-01T00:00:00.000Z',
+            signer: { kind: KIND.watch_only },
+        };
+        activeAccountSig.value = watchAccount;
+        walletStateSig.value = { ...walletStateSig.value, accounts: [watchAccount] };
+        render(<Home />);
+        const sendBtn = screen.getByText('Send').closest('button')!;
+        expect(sendBtn.disabled).toBe(true);
+        const receiveBtn = screen.getByText('Receive').closest('button')!;
+        expect(receiveBtn.disabled).toBeFalsy();
+        const swapBtn = screen.getByText('Swap').closest('button')!;
+        expect(swapBtn.disabled).toBe(true);
+        const lockBtn = screen.getByText('Lock').closest('button')!;
+        expect(lockBtn.disabled).toBe(true);
+    });
+
+    it('disables Lock button for multisig accounts', () => {
+        const msigAccount: VaultAccountPublicInfo = {
+            id: 'acct_msig',
+            label: 'Multisig',
+            address: ADDR,
+            createdAt: '2024-01-01T00:00:00.000Z',
+            signer: { kind: KIND.multisig, threshold: 2, signatories: [] } as any,
+        };
+        activeAccountSig.value = msigAccount;
+        walletStateSig.value = { ...walletStateSig.value, accounts: [msigAccount] };
+        render(<Home />);
+        const lockBtn = screen.getByText('Lock').closest('button')!;
+        expect(lockBtn.disabled).toBe(true);
+    });
+
+    it('disables Lock button for pure proxy accounts', () => {
+        const proxyAccount: VaultAccountPublicInfo = {
+            id: 'acct_proxy',
+            label: 'Proxy',
+            address: ADDR,
+            createdAt: '2024-01-01T00:00:00.000Z',
+            signer: { kind: KIND.pure_proxy } as any,
+        };
+        activeAccountSig.value = proxyAccount;
+        walletStateSig.value = { ...walletStateSig.value, accounts: [proxyAccount] };
+        render(<Home />);
+        const lockBtn = screen.getByText('Lock').closest('button')!;
+        expect(lockBtn.disabled).toBe(true);
+    });
+
+    it('enables Lock button for software accounts', () => {
+        render(<Home />);
+        const lockBtn = screen.getByText('Lock').closest('button')!;
+        expect(lockBtn.disabled).toBe(false);
+    });
+});
+
+describe('Home — navigation', () => {
+    it('Send button navigates to send screen', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByText('Send'));
+        expect(pushMock).toHaveBeenCalledWith('send');
+    });
+
+    it('Receive button navigates to receive screen', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByText('Receive'));
+        expect(pushMock).toHaveBeenCalledWith('receive');
+    });
+
+    it.each([{ label: 'Swap', operation: 'swap' as const }])(
+        '$label opens the shared staking root with $operation prefilled',
+        ({ label, operation }) => {
+            stakingNetuidPrefillSig.value = 42;
+            stakingHotkeyPrefillSig.value = '5StaleHotkey';
+            render(<Home />);
+
+            fireEvent.click(screen.getByText(label));
+
+            expect(stakingEntryIntentPrefillSig.value).toBe(operation);
+            expect(stakingNetuidPrefillSig.value).toBeNull();
+            expect(stakingHotkeyPrefillSig.value).toBeNull();
+            expect(pushMock).toHaveBeenCalledExactlyOnceWith('swap');
+            expect(switchTabMock).not.toHaveBeenCalled();
+        },
+    );
+
+    it('Lock button navigates to locked-stake screen', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByText('Lock'));
+        expect(pushMock).toHaveBeenCalledWith('locked-stake');
+    });
+});
+
+describe('Home — quick controls', () => {
+    it('opens quick controls sheet when trigger clicked', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByLabelText('Quick Controls'));
+        expect(screen.getByTestId('quick-controls-sheet')).toBeDefined();
+    });
+
+    it('shows the shared Quick Controls tooltip on hover', () => {
+        render(<Home />);
+        const slot = screen.getByLabelText('Quick Controls').closest('.home-controls__quick-slot');
+        fireEvent.mouseEnter(slot!);
+        act(() => {
+            vi.advanceTimersByTime(401);
+        });
+        expect(screen.getByRole('tooltip').textContent).toContain('Quick Controls');
+    });
+});
+
+describe('Home — account switcher', () => {
+    it('keeps the account primary action and clickable badge as independent sibling controls', () => {
+        const ledgerAccount: VaultAccountPublicInfo = {
+            ...ACCOUNT,
+            signer: {
+                kind: KIND.ledger,
+                publicKeyHex: '0x00',
+                derivationPath: "m/44'/354'/0'/0'/0'",
+                ledgerAccountIndex: 0,
+                ledgerAddressOffset: 0,
+            },
+        };
+        activeAccountSig.value = ledgerAccount;
+        walletStateSig.value = { ...walletStateSig.value, accounts: [ledgerAccount] };
+
+        const { container } = render(<Home />);
+        const boundary = container.querySelector<HTMLElement>('.account-pill')!;
+        const primary = screen.getByRole('button', { name: 'Switch account' });
+        const badge = screen.getByRole('button', { name: /LEDGER/ });
+
+        expect(boundary.getAttribute('data-interactive')).toBe('false');
+        expect(boundary.getAttribute('role')).toBeNull();
+        expect(primary.tagName).toBe('BUTTON');
+        expect(badge.tagName).toBe('BUTTON');
+        expect(boundary.contains(primary)).toBe(true);
+        expect(boundary.contains(badge)).toBe(true);
+        expect(primary.contains(badge)).toBe(false);
+
+        fireEvent.click(badge);
+        expect(pushMock).toHaveBeenCalledExactlyOnceWith('ledger-details');
+        expect(screen.queryByTestId('bottom-sheet')).toBeNull();
+
+        fireEvent.click(primary);
+        expect(screen.getByTestId('bottom-sheet')).toBeDefined();
+        expect(pushMock).toHaveBeenCalledExactlyOnceWith('ledger-details');
+    });
+
+    it('opens account sheet when account pill clicked', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByLabelText('Switch account'));
+        expect(screen.getByTestId('bottom-sheet')).toBeDefined();
+    });
+
+    it('shows "Manage Accounts" link in account sheet', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByLabelText('Switch account'));
+        expect(screen.getByRole('button', { name: 'Manage Accounts' })).toBeDefined();
+    });
+
+    it('uses the shared resting row surface for the Portfolio shortcut', () => {
+        const secondAccount = {
+            ...ACCOUNT,
+            id: 'acct_second',
+            label: 'Second',
+            address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+        };
+        walletStateSig.value = { ...walletStateSig.value, accounts: [ACCOUNT, secondAccount] };
+
+        render(<Home />);
+        fireEvent.click(screen.getByLabelText('Switch account'));
+
+        const portfolioShortcut = screen.getByRole('button', { name: /Portfolio/ });
+        expect(portfolioShortcut.getAttribute('data-surface')).toBe('row');
+        expect(portfolioShortcut.getAttribute('data-interactive')).toBe('true');
+    });
+
+    it.each([
+        ['popup', 'account-list-item--popup', '32px'],
+        ['sidepanel', 'account-list-item--sidepanel', '40px'],
+    ] as const)('uses %s account and badge geometry in the account sheet', (uiMode, rowClass, iconSize) => {
+        document.documentElement.dataset.uiMode = uiMode;
+        const secondAccount = {
+            ...ACCOUNT,
+            id: 'acct_second',
+            label: 'Second',
+            address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+        };
+        walletStateSig.value = { ...walletStateSig.value, accounts: [ACCOUNT, secondAccount] };
+
+        const { container } = render(<Home />);
+        fireEvent.click(screen.getByLabelText('Switch account'));
+
+        const accountRow = container.querySelector('.account-list-item[data-list-row="true"]') as HTMLElement;
+        const identicon = accountRow.querySelector('.identicon') as HTMLElement;
+        expect(accountRow.classList.contains(rowClass)).toBe(true);
+        expect(identicon.style.width).toBe(iconSize);
+        expect(identicon.style.height).toBe(iconSize);
+    });
+
+    it('"Manage Accounts" navigates to accounts screen', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByLabelText('Switch account'));
+        fireEvent.click(screen.getByRole('button', { name: 'Manage Accounts' }));
+        expect(pushMock).toHaveBeenCalledWith('accounts');
+    });
+});
+
+describe('Home — pending requests', () => {
+    it('shows pending approval badge', () => {
+        walletStateSig.value = {
+            ...walletStateSig.value,
+            pendingRequests: [
+                {
+                    id: 'req_1',
+                    kind: APPROVAL_KIND.connect,
+                    origin: 'https://dapp.example',
+                    status: 'pending',
+                    createdAt: Date.now(),
+                    updatedAt: Date.now(),
+                    expiresAt: Date.now() + 300_000,
+                    data: {},
+                },
+            ] as any,
+        };
+        render(<Home />);
+        expect(screen.getByText(/pending approvals/i)).toBeDefined();
+    });
+
+    it('hides pending badge when no requests', () => {
+        render(<Home />);
+        expect(screen.queryByText(/pending approvals/i)).toBeNull();
+    });
+});
+
+describe('Home — portfolio refresh', () => {
+    it('triggers portfolio refresh on mount', () => {
+        render(<Home />);
+        expect(requestPortfolioRefreshMock).toHaveBeenCalledWith(ADDR, { force: true });
+    });
+});
+
+describe('Home — network dot', () => {
+    it('renders network status dot with network tooltip', () => {
+        render(<Home />);
+        const dot = screen.getByLabelText(/Network settings/);
+        expect(dot).toBeDefined();
+    });
+
+    it('navigates to network settings when dot is clicked', () => {
+        render(<Home />);
+        fireEvent.click(screen.getByLabelText(/Network settings/));
+        expect(pushMock).toHaveBeenCalledWith('settings-network');
+    });
+});

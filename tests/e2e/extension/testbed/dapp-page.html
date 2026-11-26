@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>TAOApp E2E dApp</title>
+        <link rel="stylesheet" href="/dapp-page.css" />
+    </head>
+    <body>
+        <main>
+            <header>
+                <div>
+                    <p class="eyebrow">Extension testbed</p>
+                    <h1>TAOApp E2E dApp</h1>
+                    <p>Send controlled requests to the injected wallet and inspect every response.</p>
+                </div>
+                <output id="provider-status" class="status" aria-live="polite">Waiting for wallet provider</output>
+            </header>
+
+            <section aria-labelledby="connection-title">
+                <h2 id="connection-title">Connection</h2>
+                <div class="field-grid">
+                    <label>
+                        App name
+                        <input id="app-name" value="TAOApp E2E dApp" />
+                    </label>
+                    <label>
+                        WebSocket endpoint
+                        <input id="rpc-endpoint" value="ws://127.0.0.1:9944" spellcheck="false" />
+                    </label>
+                </div>
+                <div class="actions">
+                    <button id="connect" type="button">Connect</button>
+                    <button id="accounts" type="button">Get accounts</button>
+                    <button id="check-endpoint" type="button">Check endpoint</button>
+                    <button id="disconnect" type="button" class="secondary">Disconnect</button>
+                </div>
+            </section>
+
+            <section aria-labelledby="payload-title">
+                <h2 id="payload-title">Sign payload</h2>
+                <p>Paste a complete signer payload produced by the SDK or test scenario.</p>
+                <label>
+                    Payload JSON
+                    <textarea id="sign-payload" rows="15" spellcheck="false">{}</textarea>
+                </label>
+                <div class="field-grid compact">
+                    <label>
+                        withSignedTransaction
+                        <select id="signed-transaction-mode">
+                            <option value="true">true</option>
+                            <option value="false">false</option>
+                            <option value="omit">omit</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="actions">
+                    <button id="sign-payload-button" type="button">Sign payload</button>
+                </div>
+            </section>
+
+            <section aria-labelledby="raw-title">
+                <h2 id="raw-title">Sign message</h2>
+                <div class="field-grid">
+                    <label>
+                        Signer address
+                        <input id="raw-address" spellcheck="false" />
+                    </label>
+                    <label>
+                        Message type
+                        <select id="raw-type">
+                            <option value="bytes">bytes</option>
+                            <option value="payload">payload</option>
+                        </select>
+                    </label>
+                </div>
+                <label>
+                    Message hex
+                    <textarea id="raw-data" rows="3" spellcheck="false">0x68656c6c6f</textarea>
+                </label>
+                <div class="actions">
+                    <button id="sign-raw-button" type="button">Sign message</button>
+                </div>
+            </section>
+
+            <section aria-labelledby="submission-title">
+                <h2 id="submission-title">Submit transaction</h2>
+                <p>
+                    The wallet response fills this field when it includes <code>signedTransaction</code>. You can also
+                    paste SDK-produced bytes.
+                </p>
+                <label>
+                    Signed transaction hex
+                    <textarea id="signed-transaction" rows="6" spellcheck="false"></textarea>
+                </label>
+                <div class="actions">
+                    <button id="submit-transaction" type="button">Submit and wait for finalization</button>
+                </div>
+            </section>
+
+            <section aria-labelledby="notify-title">
+                <h2 id="notify-title">Notify wallet</h2>
+                <label>
+                    notifyTxSubmitted params JSON
+                    <textarea id="notify-params" rows="7" spellcheck="false">
+{
+  "txHash": "0x",
+  "phase": "submitted",
+  "address": "",
+  "kind": "other"
+}</textarea>
+                </label>
+                <div class="actions">
+                    <button id="notify" type="button">Send notification</button>
+                </div>
+            </section>
+
+            <section aria-labelledby="evidence-title">
+                <h2 id="evidence-title">Evidence</h2>
+                <div class="evidence-grid">
+                    <article>
+                        <h3>Last request</h3>
+                        <pre id="request-output">null</pre>
+                    </article>
+                    <article>
+                        <h3>Raw wallet response</h3>
+                        <pre id="response-output">null</pre>
+                    </article>
+                    <article>
+                        <h3>Submission</h3>
+                        <pre id="submission-output">null</pre>
+                    </article>
+                    <article>
+                        <h3>Error</h3>
+                        <pre id="error-output" role="alert">null</pre>
+                    </article>
+                </div>
+            </section>
+        </main>
+        <script type="module" src="/dapp-page.js"></script>
+    </body>
+</html>

@@ -1,0 +1,53 @@
+---
+title: 'Wallet Home'
+description: 'Use the wallet home screen, switch accounts, and open common actions.'
+---
+
+# Wallet Home
+
+The home screen is the first screen you see after unlocking the wallet. It shows one selected account at a time.
+
+## Choose an account
+
+The account selector at the top shows the active account, its status, and any type badges. Open it to switch accounts, open the full [Portfolio](./portfolio.md), add an account, or manage existing accounts.
+
+Badges identify special account types such as Ledger, Polkadot Vault, Watch-only, Proxy, Pure Proxy, Multisig, or Dev. A proxy badge can also show the proxy type and delay.
+
+## Read the account summary
+
+The large amount is the combined value shown for the selected account. The rows below it separate that value into:
+
+- **Available TAO**: TAO that is not currently staked;
+- **Staked positions**: existing subnet positions for this account;
+- **Account details**: type-specific information and controls, when available.
+
+Select **Staked positions** to open [Staked Positions](./staked-positions.md). This only opens a view; it does not submit a transaction.
+
+## Start an action
+
+- **Buy** adds stake to a subnet.
+- **Sell** removes stake from a position.
+- **Swap** moves stake between subnets or validators.
+- **Send** starts a TAO transfer.
+- **Receive** shows the selected account's address and QR code.
+- **Lock** opens [Locked Stake](./locked-stake.md).
+
+These actions are separate. In particular, **Lock** changes conviction-based locked stake; it is not another name for Buy.
+
+An action can be disabled when the selected account cannot sign it. For example, a watch-only account can receive and display positions, but it cannot sign a Send or staking transaction. See the [account capability matrix](/accounts#account-capabilities) for the supported account types.
+
+## Check the connection
+
+The status dot beside the account area shows whether the wallet can reach the selected network. Select it to open [Network Settings](./settings/network.md). Balance and staking data may be unavailable or stale while the endpoint is not responding.
+
+## Use the home tour
+
+The wallet offers a short tour after the first account is added. Follow the highlighted controls to learn where account switching, balances, actions, pending requests, and settings are located. You can close the tour without changing wallet data.
+
+## Open pending requests
+
+When a dApp request is waiting, Home can show a warning row and a badge on the Home tab. Open the row to review the request under [Sites and Permissions](./sites-and-permissions.md).
+
+## Ask Savant
+
+Enter a question in the Savant field to open tao.app Savant in a browser tab. Savant is outside the wallet. Never enter a seed phrase, password, backup file, or private key.

@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
+import { taoStringToRao } from '../../../shared/utils';
+import { filterDecimalInput, filterSlippageInput, isCommittableSlippageInput } from '../input-filters';
+import {
+    DEFAULT_SLIPPAGE_PERCENT,
+    MAX_SLIPPAGE_PERCENT,
+    MIN_SLIPPAGE_PERCENT,
+    TAO_DECIMALS,
+} from '../../../shared/constants';
+
+function makeEvent(value: string): { event: Event; input: HTMLInputElement } {
+    const input = document.createElement('input');
+    input.value = value;
+    const event = new Event('input');
+    Object.defineProperty(event, 'target', { value: input });
+    return { event, input };
+}
+
+describe('filterSlippageInput', () => {
+    it('passes through valid decimal input', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('3.5');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('3.5');
+    });
+
+    it('strips non-numeric characters', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('a2b');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('2');
+    });
+
+    it('removes duplicate dots', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('1..2');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('1.2');
+    });
+
+    it('limits to 2 decimal places', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('3.141');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('3.14');
+    });
+
+    it('strips leading zeros', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('007');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('7');
+    });
+
+    it('preserves trailing dot for intermediate input', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('0.');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('0.');
+    });
+
+    it('clamps values exceeding MAX_SLIPPAGE_PERCENT', () => {
+        const setter = vi.fn();
+        const { event, input } = makeEvent('55');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith(String(MAX_SLIPPAGE_PERCENT));
+        expect(input.value).toBe(String(MAX_SLIPPAGE_PERCENT));
+    });
+
+    it('clamps large decimal values to MAX', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('99.99');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith(String(MAX_SLIPPAGE_PERCENT));
+    });
+
+    it('allows the exact MAX boundary', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('10');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('10');
+    });
+
+    it('passes empty string through', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith('');
+    });
+
+    it('clamps pasted large values', () => {
+        const setter = vi.fn();
+        const { event } = makeEvent('222');
+        filterSlippageInput(event, setter);
+        expect(setter).toHaveBeenCalledWith(String(MAX_SLIPPAGE_PERCENT));
+    });
+
+    it('syncs input.value with the filtered result', () => {
+        const setter = vi.fn();
+        const { event, input } = makeEvent('a3.141b');
+        filterSlippageInput(event, setter);
+        expect(input.value).toBe('3.14');
+        expect(setter).toHaveBeenCalledWith('3.14');
+    });
+});
+
+describe('isCommittableSlippageInput', () => {
+    it('uses the wallet slippage contract', () => {
+        expect(DEFAULT_SLIPPAGE_PERCENT).toBe(0.1);
+        expect(MIN_SLIPPAGE_PERCENT).toBe(0.1);
+        expect(MAX_SLIPPAGE_PERCENT).toBe(10);
+    });
+
+    it('rejects empty, trailing-dot, zero, below-minimum, invalid, and above-maximum input', () => {
+        expect(isCommittableSlippageInput('')).toBe(false);
+        expect(isCommittableSlippageInput('1.')).toBe(false);
+        expect(isCommittableSlippageInput('0')).toBe(false);
+        expect(isCommittableSlippageInput('0.01')).toBe(false);
+        expect(isCommittableSlippageInput('abc')).toBe(false);
+        expect(isCommittableSlippageInput('10.01')).toBe(false);
+    });
+
+    it('accepts the inclusive configured range', () => {
+        expect(isCommittableSlippageInput('0.1')).toBe(true);
+        expect(isCommittableSlippageInput('10')).toBe(true);
+    });
+});
+
+describe('filterDecimalInput precision', () => {
+    it('preserves unrestricted precision for existing callers', () => {
+        const { event, input } = makeEvent('1.123456789123456789');
+        const setter = vi.fn();
+        filterDecimalInput(event, setter);
+        expect(input.value).toBe('1.123456789123456789');
+        expect(setter).toHaveBeenCalledExactlyOnceWith(input.value);
+    });
+
+    it.each([
+        ['', ''],
+        ['.', '.'],
+        ['0.', '0.'],
+        ['123', '123'],
+        ['1.123456789', '1.123456789'],
+        ['1.1234567891', '1.123456789'],
+        ['0.0000000019', '0.000000001'],
+        ['0.0000000009', '0.000000000'],
+        ['0001.2300000009', '0001.230000000'],
+        ['a1.123456789123b', '1.123456789'],
+        ['9007199254740993.1234567899', '9007199254740993.123456789'],
+    ])('bounds %j to %j without rounding', (raw, expected) => {
+        const { event, input } = makeEvent(raw);
+        const setter = vi.fn();
+        filterDecimalInput(event, setter, TAO_DECIMALS);
+        expect(input.value).toBe(expected);
+        expect(setter).toHaveBeenCalledExactlyOnceWith(expected);
+    });
+});
+
+describe('bounded decimal input stress', () => {
+    it('preserves exact rao and is idempotent for 1024 amounts with up to 31 fractional digits', () => {
+        for (let index = 0; index < 1024; index++) {
+            const whole = `${index + 1}${'7'.repeat(index % 24)}`;
+            const fraction = Array.from({ length: index % 32 }, (_, digit) => String((index + digit) % 10)).join('');
+            const raw = whole + (fraction ? `.${fraction}` : '');
+            const expectedFraction = fraction.slice(0, TAO_DECIMALS);
+            const expected = whole + (expectedFraction ? `.${expectedFraction}` : '');
+            const { event, input } = makeEvent(raw);
+            const setter = vi.fn();
+            filterDecimalInput(event, setter, TAO_DECIMALS);
+            expect(input.value).toBe(expected);
+            expect(setter).toHaveBeenCalledExactlyOnceWith(expected);
+            expect(taoStringToRao(input.value)).toBe(BigInt(whole + expectedFraction.padEnd(TAO_DECIMALS, '0')));
+            filterDecimalInput(event, setter, TAO_DECIMALS);
+            expect(input.value).toBe(expected);
+        }
+    });
+
+    it('bounds a long paste without changing the integer or rounding the last rao', () => {
+        const { event, input } = makeEvent(`12345678901234567890.${'9'.repeat(10000)}`);
+        filterDecimalInput(event, vi.fn(), TAO_DECIMALS);
+        expect(input.value).toBe('12345678901234567890.999999999');
+        expect(taoStringToRao(input.value)).toBe(12345678901234567890999999999n);
+    });
+});

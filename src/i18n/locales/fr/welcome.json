@@ -1,0 +1,18 @@
+{
+    "title": "TAOApp Wallet",
+    "subtitle": "Le portefeuille de l'écosystème Bittensor",
+    "createWallet": "Créer un compte",
+    "createDescription": "Configurez un nouveau compte avec une phrase de récupération. Choisissez sr25519 ou ed25519 et une longueur de 12 à 24 mots.",
+    "importWallet": "Importer un compte existant",
+    "importDescription": "Récupérez un compte que vous avez déjà. Phrase de récupération ou secret hex - sr25519 ou ed25519, y compris les clés hex de 64 et 128 caractères.",
+    "connectLedger": "Connecter Ledger",
+    "ledgerDescription": "Ajoutez des comptes déjà présents sur votre Ledger. Chargez-les dans l'ordre ou saisissez un numéro de compte.",
+    "connectVault": "Connecter Polkadot Vault",
+    "vaultDescription": "Liez un signataire Polkadot Vault en scannant son QR code. Les clés restent sur l'appareil Vault - rien n'est saisi ici.",
+    "restoreBackup": "Restaurer sauvegarde",
+    "restoreDescription": "Charger un fichier de sauvegarde exporté",
+    "disclaimer": "En continuant, vous gérez vos propres clés.",
+    "disclaimerStorage": "TAOApp Wallet ne stocke jamais votre phrase sur un serveur.",
+    "viewSidePanel": "Panneau",
+    "viewPopup": "Popup"
+}

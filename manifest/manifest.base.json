@@ -1,0 +1,61 @@
+{
+    "manifest_version": 3,
+    "name": "__MSG_extName__",
+    "short_name": "TAOApp",
+    "homepage_url": "https://wallet.tao.app",
+    "minimum_chrome_version": "127",
+    "description": "__MSG_extDescription__",
+    "default_locale": "en",
+    "version": "0.1.0",
+    "icons": {
+        "16": "icons/icon-16.png",
+        "32": "icons/icon-32.png",
+        "48": "icons/icon-48.png",
+        "128": "icons/icon-128.png"
+    },
+    "options_ui": {
+        "page": "ui/sidepanel/index.html",
+        "open_in_tab": true
+    },
+    "action": {
+        "default_title": "__MSG_extName__",
+        "default_popup": "ui/popup/index.html",
+        "default_icon": {
+            "16": "icons/icon-16.png",
+            "32": "icons/icon-32.png",
+            "48": "icons/icon-48.png"
+        }
+    },
+    "background": {
+        "service_worker": "background.js",
+        "type": "module"
+    },
+    "content_security_policy": {
+        "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.coingecko.com https://api.tao.app wss: ws://localhost:* ws://127.0.0.1:*"
+    },
+    "permissions": ["storage", "alarms", "windows", "sidePanel", "notifications"],
+    "side_panel": {
+        "default_path": "ui/sidepanel/index.html"
+    },
+    "host_permissions": [
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://www.tao.app/*",
+        "https://tao.app/*",
+        "https://api.coingecko.com/*",
+        "https://api.tao.app/*"
+    ],
+    "content_scripts": [
+        {
+            "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*", "http://*.localhost/*"],
+            "js": ["content-script.js"],
+            "run_at": "document_start"
+        }
+    ],
+    "web_accessible_resources": [
+        {
+            "resources": ["inpage.js"],
+            "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*", "http://*.localhost/*"]
+        }
+    ]
+}

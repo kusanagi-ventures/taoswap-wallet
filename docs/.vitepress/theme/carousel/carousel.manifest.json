@@ -1,0 +1,121 @@
+{
+    "policy": {
+        "adjacentHighPreloadRadius": 1,
+        "mediaRotationIntervalMs": 5200,
+        "cornerRgb": [3, 7, 10],
+        "budgets": {
+            "maxHighTotalBytes": 3100000,
+            "maxLowTotalBytes": 1150000,
+            "maxInitialBytes": 700000,
+            "maxActiveStateBytes": 1600000,
+            "maxFullCarouselBytes": 4089446,
+            "maxDecodedWorkingSetBytes": 41943040,
+            "maxSingleHighBytes": 460000,
+            "maxSingleLowBytes": 130000
+        }
+    },
+    "assets": {
+        "onboarding-first-screen": {
+            "id": "onboarding-first-screen",
+            "sourceSha256": "e4818bd7cce6ef7e6992dcf9f50b98231e2531621369f6f5767a5798e4c54689",
+            "high": {
+                "file": "onboarding-first-screen.high.webp",
+                "width": 842,
+                "height": 1686,
+                "bytes": 104460,
+                "sha256": "9354867440bbb26b8be2130098e68783ce198dbb497d1bc1536d5f92e189f2e5"
+            },
+            "low": {
+                "file": "onboarding-first-screen.low.webp",
+                "width": 421,
+                "height": 843,
+                "bytes": 35890,
+                "sha256": "ed0a996c4d8b68df0936a8f2437ea3e54a15cff7021c18958ef65b1bb0046774"
+            },
+            "highPixelDiff": 0
+        },
+        "add-account": {
+            "id": "add-account",
+            "sourceSha256": "eea1b3bad2ae2b7e0ffdf0e040b885ab5da5a1c08329f110861d89af978a4c75",
+            "high": {
+                "file": "add-account.high.webp",
+                "width": 720,
+                "height": 1300,
+                "bytes": 118000,
+                "sha256": "c4bd89bbbdbe43b5a8a32e33435116e9bd4e9474bcef49393cf51b4a9e5d6683"
+            },
+            "low": {
+                "file": "add-account.low.webp",
+                "width": 360,
+                "height": 650,
+                "bytes": 40680,
+                "sha256": "3fe9bfad5683bd4cace73752228506d37f4b1f45cf68ad27efd4ffe677248428"
+            },
+            "highPixelDiff": 0
+        },
+        "developer-mode-enabled": {
+            "id": "developer-mode-enabled",
+            "sourceSha256": "b2b7dcab0259999ce1db1d6fd03334559cfff6fe065f95862e8c149ba6652aef",
+            "high": {
+                "file": "developer-mode-enabled.high.webp",
+                "width": 772,
+                "height": 1370,
+                "bytes": 86588,
+                "sha256": "3dbddc8d866ff25d60b77671fc090d7bb9dd510fbb4cbddee665e182fb5e9c6e"
+            },
+            "low": {
+                "file": "developer-mode-enabled.low.webp",
+                "width": 386,
+                "height": 685,
+                "bytes": 30604,
+                "sha256": "bcafb438e01ccb9297d6114e749e55d70d1373ca7147b7afb467fa15ba650d95"
+            },
+            "highPixelDiff": 0
+        },
+        "developer-mode-disabled": {
+            "id": "developer-mode-disabled",
+            "sourceSha256": "b8d6ab6b178f03ddd2cf27bbbe6c9718f6eae2f4aeeb71032ef8246a700686ff",
+            "high": {
+                "file": "developer-mode-disabled.high.webp",
+                "width": 772,
+                "height": 1370,
+                "bytes": 122360,
+                "sha256": "9f931e348d6489a091cf8bfc8215d5333d8c602ddc01ad672d60c5c22bb7fd5c"
+            },
+            "low": {
+                "file": "developer-mode-disabled.low.webp",
+                "width": 386,
+                "height": 685,
+                "bytes": 39280,
+                "sha256": "2765ad308e44cc0b86ac73ab39a91e4f9c1595c425aa4e972c47d99f4d11dd31"
+            },
+            "highPixelDiff": 0
+        }
+    },
+    "slides": [
+        {
+            "id": "get-started",
+            "title": "Start fresh or bring your accounts",
+            "eyebrow": "Get started",
+            "text": "Create a wallet, import an account, connect Ledger or Polkadot Vault, or restore an encrypted backup.",
+            "imageIds": ["onboarding-first-screen"],
+            "accentKey": "cyan"
+        },
+        {
+            "id": "account-types",
+            "title": "All your TAO accounts, together",
+            "eyebrow": "Account types",
+            "text": "Manage software, watch-only, proxy, pure proxy, multisig, Ledger, and Polkadot Vault accounts together.",
+            "imageIds": ["add-account"],
+            "accentKey": "mint"
+        },
+        {
+            "id": "developer-mode",
+            "title": "Bittensor tools for developers",
+            "eyebrow": "Developer mode",
+            "text": "Submit custom extrinsics, use dev accounts, connect custom RPC endpoints, inspect blocks, and enable verbose logs.",
+            "imageIds": ["developer-mode-enabled", "developer-mode-disabled"],
+            "accentKey": "blue"
+        }
+    ]
+}

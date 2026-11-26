@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>TAOApp Wallet - On-chain details</title>
+        <link rel="stylesheet" href="../styles/global.css" />
+        <style>
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                background: var(--bg-0);
+                color: var(--text-1);
+                font-family: var(
+                    --font,
+                    ui-sans-serif,
+                    system-ui,
+                    -apple-system,
+                    BlinkMacSystemFont,
+                    'Segoe UI',
+                    Roboto,
+                    sans-serif
+                );
+            }
+            body {
+                width: 100% !important;
+                height: 100vh !important;
+                overflow: hidden !important;
+                display: flex;
+            }
+            #app {
+                width: 100%;
+                height: 100%;
+                display: flex;
+            }
+            /* Standalone tab renders edge-to-edge (overrides the popup app-shell width cap). */
+            .app-shell {
+                max-width: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="app"></div>
+        <script type="module" src="./main.tsx"></script>
+    </body>
+</html>

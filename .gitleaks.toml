@@ -1,0 +1,65 @@
+title = "TAOApp Wallet secret scanning"
+
+[extend]
+useDefault = true
+
+# Keep all default detectors. Exceptions require both the reviewed exact value
+# and its specific source path; test files are not excluded as a group.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Public Substrate development account"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY$''']
+paths = ['''(^|/)src/background/__tests__/lock\-state\.test\.ts$''']
+
+[[rules.allowlists]]
+description = "Public Substrate development account"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY$''']
+paths = ['''(^|/)src/background/controller/__tests__/staking\.test\.ts$''']
+
+[[rules.allowlists]]
+description = "Public Substrate development account"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY$''']
+paths = ['''(^|/)src/background/controller/__tests__/multisig\-critical\.test\.ts$''']
+
+[[rules.allowlists]]
+description = "Synthetic password used only in mocked vault tests"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^StrongPass123$''']
+paths = ['''(^|/)src/background/controller/__tests__/controller\-gaps\.test\.ts$''']
+
+[[rules.allowlists]]
+description = "Synthetic password used only in mocked vault tests"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^CorrectPass123$''']
+paths = ['''(^|/)src/background/controller/__tests__/controller\.test\.ts$''']
+
+[[rules.allowlists]]
+description = "Derived seed for the public Substrate development mnemonic; never fund"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^0xfac7959dbfe72f052e5a0c3c8d6530f202b02fd8f9f5ca3580ec8deb7797479e$''']
+paths = ['''(^|/)src/domain/__tests__/accounts\.test\.ts$''']
+
+[[rules.allowlists]]
+description = "Public authenticator model identifier (AAGUID)"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^ea9b8d66\-4d01\-1d21\-3ce4\-b6b48cb575d4$''']
+paths = ['''(^|/)src/platform/passkey\.ts$''']
+
+[[rules.allowlists]]
+description = "Storage key name, not a credential"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^tao_wallet_tx_operations_v1$''']
+paths = ['''(^|/)tests/e2e/extension/specs/new\-crypto\-signing\.spec\.ts$''']

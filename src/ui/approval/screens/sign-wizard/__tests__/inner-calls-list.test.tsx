@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/preact';
+import { setupI18nForTests } from '../../../../../i18n/test-setup';
+
+vi.stubGlobal('chrome', {
+    storage: { local: { get: vi.fn().mockResolvedValue({}), set: vi.fn().mockResolvedValue(undefined) } },
+    i18n: { getUILanguage: () => 'en' },
+});
+
+const { sendMessageMock } = vi.hoisted(() => ({
+    sendMessageMock: vi.fn(),
+}));
+
+beforeAll(async () => {
+    await setupI18nForTests();
+});
+
+vi.mock('../../../../lib/api', () => ({
+    sendMessage: (...args: unknown[]) => sendMessageMock(...args),
+}));
+
+vi.mock('../../../../components/BottomSheet', () => ({
+    BottomSheet: ({ open, title, children }: { open: boolean; title?: string; children: preact.ComponentChildren }) =>
+        open ? (
+            <div data-testid="bottom-sheet" data-title={title}>
+                {children}
+            </div>
+        ) : null,
+}));
+
+vi.mock('../../../../shared/logger', () => ({
+    debug: vi.fn(),
+    errDetail: vi.fn((e: unknown) => String(e)),
+    catchDebug: vi.fn((_ctx: string, _msg: string, cb?: (err: unknown) => void) => (err: unknown) => {
+        cb?.(err);
+    }),
+}));
+
+import { InnerCallsList } from '../InnerCallsList';
+import type { DecodedCallInfo } from '../../../../../shared/messages';
+
+afterEach(() => {
+    cleanup();
+    sendMessageMock.mockReset();
+});
+
+const MOCK_INNER_CALLS: DecodedCallInfo[] = [
+    {
+        section: 'balances',
+        method: 'transferKeepAlive',
+        args: [
+            { name: 'dest', value: '5abc' },
+            { name: 'value', value: '123' },
+        ],
+    },
+    {
+        section: 'subtensorModule',
+        method: 'addStake',
+        args: [
+            { name: 'hotkey', value: '5xyz' },
+            { name: 'netuid', value: '14' },
+            { name: 'amountStaked', value: '999' },
+        ],
+    },
+];
+
+describe('InnerCallsList', () => {
+    it('shows loading state initially', () => {
+        sendMessageMock.mockReturnValue(new Promise(() => {}));
+        render(<InnerCallsList methodHex="0x0b0204aabb" />);
+        expect(screen.getByText(/Loading calls/)).toBeTruthy();
+    });
+
+    it('renders hint card with text and count badge', async () => {
+        sendMessageMock.mockResolvedValue({
+            section: 'utility',
+            method: 'batchAll',
+            args: [],
+            innerCalls: MOCK_INNER_CALLS,
+        });
+
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+
+        await waitFor(() => {
+            expect(screen.getByText('This call contains nested extrinsics')).toBeTruthy();
+            const countBadge = container.querySelector('.call-summary__count');
+            expect(countBadge).toBeTruthy();
+            expect(countBadge!.textContent).toBe('2');
+        });
+
+        expect(sendMessageMock).toHaveBeenCalledWith('decode_call_data', { hex: '0x0b0204aabb' });
+    });
+
+    it('opens bottom sheet on hint card click', async () => {
+        sendMessageMock.mockResolvedValue({
+            section: 'utility',
+            method: 'batchAll',
+            args: [],
+            innerCalls: MOCK_INNER_CALLS,
+        });
+
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+
+        await waitFor(() => screen.getByText('This call contains nested extrinsics'));
+
+        fireEvent.click(container.querySelector('.inner-calls-hint')!);
+
+        expect(screen.getByTestId('bottom-sheet')).toBeTruthy();
+        expect(screen.getByTestId('bottom-sheet').getAttribute('data-title')).toBe('Nested extrinsics');
+    });
+
+    it('shows error when decode fails', async () => {
+        sendMessageMock.mockRejectedValue(new Error('RPC down'));
+
+        render(<InnerCallsList methodHex="0x0b0204aabb" />);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Unable to decode/)).toBeTruthy();
+        });
+    });
+
+    it('renders nothing when no inner calls', async () => {
+        sendMessageMock.mockResolvedValue({
+            section: 'utility',
+            method: 'batchAll',
+            args: [],
+        });
+
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+
+        await waitFor(() => {
+            expect(container.querySelector('.inner-calls-hint')).toBeNull();
+        });
+    });
+});

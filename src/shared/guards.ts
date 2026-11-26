@@ -1,0 +1,203 @@
+/**
+ * Runtime validation for persisted vault blobs and dApp signing payloads.
+ * Throws with explicit messages on bad input (background boundary).
+ */
+import type { EncryptedVault, SignPayloadRequest, SignRawRequest } from './types';
+import {
+    BITTENSOR_SIGNED_EXTENSIONS_ALLOWLIST,
+    MAX_SIGN_PAYLOAD_METHOD_BYTES,
+    MAX_SIGN_RAW_BYTES,
+    MAX_SIGNED_EXTENSIONS,
+} from './constants';
+import { isHexString } from './utils';
+
+/** Ensures `value` matches `EncryptedVault` shape before use. */
+export function validateEncryptedVault(value: unknown): EncryptedVault {
+    if (!value || typeof value !== 'object') {
+        throw new Error('EncryptedVault: expected an object.');
+    }
+    const v = value as Record<string, unknown>;
+
+    if (v.version !== 1) throw new Error('EncryptedVault: unsupported version.');
+    if (typeof v.updatedAt !== 'string') throw new Error('EncryptedVault: updatedAt must be a string.');
+    if (typeof v.ciphertext !== 'string' || v.ciphertext.length === 0)
+        throw new Error('EncryptedVault: ciphertext must be a non-empty string.');
+
+    const kdf = v.kdf as Record<string, unknown> | undefined;
+    if (!kdf || typeof kdf !== 'object') throw new Error('EncryptedVault: kdf must be an object.');
+    if (kdf.algorithm !== 'PBKDF2') throw new Error('EncryptedVault: kdf.algorithm must be PBKDF2.');
+    if (kdf.hash !== 'SHA-256') throw new Error('EncryptedVault: kdf.hash must be SHA-256.');
+    if (typeof kdf.iterations !== 'number' || !Number.isInteger(kdf.iterations) || kdf.iterations <= 0)
+        throw new Error('EncryptedVault: kdf.iterations must be a positive integer.');
+    if (typeof kdf.salt !== 'string' || kdf.salt.length === 0)
+        throw new Error('EncryptedVault: kdf.salt must be a non-empty string.');
+
+    const cipher = v.cipher as Record<string, unknown> | undefined;
+    if (!cipher || typeof cipher !== 'object') throw new Error('EncryptedVault: cipher must be an object.');
+    if (cipher.algorithm !== 'AES-GCM') throw new Error('EncryptedVault: cipher.algorithm must be AES-GCM.');
+    if (typeof cipher.iv !== 'string' || cipher.iv.length === 0)
+        throw new Error('EncryptedVault: cipher.iv must be a non-empty string.');
+
+    return value as EncryptedVault;
+}
+
+/** Parses and bounds-checks `wallet_signRaw` params from a page. */
+export function parseSignRawRequest(value: unknown): SignRawRequest {
+    if (!value || typeof value !== 'object') {
+        throw new Error('Invalid signRaw payload.');
+    }
+
+    const request = value as Record<string, unknown>;
+    const address = String(request.address ?? '');
+    const data = String(request.data ?? '');
+    const rawType = String(request.type ?? '').trim();
+    const type = rawType === 'payload' ? 'payload' : rawType === 'bytes' ? 'bytes' : null;
+
+    if (!address) {
+        throw new Error('signRaw address is required.');
+    }
+
+    if (!data) {
+        throw new Error('signRaw data is required.');
+    }
+
+    if (!type) {
+        throw new Error('signRaw type must be "bytes" or "payload".');
+    }
+
+    let dataBytes = 0;
+    if (isHexString(data)) {
+        dataBytes = (data.length - 2) / 2;
+    } else {
+        dataBytes = new TextEncoder().encode(data).byteLength;
+    }
+
+    if (dataBytes > MAX_SIGN_RAW_BYTES) {
+        throw new Error(`signRaw data is too large (${dataBytes} bytes).`);
+    }
+
+    return {
+        id: request.id as string | number | undefined,
+        address,
+        data,
+        type,
+    };
+}
+
+/** Parses and bounds-checks `wallet_signPayload` params from a page. */
+export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
+    if (!value || typeof value !== 'object') {
+        throw new Error('Invalid signPayload payload.');
+    }
+
+    const request = value as Record<string, unknown>;
+
+    const requiredHexFields = ['blockHash', 'era', 'genesisHash', 'method'];
+    for (const field of requiredHexFields) {
+        const fieldValue = String(request[field] ?? '');
+        if (!isHexString(fieldValue)) {
+            throw new Error(`signPayload field ${field} must be a hex string.`);
+        }
+    }
+
+    const blockHash = String(request.blockHash);
+    const genesisHash = String(request.genesisHash);
+    const method = String(request.method);
+
+    if (blockHash.length !== 66) {
+        throw new Error('signPayload blockHash must be 32-byte hex.');
+    }
+
+    if (genesisHash.length !== 66) {
+        throw new Error('signPayload genesisHash must be 32-byte hex.');
+    }
+
+    if ((method.length - 2) / 2 > MAX_SIGN_PAYLOAD_METHOD_BYTES) {
+        throw new Error('signPayload method is too large.');
+    }
+
+    const address = String(request.address ?? '');
+    if (!address) {
+        throw new Error('signPayload address is required.');
+    }
+
+    const version = Number(request.version ?? 4);
+    if (!Number.isInteger(version) || version < 0 || version > 255) {
+        throw new Error('signPayload version must be an integer in range 0..255.');
+    }
+
+    let signedExtensions: string[] | undefined;
+    if (request.signedExtensions !== undefined) {
+        if (!Array.isArray(request.signedExtensions)) {
+            throw new Error('signPayload signedExtensions must be an array of strings.');
+        }
+        if (request.signedExtensions.length > MAX_SIGNED_EXTENSIONS) {
+            throw new Error('signPayload signedExtensions is too large.');
+        }
+
+        const seen = new Set<string>();
+        const normalized: string[] = [];
+        for (const ext of request.signedExtensions) {
+            const name = String(ext).trim();
+            if (!name) {
+                throw new Error('signPayload signedExtensions contains an empty value.');
+            }
+            if (!BITTENSOR_SIGNED_EXTENSIONS_ALLOWLIST.has(name)) {
+                throw new Error(`signPayload signedExtensions contains unsupported extension: ${name}`);
+            }
+            if (seen.has(name)) {
+                throw new Error(`signPayload signedExtensions contains duplicate extension: ${name}`);
+            }
+            seen.add(name);
+            normalized.push(name);
+        }
+        signedExtensions = normalized;
+    }
+
+    const assetIdRaw = request.assetId;
+    const assetId = assetIdRaw === undefined || assetIdRaw === null ? null : String(assetIdRaw).trim() || null;
+
+    const metadataHashRaw = request.metadataHash;
+    const metadataHash =
+        metadataHashRaw === undefined || metadataHashRaw === null ? null : String(metadataHashRaw).trim() || null;
+
+    if (metadataHash && !isHexString(metadataHash)) {
+        throw new Error('signPayload metadataHash must be a hex string.');
+    }
+
+    const modeRaw = request.mode;
+    const mode = modeRaw === undefined || modeRaw === null ? undefined : Number(modeRaw);
+
+    if (mode !== undefined && (!Number.isInteger(mode) || mode < 0 || mode > 255)) {
+        throw new Error('signPayload mode must be an integer in range 0..255.');
+    }
+
+    return {
+        id: request.id as string | number | undefined,
+        address,
+        blockHash,
+        blockNumber: (request.blockNumber as string | number) ?? '0',
+        era: String(request.era),
+        genesisHash,
+        method,
+        nonce: (request.nonce as string | number) ?? '0',
+        specVersion: (request.specVersion as string | number) ?? '0',
+        tip: (request.tip as string | number) ?? '0',
+        transactionVersion: (request.transactionVersion as string | number) ?? '0',
+        version,
+        signedExtensions,
+        assetId,
+        metadataHash,
+        mode,
+        withSignedTransaction: Boolean(request.withSignedTransaction),
+    };
+}
+
+/** Non-empty trimmed string or throws (generic RPC arg guard). */
+export function assertString(value: unknown, name: string): string {
+    const result = String(value ?? '').trim();
+    if (!result) {
+        throw new Error(`${name} is required.`);
+    }
+    return result;
+}

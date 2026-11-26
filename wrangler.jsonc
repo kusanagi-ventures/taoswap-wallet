@@ -1,0 +1,13 @@
+{
+    // Change to the name of a Worker you own before deploying.
+    "name": "wallet-docs-example",
+    "compatibility_date": "2026-04-29",
+    "build": {
+        "command": "yarn docs:build",
+    },
+    "assets": {
+        "directory": "./docs/.vitepress/dist",
+        "html_handling": "drop-trailing-slash",
+        "not_found_handling": "404-page",
+    },
+}

@@ -1,0 +1,117 @@
+{
+    "common": {
+        "skip": "Skip",
+        "start": "Get Started",
+        "back": "Back",
+        "next": "Next",
+        "done": "Done",
+        "close": "Close guided tours"
+    },
+    "firstLaunch": {
+        "intro": {
+            "title": "Welcome to TAOApp Wallet",
+            "body": "Set up your wallet, connect signers, and get started"
+        },
+        "preferences": {
+            "title": "Adjust your wallet view",
+            "body": "Switch modes, theme, or language here. We recommend Side Panel for more room, flexible resizing, and smoother passkey or fingerprint approval flows."
+        },
+        "create": {
+            "title": "Create your account",
+            "body": "Start here to generate a new account on this device. Your recovery phrase stays under your control."
+        },
+        "import": {
+            "title": "Import an existing account",
+            "body": "Use this when you already have a recovery phrase, hex secret, Ledger, or another account source."
+        },
+        "external": {
+            "title": "Connect external signers",
+            "body": "Ledger and Polkadot Vault let you sign without putting the private key directly into the wallet."
+        },
+        "restore": {
+            "title": "Restore a backup",
+            "body": "Use a wallet backup file when you want to recover a previously exported TAOApp Wallet setup."
+        }
+    },
+    "homeFirstAccount": {
+        "controls": {
+            "title": "Your wallet controls",
+            "body": {
+                "software": "This top row shows your network, active account, and Quick Controls. Use it to switch accounts or adjust wallet settings quickly.",
+                "details": "This top row shows your network, active account, and Quick Controls. The account badge opens details with more management options.",
+                "ledger": "This top row shows your network, active account, and Quick Controls. The Ledger badge opens account details for hardware-wallet management.",
+                "vault": "This top row shows your network, active account, and Quick Controls. The Polkadot Vault badge opens account details for offline-signer management.",
+                "multisig": "This top row shows your network, active account, and Quick Controls. The multisig badge opens details for signatories and threshold management.",
+                "proxy": "This top row shows your network, active account, and Quick Controls. The proxy badge opens details for proxy relationships and controls."
+            }
+        },
+        "balance": {
+            "title": "Your balance",
+            "body": "Your total balance is shown here. Tap the TAO or fiat suffix to switch how the amount is displayed."
+        },
+        "actions": {
+            "title": "Core actions",
+            "body": {
+                "default": "Use these actions to swap, send, receive, or manage locked stake from the selected account.",
+                "limited": "Available actions depend on the selected account type. Watch-only or restricted accounts can receive and review balances, but signing actions stay disabled."
+            }
+        },
+        "overview": {
+            "title": "Account overview",
+            "body": {
+                "base": "Available TAO and Staked positions take you straight to the account funds and staking views.",
+                "withDetails": "Available TAO and Staked positions open funds and staking views. Account details opens extra management options for this account type."
+            }
+        },
+        "navigation": {
+            "title": "Move around the wallet",
+            "body": "Use the bottom navigation for Wallet, Discover, Pending, and Settings. Pending is where approvals and important wallet requests appear."
+        },
+        "savant": {
+            "title": "Ask Savant AI",
+            "body": "Savant helps you understand subnets, staking, activity, and Bittensor terms without leaving the wallet."
+        }
+    },
+    "discover": {
+        "overview": {
+            "title": "Discover subnets",
+            "body": "Compare subnet prices, activity, and emissions from one place."
+        }
+    },
+    "pending": {
+        "overview": {
+            "title": "Review pending activity",
+            "body": "Track delayed proxy announcements and multisig operations that still need attention."
+        }
+    },
+    "settings": {
+        "overview": {
+            "title": "Wallet settings",
+            "body": "Manage accounts, security, appearance, network preferences, and advanced options."
+        },
+        "reference": {
+            "title": "Guided tours",
+            "body": "Replay a tour whenever you need a quick refresher."
+        }
+    },
+    "reference": {
+        "title": "Guided tours",
+        "subtitle": "Choose a wallet screen to review.",
+        "home": {
+            "label": "Wallet",
+            "description": "Review balances, account controls, actions, and navigation."
+        },
+        "discover": {
+            "label": "Discover",
+            "description": "Review subnet search, filters, and market data."
+        },
+        "pending": {
+            "label": "Pending",
+            "description": "Review announcements and multisig operations."
+        },
+        "settings": {
+            "label": "Settings",
+            "description": "Review wallet preferences and security options."
+        }
+    }
+}

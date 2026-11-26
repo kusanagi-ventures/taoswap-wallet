@@ -1,0 +1,10 @@
+{
+    "sourceCommit": "7f8ac3d2f41eab4bc2867960c6a644809f4ffce0",
+    "specVersion": 487,
+    "transactionVersion": 1,
+    "metadataVersion": 14,
+    "rawBytes": 389856,
+    "rawSha256": "2f28c98f963086f39569b2dd1bd9d2f7ae8ce082a759c113252ba5bd1b9a7229",
+    "capture": "Finalized state_getMetadata from owned Docker localnet HTTP 19944; 2026-11-04. Live :code matched build-spec from the exact-source node binary.",
+    "runtimeCodeSha256": "67ad3ef2f50b5869b57116173b85868b20a4545fd19dc79ee423b62cfcb9dcca"
+}

@@ -1,0 +1,18 @@
+{
+    "title": "TAOApp Wallet",
+    "subtitle": "Bittensor 生态系统钱包",
+    "createWallet": "创建新账户",
+    "createDescription": "用助记词设置新账户。可选择 sr25519 或 ed25519，以及 12 到 24 个词的长度。",
+    "importWallet": "导入已有账户",
+    "importDescription": "恢复你已有的账户。支持助记词或 hex 密钥 - sr25519 或 ed25519，包括 64 字符和 128 字符的 hex 密钥。",
+    "connectLedger": "连接 Ledger",
+    "ledgerDescription": "添加 Ledger 上已有的账户。可按顺序加载，或直接输入账户编号。",
+    "connectVault": "连接 Polkadot Vault",
+    "vaultDescription": "扫描 Polkadot Vault 的二维码以关联签名者。密钥留在 Vault 设备上 - 不会在此钱包中输入。",
+    "restoreBackup": "从备份恢复",
+    "restoreDescription": "加载之前导出的备份文件",
+    "disclaimer": "继续即表示您同意自行管理密钥。",
+    "disclaimerStorage": "TAOApp Wallet 从不在任何服务器上存储您的助记词。",
+    "viewSidePanel": "侧面板",
+    "viewPopup": "弹出窗口"
+}

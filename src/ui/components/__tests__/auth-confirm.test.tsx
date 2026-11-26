@@ -1,0 +1,317 @@
+/**
+ * Unit tests for AuthConfirm (src/ui/components/__tests__/auth-confirm.test.tsx).
+ */
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initLanguage } from '../../../i18n';
+
+beforeAll(async () => {
+    await initLanguage();
+});
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { AUTH_COPY, SHAKE_DURATION_MS, AUTHENTICATOR_TYPE, type AuthenticatorType } from '../../../shared/constants';
+
+const passkeyMock = vi.hoisted(() => ({
+    ready: false,
+    credentialId: null as string | null,
+    prfSalt: null as string | null,
+    authenticatorType: null as AuthenticatorType | null,
+}));
+
+vi.mock('../../lib/usePasskeyReady', () => ({
+    usePasskeyReady: () => ({ ...passkeyMock }),
+}));
+
+vi.mock('../../../platform/passkey', async () => {
+    const actual = await vi.importActual<typeof import('../../../platform/passkey')>('../../../platform/passkey');
+    return {
+        getPasskeyPrfKey: vi.fn(),
+        abortPendingPasskey: vi.fn(),
+        isPasskeyDismissed: actual.isPasskeyDismissed,
+        canRouteToWebAuthnTab: vi.fn(() => false),
+    };
+});
+
+vi.mock('../../../shared/base64', () => ({
+    toBase64: (v: unknown) => `b64:${v}`,
+    fromBase64: (v: string) => v,
+}));
+
+import { AuthConfirm } from '../AuthConfirm';
+import { getPasskeyPrfKey, canRouteToWebAuthnTab } from '../../../platform/passkey';
+
+afterEach(cleanup);
+
+function setPasskeyReady(ready: boolean, authenticatorType: AuthenticatorType = AUTHENTICATOR_TYPE.PLATFORM) {
+    passkeyMock.ready = ready;
+    passkeyMock.credentialId = ready ? 'cred-id' : null;
+    passkeyMock.prfSalt = ready ? 'salt-b64' : null;
+    passkeyMock.authenticatorType = ready ? authenticatorType : null;
+}
+
+beforeEach(() => {
+    setPasskeyReady(false);
+    vi.useFakeTimers();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe('AuthConfirm rendering', () => {
+    it('renders password input without passkey when passkey unavailable', () => {
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+        expect(screen.getByPlaceholderText(AUTH_COPY.defaultPlaceholder)).toBeDefined();
+        expect(screen.queryByText(AUTH_COPY.defaultPasskeyLabel)).toBeNull();
+        expect(screen.getByText(AUTH_COPY.dividerNoPasskey)).toBeDefined();
+    });
+
+    it('renders passkey button + divider + password input when passkey available', () => {
+        setPasskeyReady(true);
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+        const passkeyButton = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        expect(passkeyButton.type).toBe('button');
+        expect(passkeyButton.classList.contains('btn--primary')).toBe(true);
+        expect(passkeyButton.classList.contains('btn--md')).toBe(true);
+        expect(passkeyButton.classList.contains('btn--full')).toBe(true);
+        expect(passkeyButton.classList.contains('auth-confirm__passkey')).toBe(true);
+        expect(screen.getByText(AUTH_COPY.divider)).toBeDefined();
+        expect(screen.getByPlaceholderText(AUTH_COPY.defaultPlaceholder)).toBeDefined();
+    });
+});
+
+describe('conditional icon by authenticatorType', () => {
+    it('shows countdown label for cross-platform authenticator in non-tab context', async () => {
+        setPasskeyReady(true, AUTHENTICATOR_TYPE.CROSS_PLATFORM);
+        vi.mocked(getPasskeyPrfKey).mockReturnValue(new Promise(() => {}));
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Verifying/)).toBeDefined();
+        });
+    });
+
+    it('shows tab verification label for cross-platform authenticator in tab context', async () => {
+        vi.mocked(canRouteToWebAuthnTab).mockReturnValue(true);
+        setPasskeyReady(true, AUTHENTICATOR_TYPE.CROSS_PLATFORM);
+        vi.mocked(getPasskeyPrfKey).mockReturnValue(new Promise(() => {}));
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(AUTH_COPY.verifyingInTab)).toBeDefined();
+        });
+        vi.mocked(canRouteToWebAuthnTab).mockReturnValue(false);
+    });
+
+    it('shows countdown label for platform authenticator', async () => {
+        setPasskeyReady(true, AUTHENTICATOR_TYPE.PLATFORM);
+        vi.mocked(getPasskeyPrfKey).mockReturnValue(new Promise(() => {}));
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Verifying \u00b7 \d+s/)).toBeDefined();
+        });
+    });
+
+    it('countdown decrements every second for platform authenticator', async () => {
+        setPasskeyReady(true, AUTHENTICATOR_TYPE.PLATFORM);
+        vi.mocked(getPasskeyPrfKey).mockReturnValue(new Promise(() => {}));
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText('Verifying \u00b7 30s')).toBeDefined();
+        });
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(screen.getByText('Verifying \u00b7 29s')).toBeDefined();
+    });
+});
+
+describe('hidePasskey prop', () => {
+    it('hides passkey and divider when hidePasskey is true', () => {
+        setPasskeyReady(true);
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} hidePasskey />);
+        expect(screen.queryByText(AUTH_COPY.defaultPasskeyLabel)).toBeNull();
+        expect(screen.queryByText(AUTH_COPY.divider)).toBeNull();
+        expect(screen.queryByText(AUTH_COPY.dividerNoPasskey)).toBeNull();
+        expect(screen.getByPlaceholderText(AUTH_COPY.defaultPlaceholder)).toBeDefined();
+    });
+
+    it('password field gets autoFocus when hidePasskey=true and passkey available', async () => {
+        vi.useFakeTimers();
+        setPasskeyReady(true);
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} hidePasskey autoFocus />);
+        await vi.advanceTimersByTimeAsync(220);
+        const input = screen.getByPlaceholderText(AUTH_COPY.defaultPlaceholder);
+        expect(document.activeElement).toBe(input);
+        vi.useRealTimers();
+    });
+});
+
+describe('disabled prop', () => {
+    it('disables passkey button when disabled=true', () => {
+        setPasskeyReady(true);
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} disabled />);
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        expect(passkeyBtn.disabled).toBe(true);
+    });
+
+    it('does not call onAuth on Enter when disabled=true', () => {
+        const onAuth = vi.fn();
+        render(<AuthConfirm onAuth={onAuth} password="test123" onPasswordChange={vi.fn()} disabled />);
+        const input = screen.getByPlaceholderText(AUTH_COPY.defaultPlaceholder);
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onAuth).not.toHaveBeenCalled();
+    });
+});
+
+describe('hint prop', () => {
+    it('passes hint to PasswordInput', () => {
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} hint="8+ chars required" />);
+        expect(screen.getByText('8+ chars required')).toBeDefined();
+    });
+});
+
+describe('submitLabel prop', () => {
+    it('renders submit button when submitLabel is provided', () => {
+        render(<AuthConfirm onAuth={vi.fn()} password="test" onPasswordChange={vi.fn()} submitLabel="Unlock" />);
+        expect(screen.getByText('Unlock')).toBeDefined();
+    });
+
+    it('submit button calls onAuth with password', () => {
+        const onAuth = vi.fn();
+        render(<AuthConfirm onAuth={onAuth} password="my-password" onPasswordChange={vi.fn()} submitLabel="Unlock" />);
+        fireEvent.click(screen.getByText('Unlock'));
+        expect(onAuth).toHaveBeenCalledWith({ password: 'my-password' });
+    });
+
+    it('shows submitLoadingLabel when loading', () => {
+        render(
+            <AuthConfirm
+                onAuth={vi.fn()}
+                password="test"
+                onPasswordChange={vi.fn()}
+                submitLabel="Unlock"
+                submitLoadingLabel="Unlocking..."
+                loading
+            />,
+        );
+        expect(screen.getByText('Unlocking...')).toBeDefined();
+    });
+
+    it('shows submitLabel as fallback when loading but no submitLoadingLabel', () => {
+        render(
+            <AuthConfirm onAuth={vi.fn()} password="test" onPasswordChange={vi.fn()} submitLabel="Unlock" loading />,
+        );
+        expect(screen.getByText('Unlock')).toBeDefined();
+    });
+
+    it('does not render submit button when submitLabel is not provided', () => {
+        render(<AuthConfirm onAuth={vi.fn()} password="test" onPasswordChange={vi.fn()} />);
+        expect(screen.queryByText('Unlock')).toBeNull();
+        expect(screen.queryByText('Submit')).toBeNull();
+    });
+});
+
+describe('shake animation', () => {
+    it('adds shake class when error changes from empty to non-empty', async () => {
+        const { container, rerender } = render(
+            <AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} error="" />,
+        );
+
+        const root = container.firstChild as HTMLElement;
+        expect(root.classList.contains('shake')).toBe(false);
+
+        rerender(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} error="Wrong password" />);
+
+        expect(root.classList.contains('shake')).toBe(true);
+
+        vi.advanceTimersByTime(SHAKE_DURATION_MS);
+
+        await waitFor(() => {
+            expect(root.classList.contains('shake')).toBe(false);
+        });
+    });
+});
+
+describe('passkey dismiss handling', () => {
+    beforeEach(() => setPasskeyReady(true));
+
+    it('resets button text and shows no error when user dismisses with NotAllowedError', async () => {
+        const notAllowed = new DOMException('The operation is not allowed.', 'NotAllowedError');
+        vi.mocked(getPasskeyPrfKey).mockRejectedValueOnce(notAllowed);
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        expect(screen.getByText(/Verifying/)).toBeDefined();
+
+        await waitFor(() => {
+            expect(screen.getByText(AUTH_COPY.defaultPasskeyLabel)).toBeDefined();
+        });
+
+        expect(screen.queryByText('The operation is not allowed.')).toBeNull();
+    });
+
+    it('resets button text and shows no error when aborted via AbortError', async () => {
+        const abortErr = new DOMException('The operation was aborted.', 'AbortError');
+        vi.mocked(getPasskeyPrfKey).mockRejectedValueOnce(abortErr);
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(AUTH_COPY.defaultPasskeyLabel)).toBeDefined();
+        });
+
+        expect(screen.queryByText('The operation was aborted.')).toBeNull();
+    });
+
+    it('shows error message for non-dismiss failures', async () => {
+        vi.mocked(getPasskeyPrfKey).mockRejectedValueOnce(new Error('Hardware failure'));
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(AUTH_COPY.defaultPasskeyLabel)).toBeDefined();
+        });
+
+        expect(screen.getByText('Hardware failure')).toBeDefined();
+    });
+
+    it('shows error when passkey verification times out', async () => {
+        vi.mocked(getPasskeyPrfKey).mockRejectedValueOnce(new DOMException(AUTH_COPY.passkeyTimedOut, 'TimeoutError'));
+
+        render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+
+        const passkeyBtn = screen.getByText(AUTH_COPY.defaultPasskeyLabel).closest('button')!;
+        fireEvent.click(passkeyBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(AUTH_COPY.passkeyTimedOut)).toBeDefined();
+        });
+    });
+});

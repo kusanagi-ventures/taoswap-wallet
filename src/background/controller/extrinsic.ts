@@ -1,0 +1,981 @@
+import { canAffordFeeAndReserve } from '../balance';
+import { CRYPTO_PROFILES, isCryptoProfile } from '../../platform/subtensor-crypto';
+import { accountAddressesEqual, canonicalizeAccountAddress, findAccountByAddress } from '../../shared/identity';
+import {
+    readRecipientRegistration,
+    buildRecipientRegistrationCall,
+    readRegisteredRecipientGuard,
+} from '../chain/recipient-registration';
+import { readCryptoAuthority } from '../signing/authority';
+import { getReceivingAddress } from './accounts';
+import { assertCallDataMatchesHash, assertMultisigCallReady, findMultisigCallData } from './multisig';
+import { CONSTANTS, STORAGE } from '../chain/pallets';
+import type { PreparedTransferQuote } from '../../shared/messages';
+import { withFeeAuthorization } from './context';
+/**
+ * Background controller: extrinsic RPC handlers and helpers.
+ */
+import { assertVaultWriteContextMatches, type ControllerContext, type VaultWriteContext } from './context';
+import { stringCamelCase } from '@polkadot/util';
+import { assertString } from '../../shared/guards';
+import type { DecodedCallInfo } from '../../shared/messages';
+import type { NetworkConfig, VaultPlaintext, VaultUnlockedState, CallDecodeStatus } from '../../shared/types';
+import { isMultisig as isMultisigHelper, isWatchOnly as isWatchOnlyHelper, KIND } from '../../shared/types';
+import type { SignerAdapter } from '../signing';
+import { signAndSendExtrinsic } from '../signing/engine-papi';
+import { getChainHandle, type ChainHandle, CallDecodeError } from '../chain';
+import { PALLETS, CALLS } from '../chain/pallets';
+import { toLedgerUserError } from '../../shared/ledger-errors';
+import { buildProgressCallback } from './tx-ops';
+import { APPROVAL_ERROR_MESSAGES, buildTxMessages, TRANSFER_ANNOUNCED_MESSAGE } from '../../shared/tx-messages';
+import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
+import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce, getAnnouncementDepositInfo } from '../proxy-chain';
+import type { AnnounceMetadata } from '../proxy-chain';
+import { addPendingAnnouncement, assertNoDuplicateAnnouncement } from '../../domain/vault';
+import { createId, nowIso } from '../../shared/utils';
+import { buildAsMultiExtrinsic, calculateMultisigDeposit, getMultisigDepositInfo } from '../multisig-service';
+import type {
+    EstimateFeePayload,
+    EstimateFeeResult,
+    SendTaoPayload,
+    StartSendTaoResult,
+    EstimateCustomExtrinsicFeePayload,
+    EstimateCustomExtrinsicFeeResult,
+    EstimateSignRequestFeePayload,
+    SubmitCustomExtrinsicPayload,
+} from '../../shared/messages';
+import { debug, errDetail } from '../../shared/logger';
+import { RPC_METHODS } from '../chain/consts';
+import { fromHex, toHex } from '@polkadot-api/utils';
+import { blake2b } from '@noble/hashes/blake2b';
+import { getClient } from '../chain/transport';
+
+export interface SendTaoExecution {
+    operationId: string;
+    quote: PreparedTransferQuote;
+    recheck: () => Promise<void>;
+    fromAddress: string;
+    toAddress: string;
+    amountRao: bigint;
+    isMaxSend: boolean;
+    viaPureProxy?: { pureAddress: string; proxyType: string };
+    proxyDelay: number;
+    adapter: SignerAdapter;
+    network: NetworkConfig;
+}
+
+function requireDeveloperMode(ctx: ControllerContext): VaultUnlockedState {
+    const state = ctx.vault.requireUnlockedState();
+    if (!state.settings.developerMode) {
+        throw new Error('Developer Mode is not enabled.');
+    }
+    return state;
+}
+
+function validateCallDataHex(hex: string): void {
+    if (!hex || typeof hex !== 'string') throw new Error('Call data is required.');
+    if (!/^0x[0-9a-fA-F]*$/.test(hex))
+        throw new Error('Invalid hex format. Must start with 0x and contain only hex characters.');
+    if (hex.length < 6) throw new Error('Call data is too short to be a valid extrinsic call.');
+    if (hex.length % 2 !== 0) throw new Error('Hex string must have even length.');
+}
+
+const transferQuoteSession = crypto.randomUUID();
+
+/** Incremental announcement reserve; final dispatch can enforce it even without a recipient preimage. */
+export async function prepareAnnouncementReserve(
+    chain: ChainHandle,
+    delegate: string,
+    blockHash: string,
+    enforceFunding: boolean,
+): Promise<bigint> {
+    const current = (await chain.getStorage(PALLETS.Proxy, STORAGE.Proxy.Announcements, [delegate], blockHash)) as
+        [unknown[], bigint] | null;
+    const required =
+        BigInt(String(chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.AnnouncementDepositBase))) +
+        BigInt(String(chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.AnnouncementDepositFactor))) *
+            BigInt((current?.[0].length ?? 0) + 1);
+    const reserve = required > (current?.[1] ?? 0n) ? required - (current?.[1] ?? 0n) : 0n;
+    if (enforceFunding && reserve > 0n) {
+        const account = (await chain.getStorage(PALLETS.System, STORAGE.System.Account, [delegate], blockHash)) as {
+            data: { free: bigint; frozen: bigint };
+            providers: number;
+        };
+        const remaining = BigInt(account.data.free) - reserve;
+        const ed = BigInt(String(chain.getConstant(PALLETS.Balances, CONSTANTS.Balances.ExistentialDeposit)));
+        if (remaining < 0n || remaining < BigInt(account.data.frozen) || (remaining < ed && account.providers <= 1))
+            throw new Error('send:insufficientFee');
+    }
+    return reserve;
+}
+
+/** One transfer preparation shared by direct, proxy and multisig initiation. */
+export async function prepareTransferQuote(
+    ctx: ControllerContext,
+    input: EstimateFeePayload,
+    multisigAddress?: string,
+    recovered?: {
+        innerCallHex: string;
+        wrappedCallHex: string;
+        callDataHex: string;
+        fundsOwner: string;
+        descriptor?: { type: string; value: unknown };
+        announcementDelegate?: string;
+        keepAlive?: boolean;
+        multisigOrigin?: string;
+    },
+    funding: 'required' | 'preview' = 'required',
+): Promise<PreparedTransferQuote> {
+    ctx.requireInitialized();
+    const state = ctx.vault.requireUnlockedState();
+    const network = { ...state.settings.network };
+    const session = ctx.vault.requireUnlockSession();
+    const revision = ctx.vault.signingSessionRevision;
+    const from = findAccountByAddress(state.accounts, assertString(input.fromAddress, 'Sender address'));
+    if (!from || !['software', 'ledger', 'qr_signer', 'dev'].includes(from.signer.kind))
+        throw new Error('Sender account cannot sign directly.');
+    const { id: signerId, address: signerAddress, cryptoType: signerProfile } = from;
+    const signerKind = from.signer.kind;
+    const assertActive = () => {
+        // Background reconciliation re-encrypts the vault without replacing the signing session.
+        const current = ctx.vault.unlockedState;
+        if (
+            ctx.vault.unlockSession !== session ||
+            ctx.vault.signingSessionRevision !== revision ||
+            current?.settings.network.genesisHash !== network.genesisHash ||
+            current.settings.network.rpcEndpoint !== network.rpcEndpoint ||
+            !current.accounts.some(
+                (account) =>
+                    account.id === signerId &&
+                    account.address === signerAddress &&
+                    account.cryptoType === signerProfile &&
+                    account.signer.kind === signerKind,
+            )
+        )
+            throw new Error('accounts:messageAuthority.changed');
+    };
+    const amount = BigInt(assertString(input.amountRao, 'Amount'));
+    if (amount <= 0n) throw new Error('Amount must be greater than zero.');
+    const multisig = multisigAddress ? findAccountByAddress(state.accounts, multisigAddress) : undefined;
+    if (
+        multisigAddress &&
+        (multisig?.signer.kind !== KIND.multisig ||
+            !multisig.signer.signatories.some((a) => accountAddressesEqual(a, from.address)))
+    )
+        throw new Error('Selected account is not a signatory of this multisig.');
+    const delegate = recovered?.announcementDelegate ?? multisig?.address ?? from.address;
+    const proxy = input.viaPureProxy
+        ? state.proxyRelationships.find(
+              (r) =>
+                  (r.kind === KIND.proxy || r.kind === KIND.pure_proxy) &&
+                  accountAddressesEqual(r.realAddress, input.viaPureProxy!.pureAddress) &&
+                  accountAddressesEqual(r.delegateAddress, delegate) &&
+                  r.proxyType === input.viaPureProxy!.proxyType,
+          )
+        : undefined;
+    if (input.viaPureProxy && !proxy) throw new Error('Proxy relationship not found.');
+    const chain = await getChainHandle(network.rpcEndpoint);
+    const blockHash = (await chain.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
+    if (!blockHash) throw new Error('Finalized state is unavailable.');
+    if ((await chain.request(RPC_METHODS.chain_getBlockHash, [0])) !== network.genesisHash)
+        throw new Error('Network mismatch.');
+    const read = await readRecipientRegistration(
+        assertString(input.toAddress, 'Recipient address'),
+        network,
+        chain,
+        blockHash,
+    );
+    if (recovered?.descriptor)
+        await readRegisteredRecipientGuard(chain, read.address, recovered.descriptor, network, blockHash);
+    const quote: PreparedTransferQuote = {
+        signerId: from.id,
+        signerKind: from.signer.kind,
+        signerProfile: from.cryptoType,
+        recipient: read.recipient,
+        recipientAddress: read.address,
+        recipientAccountId: canonicalizeAccountAddress(read.address)!,
+        recipientStatus: recovered?.descriptor ? 'registered' : read.status,
+        fromAddress: from.address,
+        fundsOwner: recovered?.fundsOwner ?? proxy?.realAddress ?? delegate,
+        feePayer: from.address,
+        amountRao: amount.toString(),
+        isMaxSend: Boolean(input.isMaxSend),
+        proxyAddress: proxy?.realAddress ?? (recovered?.announcementDelegate ? recovered.fundsOwner : undefined),
+        proxyType: proxy?.proxyType,
+        proxyDelay: proxy?.delay ?? 0,
+        multisigAddress: multisig?.address ?? recovered?.announcementDelegate,
+        threshold: multisig?.signer.kind === KIND.multisig ? multisig.signer.threshold : undefined,
+        signatories: multisig?.signer.kind === KIND.multisig ? JSON.stringify(multisig.signer.signatories) : undefined,
+        genesisHash: network.genesisHash,
+        rpcEndpoint: network.rpcEndpoint,
+        sessionRevision: revision,
+        quoteSession: transferQuoteSession,
+        innerCallHex: '',
+        innerCallHash: '',
+        wrappedCallHex: '',
+        callDataHex: '',
+        feeRao: '0',
+        registrationDepositRao: '0',
+        announcementDepositRao: '0',
+        multisigDepositRao: '0',
+    };
+    // Known local rotating origins must be registered separately. Unknown SS58 never implies a profile.
+    for (const address of new Set([from.address, delegate, quote.fundsOwner])) {
+        const local = findAccountByAddress(state.accounts, address);
+        if (!local || !isCryptoProfile(local.cryptoType) || CRYPTO_PROFILES[local.cryptoType].mode !== 'rotating')
+            continue;
+        const receiving = await getReceivingAddress(ctx, { address: local.address });
+        const prerequisite = await readRecipientRegistration(receiving, network, chain, blockHash);
+        if (prerequisite.status === 'registration_required') {
+            assertActive();
+            return { ...quote, requiredRegistration: receiving };
+        }
+    }
+    if (read.status === 'registration_required' && (proxy || multisig)) {
+        assertActive();
+        return { ...quote, requiredRegistration: read.recipient };
+    }
+    let inner = recovered
+        ? fromHex(recovered.innerCallHex)
+        : quote.isMaxSend
+          ? chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_all, {
+                dest: { Id: read.address },
+                keep_alive: false,
+            })
+          : chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, {
+                dest: { Id: read.address },
+                value: amount,
+            });
+    if (!recovered && read.status !== 'not_required') {
+        const register = read.status === 'registration_required';
+        inner = chain.buildBatchAll([
+            buildRecipientRegistrationCall(
+                chain,
+                read.receiver,
+                register ? CALLS.HashedAccounts.register : CALLS.HashedAccounts.check_registered,
+            ),
+            inner,
+        ]);
+        if (register) {
+            if (accountAddressesEqual(from.address, read.address)) throw new Error('Select a separate direct sponsor.');
+            quote.registrationSponsor = from.address;
+            quote.registrationDepositRao = String(
+                chain.getConstant(
+                    PALLETS.HashedAccounts,
+                    read.receiver.registrationDescriptor.type === 'Classical'
+                        ? CONSTANTS.HashedAccounts.RegistrationDeposit
+                        : CONSTANTS.HashedAccounts.MlDsaRegistrationDeposit,
+                ),
+            );
+        }
+    }
+    quote.innerCallHex = toHex(inner);
+    quote.innerCallHash = toHex(blake2b(inner, { dkLen: 32 }));
+    let wrapped = recovered
+        ? fromHex(recovered.wrappedCallHex)
+        : proxy
+          ? buildProxyCallDataOrAnnounce(chain, inner, proxy.realAddress, proxy.proxyType, proxy.delay).tx
+          : inner;
+    quote.wrappedCallHex = toHex(wrapped);
+    if (proxy && proxy.delay === 0 && !multisig) {
+        // Runtime fee redirection recognizes only a top-level ordinary proxy, not multisig/announce/batch.
+        const key = chain.buildStorageKey(PALLETS.Proxy, STORAGE.Proxy.RealPaysFeeConsentV1, [
+            proxy.realAddress,
+            delegate,
+        ]);
+        const consent = await chain.request(RPC_METHODS.state_getStorage, [key, blockHash]);
+        if (consent !== null && (typeof consent !== 'string' || !/^0x(?:[0-9a-fA-F]{2})*$/.test(consent)))
+            throw new Error('accounts:messageAuthority.changed');
+        if (consent !== null) quote.feePayer = proxy.realAddress;
+    }
+    if ((proxy && proxy.delay > 0) || recovered?.announcementDelegate) {
+        quote.announcementDepositRao = (await prepareAnnouncementReserve(chain, delegate, blockHash, false)).toString();
+    }
+    if (multisig?.signer.kind === KIND.multisig) {
+        wrapped = buildAsMultiExtrinsic(
+            chain,
+            multisig.signer.threshold,
+            multisig.signer.signatories,
+            from.address,
+            wrapped,
+        );
+        if (multisig.signer.threshold > 1)
+            quote.multisigDepositRao = calculateMultisigDeposit(
+                BigInt(String(chain.getConstant(PALLETS.Multisig, CONSTANTS.Multisig.DepositBase))),
+                BigInt(String(chain.getConstant(PALLETS.Multisig, CONSTANTS.Multisig.DepositFactor))),
+                multisig.signer.threshold,
+            ).toString();
+    }
+    if (recovered) wrapped = fromHex(recovered.callDataHex);
+    quote.callDataHex = toHex(wrapped);
+    const { payload } = await chain.getSignerPayload(wrapped, from.address);
+    quote.nonce = BigInt(payload.nonce).toString();
+    quote.specVersion = payload.specVersion;
+    quote.transactionVersion = payload.transactionVersion;
+    if (isCryptoProfile(from.cryptoType)) {
+        const authority = await readCryptoAuthority(from.address, from.cryptoType, network);
+        if (authority.nonce !== BigInt(payload.nonce)) throw new Error('accounts:messageAuthority.changed');
+        quote.authority = `${authority.generation}:${toHex(authority.descriptorRecord ?? new Uint8Array())}`;
+    }
+    quote.feeRao = (await chain.getFeeEstimate(withFeeAuthorization(ctx, payload))).toString();
+    let ownerRelease = 0n;
+    if (recovered?.multisigOrigin) {
+        const final = chain.decodeCallRecursive(recovered.callDataHex);
+        const timepoint = final.args.maybe_timepoint as { height: number; index: number } | undefined;
+        if (final.palletName === PALLETS.Multisig && final.methodName === CALLS.Multisig.as_multi && timepoint) {
+            const stored = await assertMultisigCallReady(
+                chain,
+                network,
+                recovered.multisigOrigin,
+                recovered.wrappedCallHex,
+                toHex(blake2b(fromHex(recovered.wrappedCallHex), { dkLen: 32 })),
+                timepoint,
+                blockHash,
+            );
+            if (stored.depositor && accountAddressesEqual(stored.depositor, quote.fundsOwner))
+                ownerRelease = BigInt(stored.deposit);
+        }
+    }
+    const dispatchesNow = !quote.threshold || quote.threshold === 1;
+    const transfersNow = dispatchesNow && quote.proxyDelay === 0 && !recovered?.announcementDelegate;
+    quote.transfersNow = transfersNow;
+    const ed = BigInt(String(chain.getConstant(PALLETS.Balances, CONSTANTS.Balances.ExistentialDeposit)));
+    for (const address of new Set([quote.feePayer, quote.fundsOwner, delegate, from.address])) {
+        const balance = (await chain.getStorage(PALLETS.System, STORAGE.System.Account, [address], blockHash)) as {
+            data: { free: bigint; reserved: bigint; frozen: bigint };
+            providers: number;
+            consumers: number;
+        };
+        const fee = accountAddressesEqual(address, quote.feePayer) ? BigInt(quote.feeRao) : 0n;
+        const reserve =
+            (accountAddressesEqual(address, from.address)
+                ? BigInt(quote.registrationDepositRao) + BigInt(quote.multisigDepositRao)
+                : 0n) +
+            (dispatchesNow && accountAddressesEqual(address, delegate) ? BigInt(quote.announcementDepositRao) : 0n);
+        const free = BigInt(balance.data.free),
+            reserved = BigInt(balance.data.reserved),
+            frozen = BigInt(balance.data.frozen);
+        const afterFee = free - fee,
+            afterReserve = afterFee - reserve;
+        if (funding === 'required' && !canAffordFeeAndReserve(balance, fee, reserve, ed))
+            throw new Error('send:insufficientFee');
+        if (accountAddressesEqual(address, quote.fundsOwner)) {
+            // SDK cacb431 balances: reserve adds a consumer; transfer_all(false) is Expendable/Polite.
+            // Preserve (fixed amount) always retains ED; Expendable retains it only if a provider is needed.
+            // Final as_multi unreserves its depositor before dispatch, but cannot fund the prepaid fee.
+            const released = ownerRelease < reserved + reserve ? ownerRelease : reserved + reserve;
+            quote.ownerReserveReleaseRao = released.toString();
+            const transferFree = afterReserve + released;
+            const transferReserved = reserved + reserve - released;
+            const removesConsumer = reserved + reserve > 0n && transferReserved === 0n && frozen === 0n;
+            const hasConsumers = balance.consumers > (removesConsumer ? 1 : 0) || transferReserved > 0n || frozen > 0n;
+            const preserve = !quote.isMaxSend || recovered?.keepAlive === true;
+            const providersAfterReserve = balance.providers - (afterFee >= ed && afterReserve < ed ? 1 : 0);
+            const providersAfterRelease = providersAfterReserve + (afterReserve < ed && transferFree >= ed ? 1 : 0);
+            const retainedEd = preserve || (transferFree > 0n && hasConsumers && providersAfterRelease <= 1) ? ed : 0n;
+            const transferFloor = frozen > transferReserved ? frozen - transferReserved : 0n;
+            const retained = transferFloor > retainedEd ? transferFloor : retainedEd;
+            const available = transferFree > retained ? transferFree - retained : 0n;
+            quote.retainedBalanceRao = retained.toString();
+            quote.estimatedAmountRao = (quote.isMaxSend ? available : amount).toString();
+            if (funding === 'required' && transfersNow && (quote.isMaxSend ? available === 0n : amount > available)) {
+                if (!quote.isMaxSend && amount <= free && amount + fee > free) throw new Error('send:insufficientFee');
+                throw new Error('send:insufficientBalance');
+            }
+        }
+    }
+    assertActive();
+    return quote;
+}
+
+/** Recover exact plain or guarded wallet balance transfers; other calls retain their existing policy. */
+export async function prepareRecoveredTransferQuote(
+    ctx: ControllerContext,
+    fromAddress: string,
+    fundsOwner: string,
+    agreedCallHex: string,
+    finalCallHex: string,
+): Promise<PreparedTransferQuote | undefined> {
+    const chain = await getChainHandle(ctx.vault.requireUnlockedState().settings.network.rpcEndpoint);
+    const multisigOrigin = fundsOwner;
+    let decoded = chain.decodeCallRecursive(agreedCallHex);
+    let innerCallHex = agreedCallHex;
+    let announcementDelegate: string | undefined;
+    if (decoded.palletName === PALLETS.Proxy && decoded.methodName === CALLS.Proxy.announce) {
+        const state = ctx.vault.requireUnlockedState();
+        const callHash = String(decoded.args.call_hash);
+        const cached =
+            state.announcementCallDataCache?.[callHash] ??
+            findMultisigCallData(state.multisigCallDataCache, fundsOwner, callHash, true);
+        if (cached == null) return undefined;
+        assertCallDataMatchesHash(cached, callHash);
+        const real = decoded.args.real as { type: string; value: string };
+        if (real?.type !== 'Id' || !canonicalizeAccountAddress(real.value)) throw new Error('Invalid proxy real.');
+        announcementDelegate = fundsOwner;
+        fundsOwner = real.value;
+        innerCallHex = cached;
+        decoded = chain.decodeCallRecursive(cached);
+    }
+    if (
+        decoded.palletName === PALLETS.Proxy &&
+        decoded.methodName === CALLS.Proxy.proxy &&
+        decoded.innerCalls?.length === 1
+    ) {
+        const real = decoded.args.real as { type: string; value: string };
+        if (real?.type !== 'Id' || !canonicalizeAccountAddress(real.value)) throw new Error('Invalid proxy real.');
+        fundsOwner = real.value;
+        decoded = decoded.innerCalls[0];
+        // Re-encoding decoded PAPI fields is used only to locate the guarded inner; the agreed outer bytes stay untouched.
+        innerCallHex = toHex(chain.buildCall(decoded.palletName, decoded.methodName, decoded.args));
+    }
+    let transfer = decoded;
+    let descriptor: { type: string; value: unknown } | undefined;
+    if (decoded.palletName === PALLETS.Utility && decoded.methodName === CALLS.Utility.batch_all) {
+        if (decoded.innerCalls?.length !== 2) return undefined;
+        const guard = decoded.innerCalls[0];
+        if (guard.palletName !== PALLETS.HashedAccounts || guard.methodName !== CALLS.HashedAccounts.check_registered)
+            return undefined;
+        descriptor = guard.args.descriptor as { type: string; value: unknown };
+        transfer = decoded.innerCalls[1];
+    }
+    if (
+        transfer.palletName !== PALLETS.Balances ||
+        ![CALLS.Balances.transfer_keep_alive, CALLS.Balances.transfer_all].includes(
+            transfer.methodName as typeof CALLS.Balances.transfer_all,
+        )
+    )
+        return undefined;
+    const dest = transfer.args.dest as { type: string; value: string };
+    if (dest?.type !== 'Id' || !canonicalizeAccountAddress(dest.value))
+        throw new Error('Invalid transfer destination.');
+    const isMaxSend = transfer.methodName === CALLS.Balances.transfer_all;
+    return prepareTransferQuote(
+        ctx,
+        { fromAddress, toAddress: dest.value, amountRao: isMaxSend ? '1' : String(transfer.args.value), isMaxSend },
+        undefined,
+        {
+            innerCallHex,
+            wrappedCallHex: agreedCallHex,
+            callDataHex: finalCallHex,
+            fundsOwner,
+            announcementDelegate,
+            multisigOrigin,
+            keepAlive: isMaxSend ? transfer.args.keep_alive === true : true,
+            descriptor,
+        },
+    );
+}
+
+export function assertTransferQuote(actual: PreparedTransferQuote, expected?: PreparedTransferQuote): void {
+    if (
+        !expected ||
+        actual.requiredRegistration ||
+        !actual.callDataHex ||
+        [...new Set([...Object.keys(actual), ...Object.keys(expected)])].some(
+            (key) => actual[key as keyof PreparedTransferQuote] !== expected[key as keyof PreparedTransferQuote],
+        )
+    )
+        throw new Error('accounts:messageAuthority.changed');
+}
+
+/** Preview the exact final transfer call, including its actual signer proof and reserves. */
+export async function estimateFee(ctx: ControllerContext, payload: EstimateFeePayload): Promise<EstimateFeeResult> {
+    const transferQuote = await prepareTransferQuote(ctx, payload);
+    return { estimatedFeeRao: transferQuote.feeRao, depositRao: transferQuote.registrationDepositRao, transferQuote };
+}
+
+async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoPayload): Promise<SendTaoExecution> {
+    ctx.requireInitialized();
+    let state = ctx.vault.requireUnlockedState();
+
+    const fromAddress = assertString(payload.fromAddress, 'Sender address');
+    const toAddress = assertString(payload.toAddress, 'Recipient address');
+    const amountRao = BigInt(assertString(payload.amountRao, 'Amount'));
+    if (amountRao <= 0n) throw new Error('Amount must be greater than zero.');
+
+    const account = ctx.resolveAccount(state, fromAddress);
+    if (!account) throw new Error('Sender account not found.');
+
+    if (signerBehavior(account).needsAuth) {
+        await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
+        state = ctx.vault.requireUnlockedState();
+    }
+
+    const recheck = async () => assertTransferQuote(await prepareTransferQuote(ctx, payload), payload.transferQuote);
+    const quote = await prepareTransferQuote(ctx, payload);
+    assertTransferQuote(quote, payload.transferQuote);
+    const proxyDelay = quote.proxyDelay;
+    if (quote.proxyAddress && proxyDelay > 0)
+        assertNoDuplicateAnnouncement(state.pendingAnnouncements, quote.proxyAddress, quote.innerCallHash);
+
+    const adapter = ctx.createAdapterFromUnlockedState(state, fromAddress);
+    const signerKind = adapter.signerKind;
+    const behavior = signerBehaviorByKind(signerKind);
+    const msgs = buildTxMessages('transfer');
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
+    });
+
+    if (adapter.signerKind === 'qr_signer') ctx.registerQrSigningSession?.(operation.operationId, adapter);
+    return {
+        operationId: operation.operationId,
+        quote,
+        recheck,
+        fromAddress,
+        toAddress,
+        amountRao,
+        isMaxSend: Boolean(payload.isMaxSend),
+        viaPureProxy: payload.viaPureProxy,
+        proxyDelay,
+        adapter,
+        network: state.settings.network,
+    };
+}
+
+async function runSendTaoExecution(ctx: ControllerContext, execution: SendTaoExecution): Promise<void> {
+    const { operationId, fromAddress, adapter, network } = execution;
+    let capturedAnnounceMetadata: AnnounceMetadata | undefined;
+
+    try {
+        const { quote, recheck } = execution;
+        await recheck();
+        const callData = fromHex(quote.callDataHex);
+        if (quote.proxyAddress && quote.proxyDelay > 0) {
+            capturedAnnounceMetadata = {
+                callHash: quote.innerCallHash,
+                callDataHex: quote.innerCallHex,
+                delay: quote.proxyDelay,
+                realAddress: quote.proxyAddress,
+                delegateAddress: quote.fromAddress,
+                proxyType: quote.proxyType!,
+            };
+        }
+        const progress = buildProgressCallback(ctx, operationId, buildTxMessages('transfer'));
+        const result = await signAndSendExtrinsic(
+            network.rpcEndpoint,
+            fromAddress,
+            callData,
+            adapter,
+            network,
+            async (event) => {
+                if (event.phase === 'submitting') await recheck();
+                await progress(event);
+            },
+            {
+                preSignCheck: async ({ payload: signingPayload }) => {
+                    await recheck();
+                    if (
+                        BigInt(signingPayload.nonce).toString() !== quote.nonce ||
+                        signingPayload.method !== quote.callDataHex
+                    )
+                        throw new Error('accounts:messageAuthority.changed');
+                },
+            },
+        );
+
+        if (capturedAnnounceMetadata) {
+            await persistAnnouncementAfterSend(ctx, network.rpcEndpoint, capturedAnnounceMetadata);
+        }
+
+        await ctx.vault.touchActivity();
+        await ctx.updateTxOperation(operationId, {
+            phase: 'done',
+            deadlineAt: undefined,
+            txHash: result.txHash,
+            blockHash: result.blockHash,
+            blockNumber: result.blockNumber,
+            message: capturedAnnounceMetadata ? TRANSFER_ANNOUNCED_MESSAGE : buildTxMessages('transfer').done!,
+            finalizationStatus: 'in_block',
+            error: undefined,
+        });
+    } catch (error) {
+        debug('[extrinsic]', 'send TAO failed', errDetail(error));
+        const mapped = adapter.signerKind === 'ledger' ? toLedgerUserError(error) : error;
+        const message =
+            mapped instanceof Error
+                ? ((mapped as Error & { i18nKey?: string }).i18nKey ?? mapped.message)
+                : 'Send failed.';
+        await ctx.updateTxOperation(operationId, {
+            phase: 'error',
+            deadlineAt: undefined,
+            finalizationStatus: 'failed',
+            error: message,
+        });
+    }
+}
+
+export async function persistAnnouncementAfterSend(
+    ctx: ControllerContext,
+    rpcEndpoint: string,
+    meta: AnnounceMetadata,
+    writeCtx?: VaultWriteContext,
+): Promise<void> {
+    const genesisHash = writeCtx?.genesisHash ?? ctx.vault.requireUnlockedState().settings.network.genesisHash;
+
+    let announcedAtBlock = 0;
+    let description = '';
+    let decodedArgs: Array<{ name: string; value: string }> | undefined;
+    let confirmedOnChain = false;
+    try {
+        const chain = await getChainHandle(rpcEndpoint);
+        const client = await getClient(rpcEndpoint);
+        const header = (await client.request(RPC_METHODS.chain_getHeader, [])) as { number: string } | null;
+        announcedAtBlock = header?.number ? parseInt(header.number, 16) : 0;
+        confirmedOnChain = true;
+        ({ description, decodedArgs } = decodeAnnouncementDescription(chain, meta.callDataHex));
+    } catch (err) {
+        debug('[extrinsic]', 'resolve announcement block/description failed; persisting best-effort', errDetail(err));
+    }
+
+    const announcement = {
+        id: createId('ann'),
+        callHash: meta.callHash,
+        callDataHex: meta.callDataHex,
+        description,
+        decodedArgs,
+        announcedAtBlock,
+        delay: meta.delay,
+        realAddress: meta.realAddress,
+        delegateAddress: meta.delegateAddress,
+        proxyType: meta.proxyType,
+        status: 'pending' as const,
+        createdAt: nowIso(),
+        genesisHash,
+        multisigAddress: meta.multisigAddress,
+        postExecuteAction: meta.postExecuteAction,
+        confirmedOnChain,
+        mevShield: meta.mevShield,
+    };
+
+    const patchFn = (vault: VaultPlaintext) => {
+        if (writeCtx) assertVaultWriteContextMatches(vault, writeCtx);
+        const patched = addPendingAnnouncement(vault, announcement);
+        return { patched, result: undefined };
+    };
+    if (writeCtx) {
+        await ctx.vault.patchAndPersistVaultWithSession(writeCtx.session, patchFn);
+    } else {
+        await ctx.vault.patchAndPersistVault(patchFn);
+    }
+
+    ctx.ensurePendingReconcileAlarm();
+    void ctx.reconcileActivePending();
+}
+
+/** Builds, signs, and broadcasts a balance transfer. */
+export async function startSendTao(ctx: ControllerContext, payload: SendTaoPayload): Promise<StartSendTaoResult> {
+    const execution = await prepareSendTaoExecution(ctx, payload);
+    void runSendTaoExecution(ctx, execution);
+    return { operationId: execution.operationId };
+}
+
+/** Persists an announcement to vault from the approval flow (used by approval.ts). */
+export async function persistAnnouncementFromApproval(
+    ctx: ControllerContext,
+    rpcEndpoint: string,
+    meta: AnnounceMetadata,
+    writeCtx?: VaultWriteContext,
+): Promise<void> {
+    await persistAnnouncementAfterSend(ctx, rpcEndpoint, meta, writeCtx);
+}
+
+export type DecodeCallInfoResult =
+    { status: 'ok'; info: DecodedCallInfo } | { status: Exclude<CallDecodeStatus, 'ok'>; info: null };
+
+/** Decodes extrinsic call bytes using chain metadata via ChainHandle. */
+export function decodeCallInfo(chain: ChainHandle, hex: string): DecodeCallInfoResult {
+    try {
+        const decoded = chain.decodeCallRecursive(hex);
+        return { status: 'ok', info: rawDecodedToDecodedCallInfo(decoded) };
+    } catch (err) {
+        debug('[extrinsic]', 'decodeCallInfo failed', errDetail(err));
+        const reason = err instanceof CallDecodeError ? err.reason : ('metadata_missing' as const);
+        return { status: reason, info: null };
+    }
+}
+
+/**
+ * Hex string for a PAPI byte-object ({0: b, 1: b, ...}), or undefined when
+ * the object is not one. Values must be integer bytes (0–255); non-byte values
+ * (NaN, floats, objects) are rejected so Vec<T> items are never mis-encoded.
+ */
+function byteObjectToHex(obj: Record<string, unknown>): string | undefined {
+    const keys = Object.keys(obj);
+    if (keys.length === 0 || !keys.every((k) => /^\d+$/.test(k))) return undefined;
+    const values = keys.sort((a, b) => Number(a) - Number(b)).map((k) => Number(obj[k]));
+    if (!values.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) return undefined;
+    return toHex(new Uint8Array(values));
+}
+
+/**
+ * Convert a PAPI-decoded argument value to a human-readable string.
+ * Never calls JSON.stringify, so the result never contains embedded double-quote
+ * characters that would cause `\"` escaping when the parent object is serialized.
+ */
+export function serializeArgValue(value: unknown): string {
+    if (value == null) return '';
+    if (typeof value === 'bigint') return value.toString();
+    if (value instanceof Uint8Array) return toHex(value);
+    if (typeof value !== 'object') return String(value);
+
+    if (Array.isArray(value)) {
+        return (value as unknown[]).map((item) => serializeArgValue(item)).join(', ');
+    }
+
+    const obj = value as Record<string, unknown>;
+
+    if ('type' in obj && typeof obj.type === 'string') {
+        if (obj.value === undefined || obj.value === null) return obj.type;
+        if (typeof obj.value !== 'object') return String(obj.value);
+        return `${obj.type}(${serializeArgValue(obj.value)})`;
+    }
+
+    const bytesHex = byteObjectToHex(obj);
+    if (bytesHex !== undefined) return bytesHex;
+
+    return Object.entries(obj)
+        .map(([k, v]) => `${k}: ${serializeArgValue(v)}`)
+        .join(', ');
+}
+
+function rawDecodedToDecodedCallInfo(raw: {
+    palletName: string;
+    methodName: string;
+    args: Record<string, unknown>;
+    innerCalls?: Array<{
+        palletName: string;
+        methodName: string;
+        args: Record<string, unknown>;
+        innerCalls?: unknown[];
+    }>;
+}): DecodedCallInfo {
+    const args = Object.entries(raw.args).map(([name, value]) => ({
+        name: stringCamelCase(name),
+        value: serializeArgValue(value),
+    }));
+    const result: DecodedCallInfo = {
+        section: stringCamelCase(raw.palletName),
+        method: stringCamelCase(raw.methodName),
+        args,
+    };
+    if (raw.innerCalls && raw.innerCalls.length > 0) {
+        result.innerCalls = raw.innerCalls.map((ic) => rawDecodedToDecodedCallInfo(ic as typeof raw));
+    }
+    return result;
+}
+
+/** SSOT: resolves an announcement's human label + decoded args from call bytes. Never throws. */
+export function decodeAnnouncementDescription(
+    chain: ChainHandle,
+    callDataHex: string,
+): { description: string; decodedArgs?: Array<{ name: string; value: string }> } {
+    const result = decodeCallInfo(chain, callDataHex);
+    const decoded = result.status === 'ok' ? result.info : undefined;
+    if (!decoded) return { description: '' };
+    return { description: `${decoded.section}.${decoded.method}`, decodedArgs: decoded.args };
+}
+
+/** Decodes extrinsic call bytes for the dev extrinsic screen. */
+export async function decodeCallData(ctx: ControllerContext, hex: string): Promise<DecodedCallInfo | undefined> {
+    ctx.requireInitialized();
+    const rpcEndpoint = ctx.vault.unlockedState?.settings.network.rpcEndpoint ?? ctx.lastNetwork.rpcEndpoint;
+    const chain = await getChainHandle(rpcEndpoint);
+    const result = decodeCallInfo(chain, hex);
+    return result.status === 'ok' ? result.info : undefined;
+}
+
+/** Fee preview for arbitrary call data. */
+export async function estimateCustomExtrinsicFee(
+    ctx: ControllerContext,
+    payload: EstimateCustomExtrinsicFeePayload,
+): Promise<EstimateCustomExtrinsicFeeResult> {
+    ctx.requireInitialized();
+    const state = requireDeveloperMode(ctx);
+
+    const fromAddress = assertString(payload.fromAddress, 'Sender address');
+    const callDataHex = assertString(payload.callDataHex, 'Call data');
+    validateCallDataHex(callDataHex);
+
+    const chain = await getChainHandle(state.settings.network.rpcEndpoint);
+    try {
+        const callBytes = fromHex(callDataHex.startsWith('0x') ? callDataHex.slice(2) : callDataHex);
+        const { payload: signerPayload } = await chain.getSignerPayload(callBytes, fromAddress);
+        const feeRao = await chain.getFeeEstimate(withFeeAuthorization(ctx, signerPayload));
+        const decodeResult = decodeCallInfo(chain, callDataHex);
+        const decodedCall = decodeResult.status === 'ok' ? decodeResult.info : undefined;
+        return { estimatedFeeRao: feeRao.toString(), decodedCall };
+    } catch (err) {
+        debug('[extrinsic]', 'estimate custom extrinsic fee failed', errDetail(err));
+        if (err instanceof Error && err.message.includes('Developer Mode')) throw err;
+        throw new Error('Failed to decode call data. Verify the hex is a valid encoded extrinsic call.');
+    }
+}
+
+/**
+ * Fee preview for signing an approval extrinsic.
+ */
+export async function estimateSignRequestFee(
+    ctx: ControllerContext,
+    payload: EstimateSignRequestFeePayload,
+): Promise<EstimateFeeResult & { multisigDepositRao?: string; announcementDepositRao?: string }> {
+    ctx.requireInitialized();
+    const rpcEndpoint = ctx.vault.unlockedState?.settings.network.rpcEndpoint ?? ctx.lastNetwork.rpcEndpoint;
+
+    const fromAddress = assertString(payload.fromAddress, 'Sender address');
+    let callHex = assertString(payload.callDataHex, 'Call data');
+
+    if (payload.proxyFor) {
+        const result = await wrapCallForProxyOrAnnounce(
+            rpcEndpoint,
+            callHex,
+            payload.proxyFor.realAddress,
+            payload.proxyFor.proxyType,
+            payload.proxyFor.delay,
+        );
+        callHex = result.wrappedHex;
+    }
+
+    if (payload.multisigFor) {
+        const chain = await getChainHandle(rpcEndpoint);
+        const innerCallData = fromHex(callHex.startsWith('0x') ? callHex.slice(2) : callHex);
+        const multisigCallData = buildAsMultiExtrinsic(
+            chain,
+            payload.multisigFor.threshold,
+            payload.multisigFor.allSignatories,
+            payload.multisigFor.signatoryAddress,
+            innerCallData,
+        );
+        callHex = toHex(multisigCallData);
+    }
+
+    let estimatedFeeRao: string;
+    const chain = await getChainHandle(rpcEndpoint);
+    try {
+        const callBytes = fromHex(callHex.startsWith('0x') ? callHex.slice(2) : callHex);
+        const { payload: signerPayload } = await chain.getSignerPayload(callBytes, fromAddress);
+        const feeRao = await chain.getFeeEstimate(withFeeAuthorization(ctx, signerPayload));
+        estimatedFeeRao = feeRao.toString();
+    } catch (err) {
+        debug('[extrinsic]', 'fee estimate for sign-request failed', errDetail(err));
+        throw new Error('Failed to estimate fee for this transaction.');
+    }
+
+    let multisigDepositRao: string | undefined;
+    let announcementDepositRao: string | undefined;
+    try {
+        if (payload.multisigFor) {
+            const depositInfo = await getMultisigDepositInfo(rpcEndpoint);
+            multisigDepositRao = calculateMultisigDeposit(
+                depositInfo.depositBase,
+                depositInfo.depositFactor,
+                payload.multisigFor.threshold,
+            ).toString();
+        }
+        if (payload.proxyFor && payload.proxyFor.delay > 0) {
+            const annInfo = await getAnnouncementDepositInfo(rpcEndpoint);
+            announcementDepositRao = (annInfo.depositBase + annInfo.depositFactor).toString();
+        }
+    } catch (err) {
+        debug('[extrinsic]', 'deposit info for sign-request fee failed', errDetail(err));
+    }
+
+    return { estimatedFeeRao, multisigDepositRao, announcementDepositRao };
+}
+
+async function runCustomExtrinsicExecution(
+    ctx: ControllerContext,
+    operationId: string,
+    params: {
+        fromAddress: string;
+        callDataHex: string;
+        adapter: SignerAdapter;
+        network: NetworkConfig;
+    },
+): Promise<void> {
+    const { fromAddress, callDataHex, adapter, network } = params;
+    try {
+        const callBytes = fromHex(callDataHex.startsWith('0x') ? callDataHex.slice(2) : callDataHex);
+
+        const result = await signAndSendExtrinsic(
+            network.rpcEndpoint,
+            fromAddress,
+            callBytes,
+            adapter,
+            network,
+            buildProgressCallback(ctx, operationId, buildTxMessages('customExtrinsic')),
+        );
+
+        await ctx.vault.touchActivity();
+        await ctx.updateTxOperation(operationId, {
+            phase: 'done',
+            deadlineAt: undefined,
+            txHash: result.txHash,
+            blockHash: result.blockHash,
+            blockNumber: result.blockNumber,
+            message: buildTxMessages('customExtrinsic').done!,
+            finalizationStatus: 'in_block',
+            error: undefined,
+        });
+    } catch (error) {
+        debug('[extrinsic]', 'custom extrinsic failed', errDetail(error));
+        const mapped = adapter.signerKind === 'ledger' ? toLedgerUserError(error) : error;
+        const message =
+            mapped instanceof Error
+                ? ((mapped as Error & { i18nKey?: string }).i18nKey ?? mapped.message)
+                : 'Custom extrinsic failed.';
+        await ctx.updateTxOperation(operationId, {
+            phase: 'error',
+            deadlineAt: undefined,
+            finalizationStatus: 'failed',
+            error: message,
+        });
+    }
+}
+
+/** Signs and submits arbitrary call data (dev mode). */
+export async function submitCustomExtrinsic(
+    ctx: ControllerContext,
+    payload: SubmitCustomExtrinsicPayload,
+): Promise<StartSendTaoResult> {
+    ctx.requireInitialized();
+    let state = requireDeveloperMode(ctx);
+
+    const fromAddress = assertString(payload.fromAddress, 'Sender address');
+    const callDataHex = assertString(payload.callDataHex, 'Call data');
+    validateCallDataHex(callDataHex);
+
+    const account = ctx.resolveAccount(state, fromAddress);
+    if (!account) throw new Error('Sender account not found.');
+    if (isMultisigHelper(account)) throw new Error('Multisig accounts cannot submit custom extrinsics directly.');
+    if (isWatchOnlyHelper(account)) throw new Error(APPROVAL_ERROR_MESSAGES.watchOnlyCannotSign);
+
+    if (signerBehavior(account).needsAuth) {
+        await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
+        state = requireDeveloperMode(ctx);
+    }
+
+    const adapter = ctx.createAdapterFromUnlockedState(state, fromAddress);
+    const signerKind = adapter.signerKind;
+    const behavior = signerBehaviorByKind(signerKind);
+    const customMsgs = buildTxMessages('customExtrinsic');
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        message: behavior.initialMessage(customMsgs.initialDevice) ?? customMsgs.initial!,
+    });
+
+    void runCustomExtrinsicExecution(ctx, operation.operationId, {
+        fromAddress,
+        callDataHex,
+        adapter,
+        network: state.settings.network,
+    });
+
+    return { operationId: operation.operationId };
+}

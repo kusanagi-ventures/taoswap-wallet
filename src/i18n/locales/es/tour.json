@@ -1,0 +1,117 @@
+{
+    "common": {
+        "skip": "Omitir",
+        "start": "Empezar",
+        "back": "Atrás",
+        "next": "Siguiente",
+        "done": "Listo",
+        "close": "Cerrar recorridos guiados"
+    },
+    "firstLaunch": {
+        "intro": {
+            "title": "Bienvenido a TAOApp Wallet",
+            "body": "Configura tu wallet, conecta firmantes y empieza"
+        },
+        "preferences": {
+            "title": "Ajusta la vista de la wallet",
+            "body": "Cambia aquí el modo, el tema o el idioma. Recomendamos el panel lateral: más espacio, tamaño ajustable y aprobaciones con passkey o huella más cómodas."
+        },
+        "create": {
+            "title": "Crea tu cuenta",
+            "body": "Empieza aquí para generar una cuenta nueva en este dispositivo. Tu frase de recuperación queda bajo tu control."
+        },
+        "import": {
+            "title": "Importa una cuenta existente",
+            "body": "Usa esta opción si ya tienes una frase de recuperación, secreto hex, Ledger u otra fuente de cuenta."
+        },
+        "external": {
+            "title": "Conecta firmantes externos",
+            "body": "Ledger y Polkadot Vault permiten firmar sin introducir la clave privada directamente en la billetera."
+        },
+        "restore": {
+            "title": "Restaura un respaldo",
+            "body": "Usa un archivo de respaldo cuando quieras recuperar una configuración exportada previamente de TAOApp Wallet."
+        }
+    },
+    "homeFirstAccount": {
+        "controls": {
+            "title": "Controles de la wallet",
+            "body": {
+                "software": "La fila superior muestra la red, la cuenta activa y Quick Controls. Úsala para cambiar de cuenta o ajustar la wallet rápidamente.",
+                "details": "La fila superior muestra la red, la cuenta activa y Quick Controls. La insignia de la cuenta abre detalles con más opciones de gestión.",
+                "ledger": "La fila superior muestra la red, la cuenta activa y Quick Controls. La insignia Ledger abre detalles para gestionar la hardware wallet.",
+                "vault": "La fila superior muestra la red, la cuenta activa y Quick Controls. La insignia Polkadot Vault abre detalles para gestionar el firmante offline.",
+                "multisig": "La fila superior muestra la red, la cuenta activa y Quick Controls. La insignia multisig abre detalles de firmantes y threshold.",
+                "proxy": "La fila superior muestra la red, la cuenta activa y Quick Controls. La insignia proxy abre detalles de relaciones proxy y controles."
+            }
+        },
+        "balance": {
+            "title": "Tu balance",
+            "body": "Aquí se muestra el balance total. Toca el sufijo TAO o fiat para cambiar cómo se muestra el importe."
+        },
+        "actions": {
+            "title": "Acciones principales",
+            "body": {
+                "default": "Usa estas acciones para intercambiar, enviar, recibir o gestionar locked stake desde la cuenta seleccionada.",
+                "limited": "Las acciones disponibles dependen del tipo de cuenta. Las cuentas watch-only o restringidas pueden recibir y revisar balances, pero las acciones de firma quedan desactivadas."
+            }
+        },
+        "overview": {
+            "title": "Resumen de la cuenta",
+            "body": {
+                "base": "Available TAO y Staked positions te llevan directamente a fondos y staking.",
+                "withDetails": "Available TAO y Staked positions abren fondos y staking. Account details abre opciones extra de gestión para este tipo de cuenta."
+            }
+        },
+        "navigation": {
+            "title": "Muévete por la wallet",
+            "body": "Usa la navegación inferior para Wallet, Discover, Pending y Settings. Pending muestra approvals y solicitudes importantes."
+        },
+        "savant": {
+            "title": "Pregunta a Savant AI",
+            "body": "Savant te ayuda a entender subnets, staking, actividad y términos de Bittensor sin salir de la wallet."
+        }
+    },
+    "discover": {
+        "overview": {
+            "title": "Descubre subredes",
+            "body": "Compara precios, actividad y emisiones de las subredes desde un solo lugar."
+        }
+    },
+    "pending": {
+        "overview": {
+            "title": "Revisa la actividad pendiente",
+            "body": "Sigue los anuncios de proxy con retraso y las operaciones multisig que aún requieren atención."
+        }
+    },
+    "settings": {
+        "overview": {
+            "title": "Ajustes de la billetera",
+            "body": "Gestiona cuentas, seguridad, apariencia, preferencias de red y opciones avanzadas."
+        },
+        "reference": {
+            "title": "Recorridos guiados",
+            "body": "Repite un recorrido cuando necesites un repaso rápido."
+        }
+    },
+    "reference": {
+        "title": "Recorridos guiados",
+        "subtitle": "Elige una pantalla de la billetera para revisarla.",
+        "home": {
+            "label": "Billetera",
+            "description": "Revisa saldos, controles de cuenta, acciones y navegación."
+        },
+        "discover": {
+            "label": "Descubrir",
+            "description": "Revisa la búsqueda de subredes, los filtros y los datos de mercado."
+        },
+        "pending": {
+            "label": "Pendientes",
+            "description": "Revisa anuncios y operaciones multisig."
+        },
+        "settings": {
+            "label": "Ajustes",
+            "description": "Revisa las preferencias y opciones de seguridad de la billetera."
+        }
+    }
+}

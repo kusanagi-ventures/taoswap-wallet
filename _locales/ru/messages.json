@@ -1,0 +1,8 @@
+{
+    "extName": {
+        "message": "TAOApp: Bittensor TAO wallet by tao.app"
+    },
+    "extDescription": {
+        "message": "Кошелёк tao.app для Bittensor: стейкинг TAO, торговля токенами подсетей (dTAO). Ledger, мультисиг, Polkadot Vault. Некастодиальный."
+    }
+}

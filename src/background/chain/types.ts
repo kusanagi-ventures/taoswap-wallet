@@ -1,0 +1,221 @@
+/**
+ * Public types for the chain facade (ChainHandle).
+ *
+ * ChainHandle is the single entry point for all chain interactions.
+ * Obtained via `getChainHandle(endpoint)`, cached per endpoint.
+ */
+import type { MultiSignatureType } from '../../shared/codec';
+import type { CallDecodeStatus } from '../../shared/types';
+
+export class CallDecodeError extends Error {
+    constructor(public readonly reason: Exclude<CallDecodeStatus, 'ok' | 'metadata_missing'>) {
+        super(`Call decode failed: ${reason}`);
+        this.name = 'CallDecodeError';
+    }
+}
+
+export interface RawDecodedCall {
+    palletName: string;
+    methodName: string;
+    args: Record<string, unknown>;
+    innerCalls?: RawDecodedCall[];
+}
+
+export interface SignerPayloadJSON {
+    /** Internal fee context, never copied from an untrusted dApp request. */
+    authorizationProfile?: import('../../domain/subtensor-crypto/types').CryptoProfile;
+    address: string;
+    blockHash: string;
+    blockNumber: string;
+    era: string;
+    genesisHash: string;
+    method: string;
+    nonce: string;
+    specVersion: string;
+    tip: string;
+    transactionVersion: string;
+    signedExtensions: string[];
+    version: number;
+    assetId?: string | null;
+    metadataHash?: string | null;
+    mode?: number;
+    withSignedTransaction?: boolean;
+}
+
+export interface SignerPayloadOpts {
+    era?: number;
+    nonce?: number;
+    tip?: bigint;
+}
+
+export interface SignerPayloadResult {
+    payload: SignerPayloadJSON;
+    shortMetadata?: string;
+}
+
+export interface PaymentInfo {
+    partialFee: bigint;
+    weight: { refTime: bigint; proofSize: bigint };
+}
+
+export interface AssembledExtrinsic {
+    signedTxBytes: Uint8Array;
+    signedTxHex: string;
+    txHash: string;
+}
+
+export interface InclusionResult {
+    txHash: string;
+    blockHash: string;
+    blockNumber: string;
+    extrinsicIndex?: number;
+    events: InclusionEvent[];
+    dispatchError?: string;
+}
+
+export interface InclusionEvent {
+    phase?: { isApplyExtrinsic?: boolean; asApplyExtrinsic?: number };
+    event: { section: string; method: string; data: Record<string, unknown> & { length: number } };
+}
+
+/**
+ * ChainHandle -- the facade object returned by `getChainHandle(endpoint)`.
+ *
+ * Sync methods operate on pre-loaded metadata (fetched during handle creation).
+ * Async methods perform RPC calls.
+ */
+export interface ChainHandle {
+    readonly endpoint: string;
+    readonly genesisHash: string;
+    readonly specVersion: number;
+    readonly transactionVersion: number;
+
+    /** Raw metadata hex blob for this chain/specVersion. */
+    getMetadataHex(): string;
+
+    /** Encode a call to raw SCALE bytes. Sync (metadata pre-loaded). */
+    buildCall(pallet: string, method: string, args: unknown): Uint8Array;
+
+    /** Compose multiple calls into a Utility.batch_all call. Sync. */
+    buildBatchAll(calls: Uint8Array[]): Uint8Array;
+
+    /**
+     * If `existingCallData` is already a Utility.batch_all, splice `extraCallData`
+     * into its call list (prepend or append). Otherwise wrap both in a new batch_all.
+     * Sync (metadata-aware detection of batch_all pallet+method prefix).
+     */
+    flattenBatch(existingCallData: Uint8Array, extraCallData: Uint8Array, prepend?: boolean): Uint8Array;
+
+    /** Read a runtime constant. Sync (metadata pre-loaded). */
+    getConstant(pallet: string, name: string): unknown;
+
+    /** Decode SCALE-encoded call data. Sync. */
+    decodeCall(callDataHex: string): RawDecodedCall;
+
+    /** Decode the `method` field from a SignerPayloadJSON. Sync. */
+    decodeCallFromPayload(payload: SignerPayloadJSON): RawDecodedCall;
+
+    /** Decode call data with recursive inner call extraction (batch, proxy, multisig). Sync. */
+    decodeCallRecursive(callDataHex: string): RawDecodedCall;
+
+    /** Decode a module dispatch error from metadata. Sync. */
+    decodeModuleError(errorIndex: number, moduleIndex: number): string;
+
+    /**
+     * Build a complete SignerPayloadJSON from raw callData.
+     * Async: fetches nonce and finalized blockHash via RPC.
+     */
+    getSignerPayload(callData: Uint8Array, address: string, opts?: SignerPayloadOpts): Promise<SignerPayloadResult>;
+
+    /** Assemble a signed extrinsic from payload + signature. */
+    assembleSignedExtrinsic(
+        payload: SignerPayloadJSON,
+        signature: Uint8Array,
+        signerPublicKey?: Uint8Array,
+        signingType?: MultiSignatureType,
+    ): Promise<AssembledExtrinsic>;
+
+    /**
+     * Estimate the fee for a transaction described by its SignerPayloadJSON.
+     * Async: calls payment_queryInfo JSON-RPC.
+     */
+    getFeeEstimate(payload: SignerPayloadJSON): Promise<bigint>;
+
+    /**
+     * Query payment info (partial fee + dispatch weight) for a transaction.
+     * Async: calls payment_queryInfo JSON-RPC.
+     */
+    getPaymentInfo(payload: SignerPayloadJSON): Promise<PaymentInfo>;
+
+    /** Fetch the next nonce for an address. Async. */
+    getNonce(address: string): Promise<number>;
+
+    /** Re-validate the WS connection, reconnect if stale. Async. */
+    ensureAlive(): Promise<void>;
+
+    /** Fire-and-forget extrinsic submission. Async. */
+    submitExtrinsic(signedTxHex: string): Promise<string>;
+
+    /** Submit and watch for inclusion (InBlock). Async. */
+    submitAndWatch(
+        signedTxBytes: Uint8Array,
+        onStatusUpdate?: (kind: string, value?: string) => void,
+    ): Promise<InclusionResult>;
+
+    /** Generic WS subscription. Returns unsubscribe function. */
+    subscribe(method: string, params: unknown[], callback: (data: unknown) => void): Promise<() => void>;
+
+    /**
+     * Encode a storage key using the PAPI DynamicBuilder.
+     * Uses metadata-derived hashers (Blake2_128Concat, Identity, etc.).
+     * Sync — operates on pre-loaded metadata.
+     */
+    buildStorageKey(pallet: string, entry: string, keys?: unknown[]): string;
+
+    /** Read a storage value. Async. */
+    getStorage(pallet: string, entry: string, keys?: unknown[], blockHash?: string): Promise<unknown>;
+
+    /**
+     * Read the same storage entry for multiple key combinations in a single
+     * state_queryStorageAt call. Returns decoded values in the same order as keysList.
+     * Absent keys return undefined (fallback is NOT applied).
+     */
+    batchGetStorage(pallet: string, entry: string, keysList: unknown[][]): Promise<(unknown | undefined)[]>;
+
+    /** Fetch and decode all events for a given block hash. Async. */
+    getBlockEvents(blockHash: string): Promise<InclusionEvent[]>;
+
+    /** Call a runtime API method. Async. Optional blockHash for historical queries. */
+    runtimeCall(api: string, method: string, args?: unknown[], blockHash?: string): Promise<unknown>;
+
+    /**
+     * Decode a runtime call result hex without making an RPC call.
+     * Uses the pre-loaded DynamicBuilder to decode the result codec.
+     * Sync-like (no RPC), but typed as Promise for interface consistency.
+     */
+    decodeRuntimeCallResult(api: string, method: string, hex: string): unknown;
+
+    /**
+     * Paginated raw storage key enumeration via state_getKeysPaged.
+     * Returns hex-encoded storage keys.
+     */
+    getRawStorageKeys(hexPrefix: string, pageSize: number, startKey?: string): Promise<string[]>;
+
+    /**
+     * Decode storage values for pre-built hex keys via a single state_queryStorageAt call.
+     * Returns decoded values in the same order as hexKeys. Absent keys return undefined.
+     */
+    batchDecodeStorage(pallet: string, entry: string, hexKeys: string[]): Promise<(unknown | undefined)[]>;
+
+    /** Get the runtime pallet index for a given pallet name (-1 if not found). Sync. */
+    getPalletIndex(palletName: string): number;
+
+    /** Generic one-shot JSON-RPC call. Async. */
+    request(method: string, params: unknown[]): Promise<unknown>;
+
+    /** Fetch raw metadata hex at a specific block hash. Async. */
+    getMetadataAtBlock(blockHash: string): Promise<string>;
+
+    /** Disconnect the underlying WS transport. */
+    disconnect(): void;
+}

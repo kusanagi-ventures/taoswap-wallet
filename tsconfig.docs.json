@@ -1,0 +1,18 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "types": ["vite/client", "vitest/globals"]
+    },
+    "include": [
+        "docs/.vitepress/config.ts",
+        "docs/.vitepress/analytics*.ts",
+        "docs/.vitepress/documentation*.ts",
+        "docs/.vitepress/seo*.ts",
+        "docs/.vitepress/theme/env.d.ts",
+        "docs/.vitepress/theme/index.ts",
+        "docs/.vitepress/theme/carousel/**/*.ts",
+        "vitest.docs.config.ts",
+        "playwright.docs.config.ts",
+        "tests/docs/**/*.ts"
+    ]
+}

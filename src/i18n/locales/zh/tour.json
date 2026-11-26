@@ -1,0 +1,117 @@
+{
+    "common": {
+        "skip": "跳过",
+        "start": "开始",
+        "back": "返回",
+        "next": "下一步",
+        "done": "完成",
+        "close": "关闭导览"
+    },
+    "firstLaunch": {
+        "intro": {
+            "title": "欢迎使用 TAOApp Wallet",
+            "body": "设置你的钱包、连接签名设备，然后开始使用"
+        },
+        "preferences": {
+            "title": "调整钱包视图",
+            "body": "可在这里切换模式、主题和语言。我们推荐侧边栏：空间更大、可灵活调整尺寸，passkey 或指纹确认流程也更顺畅。"
+        },
+        "create": {
+            "title": "创建账户",
+            "body": "从这里在此设备上生成新账户。你的助记词始终由你自己控制。"
+        },
+        "import": {
+            "title": "导入已有账户",
+            "body": "如果你已有助记词、hex 密钥、Ledger 或其他账户来源，请使用此选项。"
+        },
+        "external": {
+            "title": "连接外部签名器",
+            "body": "Ledger 和 Polkadot Vault 可在不把私钥直接输入钱包的情况下完成签名。"
+        },
+        "restore": {
+            "title": "恢复备份",
+            "body": "如果要恢复之前导出的 TAOApp Wallet 设置，请使用钱包备份文件。"
+        }
+    },
+    "homeFirstAccount": {
+        "controls": {
+            "title": "钱包控制区",
+            "body": {
+                "software": "顶部一行显示网络、当前账户和 Quick Controls。你可以在这里快速切换账户或调整钱包设置。",
+                "details": "顶部一行显示网络、当前账户和 Quick Controls。账户徽章会打开详情，提供更多管理选项。",
+                "ledger": "顶部一行显示网络、当前账户和 Quick Controls。Ledger 徽章会打开硬件钱包账户详情。",
+                "vault": "顶部一行显示网络、当前账户和 Quick Controls。Polkadot Vault 徽章会打开离线签名账户详情。",
+                "multisig": "顶部一行显示网络、当前账户和 Quick Controls。multisig 徽章会打开签名人和 threshold 详情。",
+                "proxy": "顶部一行显示网络、当前账户和 Quick Controls。proxy 徽章会打开代理关系和控制详情。"
+            }
+        },
+        "balance": {
+            "title": "你的余额",
+            "body": "这里显示总余额。点击 TAO 或法币后缀，可以切换金额显示方式。"
+        },
+        "actions": {
+            "title": "核心操作",
+            "body": {
+                "default": "使用这些操作从当前账户交换、发送、接收或管理 locked stake。",
+                "limited": "可用操作取决于账户类型。watch-only 或受限账户可以接收和查看余额，但签名操作会保持禁用。"
+            }
+        },
+        "overview": {
+            "title": "账户概览",
+            "body": {
+                "base": "Available TAO 和 Staked positions 会直接打开资金和 staking 视图。",
+                "withDetails": "Available TAO 和 Staked positions 会打开资金和 staking 视图。Account details 会为此账户类型打开额外管理选项。"
+            }
+        },
+        "navigation": {
+            "title": "浏览钱包",
+            "body": "使用底部导航进入 Wallet、Discover、Pending 和 Settings。Pending 会显示 approvals 和重要钱包请求。"
+        },
+        "savant": {
+            "title": "询问 Savant AI",
+            "body": "Savant 可帮助你理解 subnets、staking、活动和 Bittensor 术语，无需离开钱包。"
+        }
+    },
+    "discover": {
+        "overview": {
+            "title": "发现子网",
+            "body": "在一个页面比较子网价格、活动和排放。"
+        }
+    },
+    "pending": {
+        "overview": {
+            "title": "查看待处理活动",
+            "body": "跟踪延迟代理公告和仍需处理的多签操作。"
+        }
+    },
+    "settings": {
+        "overview": {
+            "title": "钱包设置",
+            "body": "管理账户、安全、外观、网络设置和高级选项。"
+        },
+        "reference": {
+            "title": "导览",
+            "body": "需要快速回顾时，可随时重新播放导览。"
+        }
+    },
+    "reference": {
+        "title": "导览",
+        "subtitle": "选择要回顾的钱包页面。",
+        "home": {
+            "label": "钱包",
+            "description": "回顾余额、账户控制、操作和导航。"
+        },
+        "discover": {
+            "label": "发现",
+            "description": "回顾子网搜索、筛选和市场数据。"
+        },
+        "pending": {
+            "label": "待处理",
+            "description": "回顾公告和多签操作。"
+        },
+        "settings": {
+            "label": "设置",
+            "description": "回顾钱包设置和安全选项。"
+        }
+    }
+}

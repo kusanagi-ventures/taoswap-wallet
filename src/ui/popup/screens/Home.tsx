@@ -1,0 +1,581 @@
+/**
+ * Popup screen: Home.
+ */
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { EcosystemIcon } from '../../components/EcosystemIcon';
+import {
+    CardIcon,
+    PlusCircleIcon,
+    LockIcon,
+    MoreVerticalIcon,
+    PieChartIcon,
+    SwapIcon,
+    ChevronRightIcon,
+    SendFundsIcon,
+    WarningTriangleIcon,
+    LedgerIcon,
+    VaultIcon,
+    MultisigGroupIcon,
+} from '../../components/icons';
+import {
+    walletState,
+    activeAccount,
+    selectAccount,
+    networkHealth,
+    showBalances,
+    requestPortfolioRefresh,
+    selectedProxyDetailId,
+    portfolio,
+    portfolioLoading,
+    displayCurrency,
+} from '../../lib/store';
+import { push } from '../../lib/navigate';
+import { openStakingEntry } from '../../lib/staking-navigation';
+import { truncateMiddle } from '../../lib/format';
+import { isWatchOnly, type VaultAccountPublicInfo, type ProxyRelationship } from '../../../shared/types';
+import type { StakingRouteOperation } from '../../../shared/staking-transaction-routes';
+import { hasCapability } from '../../../domain/capabilities';
+import { maskedValue } from '../../lib/balance-display';
+import {
+    hasAccountDetails,
+    navigateToAccountDetails,
+    getAccountDetailsIconKind,
+    getAvailableAccountDetailOptions,
+    navigateToDetailOption,
+    type AccountDetailsIconKind,
+} from '../../lib/account-details-navigation';
+
+import { ErrorSheet } from '../../components/ErrorSheet';
+import { BalanceCard } from '../../components/BalanceCard';
+import { BottomSheet } from '../../components/BottomSheet';
+import { QuickControlsSheet } from '../../components/QuickControlsSheet';
+import {
+    BadgeBlocks,
+    buildBadgeBlocks,
+    Button,
+    Identicon,
+    AccountListItem,
+    CopyButton,
+    Tooltip,
+} from '../../components/ui';
+import {
+    getNetworkDisplayName,
+    DEFAULT_BLOCK_TIME_SECONDS,
+    ROOT_SUBNET,
+    ALPHA_SYMBOL,
+} from '../../../shared/constants';
+import { useTranslation } from '../../../i18n/useTranslation';
+import { SavantFooterInput } from '../../components/SavantFooterInput';
+import { TOUR_TARGETS } from '../../tour/tourTargets';
+import { ListRowButton } from '../../components/SurfaceButton';
+
+export function Home() {
+    const { t } = useTranslation('home');
+    const account = activeAccount.value;
+    const state = walletState.value;
+    const baseNetworkName = getNetworkDisplayName(state.network.rpcEndpoint);
+    const isOffline = Boolean(portfolio.value?.error);
+    const hasCustomBlockTime = state.blockTimeSeconds !== DEFAULT_BLOCK_TIME_SECONDS;
+    const dotTooltip = isOffline
+        ? t('networkOffline')
+        : `${t('networkConnected')}: ${baseNetworkName}${hasCustomBlockTime ? ` · ${t('networkBlockTime', { ms: state.blockTimeSeconds * 1000 })}` : ''}`;
+    const health = networkHealth.value;
+    const balancesVisible = showBalances.value;
+    const [showAccountSheet, setShowAccountSheet] = useState(false);
+    const [showDetailsSheet, setShowDetailsSheet] = useState(false);
+    const activeCardRef = useRef<HTMLDivElement>(null);
+    const switcherAccounts = useMemo(
+        () => [...state.accounts].filter((a) => a.pinned !== false).sort((a, b) => a.label.localeCompare(b.label)),
+        [state.accounts],
+    );
+    const [error, setError] = useState('');
+    const [showQuickControls, setShowQuickControls] = useState(false);
+    const popupContext = typeof window !== 'undefined' && window.location.pathname.includes('/ui/popup/');
+    const isSidePanel = typeof document !== 'undefined' && document.documentElement.dataset.uiMode === 'sidepanel';
+
+    const quickControlsTitle = t('quickControls.title');
+    const networkButtonLabel = t('networkSettingsAria', { status: dotTooltip });
+
+    const rpcEndpoint = state.network.rpcEndpoint;
+    useEffect(() => {
+        portfolioLoading.value = true;
+        portfolio.value = null;
+        if (!account) {
+            portfolioLoading.value = false;
+            return;
+        }
+        requestPortfolioRefresh(account.address, { force: true });
+        const interval = setInterval(() => {
+            requestPortfolioRefresh(account.address, { silent: true, force: true });
+        }, 30_000);
+        return () => clearInterval(interval);
+    }, [account?.address, rpcEndpoint]);
+
+    useEffect(() => {
+        if (showAccountSheet && activeCardRef.current) {
+            requestAnimationFrame(() => {
+                activeCardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            });
+        }
+    }, [showAccountSheet]);
+
+    const previousPendingCountRef = useRef<number>(state.pendingRequests.length);
+    useEffect(() => {
+        const previous = previousPendingCountRef.current;
+        const current = state.pendingRequests.length;
+        previousPendingCountRef.current = current;
+        if (!account) return;
+        if (current < previous) {
+            // Fallback for dApps that do not emit wallet_notify_tx_submitted.
+            requestPortfolioRefresh(account.address, { burst: true, force: true });
+        }
+    }, [state.pendingRequests.length, account?.address]);
+
+    if (!account) {
+        return (
+            <div class="center u-flex-1 u-gap-4">
+                <CardIcon size={48} color="var(--text-3)" strokeWidth={1.5} />
+                <div class="u-text-center">
+                    <div class="u-text-base u-role-display u-color-2">{t('noAccounts')}</div>
+                    <div class="u-text-sm u-color-3 u-mt-1">{t('noAccountsHint')}</div>
+                </div>
+                <Button variant="secondary" onClick={() => push('add-account')}>
+                    <PlusCircleIcon size={16} />
+                    {t('addAccount')}
+                </Button>
+            </div>
+        );
+    }
+    const isWatchOnlyAcc = isWatchOnly(account);
+    const canLock = hasCapability(account, 'can_sign');
+
+    const handleStakingActionClick = (operation: StakingRouteOperation) =>
+        openStakingEntry({ operation, navigation: 'preserve-history' });
+
+    return (
+        <div class="u-scroll-col u-flex-1">
+            {/* [Network dot] [Account pill] [Quick controls] */}
+            <div
+                class="home-controls u-flex u-items-center"
+                data-surface="card"
+                data-tour-id={TOUR_TARGETS.homeFirstAccount.accountControls}
+            >
+                <Tooltip text={dotTooltip} position="bottom" class="home-controls__network-slot">
+                    <button
+                        type="button"
+                        data-surface="control"
+                        data-interactive="true"
+                        onClick={() => push('settings-network')}
+                        aria-label={networkButtonLabel}
+                        class="account-action-btn u-cursor-pointer"
+                    >
+                        <span
+                            class={`home-network-dot u-flex-shrink-0${health === 'error' ? ' home-network-dot--error' : state.network.chainId !== 'bittensor-finney' ? ' home-network-dot--warning' : ''}`}
+                        />
+                    </button>
+                </Tooltip>
+
+                <div data-surface="control" data-interactive="false" class="account-pill">
+                    <button
+                        type="button"
+                        data-interactive="true"
+                        onClick={() => setShowAccountSheet(true)}
+                        aria-label={t('switchAccountAria')}
+                        class="account-pill__primary"
+                    />
+                    <span class="account-pill__visual">
+                        <Identicon address={account.address} size={isSidePanel ? 40 : 32} />
+                        <span class="truncate wallet-account-name">
+                            {account.label || truncateMiddle(account.address, 4, 4)}
+                        </span>
+                        <span class="spacer" />
+                    </span>
+                    <BadgeBlocks
+                        blocks={buildBadgeBlocks(
+                            account,
+                            {
+                                compact: !isSidePanel,
+                                clickable: true,
+                                allAccounts: state.accounts,
+                                proxyRelationships: state.proxyRelationships,
+                                pureProxyMetas: state.pureProxyMetas,
+                            },
+                            {
+                                onMultisigClick: () => {
+                                    push('multisig-details');
+                                },
+                                onPureClick: () => {
+                                    selectedProxyDetailId.value = account.address;
+                                    push('pure-proxy-details');
+                                },
+                                onProxyClick: () => {
+                                    selectedProxyDetailId.value = account.address;
+                                    push('proxy-details');
+                                },
+                                onDevClick: () => {
+                                    push('dev-accounts');
+                                },
+                                onLedgerClick: () => {
+                                    push('ledger-details');
+                                },
+                                onVaultClick: () => {
+                                    push('vault-details');
+                                },
+                            },
+                        )}
+                        onInertClick={() => setShowAccountSheet(true)}
+                    />
+                    <EcosystemIcon
+                        name="expand"
+                        size={12}
+                        color="var(--text-3)"
+                        strokeWidth={2}
+                        class="u-flex-shrink-0"
+                    />
+                </div>
+
+                <Tooltip text={quickControlsTitle} position="bottom" class="home-controls__quick-slot">
+                    <button
+                        onClick={() => setShowQuickControls(true)}
+                        aria-label={quickControlsTitle}
+                        class="account-action-btn"
+                    >
+                        <MoreVerticalIcon size={16} />
+                    </button>
+                </Tooltip>
+            </div>
+
+            {/* Balance */}
+            <BalanceCard address={account.address} showBalances={balancesVisible} />
+
+            {/* Action buttons */}
+            <div class="home-action-grid u-mb-2" data-tour-id={TOUR_TARGETS.homeFirstAccount.primaryActions}>
+                <Tooltip text={t('swap')}>
+                    <Button
+                        variant="secondary"
+                        fullWidth
+                        onClick={() => handleStakingActionClick('swap')}
+                        disabled={isWatchOnlyAcc}
+                        class="action-link--vertical"
+                    >
+                        <SwapIcon size={20} strokeWidth={1.8} />
+                        {t('swapLabel')}
+                    </Button>
+                </Tooltip>
+                <Tooltip text={t('sendTao')}>
+                    <Button
+                        variant="secondary"
+                        fullWidth
+                        onClick={() => push('send')}
+                        disabled={isWatchOnlyAcc}
+                        class="action-link--vertical"
+                    >
+                        <SendFundsIcon size={20} />
+                        {t('sendLabel')}
+                    </Button>
+                </Tooltip>
+                <Tooltip text={t('receiveTao')}>
+                    <Button variant="secondary" fullWidth onClick={() => push('receive')} class="action-link--vertical">
+                        <VaultIcon size={20} />
+                        {t('receiveLabel')}
+                    </Button>
+                </Tooltip>
+                <Tooltip text={t('lockTooltip')}>
+                    <Button
+                        variant="secondary"
+                        fullWidth
+                        onClick={() => push('locked-stake')}
+                        disabled={!canLock}
+                        class="action-link--vertical"
+                    >
+                        <LockIcon size={20} strokeWidth={1.8} />
+                        {t('locked')}
+                    </Button>
+                </Tooltip>
+            </div>
+
+            {/* Tokens */}
+            <div class="list-group home-account-overview" data-tour-id={TOUR_TARGETS.homeFirstAccount.accountOverview}>
+                <ListRowButton onClick={() => push('portfolio')} aria-label={ROOT_SUBNET.tokenName}>
+                    <CurrencyIcon kind="tau" />
+                    <div class="u-flex-1 u-min-w-0">
+                        <div class="u-text-base u-role-display">{t('availableBalance')}</div>
+                    </div>
+                    <div class="u-text-base u-role-display u-text-right u-nowrap">
+                        {maskedValue(
+                            balancesVisible,
+                            portfolio.value?.unstakedTao,
+                            portfolio.value?.taoPriceInFiat ?? null,
+                            portfolioLoading.value,
+                            displayCurrency.value,
+                            portfolio.value?.fiatCurrency ?? state.fiatCurrency,
+                            true,
+                            4,
+                        )}
+                    </div>
+                </ListRowButton>
+                <ListRowButton onClick={() => push('stakes')} aria-label={t('tokenStakedTao')}>
+                    <CurrencyIcon kind="alpha" />
+                    <div class="u-flex-1 u-min-w-0">
+                        <div class="u-text-base u-role-display">{t('tokenStakedTao')}</div>
+                    </div>
+                    <div class="u-text-base u-role-display u-text-right u-nowrap">
+                        {maskedValue(
+                            balancesVisible,
+                            portfolio.value?.stakedTao,
+                            portfolio.value?.taoPriceInFiat ?? null,
+                            portfolioLoading.value,
+                            displayCurrency.value,
+                            portfolio.value?.fiatCurrency ?? state.fiatCurrency,
+                            true,
+                            4,
+                        )}
+                    </div>
+                </ListRowButton>
+                {hasAccountDetails(account, { proxyRelationships: state.proxyRelationships }) && (
+                    <ListRowButton
+                        onClick={() => {
+                            const options = getAvailableAccountDetailOptions(account, {
+                                proxyRelationships: state.proxyRelationships,
+                            });
+                            if (options.length > 1) {
+                                setShowDetailsSheet(true);
+                            } else {
+                                navigateToAccountDetails(account, {
+                                    proxyRelationships: state.proxyRelationships,
+                                });
+                            }
+                        }}
+                        aria-label={t('accountDetails')}
+                    >
+                        <AccountDetailsIcon account={account} proxyRelationships={state.proxyRelationships} />
+                        <div class="u-flex-1 u-min-w-0">
+                            <div class="u-text-base u-role-display">{t('accountDetails')}</div>
+                        </div>
+                        <ChevronRightIcon size={14} color="var(--text-1)" />
+                    </ListRowButton>
+                )}
+            </div>
+
+            {/* Pending approvals */}
+            {state.pendingRequests.length > 0 && (
+                <button
+                    onClick={() => push('sites')}
+                    aria-label={t('viewPendingApprovalsAria')}
+                    class="u-mt-2 inline-warning inline-warning--compact"
+                >
+                    <WarningTriangleIcon size={14} class="inline-warning__icon" />
+                    <span class="u-role-medium">{t('pendingApprovals', { count: state.pendingRequests.length })}</span>
+                </button>
+            )}
+
+            <div class="spacer" />
+
+            {/* Savant AI */}
+            <SavantFooterInput />
+
+            {/* Account switcher sheet */}
+            <BottomSheet
+                open={showAccountSheet}
+                onClose={() => setShowAccountSheet(false)}
+                title={t('accountsSheetTitle')}
+                footer={
+                    <div class="accounts-sheet-footer u-flex u-items-center u-gap-1 u-pt-2">
+                        <Button
+                            onClick={() => {
+                                setShowAccountSheet(false);
+                                push('add-account');
+                            }}
+                            class="u-flex-1"
+                        >
+                            {t('addAccount')}
+                        </Button>
+                        <Tooltip text={t('manageAccounts')} position="top">
+                            <Button
+                                variant="secondary"
+                                onClick={() => {
+                                    setShowAccountSheet(false);
+                                    push('accounts');
+                                }}
+                                class="btn--icon-square"
+                                aria-label={t('manageAccounts')}
+                            >
+                                <EcosystemIcon name="accounts" size={16} color="currentColor" strokeWidth={1.8} />
+                            </Button>
+                        </Tooltip>
+                    </div>
+                }
+            >
+                <div class="u-flex u-flex-col u-gap-2">
+                    {state.accounts.length > 1 && (
+                        <div class="u-sheet-sticky-top u-py-2">
+                            <button
+                                type="button"
+                                data-surface="row"
+                                data-interactive="true"
+                                onClick={() => {
+                                    setShowAccountSheet(false);
+                                    push('portfolio');
+                                }}
+                                class={`account-list-item ${popupContext ? 'account-list-item--popup' : 'account-list-item--sidepanel'}`}
+                            >
+                                <div class="ali-identity">
+                                    <div
+                                        class={`portfolio-shortcut-icon u-flex-center u-flex-shrink-0 u-r-sm u-bg-3${popupContext ? ' portfolio-shortcut-icon--popup' : ''}`}
+                                    >
+                                        <PieChartIcon size={16} color="var(--text-2)" />
+                                    </div>
+                                    <div class="ali-text">
+                                        <div class="account-label">{t('portfolio.title')}</div>
+                                        <div class="option-desc">{t('portfolio.allAccountsOverview')}</div>
+                                    </div>
+                                </div>
+                                <div class="account-list-chevron u-flex u-items-center">
+                                    <ChevronRightIcon size={14} color="var(--text-3)" />
+                                </div>
+                            </button>
+                        </div>
+                    )}
+                    {switcherAccounts.map((acc) => {
+                        const isSelected = acc.address === account.address;
+                        return (
+                            <div key={acc.address} ref={isSelected ? activeCardRef : undefined}>
+                                <AccountListItem
+                                    account={acc}
+                                    selected={isSelected}
+                                    onClick={() => {
+                                        selectAccount(acc.address);
+                                        setShowAccountSheet(false);
+                                    }}
+                                    badgeClickable={true}
+                                    allAccounts={state.accounts}
+                                    proxyRelationships={state.proxyRelationships}
+                                    badgeHandlers={{
+                                        onMultisigClick: () => {
+                                            selectAccount(acc.address);
+                                            setShowAccountSheet(false);
+                                            push('multisig-details');
+                                        },
+                                        onPureClick: () => {
+                                            selectedProxyDetailId.value = acc.address;
+                                            selectAccount(acc.address);
+                                            setShowAccountSheet(false);
+                                            push('pure-proxy-details');
+                                        },
+                                        onProxyClick: () => {
+                                            selectedProxyDetailId.value = acc.address;
+                                            selectAccount(acc.address);
+                                            setShowAccountSheet(false);
+                                            push('proxy-details');
+                                        },
+                                        onDevClick: () => {
+                                            setShowAccountSheet(false);
+                                            push('dev-accounts');
+                                        },
+                                        onLedgerClick: () => {
+                                            selectAccount(acc.address);
+                                            setShowAccountSheet(false);
+                                            push('ledger-details');
+                                        },
+                                        onVaultClick: () => {
+                                            selectAccount(acc.address);
+                                            setShowAccountSheet(false);
+                                            push('vault-details');
+                                        },
+                                    }}
+                                    trailing={
+                                        <CopyButton
+                                            text={acc.address}
+                                            ariaLabel={t('common:copyAddressForAccount', { name: acc.label })}
+                                        />
+                                    }
+                                />
+                            </div>
+                        );
+                    })}
+                </div>
+            </BottomSheet>
+
+            {/* Account details type picker sheet */}
+            <BottomSheet open={showDetailsSheet} onClose={() => setShowDetailsSheet(false)} title={t('accountDetails')}>
+                <div class="u-flex u-flex-col u-gap-1">
+                    {getAvailableAccountDetailOptions(account, {
+                        proxyRelationships: state.proxyRelationships,
+                    }).map((option) => (
+                        <ListRowButton
+                            key={option.kind}
+                            onClick={() => {
+                                setShowDetailsSheet(false);
+                                navigateToDetailOption(option, account.address);
+                            }}
+                        >
+                            <DetailOptionIcon kind={option.kind} />
+                            <div class="u-flex-1 u-min-w-0">
+                                <div class="u-text-base u-role-display">{option.label}</div>
+                            </div>
+                            <ChevronRightIcon size={14} color="var(--text-3)" />
+                        </ListRowButton>
+                    ))}
+                </div>
+            </BottomSheet>
+
+            <QuickControlsSheet
+                open={showQuickControls}
+                onClose={() => setShowQuickControls(false)}
+                onError={setError}
+            />
+            <ErrorSheet error={error} onClose={() => setError('')} />
+        </div>
+    );
+}
+
+function CurrencyIcon({ kind }: { kind: 'tau' | 'alpha' }) {
+    const symbol = kind === 'tau' ? ROOT_SUBNET.tokenSymbol : ALPHA_SYMBOL;
+
+    return (
+        <span class={`token-icon token-icon--${kind}`} aria-hidden="true">
+            <svg class="token-icon__glyph" viewBox="0 0 24 24" focusable="false">
+                <text x="12" y="12">
+                    {symbol}
+                </text>
+            </svg>
+        </span>
+    );
+}
+
+function AccountDetailsIcon({
+    account,
+    proxyRelationships,
+}: {
+    account: VaultAccountPublicInfo;
+    proxyRelationships: ProxyRelationship[];
+}) {
+    const iconKind = getAccountDetailsIconKind(account, { proxyRelationships });
+    if (!iconKind) return null;
+    return <DetailOptionIcon kind={iconKind} />;
+}
+
+const ICON_COLOR_MAP: Record<AccountDetailsIconKind, string> = {
+    ledger: 'var(--ledger-text)',
+    vault: 'var(--vault-text)',
+    multisig: 'var(--multisig-text)',
+    proxy: 'var(--proxy-text)',
+    'pure-proxy': 'var(--pure-text)',
+};
+
+function DetailOptionIcon({ kind }: { kind: AccountDetailsIconKind }) {
+    const color = ICON_COLOR_MAP[kind];
+    const iconSize = 18;
+
+    return (
+        <span class="token-icon" aria-hidden="true">
+            {kind === 'ledger' && <LedgerIcon size={iconSize} color={color} />}
+            {kind === 'vault' && <VaultIcon size={iconSize} color={color} />}
+            {kind === 'multisig' && <MultisigGroupIcon size={iconSize} color={color} />}
+            {kind === 'proxy' && <EcosystemIcon name="proxy" size={iconSize} color={color} strokeWidth={1.8} />}
+            {kind === 'pure-proxy' && (
+                <EcosystemIcon name="pure-proxy" size={iconSize} color={color} strokeWidth={1.8} />
+            )}
+        </span>
+    );
+}

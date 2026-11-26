@@ -1,0 +1,766 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { blake2AsHex, encodeAddress, decodeAddress } from '@polkadot/util-crypto';
+import { fromHex, toHex } from '@polkadot-api/utils';
+import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
+import { createMlKem768 } from 'mlkem';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import {
+    CRYPTO_PROFILES,
+    loadCryptoSdk,
+    withCryptoKey,
+    readCryptoIdentity,
+    type CryptoProfile,
+} from '../../platform/subtensor-crypto';
+const metadata = {
+    hex: toHex(gunzipSync(readFileSync(new URL('./__fixtures__/runtime-487.scale.gz', import.meta.url)))),
+};
+import { parseMetadataHex } from '../chain/metadata';
+import { buildCall, flattenBatch } from '../chain/call';
+import { decodeCallRecursive } from '../chain/call-decoder';
+import { buildFeeEstimateExtrinsic } from '../chain/fee-estimate';
+import type { ChainHandle, SignerPayloadJSON } from '../chain/types';
+import type { NetworkConfig, VaultAccount } from '../../shared/types';
+import { SOFTWARE_SIGNING_TIMEOUT_MS } from '../../shared/constants';
+import { estimateStakeFee, estimateSwapStakeFee, estimateTransferStakeFee } from '../controller/staking';
+import { estimateProxyFee } from '../controller/proxy';
+import { deriveDevKeyPair, signPayloadWithKey } from '../../domain/accounts';
+import { assembleSignedExtrinsic } from '../chain/signed-extrinsic';
+import type { SignerAdapter } from './types';
+import {
+    computeFeeReserveAllocation,
+    buildStakingFeeLineDescriptors,
+    type StakingFeeContext,
+} from '../../domain/staking-fee-lines';
+import { MEV_FEE_RAO, MEV_FEE_RECIPIENT } from '../../shared/constants';
+import { estimateExecuteAnnouncementFee } from '../controller/announcements';
+import type { ControllerContext } from '../controller/context';
+import { SoftwareSignerAdapter } from './software';
+import {
+    signAndSubmitEncrypted,
+    signAndSubmitWrapperOnly,
+    signEncryptAndSubmitViaRelay,
+    signExtrinsicOnly,
+} from './engine-papi';
+
+const mocks = vi.hoisted(() => ({
+    chain: undefined as unknown as ChainHandle,
+    relay: vi.fn(async (_address: string, _ciphertext: string) => ({ success: true })),
+}));
+vi.mock('../relay-client', () => ({ submitViaRelay: mocks.relay }));
+vi.mock('../chain', async (original) => ({
+    ...(await original<typeof import('../chain')>()),
+    getChainHandle: vi.fn(async () => mocks.chain),
+}));
+vi.mock('../chain/transport', () => ({ trackCallStart: vi.fn(), trackCallEnd: vi.fn() }));
+const parsed = parseMetadataHex(metadata.hex);
+const network: NetworkConfig = {
+    name: 'fixture',
+    chainId: 'fixture',
+    rpcEndpoint: 'ws://fixture.invalid',
+    genesisHash: `0x${'16'.repeat(32)}`,
+};
+const profiles = Object.keys(CRYPTO_PROFILES) as CryptoProfile[];
+let receiver: Awaited<ReturnType<typeof createMlKem768>>;
+let publicKey: Uint8Array;
+let secretKey: Uint8Array;
+beforeAll(async () => {
+    vi.stubGlobal(
+        'fetch',
+        async (input: URL) =>
+            new Response(readFileSync(fileURLToPath(input)), { headers: { 'Content-Type': 'application/wasm' } }),
+    );
+    await loadCryptoSdk();
+    receiver = await createMlKem768();
+    [publicKey, secretKey] = receiver.generateKeyPair();
+});
+beforeEach(() => vi.clearAllMocks());
+async function signer(profile: CryptoProfile, seed = 41, nonce = 7) {
+    const fixed = CRYPTO_PROFILES[profile].mode === 'fixed';
+    const identity = await withCryptoKey(
+        profile,
+        { kind: 'seed', bytes: new Uint8Array(32).fill(seed) },
+        fixed ? 0n : 1n,
+        readCryptoIdentity,
+    );
+    const account: VaultAccount = {
+        id: `${seed}`,
+        label: 'Fixture',
+        createdAt: '',
+        address: encodeAddress(identity.accountId, 42),
+        cryptoType: profile,
+        signer: { kind: 'software', recovery: { kind: 'seed', seedHex: `0x${seed.toString(16).repeat(32)}` } },
+    };
+    const contexts: { offset: bigint; generation: bigint }[] = [];
+    const resolve = vi.fn(async (_network, _mode, offset: bigint) => {
+        const generation = fixed ? 0n : 1n + offset;
+        const identity = await withCryptoKey(
+            profile,
+            { kind: 'seed', bytes: new Uint8Array(32).fill(seed) },
+            generation,
+            readCryptoIdentity,
+        );
+        contexts.push({ offset, generation });
+        return {
+            profile,
+            ...identity,
+            generation,
+            nonce: BigInt(nonce) + offset,
+            genesisHash: network.genesisHash as `0x${string}`,
+            loadSecret: () => ({ kind: 'seed' as const, bytes: new Uint8Array(32).fill(seed) }),
+            assertActive: () => {},
+            recheck: async () => {},
+        };
+    });
+    return { account, contexts, resolve, adapter: new SoftwareSignerAdapter(account, undefined, undefined, resolve) };
+}
+function harness(innerAddress: string, outerAddress = innerAddress, nonce = 7) {
+    const signed: Uint8Array[] = [];
+    const estimated: { payload: SignerPayloadJSON; bytes: Uint8Array }[] = [];
+    const chain = {
+        getMetadataHex: () => metadata.hex,
+        getMetadataAtBlock: vi.fn(async () => metadata.hex),
+        getNonce: vi.fn(async (address: string) => (address === innerAddress ? nonce : 13)),
+        getSignerPayload: vi.fn(async (call: Uint8Array, address: string, opts?: { nonce?: number; era?: number }) => ({
+            payload: {
+                address,
+                method: toHex(call),
+                nonce: String(opts?.nonce ?? (address === innerAddress ? nonce : 13)),
+                era: opts?.era === 16 ? '0xa300' : opts?.era === 8 ? '0x2200' : '0xa500',
+                blockHash: `0x${'21'.repeat(32)}`,
+                blockNumber: '10',
+                genesisHash: network.genesisHash,
+                specVersion: '487',
+                transactionVersion: '1',
+                tip: '0',
+                version: 4,
+            },
+        })),
+        buildCall: (pallet: string, method: string, args: unknown) => buildCall(parsed, pallet, method, args),
+        buildBatchAll: (calls: Uint8Array[]) => buildCall(parsed, 'Utility', 'batch_all', { calls }),
+        flattenBatch: (call: Uint8Array, extra: Uint8Array, prepend: boolean) =>
+            flattenBatch(parsed, call, extra, prepend),
+        getStorage: vi.fn(async (..._args: unknown[]): Promise<unknown> => publicKey),
+        request: async (method: string) => (method === 'chain_getBlockHash' ? network.genesisHash : 'finalized'),
+        getConstant: () => 100n,
+        decodeCall: (hex: string) => decodeCallRecursive(parsed, hex),
+        ensureAlive: async () => {},
+        getFeeEstimate: vi.fn(async (payload: SignerPayloadJSON) => {
+            const bytes = await buildFeeEstimateExtrinsic(parsed, payload);
+            estimated.push({ payload, bytes });
+            return BigInt(bytes.length) * 100n;
+        }),
+        assembleSignedExtrinsic: vi.fn((...args: Parameters<ChainHandle['assembleSignedExtrinsic']>) =>
+            assembleSignedExtrinsic(parsed, ...args),
+        ),
+        submitAndWatch: vi.fn(async (bytes: Uint8Array) => {
+            signed.push(bytes);
+            return { blockHash: 'included', blockNumber: '11', extrinsicIndex: 0 };
+        }),
+        getBlockEvents: async () => [
+            {
+                phase: { isApplyExtrinsic: true, asApplyExtrinsic: 0 },
+                event: { section: 'system', method: 'ExtrinsicSuccess', data: { length: 0 } },
+            },
+        ],
+        decodeCallRecursive: (hex: string) => decodeCallRecursive(parsed, hex),
+        decodeModuleError: vi.fn(),
+    };
+    mocks.chain = chain as unknown as ChainHandle;
+    return { chain, signed, estimated };
+}
+function decrypt(ciphertext: Uint8Array) {
+    const kemLength = ciphertext[16] | (ciphertext[17] << 8);
+    const nonceStart = 18 + kemLength;
+    const shared = receiver.decap(ciphertext.slice(18, nonceStart), secretKey);
+    return xchacha20poly1305(shared, ciphertext.slice(nonceStart, nonceStart + 24)).decrypt(
+        ciphertext.slice(nonceStart + 24),
+    );
+}
+describe('versioned MEV engine with real WASM and pinned metadata', () => {
+    it.each(['onchain', 'relay', 'wrapperRetry'] as const)(
+        '%s persists its own mortality window before submission',
+        async (route) => {
+            const owner = await signer('sr25519-hashed');
+            const { chain } = harness(owner.account.address);
+            let release!: () => void;
+            const progress = vi.fn(async (event: import('./types').TxLifecycleEvent) => {
+                if (event.phase !== 'submitting_encrypted') return;
+                expect(event.submissionWindow).toEqual({ fromBlock: 10, toBlock: route === 'relay' ? 25 : 17 });
+                expect(event.verificationContext).toEqual({
+                    genesisHash: network.genesisHash,
+                    rpcEndpoint: network.rpcEndpoint,
+                });
+                expect(event.txHash).toMatch(/^0x[0-9a-f]{64}$/);
+                await new Promise<void>((resolve) => {
+                    release = resolve;
+                });
+            });
+            const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+            const pending =
+                route === 'relay'
+                    ? signEncryptAndSubmitViaRelay(
+                          network.rpcEndpoint,
+                          owner.account.address,
+                          call,
+                          owner.adapter,
+                          network,
+                          progress,
+                      )
+                    : route === 'wrapperRetry'
+                      ? signAndSubmitWrapperOnly(
+                            network.rpcEndpoint,
+                            '0x0102',
+                            owner.adapter,
+                            owner.account.address,
+                            7,
+                            network,
+                            {},
+                            progress,
+                        )
+                      : signAndSubmitEncrypted(
+                            network.rpcEndpoint,
+                            owner.account.address,
+                            call,
+                            owner.adapter,
+                            network,
+                            {},
+                            progress,
+                        );
+            await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+            expect(chain.submitAndWatch).not.toHaveBeenCalled();
+            expect(mocks.relay).not.toHaveBeenCalled();
+            release();
+            await pending;
+            expect(chain.submitAndWatch).toHaveBeenCalledTimes(route === 'relay' ? 0 : 1);
+            expect(mocks.relay).toHaveBeenCalledTimes(route === 'relay' ? 1 : 0);
+        },
+    );
+
+    it.each(profiles)('%s uses outer n/g and inner n+1/g+1 (fixed g=0)', async (profile) => {
+        const owner = await signer(profile);
+        const { chain, signed } = harness(owner.account.address);
+        const ready = vi.fn();
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([4, 5]) });
+        await signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, owner.adapter, network, {
+            onCiphertextReady: ready,
+        });
+        const inner = decrypt(fromHex(ready.mock.calls[0][0]));
+        const decode = getExtrinsicDecoder(fromHex(metadata.hex));
+        expect(toHex(decode(inner).callData)).toBe(toHex(call));
+        expect(decode(signed[0]).callData.length).toBeGreaterThan(inner.length);
+        expect(owner.contexts).toEqual([
+            { offset: 1n, generation: CRYPTO_PROFILES[profile].mode === 'fixed' ? 0n : 2n },
+            { offset: 0n, generation: CRYPTO_PROFILES[profile].mode === 'fixed' ? 0n : 1n },
+        ]);
+        expect(chain.getSignerPayload.mock.calls.map((args) => args[2]?.nonce)).toEqual([8, 7]);
+        expect(chain.assembleSignedExtrinsic).not.toHaveBeenCalled();
+    });
+    it.each(profiles)('%s prices the full encrypted inner with a different actual outer signer', async (profile) => {
+        const inner = await signer(profile);
+        const outer = await signer('falcon1024-fixed', 42, 13);
+        const { chain, signed, estimated } = harness(inner.account.address, outer.account.address);
+        const quote = chain.getFeeEstimate.getMockImplementation()!;
+        chain.getFeeEstimate.mockImplementation(async (payload) => {
+            expect(inner.resolve).not.toHaveBeenCalled();
+            expect(outer.resolve).not.toHaveBeenCalled();
+            return quote(payload);
+        });
+        const ready = vi.fn();
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([9]) });
+        await signAndSubmitEncrypted(network.rpcEndpoint, inner.account.address, call, inner.adapter, network, {
+            relayAdapter: outer.adapter,
+            relayAddress: outer.account.address,
+            feeBatchAddress: outer.account.address,
+            onCiphertextReady: ready,
+        });
+        expect(inner.contexts).toEqual([
+            { offset: 0n, generation: CRYPTO_PROFILES[profile].mode === 'fixed' ? 0n : 1n },
+        ]);
+        expect(outer.contexts).toEqual([{ offset: 0n, generation: 0n }]);
+        expect(estimated.length).toBeGreaterThan(1);
+        expect(estimated.at(-1)!.bytes.length).toBe(signed[0].length);
+        expect(estimated.every((entry) => entry.payload.authorizationProfile === 'falcon1024-fixed')).toBe(true);
+        const decoded = decodeCallRecursive(
+            parsed,
+            toHex(getExtrinsicDecoder(fromHex(metadata.hex))(decrypt(fromHex(ready.mock.calls[0][0]))).callData),
+        );
+        expect(decoded.innerCalls![0].args.value).toBe(BigInt(signed[0].length) * 100n);
+        expect(decoded.innerCalls![1].methodName).toBe('remark');
+        // All estimation calls precede the only real proof from each signer.
+        expect(inner.resolve).toHaveBeenCalledOnce();
+        expect(outer.resolve).toHaveBeenCalledOnce();
+    });
+    it('serializes standalone preparation with another adapter for the same AccountId', async () => {
+        const owner = await signer('ed25519-hashed');
+        const alternate = new SoftwareSignerAdapter(
+            { ...owner.account, address: encodeAddress(decodeAddress(owner.account.address), 0) },
+            undefined,
+            undefined,
+            owner.resolve,
+        );
+        const { chain } = harness(owner.account.address);
+        let release!: () => void;
+        let entered!: () => void;
+        const started = new Promise<void>((resolve) => {
+            entered = resolve;
+        });
+        const held = owner.adapter.runExclusiveSigning(network, async () => {
+            entered();
+            await new Promise<void>((resolve) => {
+                release = resolve;
+            });
+        });
+        await started;
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+        const waiting = signExtrinsicOnly(network.rpcEndpoint, owner.account.address, call, alternate, network, {
+            nonce: 7,
+        });
+        await Promise.resolve();
+        expect(chain.getSignerPayload).not.toHaveBeenCalled();
+        release();
+        await held;
+        expect((await waiting).signedBytes.length).toBeGreaterThan(64);
+    });
+    it.each(['resolver', 'recheck'] as const)(
+        'a timed-out %s cannot load secrets after queue release',
+        async (boundary) => {
+            const owner = await signer('ed25519-hashed');
+            const { chain } = harness(owner.account.address);
+            const context = await owner.resolve(network, 'payload', 0n);
+            const loadSecret = vi.fn(context.loadSecret);
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            const guarded = {
+                ...context,
+                loadSecret,
+                recheck: vi.fn(async () => {
+                    if (boundary === 'recheck') await gate;
+                }),
+            };
+            const resolve = vi.fn(async () => {
+                if (boundary === 'resolver') await gate;
+                return guarded;
+            });
+            const timed = new SoftwareSignerAdapter(owner.account, undefined, undefined, resolve);
+            const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([2]) });
+            vi.useFakeTimers();
+            try {
+                const pending = signExtrinsicOnly(
+                    network.rpcEndpoint,
+                    owner.account.address,
+                    call,
+                    timed,
+                    network,
+                ).catch((error) => error);
+                await vi.waitFor(() => expect(boundary === 'resolver' ? resolve : guarded.recheck).toHaveBeenCalled());
+                await vi.advanceTimersByTimeAsync(SOFTWARE_SIGNING_TIMEOUT_MS + 1);
+                expect(await pending).toBeInstanceOf(Error);
+                // The old RPC is still unresolved, but the next request owns the same queue.
+                const next = await signExtrinsicOnly(
+                    network.rpcEndpoint,
+                    owner.account.address,
+                    call,
+                    owner.adapter,
+                    network,
+                );
+                expect(next.signedBytes.length).toBeGreaterThan(64);
+                release();
+                await vi.advanceTimersByTimeAsync(0);
+                expect(loadSecret).not.toHaveBeenCalled();
+                expect(chain.submitAndWatch).not.toHaveBeenCalled();
+            } finally {
+                release();
+                vi.useRealTimers();
+            }
+        },
+    );
+    it('a lost sign-only reply does not reserve a generation or cancel the existing proof', async () => {
+        const owner = await signer('ed25519-hashed');
+        const { chain } = harness(owner.account.address);
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([1]) });
+        const first = await signExtrinsicOnly(network.rpcEndpoint, owner.account.address, call, owner.adapter, network);
+        const retried = await signExtrinsicOnly(
+            network.rpcEndpoint,
+            owner.account.address,
+            call,
+            owner.adapter,
+            network,
+        );
+        expect(retried.signedBytes).toEqual(first.signedBytes);
+        expect(owner.contexts).toEqual([
+            { offset: 0n, generation: 1n },
+            { offset: 0n, generation: 1n },
+        ]);
+        expect(chain.submitAndWatch).not.toHaveBeenCalled();
+    });
+    it('opposite separate-signer pairs complete without nested queue deadlock', async () => {
+        const a = await signer('ed25519-hashed');
+        const b = await signer('sr25519-hashed', 42, 13);
+        const { chain } = harness(a.account.address, b.account.address);
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+        await Promise.all([
+            signAndSubmitEncrypted(network.rpcEndpoint, a.account.address, call, a.adapter, network, {
+                relayAdapter: b.adapter,
+                relayAddress: b.account.address,
+            }),
+            signAndSubmitEncrypted(network.rpcEndpoint, b.account.address, call, b.adapter, network, {
+                relayAdapter: a.adapter,
+                relayAddress: a.account.address,
+            }),
+        ]);
+        expect(chain.submitAndWatch).toHaveBeenCalledTimes(2);
+    });
+});
+
+// The oracle is the actual SDK-signed/encrypted transaction, never a second dummy builder.
+describe('controller MEV previews against final signed bytes', () => {
+    describe.each([...profiles, 'legacy'] as const)('%s', (profile) => {
+        // Each real-signing scenario gets its own timeout and failure report.
+        it.each([
+            ['stake', false],
+            ['stake', true],
+            ['unstake', false],
+            ['unstake', true],
+            ['swap', false],
+            ['swap', true],
+            ['transfer', false],
+            ['transfer', true],
+            ['announcement', false],
+        ] as const)('quotes %s against signed bytes (separate signer: %s)', async (family, separate) => {
+            const owner = profile === 'legacy' ? legacySigner() : await signer(profile, 41, 63);
+            const relay = await signer('falcon1024-fixed', 42, 13);
+            owner.resolve.mockClear();
+            relay.resolve.mockClear();
+            const { chain, signed, estimated } = harness(
+                owner.account.address,
+                separate ? relay.account.address : owner.account.address,
+                63,
+            );
+            const target = encodeAddress(new Uint8Array(32).fill(5));
+            const baseCall = chain.buildCall('SubtensorModule', 'add_stake_limit', {
+                hotkey: target,
+                netuid: 1,
+                amount_staked: 1000000n,
+                limit_price: 0n,
+                allow_partial: false,
+            });
+            const ann = {
+                id: 'ann',
+                delegateAddress: owner.account.address,
+                realAddress: target,
+                callDataHex: toHex(baseCall),
+                callHash: blake2AsHex(baseCall),
+                proxyType: 'Any',
+                mevShield: true,
+            };
+            chain.getStorage.mockImplementation(async (pallet, entry) =>
+                entry === 'AnnouncementValidFrom'
+                    ? undefined
+                    : pallet === 'MevShield'
+                      ? publicKey
+                      : [
+                            [
+                                {
+                                    real: ann.realAddress,
+                                    call_hash: ann.callHash,
+                                    height: 1,
+                                },
+                            ],
+                            0n,
+                        ],
+            );
+            const state = {
+                accounts: [owner.account, relay.account],
+                settings: { network },
+                proxyRelationships: [],
+                pendingAnnouncements: [ann],
+            };
+            const ctx = {
+                requireInitialized: vi.fn(),
+                vault: { unlockedState: state, requireUnlockedState: () => state },
+            } as unknown as ControllerContext;
+            const common = {
+                fromAddress: owner.account.address,
+                hotkey: target,
+                amountRao: '1000000',
+                mevShield: true,
+                useRelay: separate,
+                relayAddress: separate ? relay.account.address : undefined,
+                compensateRelayFee: separate,
+                batchEntries:
+                    family === 'unstake' || family === 'swap'
+                        ? [
+                              { hotkey: target, amountRao: '1000000' },
+                              { hotkey: owner.account.address, amountRao: '2000000' },
+                          ]
+                        : undefined,
+            };
+            const result =
+                family === 'announcement'
+                    ? await estimateExecuteAnnouncementFee(ctx, {
+                          accountAddress: target,
+                          announcementId: 'ann',
+                          kind: 'execute',
+                      })
+                    : family === 'swap'
+                      ? await estimateSwapStakeFee(ctx, { ...common, originNetuid: 1, destinationNetuid: 2 })
+                      : family === 'transfer'
+                        ? await estimateTransferStakeFee(ctx, {
+                              ...common,
+                              destinationColdkey: target,
+                              originNetuid: 1,
+                              destinationNetuid: 2,
+                          })
+                        : await estimateStakeFee(ctx, { ...common, operation: family, netuid: 1 });
+            expect(owner.resolve).not.toHaveBeenCalled();
+            expect(relay.resolve).not.toHaveBeenCalled();
+            expect(chain.submitAndWatch).not.toHaveBeenCalled();
+            const previewInner = estimated.at(-1)!;
+            expect(previewInner.payload.nonce).toBe(separate ? '63' : '64');
+            expect(previewInner.payload.era).toBe('0xa300');
+            const previewOuter = estimated.at(-2)!;
+            expect(previewOuter.payload.nonce).toBe(separate ? '13' : '63');
+            expect(previewOuter.payload.era).toBe('0x2200');
+            const originalCall = chain.getSignerPayload.mock.calls[0][0];
+            const original = decodeCallRecursive(parsed, toHex(originalCall));
+            expect(original.methodName).toBe(
+                family === 'announcement'
+                    ? 'proxy_announced'
+                    : family === 'unstake' || family === 'swap'
+                      ? 'batch_all'
+                      : family === 'stake'
+                        ? 'add_stake_limit'
+                        : 'transfer_stake',
+            );
+            if (family === 'unstake' || family === 'swap') expect(original.innerCalls).toHaveLength(2);
+            const ready = vi.fn();
+            await signAndSubmitEncrypted(
+                network.rpcEndpoint,
+                owner.account.address,
+                originalCall,
+                owner.adapter,
+                network,
+                {
+                    relayAdapter: separate ? relay.adapter : undefined,
+                    relayAddress: separate ? relay.account.address : undefined,
+                    feeBatchAddress: separate ? relay.account.address : undefined,
+                    onCiphertextReady: ready,
+                },
+            );
+            const actualInner = decrypt(fromHex(ready.mock.calls[0][0]));
+            expect(result.estimatedWrapperFeeRao, `${family}/${separate}`).toBe(
+                (BigInt(signed[0].length) * 100n).toString(),
+            );
+            expect(result.estimatedFeeRao, `${family}/${separate} inner`).toBe(
+                (BigInt(actualInner.length) * 100n).toString(),
+            );
+            const decode = getExtrinsicDecoder(fromHex(metadata.hex));
+            expect(toHex(decode(actualInner).callData)).toBe(previewInner.payload.method);
+            expect(previewOuter.bytes.length).toBe(signed[0].length);
+        });
+    });
+});
+
+function legacySigner() {
+    const key = deriveDevKeyPair('Alice');
+    const account: VaultAccount = {
+        id: 'legacy',
+        address: encodeAddress(key.publicKey),
+        label: 'Legacy',
+        createdAt: '',
+        signer: { kind: 'software', mnemonic: '' },
+    };
+    const resolve = vi.fn();
+    const adapter: SignerAdapter = {
+        signerKind: 'software',
+        isHardware: false,
+        signingTimeoutMs: SOFTWARE_SIGNING_TIMEOUT_MS,
+        signPayload: async (request, network) => {
+            resolve();
+            return { signature: await signPayloadWithKey(key, request, network) };
+        },
+        signRaw: async () => {
+            throw new Error('Unexpected raw signing');
+        },
+    };
+    return { account, resolve, adapter };
+}
+
+describe('pure management canonical controller fees', () => {
+    it.each(profiles)(
+        '%s prices the actual controller proof and rejects a legacy-sized funding boundary',
+        async (profile) => {
+            const owner = await signer(profile);
+            const { estimated } = harness(owner.account.address);
+            const pure = encodeAddress(new Uint8Array(32).fill(5));
+            const state = { accounts: [owner.account], settings: { network } };
+            const ctx = {
+                requireInitialized: vi.fn(),
+                vault: { unlockedState: state, requireUnlockedState: () => state },
+            } as unknown as Parameters<typeof estimateProxyFee>[0];
+            for (const kind of ['add-pure-type', 'revoke-pure-types', 'kill-pure'] as const) {
+                const result = await estimateProxyFee(ctx, {
+                    kind,
+                    realAddress: pure,
+                    delegateAddress: owner.account.address,
+                    proxyType: 'Staking',
+                    definitions: [{ delegate: owner.account.address, proxyType: 'Staking', delay: 0 }],
+                    spawner: owner.account.address,
+                });
+                const quote = estimated.at(-1)!;
+                expect(quote.payload.address).toBe(owner.account.address);
+                expect(quote.payload.authorizationProfile).toBe(profile);
+                const final = await signExtrinsicOnly(
+                    network.rpcEndpoint,
+                    owner.account.address,
+                    fromHex(quote.payload.method),
+                    owner.adapter,
+                    network,
+                    { era: 64 },
+                );
+                expect(result.estimatedFeeRao).toBe((BigInt(final.signedBytes.length) * 100n).toString());
+                const legacyBytes = await buildFeeEstimateExtrinsic(parsed, {
+                    ...quote.payload,
+                    authorizationProfile: undefined,
+                });
+                const insufficientBalance = BigInt(legacyBytes.length + final.signedBytes.length) * 50n;
+                expect(insufficientBalance >= BigInt(legacyBytes.length) * 100n).toBe(true);
+                expect(insufficientBalance < BigInt(result.estimatedFeeRao)).toBe(true);
+            }
+        },
+    );
+});
+
+describe('external relay preview', () => {
+    it('quotes the actual service-payment batch and retains the service fee without a wallet wrapper fee', async () => {
+        const owner = await signer('mldsa65-fixed');
+        const { chain } = harness(owner.account.address);
+        const state = { accounts: [owner.account], settings: { network }, proxyRelationships: [] };
+        const ctx = {
+            requireInitialized: vi.fn(),
+            vault: { unlockedState: state, requireUnlockedState: () => state },
+        } as unknown as ControllerContext;
+        const result = await estimateStakeFee(ctx, {
+            fromAddress: owner.account.address,
+            hotkey: owner.account.address,
+            operation: 'stake',
+            netuid: 1,
+            amountRao: '1000000',
+            mevShield: true,
+            useRelay: true,
+        });
+        expect(owner.resolve).not.toHaveBeenCalled();
+        const call = chain.getSignerPayload.mock.calls[0][0];
+        const payment = chain.buildCall('Balances', 'transfer_keep_alive', [MEV_FEE_RECIPIENT, MEV_FEE_RAO]);
+        await signEncryptAndSubmitViaRelay(
+            network.rpcEndpoint,
+            owner.account.address,
+            chain.flattenBatch(call, payment, true),
+            owner.adapter,
+            network,
+        );
+        const inner = decrypt(fromHex(mocks.relay.mock.calls[0][1]));
+        expect(result.estimatedFeeRao).toBe((BigInt(inner.length) * 100n).toString());
+        expect(result.estimatedWrapperFeeRao).toBeUndefined();
+        const fees: StakingFeeContext = {
+            operation: 'stake',
+            innerFeeRao: result.estimatedFeeRao,
+            wrapperFeeRao: result.estimatedWrapperFeeRao,
+            mevShield: true,
+            relayEnabled: true,
+            relayMode: 'external',
+            compensateRelayFee: false,
+            viaProxy: false,
+            proxyDelay: 0,
+            realPaysFee: false,
+            stakingAccountAddress: owner.account.address,
+            executionSignerAddress: owner.account.address,
+        };
+        expect(computeFeeReserveAllocation(fees)[owner.account.address]).toBe(
+            BigInt(result.estimatedFeeRao) + BigInt(MEV_FEE_RAO),
+        );
+        expect(buildStakingFeeLineDescriptors(fees)).toContainEqual({
+            kind: 'external_relay',
+            amountRao: MEV_FEE_RAO,
+            paidByAddress: owner.account.address,
+        });
+    });
+});
+
+describe('proxy staking fee preview', () => {
+    it('keeps batch(proxy(call)) inside MEV and never compensates a personal relay for proxy staking', async () => {
+        const owner = await signer('mldsa65-rotating');
+        const relay = await signer('falcon512-fixed', 42, 13);
+        const { chain, signed, estimated } = harness(owner.account.address, relay.account.address);
+        const real = encodeAddress(new Uint8Array(32).fill(5));
+        const state = {
+            accounts: [owner.account, relay.account],
+            settings: { network },
+            proxyRelationships: [
+                {
+                    id: 'route',
+                    kind: 'proxy',
+                    realAddress: real,
+                    delegateAddress: owner.account.address,
+                    proxyType: 'Any',
+                    delay: 0,
+                    createdAt: '',
+                    realPaysFee: false,
+                },
+            ],
+        };
+        const ctx = {
+            requireInitialized: vi.fn(),
+            vault: { unlockedState: state, requireUnlockedState: () => state },
+        } as unknown as ControllerContext;
+        const result = await estimateStakeFee(ctx, {
+            fromAddress: owner.account.address,
+            selectedExecutionRouteId: 'route',
+            operation: 'unstake',
+            amountRao: '3000',
+            netuid: 1,
+            batchEntries: [
+                { hotkey: real, amountRao: '1000' },
+                { hotkey: relay.account.address, amountRao: '2000' },
+            ],
+            mevShield: true,
+            useRelay: true,
+            relayAddress: relay.account.address,
+            compensateRelayFee: true,
+        });
+        expect(owner.resolve).not.toHaveBeenCalled();
+        expect(relay.resolve).not.toHaveBeenCalled();
+        const innerEstimate = estimated.at(-1)!;
+        const decoded = decodeCallRecursive(parsed, innerEstimate.payload.method);
+        expect(decoded.methodName).toBe('batch_all');
+        expect(decoded.innerCalls?.map((call) => call.methodName)).toEqual(['proxy', 'proxy']);
+        expect(decoded.innerCalls?.map((call) => call.innerCalls?.[0]?.methodName)).toEqual([
+            'remove_stake_full_limit',
+            'remove_stake_full_limit',
+        ]);
+        const ready = vi.fn();
+        await signAndSubmitEncrypted(
+            network.rpcEndpoint,
+            owner.account.address,
+            chain.getSignerPayload.mock.calls[0][0],
+            owner.adapter,
+            network,
+            {
+                relayAddress: relay.account.address,
+                relayAdapter: relay.adapter,
+                onCiphertextReady: ready,
+            },
+        );
+        const actualInner = decrypt(fromHex(ready.mock.calls[0][0]));
+        expect(toHex(getExtrinsicDecoder(fromHex(metadata.hex))(actualInner).callData)).toBe(
+            innerEstimate.payload.method,
+        );
+        expect(result.estimatedFeeRao).toBe((BigInt(actualInner.length) * 100n).toString());
+        expect(result.estimatedWrapperFeeRao).toBe((BigInt(signed[0].length) * 100n).toString());
+    });
+});

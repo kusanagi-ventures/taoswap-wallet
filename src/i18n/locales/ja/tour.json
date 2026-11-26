@@ -1,0 +1,117 @@
+{
+    "common": {
+        "skip": "スキップ",
+        "start": "開始",
+        "back": "戻る",
+        "next": "次へ",
+        "done": "完了",
+        "close": "ガイドツアーを閉じる"
+    },
+    "firstLaunch": {
+        "intro": {
+            "title": "TAOApp Walletへようこそ",
+            "body": "ウォレットを設定し、署名者を接続して始めましょう"
+        },
+        "preferences": {
+            "title": "ウォレット表示を調整",
+            "body": "ここでモード、テーマ、言語を変更できます。サイドパネルは表示領域が広く、サイズ調整もしやすく、passkey や指紋での承認もよりスムーズなのでおすすめです。"
+        },
+        "create": {
+            "title": "アカウントを作成",
+            "body": "ここからこのデバイス上で新しいアカウントを生成します。リカバリーフレーズは常にあなたの管理下にあります。"
+        },
+        "import": {
+            "title": "既存アカウントをインポート",
+            "body": "リカバリーフレーズ、hex シークレット、Ledger、または別のアカウントソースがある場合に使います。"
+        },
+        "external": {
+            "title": "外部署名者を接続",
+            "body": "Ledger と Polkadot Vault を使うと、秘密鍵をウォレットに直接入力せずに署名できます。"
+        },
+        "restore": {
+            "title": "バックアップを復元",
+            "body": "以前エクスポートした TAOApp Wallet 設定を復元する場合は、ウォレットのバックアップファイルを使います。"
+        }
+    },
+    "homeFirstAccount": {
+        "controls": {
+            "title": "ウォレットの操作",
+            "body": {
+                "software": "上部の行にはネットワーク、アクティブなアカウント、Quick Controls が表示されます。アカウント切り替えや設定変更をすばやく行えます。",
+                "details": "上部の行にはネットワーク、アクティブなアカウント、Quick Controls が表示されます。アカウントのバッジから詳細と追加管理オプションを開けます。",
+                "ledger": "上部の行にはネットワーク、アクティブなアカウント、Quick Controls が表示されます。Ledger バッジからハードウェアウォレット管理用の詳細を開けます。",
+                "vault": "上部の行にはネットワーク、アクティブなアカウント、Quick Controls が表示されます。Polkadot Vault バッジからオフライン署名者の詳細を開けます。",
+                "multisig": "上部の行にはネットワーク、アクティブなアカウント、Quick Controls が表示されます。multisig バッジから署名者と threshold の詳細を開けます。",
+                "proxy": "上部の行にはネットワーク、アクティブなアカウント、Quick Controls が表示されます。proxy バッジから proxy 関係と管理を開けます。"
+            }
+        },
+        "balance": {
+            "title": "残高",
+            "body": "合計残高はここに表示されます。TAO または fiat のサフィックスをタップして表示を切り替えられます。"
+        },
+        "actions": {
+            "title": "主な操作",
+            "body": {
+                "default": "選択中のアカウントからスワップ、送信、受信、locked stake 管理を行えます。",
+                "limited": "利用できる操作はアカウント種別によって変わります。watch-only や制限付きアカウントでは受信と残高確認はできますが、署名操作は無効です。"
+            }
+        },
+        "overview": {
+            "title": "アカウント概要",
+            "body": {
+                "base": "Available TAO と Staked positions から資金と staking 画面へ直接移動できます。",
+                "withDetails": "Available TAO と Staked positions は資金と staking 画面を開きます。Account details ではこのアカウント種別の追加管理オプションを開けます。"
+            }
+        },
+        "navigation": {
+            "title": "ウォレット内を移動",
+            "body": "下部ナビゲーションで Wallet、Discover、Pending、Settings に移動できます。Pending には approvals と重要なウォレット要求が表示されます。"
+        },
+        "savant": {
+            "title": "Savant AI に質問",
+            "body": "Savant はウォレットを離れずに subnets、staking、activity、Bittensor 用語の理解を助けます。"
+        }
+    },
+    "discover": {
+        "overview": {
+            "title": "サブネットを探す",
+            "body": "サブネットの価格、アクティビティ、排出量を一か所で比較できます。"
+        }
+    },
+    "pending": {
+        "overview": {
+            "title": "保留中のアクティビティを確認",
+            "body": "遅延プロキシのアナウンスメントと、対応が必要なマルチシグ操作を追跡できます。"
+        }
+    },
+    "settings": {
+        "overview": {
+            "title": "ウォレット設定",
+            "body": "アカウント、セキュリティ、外観、ネットワーク設定、詳細設定を管理できます。"
+        },
+        "reference": {
+            "title": "ガイドツアー",
+            "body": "簡単に確認したいときは、いつでもツアーを再生できます。"
+        }
+    },
+    "reference": {
+        "title": "ガイドツアー",
+        "subtitle": "確認するウォレット画面を選択してください。",
+        "home": {
+            "label": "ウォレット",
+            "description": "残高、アカウント操作、アクション、ナビゲーションを確認します。"
+        },
+        "discover": {
+            "label": "ディスカバー",
+            "description": "サブネット検索、フィルター、市場データを確認します。"
+        },
+        "pending": {
+            "label": "保留中",
+            "description": "アナウンスメントとマルチシグ操作を確認します。"
+        },
+        "settings": {
+            "label": "設定",
+            "description": "ウォレット設定とセキュリティオプションを確認します。"
+        }
+    }
+}

@@ -1,0 +1,89 @@
+/**
+ * Unit tests for OnboardLedger navigation behaviour.
+ */
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { OnboardLedger } from '../OnboardLedger';
+import { onboardingPassword, setOnboardingPassword, startOnboarding } from '../../lib/onboardingFlow';
+import { initLanguage } from '../../../../i18n';
+import { currentScreen, screenStack } from '../../../lib/navigate';
+
+const { useLedgerFlowMock, resetFlowMock } = vi.hoisted(() => ({
+    useLedgerFlowMock: vi.fn(),
+    resetFlowMock: vi.fn(),
+}));
+
+vi.mock('../../hooks/useLedgerFlow', () => ({
+    useLedgerFlow: () => useLedgerFlowMock(),
+}));
+
+vi.mock('../../../lib/navigate', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../lib/navigate')>();
+    return {
+        ...actual,
+        replace: vi.fn(),
+    };
+});
+
+vi.mock('../../../lib/api', () => ({
+    sendMessage: vi.fn(),
+}));
+
+vi.mock('../../../lib/store', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../lib/store')>();
+    return {
+        ...actual,
+        updateState: vi.fn(),
+    };
+});
+
+beforeAll(async () => {
+    await initLanguage();
+});
+
+beforeEach(() => {
+    startOnboarding('ledger');
+    setOnboardingPassword('Abcd1234!');
+    screenStack.value = ['welcome', 'create-password', 'onboard-ledger'];
+    useLedgerFlowMock.mockReset();
+    resetFlowMock.mockReset();
+});
+
+afterEach(cleanup);
+
+describe('OnboardLedger back navigation', () => {
+    it('pops to create-password without clearing the onboarding password', () => {
+        useLedgerFlowMock.mockReturnValue({
+            capabilities: { ledgerSupported: true },
+            devices: [],
+            appOpen: false,
+            accounts: [],
+            selectedAccounts: [],
+            selectedAddresses: new Set<string>(),
+            sequentialCount: 3,
+            byIndexInput: '',
+            loading: false,
+            error: '',
+            errorCode: null,
+            accountLabels: {},
+            setByIndexInput: vi.fn(),
+            authorizeDevice: vi.fn(),
+            checkAppOpen: vi.fn(),
+            loadMoreSequential: vi.fn(),
+            loadByIndex: vi.fn(),
+            toggleSelectedAddress: vi.fn(),
+            renameAccount: vi.fn(),
+            resetFlow: resetFlowMock,
+        });
+
+        render(<OnboardLedger />);
+
+        fireEvent.click(screen.getByLabelText('Go back'));
+
+        expect(resetFlowMock).toHaveBeenCalled();
+        expect(currentScreen.value).toBe('create-password');
+        expect(screenStack.value).toEqual(['welcome', 'create-password']);
+        expect(onboardingPassword.value).toBe('Abcd1234!');
+    });
+});

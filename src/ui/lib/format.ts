@@ -1,0 +1,288 @@
+/**
+ * Popup client utilities: format.
+ */
+import type { DecodedCallInfo } from '../../shared/messages';
+
+import { formatExtrinsicIndexDecimal, isImmortalEra, raoToTaoString, truncateMiddle } from '../../shared/utils';
+import { isRaoField, isAddressField, humanizeArgName, resolveAmountUnit } from '../../shared/call-labels';
+import { debug, errDetail } from '../../shared/logger';
+import { i18n } from '../../i18n/index';
+
+export { formatExtrinsicIndexDecimal, truncateMiddle };
+
+const AMOUNT_DECIMALS = 9;
+const SMALL_PRICE_THRESHOLD = 0.0001;
+const SMALL_PRICE_SIGNIFICANT_DIGITS = 4;
+const SUBSCRIPT_DIGITS = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'] as const;
+
+/** Format a numeric amount to a fixed number of decimal places (default 9). */
+export function formatAmount(value: number, decimals: number = AMOUNT_DECIMALS): string {
+    if (value === 0) return '0';
+    return value.toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+        useGrouping: true,
+    });
+}
+
+/** Format a nullable TAO/alpha amount. Returns null for null/undefined. */
+export function formatTao(value: number | null | undefined): string | null {
+    if (value === null || value === undefined) return null;
+    return formatAmount(value);
+}
+
+/**
+ * Format a percent change with an explicit sign. Below the two-decimal floor the digits round
+ * away, so the sign is the only thing left carrying the direction: -0.005 → "-<0.01%".
+ */
+export function formatSignedPercentChange(value: number): string {
+    if (!Number.isFinite(value) || value === 0) return '0.00%';
+    const prefix = value > 0 ? '+' : '-';
+    return Math.abs(value) < 0.01 ? `${prefix}<0.01%` : `${prefix}${Math.abs(value).toFixed(2)}%`;
+}
+
+/** Magnitude tiers for abbreviated market figures: market cap, volume, TAO in pool. */
+const TAO_ABBREVIATION_TIERS = [
+    { threshold: 1_000_000_000_000, suffix: 'T' },
+    { threshold: 1_000_000_000, suffix: 'B' },
+    { threshold: 1_000_000, suffix: 'M' },
+    { threshold: 1_000, suffix: 'K' },
+] as const;
+const ABBREVIATED_FRACTION_DIGITS = 2;
+
+/**
+ * Format a market figure with a magnitude suffix. The single source for market cap, volume and
+ * TAO in pool, so the same subnet reads the same way in the list and on its own page.
+ *
+ * Below the smallest tier this defers to `formatTaoCompact`: in a wallet, rounding a small
+ * balance away is worse than carrying an extra digit.
+ */
+export function formatTaoAbbreviated(value: number): string {
+    const abs = Math.abs(value);
+    for (const { threshold, suffix } of TAO_ABBREVIATION_TIERS) {
+        if (abs >= threshold) {
+            const scaled = (value / threshold).toLocaleString('en-US', {
+                maximumFractionDigits: ABBREVIATED_FRACTION_DIGITS,
+            });
+            return `${scaled}${suffix}`;
+        }
+    }
+    return formatTaoCompact(value);
+}
+
+/** Format a TAO amount compactly: abbreviate large numbers, limit small decimals. */
+function formatTaoCompact(value: number): string {
+    if (value === 0) return '0';
+    const abs = Math.abs(value);
+    if (abs >= 1_000_000) {
+        return (value / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'M';
+    }
+    if (abs >= 1_000) {
+        return value.toLocaleString('en-US', { maximumFractionDigits: 1 });
+    }
+    if (abs >= 1) {
+        return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
+    }
+    if (abs >= 0.0001) {
+        return value.toLocaleString('en-US', { maximumFractionDigits: 6 });
+    }
+    return value.toLocaleString('en-US', { maximumFractionDigits: 9 });
+}
+
+/** Format a TAO-denominated price for compact market displays. */
+export function formatTaoPriceCompact(value: number): string {
+    if (!Number.isFinite(value)) return '0';
+    if (value === 0) return '0';
+
+    const abs = Math.abs(value);
+    if (abs < SMALL_PRICE_THRESHOLD) {
+        return formatTinyDecimal(value, SMALL_PRICE_SIGNIFICANT_DIGITS);
+    }
+
+    return formatTaoCompact(value);
+}
+
+function formatTinyDecimal(value: number, significantDigits: number): string {
+    const sign = value < 0 ? '-' : '';
+    const fixed = Math.abs(value).toFixed(18);
+    const fractional = fixed.slice(2);
+    const firstSignificantIndex = fractional.search(/[1-9]/);
+
+    if (firstSignificantIndex < 0) return '0';
+
+    const zeroCount = firstSignificantIndex;
+    const significant =
+        fractional.slice(firstSignificantIndex, firstSignificantIndex + significantDigits).replace(/0+$/, '') || '0';
+    return `${sign}0.0${toSubscriptNumber(zeroCount)}${significant}`;
+}
+
+function toSubscriptNumber(value: number): string {
+    return String(value)
+        .split('')
+        .map((digit) => SUBSCRIPT_DIGITS[Number(digit)])
+        .join('');
+}
+
+function fiatFractionDigits(currencyCode: string): number {
+    return (
+        new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: currencyCode.toUpperCase(),
+        }).resolvedOptions().maximumFractionDigits ?? 2
+    );
+}
+
+export function formatFiat(
+    tao: number | null | undefined,
+    pricePerTao: number | null | undefined,
+    currencyCode: string,
+): string | null {
+    if (tao == null || pricePerTao == null || pricePerTao === 0) return null;
+    const value = tao * pricePerTao;
+    const digits = fiatFractionDigits(currencyCode);
+    return new Intl.NumberFormat('en-US', {
+        style: 'decimal',
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+    }).format(value);
+}
+
+export function formatFiatZero(currencyCode: string): string {
+    const digits = fiatFractionDigits(currencyCode);
+    return new Intl.NumberFormat('en-US', {
+        style: 'decimal',
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+    }).format(0);
+}
+
+export function formatFiatWithSymbol(
+    tao: number | null | undefined,
+    pricePerTao: number | null | undefined,
+    currencyCode: string,
+): string | null {
+    if (tao == null || pricePerTao == null || pricePerTao === 0) return null;
+    const value = tao * pricePerTao;
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: currencyCode.toUpperCase(),
+    }).format(value);
+}
+
+export function formatFiatWithSymbolZero(currencyCode: string): string {
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: currencyCode.toUpperCase(),
+    }).format(0);
+}
+
+/** Resolve an address to a wallet account label, falling back to truncated address. */
+export function resolveAddressLabel(
+    address: string,
+    accounts: ReadonlyArray<{ address: string; label: string }>,
+    headLen = 8,
+    tailLen = 8,
+): string {
+    const acct = accounts.find((a) => a.address === address);
+    return acct?.label || truncateMiddle(address, headLen, tailLen);
+}
+
+export function timeAgo(timestamp: number): string {
+    const diff = Math.max(0, Date.now() - timestamp);
+    const seconds = Math.floor(diff / 1000);
+    if (seconds < 60) return 'just now';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    return `${hours}h ago`;
+}
+
+export function safeJson(value: unknown): string {
+    try {
+        return JSON.stringify(value, null, 2);
+    } catch (err) {
+        debug('[format]', 'stringify for safeJson failed', errDetail(err));
+        return String(value);
+    }
+}
+
+/* ── Call arg formatting ── */
+
+export const MAX_ARG_VALUE_LENGTH = 200;
+export const ARG_TRUNCATE = { head: 10, tail: 8 } as const;
+
+export interface FormattedArg {
+    label: string;
+    value: string;
+    rawValue: string;
+    kind: 'address' | 'amount' | 'plain';
+}
+
+export interface CallContext {
+    section: string;
+    method: string;
+}
+
+export function formatCallArgs(
+    args: ReadonlyArray<{ name: string; value: string }>,
+    accounts?: ReadonlyArray<{ address: string; label: string }>,
+    callContext?: CallContext,
+): FormattedArg[] {
+    const unit = callContext ? resolveAmountUnit(callContext.section, callContext.method, args) : 'TAO';
+    const result: FormattedArg[] = [];
+    for (const arg of args) {
+        if (arg.value.length > MAX_ARG_VALUE_LENGTH) continue;
+        const label = humanizeArgName(arg.name);
+        if (isAddressField(arg.name)) {
+            const displayValue = accounts
+                ? resolveAddressLabel(arg.value, accounts)
+                : truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail);
+            result.push({ label, value: displayValue, rawValue: arg.value, kind: 'address' });
+        } else if (isRaoField(arg.name) && /^\d+$/.test(arg.value)) {
+            try {
+                result.push({
+                    label,
+                    value: `${raoToTaoString(BigInt(arg.value))} ${unit}`,
+                    rawValue: arg.value,
+                    kind: 'amount',
+                });
+            } catch (err) {
+                debug('[format]', 'format decoded rao argument failed', errDetail(err));
+                result.push({
+                    label,
+                    value: truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail),
+                    rawValue: arg.value,
+                    kind: 'plain',
+                });
+            }
+        } else {
+            result.push({
+                label,
+                value: truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail),
+                rawValue: arg.value,
+                kind: 'plain',
+            });
+        }
+    }
+    return result;
+}
+
+/** Decode a Substrate era hex value into a human-readable lifetime description. */
+export function decodeEra(eraHex: string): string {
+    if (isImmortalEra(eraHex)) return i18n.t('approval:sign.detailsImmortal');
+    const raw = eraHex.startsWith('0x') ? eraHex.slice(2) : eraHex;
+    const first = parseInt(raw.slice(0, 2), 16);
+    const second = parseInt(raw.slice(2, 4), 16);
+    const encoded = first + (second << 8);
+    const period = 2 << (encoded % (1 << 4));
+    return i18n.t('approval:sign.detailsMortalEra', { blocks: period });
+}
+
+export function formatDecodedCall(info: DecodedCallInfo): Record<string, unknown> {
+    return {
+        pallet: info.section,
+        method: info.method,
+        args: Object.fromEntries(info.args.map((a) => [a.name, a.value])),
+        ...(info.innerCalls?.length ? { innerCalls: info.innerCalls.map(formatDecodedCall) } : {}),
+    };
+}

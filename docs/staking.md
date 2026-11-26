@@ -1,0 +1,230 @@
+---
+title: 'Bittensor Staking Wallet Guide'
+description: 'Stake, unstake, swap, and manage subnet positions from the wallet.'
+---
+
+# Staking
+
+Use staking when you want to buy stake, sell stake, or move stake between Bittensor subnets and validators.
+
+The wallet supports normal, proxy, pure proxy, and multisig accounts. Before you confirm, check who owns the stake and who signs the transaction.
+
+Locked stake has its own rules. See [Locked Stake](./locked-stake.md).
+
+To review stake you already own before starting an action, open [Staked Positions](./staked-positions.md).
+
+## Open staking
+
+You can open staking from:
+
+- the wallet home screen with **Buy**, **Sell**, or **Swap**;
+- a subnet or validator in [Staked Positions](./staked-positions.md);
+- a subnet page in [Discover](./discover.md).
+
+If you open staking from a subnet or position, the wallet fills in part of the form for you. You can still change the account, subnet, validator, or amount before you continue.
+
+## Choose the account first
+
+Use the account selector at the top of the staking screen.
+
+The selected account controls what the staking action means:
+
+| Account you select | What happens                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| Normal account     | The account stakes directly and signs the transaction itself.                                |
+| Proxy account      | The wallet can stake for the real account through the selected proxy relationship.           |
+| Delegate account   | If this account is a delegate for another account, the wallet can show **Act on behalf of**. |
+| Pure proxy         | The pure proxy owns the stake, but a controller account signs for it.                        |
+| Multisig           | The wallet sends you to a multisig operation instead of signing immediately.                 |
+
+If an account cannot be used for staking, the wallet marks it as unavailable and explains why. A pure proxy without an imported controller, for example, cannot sign anything by itself.
+
+## Stake with a proxy account
+
+Use a proxy when you want the stake to belong to one account, but another account signs the transaction.
+
+1. Open **Buy**, **Sell**, or **Swap**.
+2. Open the account selector.
+3. Pick the account that has the proxy relationship.
+4. If the wallet shows **Execute as proxy**, turn it on.
+5. Tap the delegate row in **Select delegate** if there is more than one option.
+6. Fill in the subnet, validator, and amount.
+7. Tap **Continue**.
+8. On the review screen, check both labels.
+9. Sign only if those two accounts are correct.
+
+**On behalf of** is the account whose stake will change. **Signing as** is the account that will sign.
+
+If the proxy has a delay, the first transaction may only announce the action. The wallet then shows the operation in [Pending Operations](./pending-operations.md) until it can be executed.
+
+## Act on behalf of another account
+
+Sometimes the account you selected is a delegate for someone else's real account. In that case the wallet can show **Act on behalf of**.
+
+Turn it on when you want the selected account to sign, but the staking change should apply to the real account.
+
+Before signing, check the review screen carefully. The wallet shows the real account separately from the signer so you do not accidentally stake for the wrong account.
+
+## Stake with a pure proxy
+
+A pure proxy has no seed phrase and cannot sign by itself. It can still own stake.
+
+To stake with a pure proxy:
+
+1. Make sure the pure proxy is imported in the wallet.
+2. Make sure at least one controller account for that pure proxy is also in the wallet.
+3. Open **Buy**, **Sell**, or **Swap**.
+4. Pick the pure proxy from the account selector.
+5. If there is more than one controller, choose the one you want to sign with.
+6. Fill in the staking form and continue.
+7. On the review screen, check that the pure proxy is the account being changed and the controller is the signer.
+
+The stake belongs to the pure proxy, not to the controller. The controller only submits the transaction.
+
+## Stake with multisig
+
+Multisig staking is not a one-click signature. It creates a multisig operation that must be approved by enough members.
+
+When you choose a multisig account in staking, the wallet can open the multisig flow for the same action. The operation type is prefilled as **Stake**, **Unstake**, or **Swap Stake**.
+
+In the multisig form:
+
+1. Pick the signing member from the accounts available in this wallet.
+2. Fill in the hotkey, subnet, amount, and any protection settings shown.
+3. If the multisig should act through a proxy or pure proxy, turn on **Execute via Proxy** and choose the proxy account.
+4. Review the fee and deposit information.
+5. Submit the first approval.
+6. Ask the other members to approve it from [Pending Operations](./pending-operations.md).
+
+If the multisig controls a pure proxy, the stake belongs to the pure proxy. The multisig only approves the action.
+
+## Buy stake
+
+Use **Buy** when you want to add stake.
+
+You choose:
+
+- account;
+- subnet;
+- validator;
+- amount;
+- slippage or limit settings when the wallet shows them;
+- proxy execution, if available for the selected account.
+
+For non-root subnets, the wallet may require price protection before you continue. This helps avoid sending a transaction with a stale or unsafe price.
+
+When the validator picker offers **Recommended Validator**, selecting it lets the wallet use its recommended eligible validator. Open the validator details if you want to choose a specific hotkey instead.
+
+## Sell or unstake
+
+Use **Sell** when you want to remove stake.
+
+You can sell from a single validator position or, when the screen offers it, from all available positions on a subnet.
+
+**Use all positions** includes eligible validator entries for the selected source. Dust positions are excluded. For a same-subnet swap, a position already using the destination validator is also excluded.
+
+If part of the position is locked, the wallet only lets you sell what is available. If the locked amount blocks the action, the screen explains the limit.
+
+## Swap stake
+
+Use **Swap** when you want to move stake from one subnet or validator to another.
+
+Choose the source position, destination subnet or validator, and amount. If the wallet warns about price protection, read that warning before continuing.
+
+## Set price protection
+
+For market-sensitive actions, open the advanced price control and choose either a slippage tolerance or a custom limit price.
+
+- **Slippage tolerance** sets the maximum price movement accepted by the transaction.
+- **Limit Price** sets the worst rate you are willing to accept.
+- **Allow Partial** permits the chain to complete the acceptable part when the full amount cannot execute within the limit.
+
+Allowing partial execution can leave some stake in the source position. Leaving it off can cause the whole action to fail if the complete amount no longer satisfies the limit.
+
+The wallet warns when a position is below the minimum stake threshold. A dust position can be blocked from Swap, and a Sell can still fail on-chain if the remaining amount does not satisfy chain rules.
+
+## Check the estimate
+
+Before confirmation, review the estimated amount you will receive, price impact, slippage or limit price, and whether partial execution is allowed. Estimates can change before the transaction reaches the network.
+
+## Review before signing
+
+The review screen is the last place to catch mistakes.
+
+Check:
+
+- account whose stake will change;
+- account that signs;
+- proxy or pure proxy option, if used;
+- subnet;
+- validator or hotkey;
+- amount;
+- estimated fee;
+- fee payer and fee payer balance;
+- fee breakdown;
+- estimated result and price impact;
+- slippage or custom limit price;
+- whether partial execution or use-all-positions is enabled;
+- delayed proxy warning, if shown;
+- multisig approval details, if shown.
+
+If something looks wrong, go back and edit the form. Do not sign until the review screen matches what you intended to do.
+
+## Sign the transaction
+
+Signing depends on the account type.
+
+Software accounts may ask for a password or passkey. Ledger and Polkadot Vault accounts ask you to confirm on the device. Proxy and pure proxy staking still needs a real signer. Multisig staking needs enough member approvals before it is complete.
+
+Keep the wallet open until the result screen appears.
+
+For Polkadot Vault, scan the transaction QR on the offline device, approve it there, then select **Scan signed QR** in the wallet. For Ledger, keep the Polkadot app open and verify the request on the hardware screen.
+
+## Complete a delayed proxy action
+
+A delayed proxy action has two chain stages:
+
+1. Review the staking action, signer, real account, proxy type, delay, and fee payer.
+2. Sign the announcement transaction.
+3. Open [Pending Operations](./pending-operations.md) and find the announced action.
+4. Wait for the block-based countdown to reach the ready state.
+5. Reopen the operation and review it again.
+6. Select the available execute action.
+7. Sign the execution transaction.
+8. Check the success or error result.
+
+The announcement does not change stake. The staking change happens only when the ready announcement is executed successfully.
+
+## MEV Shield and relay settings
+
+Staking can use settings from [Staking Settings](./settings/staking.md).
+
+Some relay options are not available when the staking action is wrapped in a proxy transaction. If the wallet disables a relay option, use the option that remains available on the screen.
+
+The confirmation screen shows whether MEV Shield and a relay are active. A personal relay has its own signer and fee requirements. Never assume the account whose stake changes is also the relay or fee payer.
+
+## Common warnings
+
+You may see warnings for:
+
+- locked stake that cannot be sold;
+- a proxy type that cannot perform this staking action;
+- a delayed proxy that must wait before execution;
+- a pure proxy with no controller in this wallet;
+- a multisig operation waiting for more approvals;
+- a Ledger or Polkadot Vault step that needs device confirmation;
+- a relay account that needs more balance;
+- an invalid validator, hotkey, or address.
+
+Read warnings before signing. They explain who can sign, who owns the stake, and when the action will actually run.
+
+## Related pages
+
+- [Discover](./discover.md)
+- [Staked Positions](./staked-positions.md)
+- [Locked Stake](./locked-stake.md)
+- [Proxy Accounts](./accounts/proxy.md)
+- [Pure Proxy Accounts](./accounts/pure-proxy.md)
+- [Multisig Accounts](./accounts/multisig.md)
+- [Staking Settings](./settings/staking.md)
+- [Pending Operations](./pending-operations.md)

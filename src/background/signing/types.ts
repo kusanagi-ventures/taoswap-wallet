@@ -1,0 +1,92 @@
+/**
+ * Shared types for the signing pipeline.
+ */
+import type {
+    NetworkConfig,
+    SignPayloadRequest,
+    SignRawRequest,
+    TxSignerKind,
+    TxOperationStatus,
+    PayloadSignResult,
+    MessageSignResult,
+} from '../../shared/types';
+
+export type TxLifecyclePhase =
+    | 'signing'
+    | 'submitting'
+    | 'ready'
+    | 'broadcast'
+    | 'in_block_unverified'
+    | 'in_block'
+    | 'signing_inner'
+    | 'encrypting'
+    | 'signing_wrapper'
+    | 'submitting_encrypted'
+    | 'verifying_inner';
+
+export interface TxLifecycleEvent {
+    submissionWindow?: TxOperationStatus['submissionWindow'];
+    phase: TxLifecyclePhase;
+    txHash?: string;
+    blockHash?: string;
+    blockNumber?: string;
+    dispatchOutcome?: 'success' | 'failure' | 'unknown';
+    innerTxHash?: string;
+    verificationContext?: { genesisHash: string; rpcEndpoint: string };
+}
+
+export interface TxSubmitStatus {
+    isInBlock?: boolean;
+    asInBlock?: { toHex: () => string };
+    isFinalized?: boolean;
+    asFinalized?: { toHex: () => string };
+    isDropped?: boolean;
+    isInvalid?: boolean;
+    isUsurped?: boolean;
+    toString?: () => string;
+}
+
+export interface TxSubmitResult {
+    txHash?: { toHex: () => string };
+    status: TxSubmitStatus;
+    dispatchError?: { toString?: () => string };
+    events?: Array<{
+        phase?: { isApplyExtrinsic?: boolean; asApplyExtrinsic?: number };
+        event: { section: string; method: string; data: Record<string, unknown> & { length: number } };
+    }>;
+}
+
+export type SignPayloadResult = PayloadSignResult;
+export type AdapterRawResult = string | MessageSignResult;
+
+export interface SignerAdapter {
+    readonly authorizationProfile?: import('../../domain/subtensor-crypto/types').CryptoProfile;
+    /** @deprecated Use `signerKind` for signer-specific logic. Kept for test-mock compat. */
+    readonly isHardware: boolean;
+    readonly signerKind: TxSignerKind;
+    readonly signingTimeoutMs: number;
+    signPayload(
+        request: SignPayloadRequest,
+        network: NetworkConfig,
+        generationOffset?: bigint,
+    ): Promise<SignPayloadResult>;
+    recheck?(): Promise<void>;
+    runExclusiveSigning?<T>(network: NetworkConfig, operation: (adapter: SignerAdapter) => Promise<T>): Promise<T>;
+    signRaw(request: SignRawRequest, network: NetworkConfig): Promise<AdapterRawResult>;
+}
+
+export class InnerDispatchError extends Error {
+    constructor(
+        message: string,
+        public readonly txHash: string,
+        public readonly events?: TxSubmitResult['events'],
+    ) {
+        super(message);
+        this.name = 'InnerDispatchError';
+    }
+}
+
+/** Normalize only legacy raw strings; preserve the complete versioned proof envelope. */
+export function publicRawSignResult(id: number | string | undefined, result: AdapterRawResult) {
+    return typeof result === 'string' ? { id, signature: result } : { ...result, id };
+}

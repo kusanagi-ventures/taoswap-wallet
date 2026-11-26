@@ -1,0 +1,18 @@
+{
+    "title": "TAOApp Wallet",
+    "subtitle": "Bittensorエコシステムのウォレット",
+    "createWallet": "新しいアカウントを作成",
+    "createDescription": "リカバリーフレーズで新しいアカウントを設定します。sr25519 または ed25519、12-24語の長さを選べます。",
+    "importWallet": "既存のアカウントをインポート",
+    "importDescription": "すでにお持ちのアカウントを戻します。リカバリーフレーズまたは hex シークレット - sr25519 / ed25519、64文字および128文字の hex キーに対応。",
+    "connectLedger": "Ledgerを接続",
+    "ledgerDescription": "Ledger 上の既存アカウントを追加します。順番に読み込むか、アカウント番号を指定できます。",
+    "connectVault": "Polkadot Vaultを接続",
+    "vaultDescription": "Polkadot Vault の QR コードをスキャンして署名者をリンクします。鍵は Vault 端末に残り、このウォレットには入力しません。",
+    "restoreBackup": "バックアップから復元",
+    "restoreDescription": "以前エクスポートしたバックアップファイルを読み込む",
+    "disclaimer": "続行すると、自分の鍵を自分で管理することに同意したことになります。",
+    "disclaimerStorage": "TAOApp Walletはシードフレーズをどのサーバーにも保存しません。",
+    "viewSidePanel": "サイドパネル",
+    "viewPopup": "Popup"
+}

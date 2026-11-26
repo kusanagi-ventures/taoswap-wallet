@@ -1,0 +1,437 @@
+/**
+ * Chain facade -- single source of truth for all chain interactions.
+ *
+ * Public API: getChainHandle(endpoint) -> Promise<ChainHandle>
+ */
+import type { SubstrateClient } from '@polkadot-api/substrate-client';
+import { withTimeout } from '../utils';
+import { RPC_TIMEOUT_MS } from '../../shared/constants';
+import { toHex, fromHex } from '@polkadot-api/utils';
+import type { MultiSignatureType } from '../../shared/codec';
+import { debug, errDetail } from '../../shared/logger';
+import { createDisposableClient, getClient, ensureTransportAlive } from './transport';
+import { fetchAndParseMetadata, parseMetadataHex, type ParsedMetadata } from './metadata';
+import {
+    buildCall as buildCallImpl,
+    buildBatchAll as buildBatchAllImpl,
+    flattenBatch as flattenBatchImpl,
+} from './call';
+import {
+    decodeCall as decodeCallImpl,
+    decodeCallFromPayload as decodeCallFromPayloadImpl,
+    decodeCallRecursive as decodeCallRecursiveImpl,
+} from './call-decoder';
+import { buildSignerPayload } from './signer-payload';
+import { assembleSignedExtrinsic as assembleSignedExtrinsicImpl } from './signed-extrinsic';
+import { getFeeEstimate as getFeeEstimateImpl, getPaymentInfo as getPaymentInfoImpl } from './fee-estimate';
+import { decodeModuleError } from './errors';
+import {
+    submitExtrinsic as submitExtrinsicImpl,
+    submitAndWatch as submitAndWatchImpl,
+    type SubmitAndWatchResult,
+} from './submit';
+import { subscribe as subscribeImpl } from './subscribe';
+import { RPC_METHODS } from './consts';
+import type {
+    ChainHandle,
+    SignerPayloadJSON,
+    SignerPayloadOpts,
+    SignerPayloadResult,
+    AssembledExtrinsic,
+    InclusionResult,
+    InclusionEvent,
+    PaymentInfo,
+    RawDecodedCall,
+} from './types';
+
+export type {
+    ChainHandle,
+    SignerPayloadJSON,
+    SignerPayloadOpts,
+    SignerPayloadResult,
+    AssembledExtrinsic,
+    InclusionResult,
+    InclusionEvent,
+    PaymentInfo,
+    RawDecodedCall,
+} from './types';
+
+export { PALLETS, CALLS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS, CONSTANTS } from './pallets';
+export { CallDecodeError } from './types';
+export { RPC_METHODS, DEFAULT_ERA_PERIOD, MEV_INNER_NONCE_OFFSET } from './consts';
+
+interface CachedHandle {
+    handle: ChainHandle;
+    endpoint: string;
+    createdAt: number;
+}
+
+const HANDLE_TTL_MS = 5 * 60 * 1_000;
+
+let cachedHandle: CachedHandle | null = null;
+let creatingPromise: Promise<ChainHandle> | null = null;
+let creatingEndpoint = '';
+
+/**
+ * Obtain a cached ChainHandle for the given endpoint.
+ * The handle is pre-initialized with parsed metadata and a DynamicBuilder.
+ * Cached per endpoint with TTL matching the transport layer.
+ */
+export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
+    if (cachedHandle && cachedHandle.endpoint === endpoint) {
+        const fresh = Date.now() - cachedHandle.createdAt < HANDLE_TTL_MS;
+        if (fresh) return cachedHandle.handle;
+        cachedHandle = null;
+    } else if (cachedHandle && cachedHandle.endpoint !== endpoint) {
+        cachedHandle = null;
+    }
+
+    if (creatingPromise && creatingEndpoint === endpoint) return creatingPromise;
+
+    creatingEndpoint = endpoint;
+    creatingPromise = (async () => {
+        try {
+            const client = await getClient(endpoint);
+            const { parsed, chainInfo } = await fetchAndParseMetadata(client);
+
+            const handle = createChainHandle(endpoint, parsed, chainInfo);
+
+            cachedHandle = { handle, endpoint, createdAt: Date.now() };
+            return handle;
+        } catch (err) {
+            debug('[chain]', 'getChainHandle failed', errDetail(err));
+            throw err;
+        } finally {
+            if (creatingEndpoint === endpoint) {
+                creatingPromise = null;
+                creatingEndpoint = '';
+            }
+        }
+    })();
+
+    return creatingPromise;
+}
+
+/** Discard the cached ChainHandle so the next getChainHandle() creates a fresh one. */
+export function invalidateChainHandle(): void {
+    cachedHandle = null;
+    creatingPromise = null;
+    creatingEndpoint = '';
+}
+
+interface ChainInfo {
+    genesisHash: string;
+    specVersion: number;
+    transactionVersion: number;
+}
+
+function createChainHandle(
+    endpoint: string,
+    parsed: ParsedMetadata,
+    info: ChainInfo,
+    connection: () => Promise<SubstrateClient> = () => getClient(endpoint),
+): ChainHandle {
+    return {
+        endpoint,
+        genesisHash: info.genesisHash,
+        specVersion: info.specVersion,
+        transactionVersion: info.transactionVersion,
+
+        getMetadataHex(): string {
+            return parsed.rawHex;
+        },
+
+        buildCall(pallet: string, method: string, args: unknown): Uint8Array {
+            return buildCallImpl(parsed, pallet, method, args);
+        },
+
+        buildBatchAll(calls: Uint8Array[]): Uint8Array {
+            return buildBatchAllImpl(parsed, calls);
+        },
+
+        flattenBatch(existingCallData: Uint8Array, extraCallData: Uint8Array, prepend?: boolean): Uint8Array {
+            return flattenBatchImpl(parsed, existingCallData, extraCallData, prepend);
+        },
+
+        getConstant(pallet: string, name: string): unknown {
+            const codec = parsed.builder.buildConstant(pallet, name);
+            const constMeta = parsed.unified.pallets
+                .find((p) => p.name === pallet)
+                ?.constants?.find((c) => c.name === name);
+            if (!constMeta) {
+                throw new Error(`Constant "${name}" not found in pallet "${pallet}"`);
+            }
+            return codec.dec(constMeta.value);
+        },
+
+        decodeCall(callDataHex: string): RawDecodedCall {
+            return decodeCallImpl(parsed, callDataHex);
+        },
+
+        decodeCallFromPayload(payload: SignerPayloadJSON): RawDecodedCall {
+            return decodeCallFromPayloadImpl(parsed, payload);
+        },
+
+        decodeCallRecursive(callDataHex: string): RawDecodedCall {
+            return decodeCallRecursiveImpl(parsed, callDataHex);
+        },
+
+        decodeModuleError(errorIndex: number, moduleIndex: number): string {
+            return decodeModuleError(parsed, moduleIndex, errorIndex);
+        },
+
+        async getSignerPayload(
+            callData: Uint8Array,
+            address: string,
+            opts?: SignerPayloadOpts,
+        ): Promise<SignerPayloadResult> {
+            const client = await connection();
+            return buildSignerPayload(
+                client,
+                parsed,
+                endpoint,
+                info.genesisHash,
+                info.specVersion,
+                info.transactionVersion,
+                callData,
+                address,
+                opts,
+            );
+        },
+
+        async assembleSignedExtrinsic(
+            payload: SignerPayloadJSON,
+            signature: Uint8Array,
+            signerPublicKey?: Uint8Array,
+            signingType?: MultiSignatureType,
+        ): Promise<AssembledExtrinsic> {
+            return assembleSignedExtrinsicImpl(parsed, payload, signature, signerPublicKey, signingType);
+        },
+
+        async getFeeEstimate(payload: SignerPayloadJSON): Promise<bigint> {
+            const client = await connection();
+            return getFeeEstimateImpl(client, parsed, payload);
+        },
+
+        async getPaymentInfo(payload: SignerPayloadJSON): Promise<PaymentInfo> {
+            const client = await connection();
+            return getPaymentInfoImpl(client, parsed, payload);
+        },
+
+        async getNonce(address: string): Promise<number> {
+            const client = await connection();
+            return client.request(RPC_METHODS.system_accountNextIndex, [address]) as Promise<number>;
+        },
+
+        async ensureAlive(): Promise<void> {
+            await ensureTransportAlive(endpoint);
+        },
+
+        async submitExtrinsic(signedTxHex: string): Promise<string> {
+            const client = await connection();
+            return submitExtrinsicImpl(client, signedTxHex);
+        },
+
+        async submitAndWatch(
+            signedTxBytes: Uint8Array,
+            onStatusUpdate?: (kind: string, value?: string) => void,
+        ): Promise<InclusionResult> {
+            const client = await connection();
+            const hex = toHex(signedTxBytes);
+            const result: SubmitAndWatchResult = await submitAndWatchImpl(client, hex, undefined, onStatusUpdate);
+            return {
+                ...result,
+                events: [],
+            };
+        },
+
+        async subscribe(method: string, params: unknown[], callback: (data: unknown) => void): Promise<() => void> {
+            const client = await connection();
+            const unsub = subscribeImpl(client, method, params, callback);
+            return unsub;
+        },
+
+        async getBlockEvents(blockHash: string): Promise<InclusionEvent[]> {
+            const client = await connection();
+            const storageEntry = parsed.builder.buildStorage('System', 'Events');
+            const storageKey = storageEntry.keys.enc();
+            const resultHex = (await client.request('state_getStorage', [storageKey, blockHash])) as string | null;
+            if (resultHex === null || resultHex === undefined) return [];
+            const decoded = storageEntry.value.dec(fromHex(resultHex)) as Array<{
+                phase: { type: string; value?: number };
+                event: { type: string; value: { type: string; value: Record<string, unknown> } };
+            }>;
+            return decoded.map((record) => ({
+                phase: {
+                    isApplyExtrinsic: record.phase.type === 'ApplyExtrinsic',
+                    asApplyExtrinsic: record.phase.type === 'ApplyExtrinsic' ? record.phase.value : undefined,
+                },
+                event: {
+                    section: record.event.type.charAt(0).toLowerCase() + record.event.type.slice(1),
+                    method: record.event.value.type,
+                    data: { ...record.event.value.value, length: Object.keys(record.event.value.value ?? {}).length },
+                },
+            }));
+        },
+
+        buildStorageKey(pallet: string, entry: string, keys?: unknown[]): string {
+            const storageEntry = parsed.builder.buildStorage(pallet, entry);
+            return keys ? storageEntry.keys.enc(...keys) : storageEntry.keys.enc();
+        },
+
+        async getStorage(pallet: string, entry: string, keys?: unknown[], blockHash?: string): Promise<unknown> {
+            const client = await connection();
+            const storageEntry = parsed.builder.buildStorage(pallet, entry);
+            const storageKey = keys ? storageEntry.keys.enc(...keys) : storageEntry.keys.enc();
+            const rpcParams: unknown[] = [storageKey];
+            if (blockHash) rpcParams.push(blockHash);
+            const resultHex = (await client.request('state_getStorage', rpcParams)) as string | null;
+            if (!resultHex || resultHex === '0x') {
+                return storageEntry.fallback;
+            }
+            return storageEntry.value.dec(fromHex(resultHex));
+        },
+
+        async batchGetStorage(pallet: string, entry: string, keysList: unknown[][]): Promise<(unknown | undefined)[]> {
+            const client = await connection();
+            const storageEntry = parsed.builder.buildStorage(pallet, entry);
+            const storageKeys = keysList.map((k) => storageEntry.keys.enc(...k));
+            const raw = (await client.request(RPC_METHODS.state_queryStorageAt, [storageKeys])) as Array<{
+                changes: [string, string | null][];
+            }> | null;
+            const changeMap = new Map<string, string | null>();
+            if (raw?.[0]?.changes) {
+                for (const [k, v] of raw[0].changes) changeMap.set(k, v);
+            }
+            return storageKeys.map((k) => {
+                const hex = changeMap.get(k);
+                if (!hex) return undefined;
+                return storageEntry.value.dec(fromHex(hex));
+            });
+        },
+
+        getPalletIndex(palletName: string): number {
+            const pallet = parsed.unified.pallets.find((p) => p.name === palletName);
+            return pallet ? pallet.index : -1;
+        },
+
+        async request(method: string, params: unknown[]): Promise<unknown> {
+            const client = await connection();
+            return client.request(method, params);
+        },
+
+        async getMetadataAtBlock(blockHash: string): Promise<string> {
+            const client = await connection();
+            return client.request(RPC_METHODS.state_getMetadata, [blockHash]) as Promise<string>;
+        },
+
+        async runtimeCall(api: string, method: string, args?: unknown[], blockHash?: string): Promise<unknown> {
+            const client = await connection();
+            const rtCall = parsed.builder.buildRuntimeCall(api, method);
+            const encodedArgs = args ? rtCall.args.enc(args) : rtCall.args.enc([]);
+            const argsHex = toHex(encodedArgs);
+            const runtimeMethod = `${api}_${method}`;
+            const rpcParams: unknown[] = [runtimeMethod, argsHex];
+            if (blockHash) rpcParams.push(blockHash);
+            const resultHex = (await client.request(RPC_METHODS.state_call, rpcParams)) as string | null;
+            if (!resultHex || resultHex === '0x') return undefined;
+            return rtCall.value.dec(fromHex(resultHex));
+        },
+
+        decodeRuntimeCallResult(api: string, method: string, hex: string): unknown {
+            try {
+                const rtCall = parsed.builder.buildRuntimeCall(api, method);
+                return rtCall.value.dec(fromHex(hex));
+            } catch (err) {
+                debug('[chain]', 'decodeRuntimeCallResult failed', errDetail(err));
+                throw err;
+            }
+        },
+
+        async getRawStorageKeys(hexPrefix: string, pageSize: number, startKey?: string): Promise<string[]> {
+            try {
+                const client = await connection();
+                const params: unknown[] = [hexPrefix, pageSize];
+                if (startKey) params.push(startKey);
+                return (await client.request(RPC_METHODS.state_getKeysPaged, params)) as string[];
+            } catch (err) {
+                debug('[chain]', 'getRawStorageKeys failed', errDetail(err));
+                throw err;
+            }
+        },
+
+        async batchDecodeStorage(pallet: string, entry: string, hexKeys: string[]): Promise<(unknown | undefined)[]> {
+            try {
+                if (hexKeys.length === 0) return [];
+                const client = await connection();
+                const storageEntry = parsed.builder.buildStorage(pallet, entry);
+                const raw = (await client.request(RPC_METHODS.state_queryStorageAt, [hexKeys])) as Array<{
+                    changes: [string, string | null][];
+                }> | null;
+                const changeMap = new Map<string, string | null>();
+                if (raw?.[0]?.changes) {
+                    for (const [k, v] of raw[0].changes) changeMap.set(k, v);
+                }
+                return hexKeys.map((k) => {
+                    const hex = changeMap.get(k);
+                    if (!hex) return undefined;
+                    return storageEntry.value.dec(fromHex(hex));
+                });
+            } catch (err) {
+                debug('[chain]', 'batchDecodeStorage failed', errDetail(err));
+                throw err;
+            }
+        },
+
+        disconnect(): void {
+            cachedHandle = null;
+        },
+    };
+}
+
+/** Bounded pinned reads reuse the existing disposable PAPI transport, never the active singleton. */
+export async function withPinnedChainHandle<T>(
+    endpoint: string,
+    genesisHash: string,
+    blockHash: string | undefined,
+    read: (chain: ChainHandle) => Promise<T>,
+): Promise<T> {
+    const client = createDisposableClient(endpoint);
+    try {
+        const { parsed, chainInfo } = await withTimeout(
+            fetchAndParseMetadata(client),
+            RPC_TIMEOUT_MS,
+            'Verification metadata',
+        );
+        if (chainInfo.genesisHash.toLowerCase() !== genesisHash.toLowerCase()) throw new Error('Network mismatch.');
+        const metadata = blockHash
+            ? parseMetadataHex(
+                  (await withTimeout(
+                      client.request(RPC_METHODS.state_getMetadata, [blockHash]),
+                      RPC_TIMEOUT_MS,
+                      'Verification metadata',
+                  )) as string,
+              )
+            : parsed;
+        const handle = createChainHandle(endpoint, metadata, chainInfo, async () => client);
+        return await withTimeout(
+            read({
+                ...handle,
+                getBlockEvents: async (hash) => {
+                    const at = parseMetadataHex(
+                        (await client.request(RPC_METHODS.state_getMetadata, [hash])) as string,
+                    );
+                    return createChainHandle(endpoint, at, chainInfo, async () => client).getBlockEvents(hash);
+                },
+            }),
+            RPC_TIMEOUT_MS,
+            'Transaction verification',
+        );
+    } finally {
+        try {
+            client.destroy();
+        } catch (error) {
+            debug('[chain]', 'verification disconnect failed', errDetail(error));
+        }
+    }
+}

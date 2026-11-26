@@ -1,0 +1,69 @@
+---
+title: 'Staking transaction routes'
+description: 'Review supported staking routes, account roles, and stake transfer semantics.'
+---
+
+# Staking Transaction Matrix
+
+This document is the implementation contract for direct staking transaction construction.
+Multisig staking is intentionally handled by the existing multisig flow.
+
+Current implementation sources:
+
+- `src/shared/staking-transaction-routes.ts`
+- `src/domain/staking-proxy-routes.ts`
+- `src/background/controller/staking.ts`
+
+## Invariants
+
+- MEV Shield is only an outer transport wrapper.
+- Never build `proxy.proxy(real, ..., mevShield.submitEncrypted(...))`.
+- Never build `proxy.proxy(real, proxyType, utility.batchAll(...))`.
+- Batch proxy staking with zero delay is `utility.batchAll([proxy.proxy(...), proxy.proxy(...)])`.
+- Batch delayed proxy staking announces each inner call and stores each pending announcement for later execution.
+- Proxy fee compensation is unavailable for direct staking through proxy or pure proxy.
+- External HTTP relay is unavailable for direct staking through proxy or pure proxy in this implementation.
+- Personal relay is available for proxy staking only without fee compensation.
+- `proxyType` comes from the selected proxy relationship and must pass route capability checks.
+- Popup staking sends `selectedExecutionRouteId`; the background controller resolves `proxyFor` from wallet proxy relationships.
+- Popup staking must not send `proxyFor`; legacy proxy staking payloads without `selectedExecutionRouteId` are rejected.
+
+## Routes
+
+| Operation             | Chain call                                        | Limit price     | Allow partial | Proxy delay 0                                        | Proxy delay > 0                                                | MEV                           | Relay                                          |
+| --------------------- | ------------------------------------------------- | --------------- | ------------- | ---------------------------------------------------- | -------------------------------------------------------------- | ----------------------------- | ---------------------------------------------- |
+| Stake root            | `addStake`                                        | No              | No            | `proxy.proxy(real, proxyType, addStake)`             | `announce` then `proxyAnnounced`                               | Yes                           | Personal only without compensation             |
+| Stake subnet          | `addStakeLimit`                                   | Yes             | Yes           | `proxy.proxy(real, proxyType, addStakeLimit)`        | `announce` then `proxyAnnounced`                               | Yes                           | Personal only without compensation             |
+| Unstake root          | `removeStake`                                     | No              | No            | `proxy.proxy(real, proxyType, removeStake)`          | `announce` then `proxyAnnounced`                               | Yes                           | Personal only without compensation             |
+| Unstake subnet        | `removeStakeLimit`                                | Yes             | Yes           | `proxy.proxy(real, proxyType, removeStakeLimit)`     | `announce` then `proxyAnnounced`                               | Yes                           | Personal only without compensation             |
+| Unstake all subnet    | `removeStakeFullLimit`                            | Yes             | No            | `proxy.proxy(real, proxyType, removeStakeFullLimit)` | `announce` then `proxyAnnounced`                               | Yes                           | Personal only without compensation             |
+| Batch unstake         | `removeStake` or `removeStakeFullLimit` per entry | Route-dependent | No            | `batchAll(proxy.proxy(...callN))`                    | `batchAll(announce(callN))`; execute each pending announcement | Yes                           | Personal only without compensation             |
+| Swap protected        | `swapStakeLimit`                                  | Yes             | Yes           | `proxy.proxy(real, proxyType, swapStakeLimit)`       | `announce` then `proxyAnnounced`                               | Yes                           | Personal only without compensation             |
+| Move stake            | `moveStake`                                       | No              | No            | `proxy.proxy(real, proxyType, moveStake)`            | `announce` then `proxyAnnounced`                               | Yes, without price protection | Personal only without compensation             |
+| Batch swap protected  | `swapStakeLimit` per entry                        | Yes             | Yes           | `batchAll(proxy.proxy(...callN))`                    | `batchAll(announce(callN))`; execute each pending announcement | Yes                           | Personal only without compensation             |
+| Batch move stake      | `moveStake` per entry                             | No              | No            | `batchAll(proxy.proxy(...callN))`                    | `batchAll(announce(callN))`; execute each pending announcement | Yes, without price protection | Personal only without compensation             |
+| Transfer same subnet  | `transferStake`                                   | No              | No            | `proxy.proxy(real, proxyType, transferStake)`        | `announce` then `proxyAnnounced`                               | No                            | No                                             |
+| Transfer cross subnet | `transferStake`                                   | Unavailable     | No            | `proxy.proxy(real, proxyType, transferStake)`        | `announce` then `proxyAnnounced`                               | Yes, without price protection | External or personal; compensation direct only |
+
+## Stake Transfer Semantics
+
+- `transferStake` transfers stake ownership to `destinationColdkey` and retains the selected hotkey.
+- The origin coldkey is the only required runtime signer. The destination coldkey does not sign or approve the call.
+- Same-subnet transfer debits and credits the exact requested alpha amount without an AMM protocol fee. Locked alpha follows the stake only when the destination account accepts locked alpha and its existing lock, if any, uses the retained hotkey.
+- Cross-subnet transfer unstakes through the source AMM, transfers the resulting TAO, and restakes through the destination AMM. Destination alpha therefore differs from requested source alpha. Locked alpha is unavailable on this route, and the call has no limit-price field.
+- Normal transaction payment is TAO-first and may fall back to alpha from the source position. A full-alpha transfer can fail if fallback fee withdrawal leaves insufficient stake for dispatch.
+- `transferStakeAndHotkey` is not a behavioral superset of `transferStake`: it has a different runtime call, event, weight, and fee. It represents a distinct atomic ownership-transfer-and-redelegation user need and is not part of the current wallet flow.
+
+## Account Roles
+
+| Role                       | Meaning                                                   |
+| -------------------------- | --------------------------------------------------------- |
+| `stakingAccountAddress`    | Account whose stake changes.                              |
+| `executionSignerAddress`   | Account that signs the direct or proxy inner transaction. |
+| `selectedExecutionRouteId` | Wallet proxy relationship id selected by the staking UI.  |
+| `proxyFor.realAddress`     | Must equal `stakingAccountAddress`.                       |
+| `proxyFor.proxyType`       | Selected relationship proxy type.                         |
+| `relayAddress`             | Optional personal relay signer for the MEV outer wrapper. |
+
+Direct staking uses the same address for `stakingAccountAddress` and `executionSignerAddress`.
+Proxy staking uses the real or pure proxy address as `stakingAccountAddress` and the delegate/controller as `executionSignerAddress`.
