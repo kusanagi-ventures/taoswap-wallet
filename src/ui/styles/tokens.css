@@ -1,7 +1,4 @@
-@import '@fontsource-variable/onest';
-@import '@fontsource-variable/jetbrains-mono';
-
-/* Tensor design tokens — canonicalized from App onboarding.zip/ext.css. */
+/* Design tokens: Taoswap's palette, type and square corners on the upstream token structure. */
 :root {
     color-scheme: dark;
 
@@ -10,25 +7,25 @@
     --popup-h: 600px;
     --app-shell-max-w: 420px;
 
-    /* One neutral surface ladder, anchored to the measured TAO.app dark scheme: its body
-       is #1c1c1c and its fills carry no hue. The wallet separates surfaces by ladder steps
+    /* One neutral surface ladder, anchored to Taoswap's dark scheme: its app ground is
+       #090909 and its fills carry no hue. The wallet separates surfaces by ladder steps
        where the web uses hairline borders. Every fill — resting, hovered, pressed — and the
        border are steps of this ladder, so interaction reads as the same material catching
        more light, never as a change of color; hue belongs to the accent, entities, and text. */
     /* Seeds: the ground and the ink. Every surface below is color-mix(ink N%, ground),
        so retuning the whole theme is editing these two values and the N-profile. */
-    --bg-0: #161616;
+    --bg-0: #090909;
     --bg-1: var(--bg-0);
-    /* Ladder profile: how much ink each elevation step carries. Fractions are chosen so
-       the resolved colors land exactly on the approved hexes (#1c1c1c page … #4b4b4b pressed). */
-    --mixp-page: 2.5751%;
-    --mixp-sheet: 5.5794%;
-    --mixp-control: 8.5837%;
-    --mixp-nested: 11.1588%;
-    --mixp-card: 13.7339%;
-    --mixp-hover: 16.5%;
-    --mixp-pressed: 19%;
-    --mixp-border: 19.3133%;
+    /* Ladder profile: how much ink each elevation step carries, from Taoswap's #090909 app ground
+       to its #3c3c3c outline, each step far enough from the next for borderless surfaces to read. */
+    --mixp-page: 0%;
+    --mixp-sheet: 3.3195%;
+    --mixp-control: 7.0539%;
+    --mixp-nested: 8.7137%;
+    --mixp-card: 11.2033%;
+    --mixp-hover: 14.9378%;
+    --mixp-pressed: 18.6722%;
+    --mixp-border: 21.1618%;
     --bg-2: color-mix(in srgb, var(--text-1) var(--mixp-sheet), var(--bg-0));
     --bg-3: color-mix(in srgb, var(--text-1) var(--mixp-control), var(--bg-0));
     --bg-4: var(--bg-3);
@@ -44,7 +41,6 @@
     --surface-pressed: color-mix(in srgb, var(--text-1) var(--mixp-pressed), var(--bg-0));
     --home-action-fill: transparent;
     --home-action-hover: var(--surface-pressed);
-    --savant-field-fill: var(--surface-card);
     --navbar-text: var(--text-3);
     --account-row-action-fill: var(--surface-card);
     --account-row-action-hover: var(--surface-hover);
@@ -76,23 +72,25 @@
     /* Text ramp. Neutral like the surfaces it sits on, and derived from the same two seeds,
        so every level keeps 4.5:1 on the lightest ground it can legally land on — including a
        selected row, which rests on the pressed fill rather than a momentary one. */
-    --mixp-text-2: 78%;
+    --mixp-text-2: 74%;
     --mixp-text-3: 66%;
-    --text-1: #ffffff;
+    --text-1: #fafafa;
     --text-2: color-mix(in srgb, var(--text-1) var(--mixp-text-2), var(--bg-0));
     --text-3: color-mix(in srgb, var(--text-1) var(--mixp-text-3), var(--bg-0));
     --text-4: rgb(241 244 248 / 0.3);
-    --text-on-accent: #1a1a1a;
-    --text-on-action: var(--text-on-accent);
+    --text-on-accent: #161514;
+    --text-on-action: #161514;
 
-    --accent: #a3befb;
-    --accent-text: #7fadfa;
+    /* Taoswap's blue is a signal, never decoration; this is its readable ink on dark (#3671fe fills). */
+    --accent: #487efe;
+    --accent-text: #6f99fe;
     /* Derived from the accent, so changing --accent alone retunes the whole family.
        Hover leans toward the theme's ink, which brightens on dark and deepens on light. */
     --accent-hover: color-mix(in srgb, var(--accent) 78%, var(--text-1));
     --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
-    --action: var(--accent);
-    --action-hover: var(--accent-text);
+    /* The house call to action is achromatic: paper on ink in dark, ink on paper in light. */
+    --action: #fafaf9;
+    --action-hover: #e8e7e5;
     --control-selection: var(--action);
     --control-selection-soft: var(--accent-soft);
     --control-selection-ink: var(--text-on-action);
@@ -160,7 +158,7 @@
 
     --info: var(--accent);
     --info-soft: var(--accent-soft);
-    --success: #10b981;
+    --success: #3ef6a6;
     --success-text: var(--success);
     --success-soft: color-mix(in srgb, var(--success) 20%, transparent);
     --caution: #facc15;
@@ -168,10 +166,10 @@
     --stake-sell-fill: #7f1d1d;
     --stake-trade-text: #ffffff;
     --warning: #f59e0b;
-    --warning-on-solid: #1a1a1a;
+    --warning-on-solid: #161514;
     --warning-text: var(--warning);
     --warning-soft: color-mix(in srgb, var(--warning) 20%, transparent);
-    --danger: #f87171;
+    --danger: #ff4957;
     --danger-text: var(--danger);
     --danger-border: color-mix(in srgb, var(--danger) 30%, transparent);
     --danger-soft: color-mix(in srgb, var(--danger) 20%, transparent);
@@ -210,7 +208,6 @@
     --control-on-knob: var(--text-on-accent);
     --qr-fg: #000000;
     --qr-bg: #ffffff;
-    --savant: var(--accent);
     --matrix-tau: var(--accent);
     --matrix-code: var(--success);
     --matrix-fade: rgb(0 0 0 / 0.08);
@@ -233,13 +230,12 @@
        whole interface in monospace made the wallet read like a printed form
        rather than a product, which is why only semantic fixed-width roles may reach for it. */
     --font-ui:
-        'Onest Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-        'Helvetica Neue', Arial, 'Noto Sans', 'Liberation Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
-        'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
+        -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+        'Noto Sans', 'Liberation Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Apple SD Gothic Neo',
+        'Malgun Gothic', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono:
-        'JetBrains Mono Variable', 'SF Mono', 'SFMono-Regular', ui-monospace, 'Cascadia Mono', 'Cascadia Code',
-        'Roboto Mono', 'JetBrains Mono', 'Liberation Mono', Consolas, 'Courier New', monospace;
+        ui-monospace, 'SF Mono', 'SFMono-Regular', Menlo, 'Cascadia Mono', 'Cascadia Code', 'Roboto Mono',
+        'Liberation Mono', Consolas, 'Courier New', monospace;
     /* Document default face, read by the reset and by the standalone windows. */
     --font: var(--font-ui);
 
@@ -248,7 +244,7 @@
        does not invent a weight. */
     /* Large display text and headings. */
     --role-display-face: var(--font-ui);
-    --role-display-weight: 300;
+    --role-display-weight: 600;
     /* Body text and descriptions. */
     --role-body-face: var(--font-ui);
     --role-body-weight: 400;
@@ -301,9 +297,8 @@
     --type-label: var(--role-medium-weight) var(--fs-xs) / var(--lh-normal) var(--role-medium-face);
     --type-address: var(--role-address-weight) var(--fs-sm) / var(--lh-normal) var(--role-address-face);
     --type-code: var(--role-code-weight) var(--fs-supporting) / var(--lh-normal) var(--role-code-face);
-    /* The page title. Sized to the height it stood at before the wallet changed typeface: Inter
-       600 at 14.06px carried a 10.22px capital, and Onest 300 at 14px carries 10.01px, while the
-       h2 it briefly used stood at 17.16px and read as a banner across a 42px header. */
+    /* The page title, at the 14px semibold Taoswap's headers use: the h2 size read as a banner
+       across a 42px header. */
     --type-page-title: var(--role-display-weight) var(--fs-sm) / var(--lh-tight) var(--role-display-face);
 
     --detail-label-width: 110px;
@@ -318,10 +313,11 @@
     --sp-8: 32px;
     --sp-12: 48px;
 
-    --r-xs: 6px;
-    --r-sm: 8px;
-    --r-md: 11px;
-    --r-lg: 12px;
+    /* Square corners, as on taoswap.org; only pills (badges, dots, toggles, handles) stay round. */
+    --r-xs: 0;
+    --r-sm: 0;
+    --r-md: 0;
+    --r-lg: 0;
     --r-pill: 9999px;
 
     --ls-normal: 0.02em;
@@ -358,7 +354,6 @@
     --approval-origin-icon-size: 38px;
     --approval-origin-details-offset-x: -7px;
     --approval-origin-meta-gap: 5px;
-    --savant-submit-size: 28px;
     --balance-hero-min-w: 120px;
     --balance-hero-tracking: -0.01em;
     --radio-control-size: 18px;
@@ -395,26 +390,26 @@
 :root[data-theme='light'] {
     color-scheme: light;
 
-    /* Mobile light-palette equivalents. */
+    /* Taoswap's light palette. */
 
-    --bg-0: #f4f3ef;
+    --bg-0: #fdfdfd;
     /* Light inverts the ladder: ink is dark, so the same mix(ink N%, ground) formula
        sinks a surface into the desk; raised paper surfaces take the white lift instead. */
     --surface-lift: #ffffff;
-    --mixp-control: 5.05%;
-    --mixp-nested: 7.6%;
-    --mixp-card: 13.1%;
-    --mixp-hover: 17%;
-    --mixp-pressed: 19%;
-    --mixp-border: 9.6%;
+    --mixp-control: 4.4248%;
+    --mixp-nested: 6.6372%;
+    --mixp-card: 11.0619%;
+    --mixp-hover: 15.0442%;
+    --mixp-pressed: 19.469%;
+    --mixp-border: 15.9292%;
     --bg-2: var(--surface-lift);
-    --bg-3: #f5f5f0;
+    --bg-3: #f3f3f3;
     --surface-page: var(--bg-1);
     --surface-raised: var(--surface-lift);
     --surface-card: color-mix(in srgb, var(--text-1) var(--mixp-card), var(--bg-0));
     --surface-control: color-mix(in srgb, var(--text-1) var(--mixp-control), var(--bg-0));
     --surface-control-nested: color-mix(in srgb, var(--text-1) var(--mixp-nested), var(--bg-0));
-    /* States stay in the warm surface family: a hovered row darkens, it does not turn blue. */
+    /* States stay in the neutral surface family: a hovered row darkens, it does not turn blue. */
     --surface-hover: color-mix(in srgb, var(--text-1) var(--mixp-hover), var(--bg-0));
     --surface-pressed: color-mix(in srgb, var(--text-1) var(--mixp-pressed), var(--bg-0));
     --home-action-fill: transparent;
@@ -442,15 +437,17 @@
     --border: color-mix(in srgb, var(--text-1) var(--mixp-border), var(--bg-0));
     --mixp-text-2: 82%;
     --mixp-text-3: 73%;
-    --text-1: #1a1a1a;
+    --text-1: #1b1b1b;
     --text-2: color-mix(in srgb, var(--text-1) var(--mixp-text-2), var(--bg-0));
     --text-3: color-mix(in srgb, var(--text-1) var(--mixp-text-3), var(--bg-0));
     --text-4: rgb(20 25 34 / 0.3);
     --text-on-accent: #ffffff;
     --text-on-action: #ffffff;
 
-    --accent: #4f7198;
-    --accent-text: #324f6e;
+    --accent: #2257e6;
+    --accent-text: #1b47bd;
+    --action: #1b1a19;
+    --action-hover: #282726;
     --section-badge-text: var(--accent-text);
 
     --multisig: #2f7d70;
@@ -477,13 +474,13 @@
     --vault-hover: #663246;
     --vault-soft: color-mix(in srgb, var(--vault) 18%, transparent);
 
-    --success: #065f46;
+    --success: #036b45;
     --success-soft: color-mix(in srgb, var(--success) 20%, transparent);
     --caution: #7c5c00;
-    --warning: #92400e;
+    --warning: #94460a;
     --warning-on-solid: #ffffff;
     --warning-soft: color-mix(in srgb, var(--warning) 20%, transparent);
-    --danger: #991b1b;
+    --danger: #b21f31;
     --danger-border: color-mix(in srgb, var(--danger) 30%, transparent);
     --danger-soft: color-mix(in srgb, var(--danger) 20%, transparent);
     --danger-ghost-bg: color-mix(in srgb, var(--danger) 10%, transparent);

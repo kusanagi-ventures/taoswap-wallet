@@ -825,20 +825,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource-variable/jetbrains-mono@npm:^5.2.8":
-  version: 5.2.8
-  resolution: "@fontsource-variable/jetbrains-mono@npm:5.2.8"
-  checksum: 10c0/574e5463b802cfdd6ec8dd16724d2fd5ee38204815729c9dca0f457a417f0a4d32e6ec4ed2dfa0e5a5de5a9b0deaeb9f3c0b49b332763ed40172de43d6b1502f
-  languageName: node
-  linkType: hard
-
-"@fontsource-variable/onest@npm:^5.3.0":
-  version: 5.3.0
-  resolution: "@fontsource-variable/onest@npm:5.3.0"
-  checksum: 10c0/4a41cc75d516510fffb8f99456c8e6e215e2c4224c0b84f89d6aec2bdaa0986ab7b243d7d86da0fb9a6986a99e70bf6e1f533611477f5ac5ef11dc74ca0d14f0
-  languageName: node
-  linkType: hard
-
 "@iconify-json/simple-icons@npm:^1.2.21":
   version: 1.2.88
   resolution: "@iconify-json/simple-icons@npm:1.2.88"
@@ -5479,8 +5465,6 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "taoswap-wallet@workspace:."
   dependencies:
-    "@fontsource-variable/jetbrains-mono": "npm:^5.2.8"
-    "@fontsource-variable/onest": "npm:^5.3.0"
     "@noble/ciphers": "npm:^2.2.0"
     "@playwright/test": "npm:^1.58.2"
     "@polkadot-api/merkleize-metadata": "npm:^1.1.29"

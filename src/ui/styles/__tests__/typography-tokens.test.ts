@@ -58,10 +58,8 @@ const filesOutsideTokens = sourceFiles('src').filter((file) => relative(root, re
 const declared = (pattern: RegExp) => [...tokensCss.matchAll(pattern)];
 
 describe('typography tokens', () => {
-    it('loads self-hosted wallet fonts before shared styles', () => {
-        expect(tokensCss).toMatch(
-            /^@import '@fontsource-variable\/onest';\n@import '@fontsource-variable\/jetbrains-mono';/,
-        );
+    it('loads no web font: the interface is set in the system stack, as on taoswap.org', () => {
+        expect(tokensCss).not.toMatch(/@import|@font-face/);
     });
 
     it('names a typeface only in the token file', () => {
@@ -99,7 +97,7 @@ describe('typography tokens', () => {
         const weights = Object.fromEntries(declared(/--role-([a-z]+)-weight: (\d+);/g).map((m) => [m[1], m[2]]));
 
         expect(weights).toEqual({
-            display: '300',
+            display: '600',
             body: '400',
             medium: '500',
             address: '400',
@@ -108,7 +106,7 @@ describe('typography tokens', () => {
         });
     });
 
-    it('keeps medium as the strongest UI emphasis role without semibold aliases', () => {
+    it('keeps medium as the strongest body emphasis role without semibold aliases', () => {
         const weights = Object.fromEntries(
             declared(/--role-([a-z]+)-weight: (\d+);/g).map((m) => [m[1], Number(m[2])]),
         );
@@ -116,7 +114,7 @@ describe('typography tokens', () => {
             /(?:role|font)-semibold/.test(read(file)),
         );
 
-        expect(Math.max(...UI_ROLES.map((role) => weights[role]))).toBe(500);
+        expect(Math.max(...['body', 'medium'].map((role) => weights[role]))).toBe(500);
         expect(productionTypographyAliases).toEqual([]);
     });
 
@@ -261,9 +259,8 @@ describe('typography tokens', () => {
         expect(globalCss).toMatch(/\.screen-header__title\s*{[^}]*font:\s*var\(--type-page-title\);/s);
     });
 
-    it('sizes the page title to the height it stood at before the typeface changed', () => {
-        // Inter 600 at 14.06px carried a 10.22px capital; Onest 300 at 14px carries 10.01px. The
-        // h2 the title briefly used stood at 17.16px and read as a banner across a 42px header.
+    it('sizes the page title at the 14px Taoswap headers use', () => {
+        // The h2 the title briefly used stood at 17.16px and read as a banner across a 42px header.
         const styles = Object.fromEntries(declared(/--type-([a-z1-3-]+): ([^;]+);/g).map((m) => [m[1], m[2]]));
 
         expect(styles['page-title']).toContain('var(--fs-sm)');

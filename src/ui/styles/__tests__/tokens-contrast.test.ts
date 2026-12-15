@@ -10,46 +10,41 @@ const css = readFileSync(resolve(process.cwd(), 'src/ui/styles/tokens.css'), 'ut
 const globalCss = readFileSync(resolve(process.cwd(), 'src/ui/styles/global.css'), 'utf8');
 const signatoryPicker = readFileSync(resolve(process.cwd(), 'src/ui/popup/components/SignatoryPicker.tsx'), 'utf8');
 
-// Mobile source for the original non-status palette mapping: ad8eff477be71c0b75db9df56efb6bedc837dcf3.
-// Light accent anchors intentionally follow the Extension's current Dusty blue palette.
-// Mobile issue #87 status source: landed origin/main squash merge d9e9ffd48b2c515c66b9c9d9dec728ccdea00040.
-// Surface, state and TEXT anchors deliberately diverge from Mobile: the Extension ladder is a
-// neutral ramp anchored to the measured TAO.app dark scheme (#1c1c1c body, hueless fills),
-// with widened lightness steps so hover/pressed/border are steps of the surface ladder rather
-// than a separate blue family. The text ramp follows the surfaces into neutral and is derived
-// from the same seeds, because the Mobile blue-grey text (#b0b8c4 / #8b95a3) dropped to 2.88:1
-// on a selected row once the ladder widened.
+// Taoswap's palette: a neutral ladder from its #090909 app ground (#fdfdfd in light) to its
+// #3c3c3c outline, each step far enough apart for borderless surfaces to read, the blue accent as
+// a signal in its readable ink (#487efe dark, #2257e6 light), an achromatic call to action, and
+// Taoswap's status colors, darkened in light only where the soft fills below need 4.5:1.
 const THEME_NON_STATUS_EXPECTED = {
     dark: {
-        'bg-0': '#161616',
-        'bg-2': '#232323',
-        'bg-3': '#2a2a2a',
-        border: '#434343',
-        'text-1': '#ffffff',
-        'text-2': 'rgb(204 204 204)',
-        'text-3': 'rgb(176 176 176)',
-        accent: '#a3befb',
-        'accent-text': '#7fadfa',
-        'accent-hover': 'rgb(183 204 252)',
-        'accent-soft': 'rgb(163 190 251 / 0.2)',
-        selection: 'rgb(163 190 251 / 0.1)',
+        'bg-0': '#090909',
+        'bg-2': '#111111',
+        'bg-3': '#1a1a1a',
+        border: '#3c3c3c',
+        'text-1': '#fafafa',
+        'text-2': 'rgb(187 187 187)',
+        'text-3': 'rgb(168 168 168)',
+        accent: '#487efe',
+        'accent-text': '#6f99fe',
+        'accent-hover': 'rgb(111 153 253)',
+        'accent-soft': 'rgb(72 126 254 / 0.2)',
+        selection: 'rgb(72 126 254 / 0.1)',
         'stake-buy-fill': '#2d6a4f',
         'stake-sell-fill': '#7f1d1d',
         overlay: 'rgb(0 0 0 / 0.5)',
     },
     light: {
-        'bg-0': '#f4f3ef',
+        'bg-0': '#fdfdfd',
         'bg-2': '#ffffff',
-        'bg-3': '#f5f5f0',
-        border: '#dfdedb',
-        'text-1': '#1a1a1a',
-        'text-2': 'rgb(65 65 64)',
-        'text-3': 'rgb(85 85 84)',
-        accent: '#4f7198',
-        'accent-text': '#324f6e',
-        'accent-hover': 'rgb(67 94 124)',
-        'accent-soft': 'rgb(79 113 152 / 0.2)',
-        selection: 'rgb(79 113 152 / 0.1)',
+        'bg-3': '#f3f3f3',
+        border: '#d9d9d9',
+        'text-1': '#1b1b1b',
+        'text-2': 'rgb(68 68 68)',
+        'text-3': 'rgb(88 88 88)',
+        accent: '#2257e6',
+        'accent-text': '#1b47bd',
+        'accent-hover': 'rgb(32 74 185)',
+        'accent-soft': 'rgb(34 87 230 / 0.2)',
+        selection: 'rgb(34 87 230 / 0.1)',
         'stake-buy-fill': '#2d7a56',
         'stake-sell-fill': '#b03030',
         overlay: 'rgb(0 0 0 / 0.4)',
@@ -58,17 +53,17 @@ const THEME_NON_STATUS_EXPECTED = {
 
 const STATUS_EXPECTED = {
     dark: {
-        success: '#10b981',
+        success: '#3ef6a6',
         caution: '#facc15',
-        danger: '#f87171',
+        danger: '#ff4957',
         warning: '#f59e0b',
-        solidForeground: '#1a1a1a',
+        solidForeground: '#161514',
     },
     light: {
-        success: '#065f46',
+        success: '#036b45',
         caution: '#7c5c00',
-        danger: '#991b1b',
-        warning: '#92400e',
+        danger: '#b21f31',
+        warning: '#94460a',
         solidForeground: '#ffffff',
     },
 } as const;
@@ -292,12 +287,12 @@ describe('theme palette contract', () => {
     it('keeps the approved Dark extension surface hierarchy distinct without passive borders', () => {
         const tokens = THEME_TOKENS.dark;
 
-        expect(formatColor(color(tokens, 'surface-page'))).toBe('rgb(28 28 28)');
-        expect(formatColor(color(tokens, 'surface-card'))).toBe('rgb(54 54 54)');
-        expect(formatColor(color(tokens, 'sheet-row'))).toBe('rgb(54 54 54)');
-        expect(formatColor(color(tokens, 'sheet-secondary'))).toBe('rgb(42 42 42)');
-        expect(formatColor(color(tokens, 'sheet-content-fill'))).toBe('rgb(54 54 54)');
-        expect(formatColor(color(tokens, 'sheet-content-inactive-text'))).toBe('rgb(204 204 204)');
+        expect(formatColor(color(tokens, 'surface-page'))).toBe('rgb(9 9 9)');
+        expect(formatColor(color(tokens, 'surface-card'))).toBe('rgb(36 36 36)');
+        expect(formatColor(color(tokens, 'sheet-row'))).toBe('rgb(36 36 36)');
+        expect(formatColor(color(tokens, 'sheet-secondary'))).toBe('rgb(26 26 26)');
+        expect(formatColor(color(tokens, 'sheet-content-fill'))).toBe('rgb(36 36 36)');
+        expect(formatColor(color(tokens, 'sheet-content-inactive-text'))).toBe('rgb(187 187 187)');
         expect(contrastOn(tokens, 'sheet-row', 'sheet-surface')).toBeGreaterThanOrEqual(1.08);
         expect(contrastOn(tokens, 'sheet-row-hover', 'sheet-surface')).toBeGreaterThanOrEqual(1.18);
         expect(contrastOn(tokens, 'sheet-secondary', 'sheet-surface')).toBeGreaterThanOrEqual(1.08);
@@ -340,7 +335,7 @@ describe('theme palette contract', () => {
         }
     });
 
-    it.each(['dark', 'light'] as const)('%s status values and alpha derivations match Mobile PR #88', (theme) => {
+    it.each(['dark', 'light'] as const)("%s status values and alpha derivations match Taoswap's palette", (theme) => {
         const tokens = THEME_TOKENS[theme];
         const expected = STATUS_EXPECTED[theme];
 
@@ -374,8 +369,8 @@ describe('theme palette contract', () => {
     );
 
     it.each([
-        ['dark', 'rgb(54 54 54)', 'rgb(204 204 204)'],
-        ['light', 'rgb(215 215 211)', 'rgb(65 65 64)'],
+        ['dark', 'rgb(36 36 36)', 'rgb(187 187 187)'],
+        ['light', 'rgb(228 228 228)', 'rgb(68 68 68)'],
         ['deep-subnet', 'rgb(36 41 49)', 'rgb(150 156 167)'],
         ['rich', 'rgb(36 41 49)', 'rgb(184 182 177)'],
     ] as const)('%s resolves the Operation Details content surface roles', (theme, fill, inactiveText) => {
@@ -671,8 +666,8 @@ describe('resolved theme contrast', () => {
     // Independent anchors for the derived hover values, computed by hand from the CSS color-mix
     // spec — so a bug in the test's own mix math cannot pass symmetrically on both sides.
     it.each([
-        ['dark', 'rgb(183 204 252)'],
-        ['light', 'rgb(67 94 124)'],
+        ['dark', 'rgb(111 153 253)'],
+        ['light', 'rgb(32 74 185)'],
         ['deep-subnet', 'rgb(51 231 255)'],
         ['rich', 'rgb(211 171 85)'],
     ] as const)('%s resolves accent-hover to its anchored value', (theme, expected) => {
@@ -680,8 +675,8 @@ describe('resolved theme contrast', () => {
     });
 
     it.each([
-        ['dark', 'rgb(60 60 60)'],
-        ['light', 'rgb(207 206 203)'],
+        ['dark', 'rgb(45 45 45)'],
+        ['light', 'rgb(219 219 219)'],
     ] as const)('resolves every %s row hover context through its theme tokens', (theme, expected) => {
         for (const token of ['control-fill-hover', 'sheet-row-hover', 'approval-row-hover']) {
             expect(formatColor(color(THEME_TOKENS[theme], token)), `--${token}`).toBe(expected);
