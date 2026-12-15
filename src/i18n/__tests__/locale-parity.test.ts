@@ -10,6 +10,7 @@ const EXTENSION_LOCALES_ROOT = join(I18N_ROOT, '..', '..', '_locales');
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 const APP_TO_EXTENSION_LOCALE: Readonly<Record<string, string>> = {
     'pt-BR': 'pt_BR',
+    zh: 'zh_CN',
 };
 
 type TranslationValue = string | number | boolean | null | TranslationObject | TranslationValue[];
