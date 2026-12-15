@@ -1,0 +1,22 @@
+Taoswap Wallet est un portefeuille non custodial pour Bittensor, dans votre navigateur, publié par Kusanagi, l'équipe derrière Taoswap (taoswap.org).
+
+Détenez du TAO, stakez dans les subnets et connectez-vous aux applications Bittensor, avec vos clés chiffrées sur votre appareil.
+
+• Explorez tous les subnets : prix en direct, capitalisations et variations sur 24 heures, lus directement sur la chaîne.
+• Stakez, déstakez et échangez de l'alpha entre subnets, avec une protection de prix et MEV Shield contre le front-running.
+• Envoyez et recevez du TAO, et suivez vos positions stakées.
+• Signature avec Ledger et Polkadot Vault, comptes en lecture seule, proxies, pure proxies et multisigs.
+• Connectez-vous aux applications Bittensor : un site ne voit que les comptes que vous partagez, et chaque signature ouvre la fenêtre du portefeuille pour votre accord.
+• Déverrouillage par passkey, verrouillage automatique, sauvegardes chiffrées et affichage en panneau latéral.
+• En français, anglais, espagnol, portugais, russe, japonais, coréen et chinois.
+
+Vos clés restent sur votre appareil
+Les phrases de récupération et les clés sont chiffrées sur votre appareil avec votre mot de passe et ne sont jamais envoyées. Kusanagi ne reçoit aucune donnée de l'extension : ni compte, ni statistiques, ni publicité.
+
+Vous venez de TAOApp Wallet ?
+Taoswap Wallet prolonge la version open source de TAOApp Wallet. Exportez la sauvegarde chiffrée (.tawb) depuis TAOApp Wallet, choisissez « Restaurer sauvegarde » dans Taoswap Wallet, et tous vos comptes reviennent.
+
+Open source
+Le code est public sous licence MIT : https://github.com/kusanagi-ventures/taoswap-wallet
+
+Support : hi@taoswap.org, ou le Discord de Taoswap : https://discord.gg/kusanagi-ventures

@@ -1,0 +1,22 @@
+{
+    "discover": {
+        "title": "Explore every **subnet**",
+        "text": "Live prices, market caps and 24 hour moves, read straight from the chain."
+    },
+    "buy": {
+        "title": "Stake in **subnets**",
+        "text": "Buy, sell and swap alpha with price protection, shielded from front-running by MEV Shield."
+    },
+    "accounts": {
+        "title": "**Ledger**, Polkadot Vault and multisig",
+        "text": "Your keys stay encrypted on your device, or never leave your hardware."
+    },
+    "connect": {
+        "title": "Connect to Bittensor **apps**",
+        "text": "A site sees only the accounts you share, and every signature waits for your approval."
+    },
+    "welcome": {
+        "title": "Open source, **non-custodial**",
+        "text": "Create a wallet, import a recovery phrase, or restore your TAOApp Wallet backup."
+    }
+}

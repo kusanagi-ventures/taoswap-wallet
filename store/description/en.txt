@@ -1,0 +1,22 @@
+Taoswap Wallet is a non-custodial browser wallet for Bittensor, published by Kusanagi, the team behind Taoswap (taoswap.org).
+
+Hold TAO, stake in subnets and connect to Bittensor apps, with your keys encrypted on your device.
+
+• Explore every subnet: live prices, market caps and 24 hour moves, read straight from the chain.
+• Stake, unstake and swap alpha between subnets, with price protection and MEV Shield against front-running.
+• Send and receive TAO, and follow your staked positions.
+• Ledger and Polkadot Vault signing, watch-only accounts, proxies, pure proxies and multisigs.
+• Connect to Bittensor apps: a site sees only the accounts you share, and every signature opens the wallet's own window for your approval.
+• Passkey unlock, auto-lock, encrypted backups, and a side panel view.
+• In English, French, Spanish, Portuguese, Russian, Japanese, Korean and Chinese.
+
+Your keys stay on your device
+Recovery phrases and keys are encrypted on your device with your password and are never sent anywhere. Kusanagi receives no data from the extension: no account, no analytics, no ads.
+
+Coming from TAOApp Wallet?
+Taoswap Wallet carries on TAOApp Wallet's open-source release. Export the encrypted backup file (.tawb) from TAOApp Wallet, choose Restore from Backup in Taoswap Wallet, and every account comes back.
+
+Open source
+The code is public under the MIT license: https://github.com/kusanagi-ventures/taoswap-wallet
+
+Support: hi@taoswap.org, or Taoswap's Discord: https://discord.gg/kusanagi-ventures

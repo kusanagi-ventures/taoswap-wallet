@@ -1,0 +1,60 @@
+# Chrome Web Store
+
+```sh
+yarn store:assets       # store/out: five 1280x800 screenshots, the 440x280 and 1400x560 promo tiles
+yarn package:chromium   # taoswap-wallet-v<version>-chrome-web-store.zip, after lint, tests and the build
+```
+
+The screenshots come from the built extension on the Opentensor Foundation's node, with a new
+wallet and live subnet data; the connection request is the testbed page served under
+polkadot.js.org, which asks to connect as polkadot.js apps does. `captions.json` holds their
+captions, a `**word**` in the accent. Every upload needs a `version` in `package.json` above the last
+one uploaded.
+
+## Store listing
+
+- Name and summary: `extName` and `extDescription` in `_locales/<locale>/messages.json`, read from the
+  package (132 characters at most).
+- Description: `description/<locale>.txt`, under each dashboard language: `en` (default) and `fr`;
+  the other languages show the English one.
+- Category: Productivity, Tools. Language: English. Homepage: `https://taoswap.org`. Support:
+  `https://github.com/kusanagi-ventures/taoswap-wallet/issues`. Mature content: no.
+- Store icon: `src/public/icons/icon-128.png`. Screenshots: `out/1-discover.png` to `out/5-welcome.png`.
+  Promo tiles: `out/small-promo-tile.png` and `out/marquee-promo-tile.png`.
+
+## Privacy practices
+
+- Single purpose: Taoswap Wallet is a Bittensor wallet: it keeps the user's keys encrypted on their
+  device, shows their TAO and staked positions, and signs the transfers and staking transactions they
+  review, including those that sites they connect ask for.
+- `storage`: Keeps the encrypted vault (recovery phrases, keys, accounts), the settings and the sites
+  the user connected on the device; the unlock state stays in session storage until the wallet locks.
+- `alarms`: Locks the wallet after the delay the user chose and runs its scheduled checks, even when
+  the popup is closed and the service worker has stopped.
+- `windows`: Opens the wallet's own window when a site asks to connect or to sign, so the user
+  reviews each request apart from the page.
+- `sidePanel`: Shows the wallet in the browser's side panel when the user chooses that view.
+- `notifications`: Tells the user when a delayed transaction is ready to execute, or when Developer
+  Mode turned itself off.
+- Host permissions: The content script gives web pages the polkadot.js extension interface
+  (`injectedWeb3`), so that a Bittensor app can ask to connect. It stays silent until a page calls
+  it, and every request opens the wallet's window, where the user chooses the accounts a site sees
+  and approves each signature. Bittensor apps live on any https domain, and localhost serves the
+  apps and nodes developers run. `taoswap.org` lets the wallet reuse an open taoswap.org tab for the
+  links the user opens, and `api.coingecko.com` provides TAO's price.
+- Remote code: No, I am not using remote code (the CSP's `script-src` is `'self'` and
+  `'wasm-unsafe-eval'` for the bundled crypto WebAssembly).
+- Data usage, ticked since the policy counts data handled on the device too:
+    - Personally identifiable information: account addresses, which the selected node receives, and
+      the account names connected sites see.
+    - Financial and payment information: balances, positions and the transactions the user signs.
+    - Authentication information: the password, recovery phrases and keys, encrypted on the device
+      and never sent.
+    - Web history: the sites the user connected, kept on the device.
+    - Website content: the messages and transactions connected sites ask the wallet to sign.
+    - The three certifications (no sale or transfer, no unrelated use, no creditworthiness).
+- Privacy policy: `https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/PRIVACY.md`.
+
+## Distribution
+
+Free, all regions, public.
