@@ -1,13 +1,14 @@
 ---
 title: 'Privacy notes'
-description: 'See what Taoswap Wallet keeps on your device and which hosts it contacts. The privacy policy is on taoswap.org.'
+description: "See what Taoswap Wallet keeps on your device and which hosts it contacts, beside the wallet's privacy policy."
 ---
 
 # Privacy notes
 
-Taoswap's privacy policy is published at [taoswap.org/privacy](https://taoswap.org/privacy). This
-page describes, in technical terms, what the extension keeps on your device and which hosts it
-contacts.
+Taoswap Wallet's privacy policy is
+[PRIVACY.md](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/PRIVACY.md) in its
+repository. This page describes, in technical terms, what the extension keeps on your device and
+which hosts it contacts.
 
 ## Local wallet data
 
@@ -69,6 +70,7 @@ The wallet's Delete Wallet action removes its local wallet data. It cannot erase
 blockchain records, another service's records, clipboard contents, or backups you exported.
 Uninstalling the extension also does not remove those external copies.
 
-For a privacy question, read the [privacy policy](https://taoswap.org/privacy) or write to
+For a privacy question, read the
+[privacy policy](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/PRIVACY.md) or write to
 [hi@taoswap.org](mailto:hi@taoswap.org). Report a vulnerability through
 [Security reporting](./security.md).

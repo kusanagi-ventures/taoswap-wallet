@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { i18n } from '../../../../i18n';
 import { screenStack } from '../../../lib/navigate';
-import { TAOSWAP_BASE_URL, TAOSWAP_PRIVACY_URL, WALLET_SOURCE_URL, STORE_REVIEW_URL } from '../../../../shared/links';
+import { TAOSWAP_BASE_URL, PRIVACY_POLICY_URL, WALLET_SOURCE_URL, STORE_REVIEW_URL } from '../../../../shared/links';
 
 vi.mock('../../../../platform/browser', () => ({
     webext: { runtime: { getURL: (path: string) => `chrome-extension://test/${path}` } },
@@ -44,7 +44,7 @@ describe('SettingsAbout', () => {
             expect(links.map((link) => link.getAttribute('href'))).toEqual([
                 TAOSWAP_BASE_URL,
                 WALLET_SOURCE_URL,
-                TAOSWAP_PRIVACY_URL,
+                PRIVACY_POLICY_URL,
             ]);
             for (const link of links) {
                 expect(link.getAttribute('target')).toBe('_blank');

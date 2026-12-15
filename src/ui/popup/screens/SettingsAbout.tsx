@@ -6,7 +6,7 @@ import { EcosystemIcon } from '../../components/EcosystemIcon';
 import { WalletAltIcon, GlobeIcon, ExternalLinkIcon, ChevronRightIcon, StarIcon } from '../../components/icons';
 import { webext } from '../../../platform/browser';
 import { APP_VERSION } from '../../../shared/constants';
-import { TAOSWAP_BASE_URL, WALLET_SOURCE_URL, TAOSWAP_PRIVACY_URL, STORE_REVIEW_URL } from '../../../shared/links';
+import { TAOSWAP_BASE_URL, WALLET_SOURCE_URL, PRIVACY_POLICY_URL, STORE_REVIEW_URL } from '../../../shared/links';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { push } from '../../lib/navigate';
 
@@ -21,7 +21,7 @@ type AboutLink = {
 const ABOUT_LINKS_RAW: AboutLink[] = [
     { href: TAOSWAP_BASE_URL, title: 'taoswap.org', subtitle: '', icon: 'globe' },
     { href: WALLET_SOURCE_URL, title: 'GitHub', subtitle: '', icon: 'wallet' },
-    { href: TAOSWAP_PRIVACY_URL, title: '', subtitle: '', icon: 'shieldCheck' },
+    { href: PRIVACY_POLICY_URL, title: '', subtitle: '', icon: 'shieldCheck' },
 ];
 
 function LinkCardIcon({ kind }: { kind: AboutLink['icon'] }) {

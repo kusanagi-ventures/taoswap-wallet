@@ -58,7 +58,8 @@ relay service.
 Change RPC endpoints through Settings → Network. Service URLs, permissions, and browser CSP
 are defined in the source and manifest; changing a service may require coordinated edits.
 See [development and hosting](docs/technical/development.md) before distributing a fork.
-The [privacy notes](docs/privacy.md) describe local data and external requests.
+The [privacy policy](PRIVACY.md) and the [privacy notes](docs/privacy.md) describe local data and
+external requests.
 
 ## Checks
 

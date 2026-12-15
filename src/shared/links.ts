@@ -5,8 +5,8 @@ import { FINNEY_GENESIS_HASH } from './constants';
 
 // --- taoswap.org ---
 export const TAOSWAP_BASE_URL = 'https://taoswap.org';
-export const TAOSWAP_PRIVACY_URL = `${TAOSWAP_BASE_URL}/privacy`;
 export const WALLET_SOURCE_URL = 'https://github.com/kusanagi-ventures/taoswap-wallet';
+export const PRIVACY_POLICY_URL = `${WALLET_SOURCE_URL}/blob/HEAD/PRIVACY.md`;
 /** The store listing's reviews page; the review prompt stays hidden while there is none. */
 export const STORE_REVIEW_URL: string | null = null;
 export const FEEDBACK_DISCORD_URL = 'https://discord.gg/kusanagi-ventures';
