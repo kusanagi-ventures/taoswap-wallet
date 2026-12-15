@@ -23,6 +23,7 @@ Current implementation sources:
 - Batch delayed proxy staking announces each inner call and stores each pending announcement for later execution.
 - Proxy fee compensation is unavailable for direct staking through proxy or pure proxy.
 - External HTTP relay is unavailable for direct staking through proxy or pure proxy in this implementation.
+- External HTTP relay also needs a relay service in `EXTERNAL_RELAY`. Taoswap Wallet ships none, so every **External** entry below applies only to a build that configures one.
 - Personal relay is available for proxy staking only without fee compensation.
 - `proxyType` comes from the selected proxy relationship and must pass route capability checks.
 - Popup staking sends `selectedExecutionRouteId`; the background controller resolves `proxyFor` from wallet proxy relationships.

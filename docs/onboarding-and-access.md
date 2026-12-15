@@ -1,6 +1,6 @@
 ---
 title: 'Onboarding and Access'
-description: 'Create, import, restore, and unlock TAOApp Wallet.'
+description: 'Create, import, restore, and unlock Taoswap Wallet.'
 ---
 
 # Onboarding and Access
@@ -49,6 +49,8 @@ Set a wallet password, scan the address QR from the offline Vault device, check 
 5. Confirm the restore warning if a wallet already exists.
 
 The backup is checked and decrypted locally.
+
+Coming from TAOApp Wallet? See [Coming from TAOApp Wallet](./settings/backup-and-restore.md#coming-from-taoapp-wallet).
 
 ## Unlock the wallet
 

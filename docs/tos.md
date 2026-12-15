@@ -1,36 +1,24 @@
 ---
-title: 'Source license and service terms'
-description: 'Distinguish the MIT-licensed source code from hosted services, independent builds, and third-party software licenses.'
+title: 'Terms of Service'
+description: "Find Taoswap's terms of service on taoswap.org and the as-is warranty of the wallet's MIT-licensed source code."
 ---
 
-# Source license and service terms
+# Terms of Service
 
-The repository's original source code is offered under the
-[MIT License](https://github.com/latent-to/wallet-tao-app-open/blob/main/LICENSE).
-The license includes its warranty disclaimer and limitation of liability. Third-party
-code, fonts, and bundled artifacts retain their own terms, listed in
-[Third-party notices](https://github.com/latent-to/wallet-tao-app-open/blob/main/THIRD_PARTY_NOTICES.md).
+Taoswap's terms of service are published at [taoswap.org/terms](https://taoswap.org/terms).
+This page does not replace them.
 
-This page does not add restrictions on copying, modifying, studying, or distributing the
-MIT-licensed source. It replaces the official deployment's service terms in this source
-copy; it does not create a service agreement with a fork's publisher.
+## Source code license
 
-## Separate services and distributions
+The wallet's source code is available under the
+[MIT License](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/LICENSE). Taoswap Wallet
+is an independent project based on TAOApp Wallet's open-source release
+([latent-to/wallet-tao-app](https://github.com/latent-to/wallet-tao-app)), also under the MIT License.
 
-Browser-store releases, independent builds, RPC endpoints, market data providers, relays,
-and hosted websites are separate services or distributions. Their operators may publish
-their own terms and privacy notices. Access to this source repository does not provide
-credentials, hosting, store accounts, support commitments, or privileged service access.
+In plain words, the license provides the software as is, without any warranty: nobody promises
+that it works, that it suits a particular purpose, or that it infringes no one's rights. Its authors
+and copyright holders are not liable for any claim, damage, or other liability that comes from the
+software or from using it. The license text is the authority; this paragraph only restates it.
 
-A fork's publisher should identify its operator, service endpoints, privacy practices,
-and support channel. Do not present an independent deployment as the official TAOApp service.
-
-## Self-custody
-
-The software is a self-custody interface. Keep recovery material and backups secure, check
-recipient and transaction details before signing, and use disposable accounts for development.
-Maintainers cannot reconstruct a lost recovery phrase or reverse a finalized chain transaction.
-
-Review the [security model](./security-model.md), [privacy notes](./privacy.md), and the
-specific services you choose to use. Source availability alone is not a guarantee of safety,
-service availability, or compatibility with every runtime or hardware device.
+Third-party code, fonts, and other assets keep their own licenses, listed in
+[Third-party notices](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/THIRD_PARTY_NOTICES.md).

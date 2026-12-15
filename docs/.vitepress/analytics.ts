@@ -1,9 +1,7 @@
 import { errDetail, error as logError } from '../../src/shared/logger';
-import { APP_LINK_PATH } from './app-link';
-import { normalizePagePath } from './seo';
 
-const CONSENT_STORAGE_KEY = 'taoapp-marketing-consent-v1';
-const SCRIPT_ID_PREFIX = 'taoapp-tracking-';
+const CONSENT_STORAGE_KEY = 'taoswap-marketing-consent-v1';
+const SCRIPT_ID_PREFIX = 'taoswap-tracking-';
 const GOOGLE_ADS_ID = import.meta.env.VITE_DOCS_GOOGLE_ADS_ID?.trim() || '';
 const X_PIXEL_ID = import.meta.env.VITE_DOCS_X_PIXEL_ID?.trim() || '';
 const X_CONVERSION_EVENT_ID = import.meta.env.VITE_DOCS_X_CONVERSION_EVENT_ID?.trim() || '';
@@ -122,11 +120,6 @@ export const trackingConfigured = trackingProviders.some((provider) => provider.
 let trackingActive = false;
 let lastTrackedPageUrl: string | null = null;
 
-/** The app link page carries a WalletConnect pairing key in its address, which must not reach a tracker. */
-function isUntrackedPage(): boolean {
-    return normalizePagePath(window.location.pathname) === APP_LINK_PATH;
-}
-
 function getPageUrl(): string {
     const pageUrl = new URL(window.location.href);
     pageUrl.hash = '';
@@ -148,7 +141,6 @@ export function getTrackingConsent(): TrackingConsent {
 export function startTracking(): void {
     if (!trackingConfigured || typeof window === 'undefined' || getTrackingConsent() !== 'granted' || trackingActive)
         return;
-    if (isUntrackedPage()) return;
 
     const pageUrl = getPageUrl();
     for (const provider of trackingProviders) {
@@ -160,7 +152,6 @@ export function startTracking(): void {
 
 export function trackPageView(): void {
     if (!trackingConfigured || typeof window === 'undefined' || getTrackingConsent() !== 'granted') return;
-    if (isUntrackedPage()) return;
     if (!trackingActive) {
         startTracking();
         return;

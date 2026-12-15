@@ -1,6 +1,6 @@
 ---
 title: 'Glossary'
-description: 'Terms used in TAOApp Wallet and Bittensor account flows.'
+description: 'Terms used in Taoswap Wallet and Bittensor account flows.'
 outline: false
 ---
 
@@ -71,7 +71,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
   </div>
   <div class="glossary-entry">
     <dt id="bittensor"><a class="glossary-term-link" href="#bittensor">Bittensor</a></dt>
-    <dd>The blockchain network TAOApp Wallet connects to for balances, staking, transfers, proxies, and multisig operations.</dd>
+    <dd>The blockchain network Taoswap Wallet connects to for balances, staking, transfers, proxies, and multisig operations.</dd>
   </div>
   <div class="glossary-entry">
     <dt id="buy"><a class="glossary-term-link" href="#buy">Buy</a></dt>
@@ -83,7 +83,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
 <dl class="glossary-section" aria-labelledby="c">
   <div class="glossary-entry">
     <dt id="coldkey"><a class="glossary-term-link" href="#coldkey">Coldkey</a></dt>
-    <dd>The account that owns TAO or stake and authorizes coldkey operations in Bittensor. In TAOApp Wallet it can be represented by a software, Ledger, Polkadot Vault, watch-only, proxy, pure proxy, or multisig setup.</dd>
+    <dd>The account that owns TAO or stake and authorizes coldkey operations in Bittensor. In Taoswap Wallet it can be represented by a software, Ledger, Polkadot Vault, watch-only, proxy, pure proxy, or multisig setup.</dd>
   </div>
   <div class="glossary-entry">
     <dt id="controller"><a class="glossary-term-link" href="#controller">Controller</a></dt>
@@ -139,7 +139,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
   </div>
   <div class="glossary-entry">
     <dt id="external-relay"><a class="glossary-term-link" href="#external-relay">External relay</a></dt>
-    <dd>A supported relay service that submits a protected staking transaction when MEV Shield and the selected network allow it.</dd>
+    <dd>A relay service that submits a protected staking transaction for a fee. Taoswap Wallet ships without one, so the option is shown but unavailable.</dd>
   </div>
 </dl>
 
@@ -223,7 +223,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
   </div>
   <div class="glossary-entry">
     <dt id="passkey"><a class="glossary-term-link" href="#passkey">Passkey</a></dt>
-    <dd>A biometric or hardware-backed unlock method based on WebAuthn. TAOApp Wallet uses it as an alternative to entering the wallet password.</dd>
+    <dd>A biometric or hardware-backed unlock method based on WebAuthn. Taoswap Wallet uses it as an alternative to entering the wallet password.</dd>
   </div>
   <div class="glossary-entry">
     <dt id="pending-operation"><a class="glossary-term-link" href="#pending-operation">Pending operation</a></dt>
@@ -347,7 +347,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
   </div>
   <div class="glossary-entry">
     <dt id="testnet"><a class="glossary-term-link" href="#testnet">Testnet</a></dt>
-    <dd>A development network where assets do not represent Finney TAO. Testnet options require Developer Mode in TAOApp Wallet.</dd>
+    <dd>A development network where assets do not represent Finney TAO. Testnet options require Developer Mode in Taoswap Wallet.</dd>
   </div>
   <div class="glossary-entry">
     <dt id="threshold"><a class="glossary-term-link" href="#threshold">Threshold</a></dt>

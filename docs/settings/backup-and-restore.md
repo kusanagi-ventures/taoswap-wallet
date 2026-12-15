@@ -1,6 +1,6 @@
 ---
 title: 'Backup and Restore'
-description: 'Create an encrypted TAOApp Wallet backup or restore the wallet from a .tawb backup file.'
+description: 'Create an encrypted Taoswap Wallet backup, restore a .tawb backup file, or bring your accounts from TAOApp Wallet.'
 ---
 
 # Backup and Restore
@@ -18,7 +18,7 @@ From Settings > Backup & Restore > Backup Wallet:
 The .tawb file contains the encrypted vault. The receiving wallet must support its
 format version and every included account type. Legacy-only exports retain format
 v1. A backup containing a new SDK software profile uses format v2; compatibility
-with older wallets or TAOApp Mobile is not implied.
+with older wallets is not implied.
 
 New software profiles export complete typed recovery data from Manage accounts >
 Export seed: the key type and either a mnemonic with its exact optional recovery
@@ -26,25 +26,25 @@ passphrase, or a 32-byte seed. Select that key type when pasting the complete ex
 into Import Account. The recovery passphrase is distinct from the wallet password;
 spaces and Unicode characters are significant. Keep the complete export together.
 
-## Transfer to TAOApp Mobile
-
-From Settings > Backup & Restore > Transfer to TAOApp Mobile:
-
-1. Choose password mode: use the wallet password or set a custom backup password
-2. Tap "Show QR Codes"
-3. On the phone, open TAOApp and tap "Transfer from extension" (when adding an account, or in More > Backup & Restore), then point the camera at the codes
-4. When the phone asks for the "Extension password", enter the password you chose in step 1
-
-For a single account, use "Only one account?" at the top of this page: it opens Manage accounts, where the account's menu has Transfer to TAOApp Mobile.
-
-New-profile account transfers also require a recipient that supports format v2 and
-the selected crypto profile. The QR frame transport is unchanged; it does not make
-an older recipient compatible with the encrypted contents.
-
-The codes carry the same encrypted backup as a .tawb file and change many times a second (under three times a second when the system asks for reduced motion); the phone takes them in any order. Anyone who sees or records them gets that encrypted backup, so do not show them in a screen share. Tap "Done" to close them.
-
-On the phone, accounts with keys bring their keys, watch-only accounts follow their address, and Ledger accounts are added for a Bluetooth Ledger (Nano X, Stax, Flex) to connect later. Ledger Nano S and Nano S Plus have no Bluetooth and are not offered; multisig and proxy accounts are not supported on the phone yet.
-
 ## Restore from a backup file
 
-The restore flow is part of [Onboarding and Access](../onboarding-and-access.md#restore-from-a-backup-file). From settings, the "Restore Wallet" option navigates to that same flow.
+The restore flow is part of [Onboarding and Access](../onboarding-and-access.md#restore-from-a-backup). From settings, the "Restore Wallet" option navigates to that same flow.
+
+## Coming from TAOApp Wallet
+
+Taoswap Wallet reads TAOApp Wallet's backup format, so it restores a `.tawb` file that TAOApp
+Wallet created. The two extensions have different extension IDs, and the browser keeps their
+data apart: nothing moves from one to the other by itself.
+
+1. In TAOApp Wallet, open Settings > Backup & Restore > Backup Wallet and create the `.tawb` file.
+2. In Taoswap Wallet, choose **Restore from Backup** on the welcome screen, or "Restore Wallet" in Settings > Backup & Restore.
+3. Select the file and enter its backup password.
+
+Restoring replaces any wallet already set up in Taoswap Wallet, including its accounts,
+permissions, and settings. To keep that wallet, add each account from its recovery phrase with
+**Add Account** > **Import Existing** instead; on a new install, **Import Existing Wallet** on the
+welcome screen imports the first one. Ledger and Polkadot Vault accounts are added again from
+their device.
+
+Keep TAOApp Wallet and its backup until every account appears in Taoswap Wallet with the
+expected balance.

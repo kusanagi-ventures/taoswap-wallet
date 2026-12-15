@@ -50,5 +50,5 @@ compatibility changes and migration requirements in the pull request.
 
 - Tests must assert intended behavior, including relevant chain rules, rather than mirror a defect.
 - Add focused automated coverage for changed behavior and update E2E tests when the user flow changes.
-- Run the checks documented in [CONTRIBUTING.md](https://github.com/latent-to/wallet-tao-app-open/blob/main/CONTRIBUTING.md). Report actual results and
+- Run the checks documented in [CONTRIBUTING.md](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/CONTRIBUTING.md). Report actual results and
   any checks that need an unavailable browser, hardware device, runtime, or service.

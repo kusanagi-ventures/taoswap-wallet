@@ -5,7 +5,7 @@ description: 'Connect Ledger accounts and confirm wallet or dApp signatures on t
 
 # Ledger Accounts
 
-Ledger keeps the private key on the hardware device. TAOApp Wallet prepares the request, and Ledger confirms and signs it.
+Ledger keeps the private key on the hardware device. Taoswap Wallet prepares the request, and Ledger confirms and signs it.
 
 ## Connect Ledger
 
@@ -33,7 +33,7 @@ The separate window belongs to the dApp approval flow. Normal wallet actions rem
 - Close another wallet or tab that may be using the device.
 - Approve a new browser device prompt if the previous permission was removed.
 
-Ledger accounts use ed25519 in TAOApp Wallet. Their seed cannot be exported from the wallet.
+Ledger accounts use ed25519 in Taoswap Wallet. Their seed cannot be exported from the wallet.
 
 ## Related pages
 

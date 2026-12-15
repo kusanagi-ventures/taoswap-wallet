@@ -1,14 +1,21 @@
 ---
-title: 'Source support'
-description: 'Find documentation, report reproducible source bugs, and keep sensitive wallet information out of public reports.'
+title: 'Support'
+description: 'Reach Taoswap for help, report reproducible bugs, and keep sensitive wallet information out of every report.'
 ---
 
-# Source support
+# Support
 
 Browse the user guides for wallet behavior and the [technical documentation](/technical)
-for implementation details. For source bugs, use the
-[repository issue tracker](https://github.com/latent-to/wallet-tao-app-open/issues).
-For a particular browser-store release, fork, RPC endpoint, or hosted service, contact its publisher.
+for implementation details. For Taoswap's other products, see [Taoswap's documentation](https://docs.taoswap.org).
+
+To reach Taoswap:
+
+- report a reproducible bug in the [issue tracker](https://github.com/kusanagi-ventures/taoswap-wallet/issues);
+- ask a question on [Discord](https://discord.gg/kusanagi-ventures);
+- write to [hi@taoswap.org](mailto:hi@taoswap.org);
+- follow [@taoswap_org on X](https://x.com/taoswap_org) for announcements.
+
+For an independent build, fork, RPC endpoint, or hosted service, contact its publisher.
 
 Include the source revision or extension version, browser and operating system, reproduction
 steps, expected behavior, and actual behavior. Redact personal data from logs and screenshots.
@@ -18,7 +25,7 @@ Report vulnerabilities privately through [Security reporting](./security.md), no
 
 ## Common questions
 
-**Can maintainers recover a password or seed phrase?**
+**Can Taoswap recover a password or seed phrase?**
 No. Recovery depends on the recovery material, hardware device, or backup you kept. Do not
 reset or delete a wallet until you understand which accounts you can restore.
 

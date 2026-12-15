@@ -1,14 +1,13 @@
 ---
-title: 'Privacy notes for the source release'
-description: 'Understand local wallet storage, external network requests, and optional analytics in independently built documentation sites.'
+title: 'Privacy notes'
+description: 'See what Taoswap Wallet keeps on your device and which hosts it contacts. The privacy policy is on taoswap.org.'
 ---
 
 # Privacy notes
 
-This page describes the behavior and configuration of this source release. It is not a
-privacy policy on behalf of every fork, browser-store build, or hosted service. The
-operator of a distributed build or website must describe its actual configuration and
-data practices. The official TAOApp website is a separate deployment.
+Taoswap's privacy policy is published at [taoswap.org/privacy](https://taoswap.org/privacy). This
+page describes, in technical terms, what the extension keeps on your device and which hosts it
+contacts.
 
 ## Local wallet data
 
@@ -25,39 +24,27 @@ The extension can copy an address or recovery secret when you explicitly choose 
 It does not automatically clear the clipboard. Clipboard contents, exported backups, and
 files you save are outside the encrypted wallet's storage boundary.
 
-## External requests
+## Hosts the extension contacts
 
-The source includes connections to external services:
+The extension contains no analytics or advertising trackers. It contacts these hosts:
 
-| Service or action                             | Information the destination can observe                                          |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| Selected Bittensor RPC endpoint               | IP address, queries, subscriptions, and submitted transaction data               |
-| CoinGecko and other configured data APIs      | IP address and the requested market or network data                              |
-| Optional transaction relay                    | IP address, request metadata, and the encrypted payload submitted to it          |
-| dApps you authorize                           | The account information and signatures permitted by the wallet's approval flow   |
-| Portfolio, explorer, or Savant links you open | The URL and query content sent to that website, plus normal browser request data |
+| Host                                                           | When                                                                                                             | What the host can observe                                                    |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| The selected Bittensor RPC node                                | Whenever the wallet reads chain data or submits a transaction                                                    | IP address, queries, subscriptions, and submitted transaction data           |
+| The archive node `archive.chain.opentensor.ai`                 | On Finney, when the selected node is not an archive node, to read subnet price history and older multisig blocks | IP address and the historical queries                                        |
+| Every node listed in [Network Settings](./settings/network.md) | Only when you select **Test latency**                                                                            | IP address and a connection test                                             |
+| CoinGecko (`api.coingecko.com`)                                | To show TAO's price and the list of supported currencies                                                         | IP address and the requested price data                                      |
+| taoswap.org                                                    | Only when you open a portfolio, transaction, or block link                                                       | The page address, which can include an account address or a transaction hash |
+| Other websites                                                 | Only when you open them, such as Polkadot.js Apps for networks other than Finney, or links a subnet publishes    | The page address and normal browser request data                             |
 
-Submitted transactions and their resulting chain state can be public. RPC or relay operators
-have their own policies; an encrypted transaction envelope does not make the connection
-anonymous. A fork can change service endpoints, permissions, or logging behavior.
+The built-in nodes are run by the Opentensor Foundation (OTF), except Archive (Kusanagi), which
+Kusanagi runs. A custom node is run by whoever operates it.
 
-The extension source does not configure the documentation site's marketing pixels inside
-the wallet. Review any distributed build before relying on its data-handling claims.
+Sites you connect see only the accounts you share with them and the signatures you approve, as
+described in [Sites and Permissions](./sites-and-permissions.md).
 
-## Documentation website measurement
-
-Analytics are disabled by default in this source release. No provider IDs means no optional
-tracker requests or consent banner. A deployer can configure its own Google Ads and X IDs
-as described in [development and hosting](./technical/development.md#documentation-hosting).
-Configured optional providers load only after the visitor allows marketing measurement.
-
-When enabled, providers may receive page URLs, titles, IP address, browser information,
-identifiers, and conversion events. The website stores the visitor's privacy choice locally.
-Use **Privacy choices** to change that choice; withdrawing consent stops future optional
-loading after reload but cannot delete data already received by a provider.
-
-Deployment operators must publish a policy for the services and identifiers they actually
-use. This repository does not supply a Google Ads account, X account, or hosting account.
+Submitted transactions and their resulting chain state can be public. A node's operator has
+its own policy, and MEV Shield's encryption does not make the connection anonymous.
 
 ## Browser and device access
 
@@ -65,12 +52,23 @@ Camera access supports QR scanning; hardware access supports Ledger; WebAuthn su
 passkey operations. Browser permission prompts and device confirmations are separate from
 wallet transaction approval. Review and revoke browser-granted permissions in your browser.
 
+## Documentation website measurement
+
+This documentation website loads no analytics by default. A deployer can configure Google Ads
+and X IDs as described in [development and hosting](./technical/development.md#documentation-hosting);
+configured providers load only after the visitor allows marketing measurement.
+
+When enabled, providers may receive page URLs, titles, IP address, browser information,
+identifiers, and conversion events. The website stores the visitor's privacy choice locally.
+Use **Privacy choices** to change that choice; withdrawing consent stops future optional
+loading after reload but cannot delete data already received by a provider.
+
 ## Deletion and questions
 
 The wallet's Delete Wallet action removes its local wallet data. It cannot erase public
 blockchain records, another service's records, clipboard contents, or backups you exported.
-Uninstalling a build also does not remove those external copies.
+Uninstalling the extension also does not remove those external copies.
 
-For a privacy question about a specific build or hosted service, contact that publisher or
-operator. For source defects, see [Support](./support.md); for vulnerabilities, use
+For a privacy question, read the [privacy policy](https://taoswap.org/privacy) or write to
+[hi@taoswap.org](mailto:hi@taoswap.org). Report a vulnerability through
 [Security reporting](./security.md).

@@ -13,7 +13,7 @@ Enable Corepack, run `yarn install --immutable`, then `yarn build:chromium`. Loa
 
 `yarn dev` watches source files. Reload the extension when changing the service worker,
 manifest, or injected provider, and reload connected dApp pages when their injected code
-needs updating. The [dApp testbed](https://github.com/latent-to/wallet-tao-app-open/blob/main/tests/e2e/extension/testbed/README.md) provides
+needs updating. The [dApp testbed](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/tests/e2e/extension/testbed/README.md) provides
 local provider requests and submission controls.
 
 The manifest, content script, inpage provider, background worker, and UI have distinct
@@ -26,7 +26,7 @@ If you replace a service, check its URL constants, host permissions, CSP, data c
 and any origin validation together. Browser-visible build values cannot hide secrets.
 
 The ordinary build uses checked-in generated crypto assets. Rebuilding them requires the
-Rust/wasm-bindgen toolchain in [crypto/README.md](https://github.com/latent-to/wallet-tao-app-open/blob/main/crypto/README.md), compatible upstream
+Rust/wasm-bindgen toolchain in [crypto/README.md](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/crypto/README.md), compatible upstream
 source, provenance updates, and parity checks. Do not treat a successful JavaScript build
 as evidence that regenerated crypto artifacts are compatible.
 
@@ -35,7 +35,7 @@ as evidence that regenerated crypto artifacts are compatible.
 `yarn lint`, `yarn test`, and `yarn build` cover TypeScript, unit/integration tests, and extension
 bundling. `yarn format:check` is read-only; `yarn c` runs formatting with writes before the
 other checks. Browser and localnet integration require the tools in the
-[E2E guide](https://github.com/latent-to/wallet-tao-app-open/blob/main/tests/e2e/extension/STRATEGY.md). Hardware signing requires device checks.
+[E2E guide](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/tests/e2e/extension/STRATEGY.md). Hardware signing requires device checks.
 
 ## Documentation hosting
 
@@ -64,12 +64,11 @@ The example Wrangler configuration uses a placeholder project name. Change it to
 project before using Cloudflare, and authenticate with your own deployment credentials.
 Do not commit account tokens or claim the official domain for a fork.
 
-The `.well-known` mobile association files are empty defaults. To support your own verified
-mobile app links, configure your domain, application identifiers, signing fingerprints,
-and associated mobile app together. The `taoapp://wc` parsing behavior remains compatible
-with the upstream mobile protocol; review deep-link behavior before changing it.
-
 ## Distributing a fork
+
+Taoswap Wallet is itself an independent project based on TAOApp Wallet's open-source release
+([latent-to/wallet-tao-app](https://github.com/latent-to/wallet-tao-app), MIT). The MIT license's
+copyright and permission notice travels with every copy.
 
 Replace the extension name, icons, publisher links, store links, and documentation origin
 as appropriate. Review manifest identity, provider metadata, host permissions, update behavior,

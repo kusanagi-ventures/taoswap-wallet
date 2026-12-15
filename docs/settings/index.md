@@ -1,6 +1,6 @@
 ---
 title: 'Settings'
-description: 'Configure TAOApp Wallet accounts, backups, security, appearance, network, staking, and developer options.'
+description: 'Configure Taoswap Wallet accounts, backups, security, appearance, network, staking, and developer options.'
 ---
 
 # Settings

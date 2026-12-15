@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outputRoot = path.join(projectRoot, 'docs/.vitepress/dist');
 /** Built pages that are not content: kept out of search results (see UNLISTED_PATHS in docs/.vitepress/seo.ts). */
-const UNLISTED_FILES = new Set(['404.html', 'wc.html']);
+const UNLISTED_FILES = new Set(['404.html']);
 
 async function findHtmlFiles(directory) {
     const entries = await readdir(directory, { withFileTypes: true });

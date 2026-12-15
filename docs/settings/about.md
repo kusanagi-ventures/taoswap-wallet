@@ -1,14 +1,14 @@
 ---
 title: 'About'
-description: 'Find the installed TAOApp Wallet version and links to the product website, documentation, and privacy policy.'
+description: 'Find the installed Taoswap Wallet version and links to taoswap.org, the source code, and the privacy policy.'
 ---
 
 # About
 
 Shows the wallet version number and three external links:
 
-- **www.tao.app** - Portfolio, subnets, analytics & Savant AI
-- **wallet.tao.app** - Extension support & documentation
-- **Privacy Policy** - How TAOApp Wallet handles your data
+- **taoswap.org**: Taoswap's website, with portfolio, subnet, and explorer pages;
+- **GitHub**: the wallet's source code and issue tracker;
+- **Privacy Policy**: how Taoswap handles your data, on taoswap.org.
 
 All links open in a new browser tab.

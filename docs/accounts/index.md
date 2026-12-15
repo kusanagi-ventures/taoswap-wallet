@@ -49,7 +49,6 @@ Open the menu on an account row to see the actions available for that account. C
 - **Rename**;
 - **Copy Address**;
 - **View on Explorer** on supported networks;
-- **Transfer to TAOApp Mobile**, on every account (the phone adds what it supports);
 - **Show in Portfolio** or **Hide from Portfolio**;
 - **Remove from Wallet**.
 

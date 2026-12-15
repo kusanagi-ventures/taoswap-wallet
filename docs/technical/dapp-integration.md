@@ -1,37 +1,37 @@
 ---
 title: 'Bittensor dApp Wallet Integration'
-description: 'Integrate a dApp with the TAOApp Wallet injected provider.'
+description: 'Integrate a dApp with the Taoswap Wallet injected provider.'
 ---
 
 # dApp integration
 
-This document is the reference for engineers building dApps that talk to TAOApp Wallet.
+This document is the reference for engineers building dApps that talk to Taoswap Wallet.
 
-The wallet injects a provider that follows the Polkadot.js extension `injectedWeb3` convention, with a few TAOApp-specific additions.
+The wallet injects a provider that follows the Polkadot.js extension `injectedWeb3` convention, with a few wallet-specific additions.
 
 ## Detection
 
-The wallet registers `window.injectedWeb3['wallet.tao.app']` and dispatches `wallet#initialized` on `window` when installation completes (`src/inpage/index.ts`).
+The wallet registers `window.injectedWeb3['taoswap-wallet']` and dispatches `wallet#initialized` on `window` when installation completes (`src/inpage/index.ts`).
 
 ```javascript
 window.addEventListener('wallet#initialized', () => {
-    const wallet = window.injectedWeb3['wallet.tao.app'];
-    console.log('TAOApp Wallet version:', wallet.version);
+    const wallet = window.injectedWeb3['taoswap-wallet'];
+    console.log('Taoswap Wallet version:', wallet.version);
 });
 
-if (window.injectedWeb3?.['wallet.tao.app']) {
+if (window.injectedWeb3?.['taoswap-wallet']) {
     // already initialized if your script loads late
 }
 ```
 
-`version` comes from `__APP_VERSION__` at build time, with a `'0.1.0'` fallback in `src/inpage/index.ts`. `name` is always `'wallet.tao.app'`.
+`version` comes from `__APP_VERSION__` at build time, with a `'0.1.0'` fallback in `src/inpage/index.ts`. `name` is always `'taoswap-wallet'`.
 
 ## Connecting
 
 Call `enable()` or `connect()` (they share the same implementation) to request access. That opens the approval window so the user can choose accounts.
 
 ```javascript
-const wallet = window.injectedWeb3['wallet.tao.app'];
+const wallet = window.injectedWeb3['taoswap-wallet'];
 const extension = await wallet.enable('My dApp Name');
 ```
 
@@ -172,7 +172,7 @@ const definitions = await extension.metadata.get(); // currently []
 const accepted = await extension.metadata.provide(definition); // currently false
 ```
 
-These methods are compatibility stubs. TAOApp Wallet does not currently accept runtime metadata through this interface.
+These methods are compatibility stubs. Taoswap Wallet does not currently accept runtime metadata through this interface.
 
 ## Approval lifecycle
 
@@ -197,7 +197,7 @@ The internal bridge envelope is not part of the public dApp contract.
 
 ## Compatibility with @polkadot/extension-dapp
 
-Standard methods (`enable`, `accounts.get`, `signPayload`, `signRaw`) behave like other `injectedWeb3` providers. TAOApp-specific additions:
+Standard methods (`enable`, `accounts.get`, `signPayload`, `signRaw`) behave like other `injectedWeb3` providers. Wallet-specific additions:
 
 - `connect()` alias for `enable()`
 - `accounts.subscribe()` polling helper

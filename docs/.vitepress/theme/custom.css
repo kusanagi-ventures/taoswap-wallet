@@ -1,7 +1,91 @@
 :root {
-    --vp-layout-max-width: 100%;
-    --vp-font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, sans-serif;
+    --ts-ground: #fdfdfd;
+    --ts-card: #f3f3f3;
+    --ts-text-1: #1b1b1b;
+    --ts-text-2: #5b5b5b;
+    --ts-outline-1: #b2b2b2;
+    --ts-outline-2: #d9d9d9;
+    --ts-accent: #2257e6;
+    --ts-cta-ground: #161514;
+    --ts-cta-ink: #fafaf9;
+    --ts-font:
+        -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue',
+        sans-serif;
+}
+
+.dark {
+    --ts-ground: #090909;
+    --ts-card: #101011;
+    --ts-raised: #272727;
+    --ts-text-1: #fafafa;
+    --ts-text-2: #bbbbbb;
+    --ts-outline-1: #595959;
+    --ts-outline-2: #3c3c3c;
+    --ts-cta-ground: #fafaf9;
+    --ts-cta-ink: #161514;
+    --ts-accent: #6f99fe;
+}
+
+:root {
+    --vp-c-bg: var(--ts-ground);
+    --vp-c-bg-alt: var(--ts-card);
+    --vp-c-bg-elv: var(--ts-ground);
+    --vp-c-bg-soft: var(--ts-card);
+    --vp-c-text-1: var(--ts-text-1);
+    --vp-c-text-2: var(--ts-text-2);
+    --vp-c-text-3: var(--ts-text-2);
+    --vp-c-border: var(--ts-outline-1);
+    --vp-c-divider: var(--ts-outline-2);
+    --vp-c-gutter: var(--ts-outline-2);
+    --vp-c-default-1: var(--ts-outline-1);
+    --vp-c-default-2: var(--ts-outline-2);
+    --vp-c-default-3: var(--ts-card);
+    --vp-c-default-soft: var(--ts-card);
+    --vp-c-brand-1: var(--ts-accent);
+    --vp-c-brand-2: var(--ts-accent);
+    --vp-c-brand-3: var(--ts-accent);
+    --vp-c-brand-soft: var(--vp-c-default-soft);
+    --vp-code-color: var(--vp-c-text-1);
+    --vp-button-brand-border: var(--ts-cta-ground);
+    --vp-button-brand-text: var(--ts-cta-ink);
+    --vp-button-brand-bg: var(--ts-cta-ground);
+    --vp-button-brand-hover-border: var(--vp-button-brand-hover-bg);
+    --vp-button-brand-hover-text: var(--ts-cta-ink);
+    --vp-button-brand-hover-bg: color-mix(in srgb, var(--ts-cta-ground) 86%, var(--ts-cta-ink));
+    --vp-button-brand-active-border: var(--vp-button-brand-hover-bg);
+    --vp-button-brand-active-text: var(--ts-cta-ink);
+    --vp-button-brand-active-bg: var(--vp-button-brand-hover-bg);
+    --vp-font-family-base: var(--ts-font);
     --vp-font-family-mono: 'SF Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+    --vp-layout-max-width: 100%;
+    --vp-nav-logo-height: 20px;
+    --docs-particle-color: var(--ts-outline-1);
+}
+
+.dark {
+    --vp-c-bg-elv: var(--ts-card);
+    --vp-c-default-3: var(--ts-raised);
+    --vp-c-default-soft: var(--ts-raised);
+}
+
+/* Taoswap draws square corners; !important also reaches the default theme's scoped component styles. */
+*,
+*::before,
+*::after {
+    border-radius: 0 !important;
+}
+
+:focus-visible {
+    outline: 2px solid var(--vp-c-brand-1);
+    outline-offset: 2px;
+}
+
+html.dark {
+    background: var(--vp-c-bg);
+}
+
+html.dark body {
+    background-color: transparent;
 }
 
 .content-container {
@@ -17,23 +101,6 @@
         padding-left: var(--vp-sidebar-width) !important;
         padding-right: 0 !important;
     }
-}
-
-:root {
-    --docs-particle-color: #94a3b8;
-}
-
-.dark {
-    --docs-particle-color: #55556a;
-    --vp-c-bg: #111114;
-}
-
-html.dark {
-    background: #111114;
-}
-
-html.dark body {
-    background-color: transparent;
 }
 
 .particle-canvas {
@@ -57,7 +124,7 @@ html.dark body {
 }
 
 .VPNavBarMenuLink {
-    color: var(--vp-c-text-3) !important;
+    color: var(--vp-c-text-2) !important;
     font-size: 15px !important;
     transition: color 0.2s !important;
 }
@@ -67,7 +134,15 @@ html.dark body {
 }
 
 .VPNavBarMenuLink.active {
-    color: var(--vp-c-text-1) !important;
+    color: var(--vp-c-brand-1) !important;
+}
+
+/* A 100% layout width turns the theme's nav container into calc(100% - 64px), insetting the
+   logo past the page content; the sidebar layout already undoes this from 960px. */
+@media (max-width: 959px) {
+    .VPNavBar .wrapper .container {
+        max-width: 100%;
+    }
 }
 
 .glossary-index {
@@ -86,7 +161,6 @@ html.dark body {
     justify-content: center;
     width: 32px;
     height: 32px;
-    border-radius: 4px;
     color: var(--vp-c-text-2);
     font-size: 13px;
     font-weight: 650;
@@ -116,7 +190,7 @@ html.dark body {
     margin: 36px 0 0;
     padding: 0 0 8px;
     border-bottom: 1px solid var(--vp-c-divider);
-    color: var(--vp-c-brand-1);
+    color: var(--vp-c-text-2);
     font-size: 13px;
     font-weight: 700;
     line-height: 1.4;
@@ -154,7 +228,7 @@ html.dark body {
     scroll-margin-top: 96px;
 }
 
-.glossary-term-link {
+.vp-doc .glossary-term-link {
     display: inline-flex;
     align-items: baseline;
     gap: 6px;
@@ -175,7 +249,6 @@ html.dark body {
 }
 
 .glossary-term-link:focus-visible {
-    border-radius: 2px;
     outline: 2px solid var(--vp-c-brand-1);
     outline-offset: 3px;
 }
@@ -210,118 +283,5 @@ html.dark body {
 
     .glossary-term-link::before {
         opacity: 0.45;
-    }
-}
-
-/* Brand lockup: TaoApp logo + "Wallet" badge (navbar; the footer is logo only) */
-:root {
-    --vp-nav-logo-height: 28px;
-    /* Gap between logo and badge. Steps with the logo so the lockup keeps the
-       same optical rhythm as it shrinks. */
-    --brand-lockup-gap: 8px;
-    /* Periwinkle, matched to the logo's own wordmark (#c0d3fe). #c7cffd itself
-       scores 1.52:1 on white, so light mode uses the same hue pulled down to
-       #5965a6 (5.47:1). Dark is the only theme in use today. */
-    --brand-badge-ink: #5965a6;
-    --brand-badge-fill: rgba(89, 101, 166, 0.12);
-}
-
-.dark {
-    --brand-badge-ink: #c7cffd;
-    --brand-badge-fill: rgba(199, 207, 253, 0.16);
-}
-
-.brand-badge {
-    display: inline-flex;
-    align-items: center;
-    height: 19px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--brand-badge-fill);
-    color: var(--brand-badge-ink);
-    font-size: 10.5px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    /* The logo's wordmark occupies y 119-433 of a 465-tall viewBox (the square
-       mark sets the full height), so its optical centre sits ~2px below the
-       image box centre that flexbox aligns to. Nudge the badge to match. */
-    transform: translateY(2px);
-}
-
-/* The navbar title has no flex-shrink below 960px, so the lockup could crowd the
-   search button and hamburger. Let the row shrink, but never the lockup itself. */
-.VPNavBarTitle .title {
-    min-width: 0;
-}
-
-.VPNavBarTitle .logo,
-.brand-badge {
-    flex: none;
-}
-
-/* The logo carries width/height attributes (for CLS), which act as a
-   presentational hint of width: 127px. The theme only sets `height`, so the box
-   stayed 127px wide while the SVG drew at height x ratio and centred inside it,
-   padding the lockup with dead space. width: auto restores ratio sizing; the
-   attributes still supply the ratio, so nothing shifts on load.
-   margin-right takes over the theme's fixed 8px so the gap is set in one place. */
-.VPNavBar .VPNavBarTitle .logo {
-    width: auto;
-    margin-right: var(--brand-lockup-gap);
-}
-
-/* This theme sets --vp-layout-max-width to 100%, which turns VitePress' nav
-   container rule into `max-width: calc(100% - 64px)` with `margin: 0 auto`.
-   That centres the bar and adds a 32px gutter on top of the wrapper's own
-   padding, so the logo sat 56px from the edge while page content sat at 24px.
-   Above 960px the sidebar layout already overrides this; below it we do.
-   Selector is three classes deep to outrank the theme's scoped rule regardless
-   of stylesheet order. */
-@media (max-width: 959px) {
-    .VPNavBar .wrapper .container {
-        max-width: 100%;
-    }
-
-    :root {
-        --brand-lockup-gap: 6px;
-    }
-}
-
-@media (max-width: 767px) {
-    :root {
-        /* Back to the VitePress default height; 28px is a desktop proportion. */
-        --vp-nav-logo-height: 24px;
-        --brand-lockup-gap: 5px;
-    }
-
-    .brand-badge {
-        height: 17px;
-        padding: 0 6px;
-        font-size: 9.5px;
-    }
-}
-
-/* Mobile L and narrower: smallest lockup, and half the wrapper's usual 24px
-   inset so the logo sits close to the edge without touching it. 480px rather
-   than 425px so the 428/430px Pro Max widths are included. Selectors are three
-   classes deep to outrank the theme's scoped rules whatever the bundle order. */
-@media (max-width: 480px) {
-    :root {
-        --vp-nav-logo-height: 22px;
-        --brand-lockup-gap: 4px;
-    }
-
-    .VPNav .VPNavBar .wrapper {
-        padding-left: 12px;
-    }
-
-    .brand-badge {
-        height: 16px;
-        padding: 0 5px;
-        font-size: 9px;
     }
 }

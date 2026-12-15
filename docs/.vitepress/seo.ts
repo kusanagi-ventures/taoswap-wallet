@@ -1,7 +1,6 @@
 import type { HeadConfig } from 'vitepress';
-import { APP_LINK_PATH } from './app-link';
 
-export const SITE_NAME = 'TAOApp Wallet';
+export const SITE_NAME = 'Taoswap Wallet';
 /** Set the origin you own when publishing; clones must not advertise the upstream domain. */
 export function resolveSiteOrigin(value?: string): string {
     const origin = value?.trim() || 'https://wallet.example.invalid';
@@ -21,14 +20,14 @@ export function resolveSiteOrigin(value?: string): string {
 
 export const SITE_ORIGIN = resolveSiteOrigin(typeof process === 'undefined' ? undefined : process.env.DOCS_SITE_ORIGIN);
 export const SITE_DESCRIPTION =
-    'Manage TAO, stake across Bittensor subnets, connect Ledger or Polkadot Vault, and review dApp requests with TAOApp Wallet.';
-export const SOCIAL_IMAGE = `${SITE_ORIGIN}/taoapp-wallet-social-preview.jpg`;
+    'Manage TAO, stake across Bittensor subnets, connect Ledger or Polkadot Vault, and review dApp requests with Taoswap Wallet.';
+export const SOCIAL_IMAGE = `${SITE_ORIGIN}/taoswap-wallet-social-preview.jpg`;
 
 const NOT_FOUND_PATH = '/404';
 /** Pages that are not content: kept out of search results and the sitemap. */
-const UNLISTED_PATHS: ReadonlySet<string> = new Set([NOT_FOUND_PATH, APP_LINK_PATH]);
+const UNLISTED_PATHS: ReadonlySet<string> = new Set([NOT_FOUND_PATH]);
 const TITLE_SEPARATOR = ` | ${SITE_NAME}`;
-const SOCIAL_IMAGE_ALT = 'TAOApp Wallet, the Bittensor wallet in your browser';
+const SOCIAL_IMAGE_ALT = 'Taoswap Wallet, the Bittensor wallet in your browser';
 
 export interface SeoHeadContext {
     readonly description: string;

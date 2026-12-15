@@ -20,11 +20,11 @@ const PUBLIC_PAGES = [
     'technical/dapp-integration.md',
     '404.md',
 ] as const;
-const EXPECTED_SITE_NAME = 'TAOApp Wallet';
+const EXPECTED_SITE_NAME = 'Taoswap Wallet';
 const EXPECTED_SITE_ORIGIN = 'https://wallet.example.invalid';
 const EXPECTED_SITE_DESCRIPTION =
-    'Manage TAO, stake across Bittensor subnets, connect Ledger or Polkadot Vault, and review dApp requests with TAOApp Wallet.';
-const EXPECTED_SOCIAL_IMAGE = 'https://wallet.example.invalid/taoapp-wallet-social-preview.jpg';
+    'Manage TAO, stake across Bittensor subnets, connect Ledger or Polkadot Vault, and review dApp requests with Taoswap Wallet.';
+const EXPECTED_SOCIAL_IMAGE = 'https://wallet.example.invalid/taoswap-wallet-social-preview.jpg';
 
 function findHeadEntry(
     head: ReturnType<typeof createSeoHead>,
@@ -65,7 +65,7 @@ describe('SEO URL policy', () => {
         expect(normalizePagePath('/settings/security.html/')).toBe('/settings/security');
     });
 
-    it('normalizes sitemap items and excludes the not-found and app link pages', () => {
+    it('normalizes sitemap items and excludes the not-found page', () => {
         expect(
             transformSitemapItems([
                 { url: '/' },
@@ -73,7 +73,6 @@ describe('SEO URL policy', () => {
                 { url: '/accounts' },
                 { url: '/accounts/ledger.html' },
                 { url: '/404' },
-                { url: '/wc' },
             ]),
         ).toEqual([{ url: '/' }, { url: '/accounts' }, { url: '/accounts/ledger' }]);
     });
@@ -91,12 +90,12 @@ describe('SEO head metadata', () => {
             description: EXPECTED_SITE_DESCRIPTION,
             page: 'index.md',
             pages: PUBLIC_PAGES,
-            title: 'Bittensor Wallet Browser Extension | TAOApp Wallet',
+            title: 'Bittensor Wallet Browser Extension | Taoswap Wallet',
         });
 
         expect(findHeadEntry(head, { rel: 'canonical' })?.[1].href).toBe(`${EXPECTED_SITE_ORIGIN}/`);
         expect(findHeadEntry(head, { property: 'og:title' })?.[1].content).toBe(
-            'Bittensor Wallet Browser Extension | TAOApp Wallet',
+            'Bittensor Wallet Browser Extension | Taoswap Wallet',
         );
         expect(findHeadEntry(head, { property: 'og:description' })?.[1].content).toBe(EXPECTED_SITE_DESCRIPTION);
         expect(findHeadEntry(head, { property: 'og:url' })?.[1].content).toBe(`${EXPECTED_SITE_ORIGIN}/`);
@@ -120,7 +119,7 @@ describe('SEO head metadata', () => {
             description: 'Connect Ledger accounts.',
             page: 'accounts/ledger.md',
             pages: PUBLIC_PAGES,
-            title: 'Ledger Wallet for Bittensor | TAOApp Wallet',
+            title: 'Ledger Wallet for Bittensor | Taoswap Wallet',
         });
 
         expect(findHeadEntry(head, { rel: 'canonical' })?.[1].href).toBe(`${EXPECTED_SITE_ORIGIN}/accounts/ledger`);
@@ -172,17 +171,6 @@ describe('SEO head metadata', () => {
             page: '404.md',
             pages: PUBLIC_PAGES,
             title: `Page Not Found | ${EXPECTED_SITE_NAME}`,
-        });
-
-        expect(head).toEqual([['meta', { content: 'noindex,nofollow', name: 'robots' }]]);
-    });
-
-    it('keeps the app link page out of search results', () => {
-        const head = createSeoHead({
-            description: 'Opens the TAOApp mobile app to connect a site.',
-            page: 'wc.md',
-            pages: PUBLIC_PAGES,
-            title: `Open in TAOApp | ${EXPECTED_SITE_NAME}`,
         });
 
         expect(head).toEqual([['meta', { content: 'noindex,nofollow', name: 'robots' }]]);

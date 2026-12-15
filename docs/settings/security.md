@@ -1,6 +1,6 @@
 ---
 title: 'Security Settings'
-description: 'Change your wallet password, configure passkey unlock, and control TAOApp Wallet auto-lock behavior.'
+description: 'Change your wallet password, configure passkey unlock, and control Taoswap Wallet auto-lock behavior.'
 ---
 
 # Security Settings

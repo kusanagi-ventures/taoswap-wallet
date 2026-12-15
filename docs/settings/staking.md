@@ -27,15 +27,13 @@ When MEV Shield is off, relay options are turned off as well.
 
 ## Relay Service
 
-Relay Service can submit a protected staking transaction for you when MEV Shield is on.
+Relay Service can submit a protected staking transaction for you when MEV Shield is on. It is off by default: the account that signs the staking transaction then signs the MEV Shield wrapper too.
 
 If relay is unavailable for the current network or transaction type, the wallet disables the option or explains why it cannot be used.
 
 ## External relay
 
-External relay uses the wallet's supported relay service.
-
-This option is only available on supported networks. If it is unavailable, choose personal relay or turn relay off.
+External relay hands the protected transaction to a relay service that charges a fee. Taoswap Wallet ships without such a service, so the option is shown but unavailable. Choose personal relay or turn relay off.
 
 ## Personal relay
 

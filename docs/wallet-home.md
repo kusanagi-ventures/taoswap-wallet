@@ -47,7 +47,3 @@ The wallet offers a short tour after the first account is added. Follow the high
 ## Open pending requests
 
 When a dApp request is waiting, Home can show a warning row and a badge on the Home tab. Open the row to review the request under [Sites and Permissions](./sites-and-permissions.md).
-
-## Ask Savant
-
-Enter a question in the Savant field to open tao.app Savant in a browser tab. Savant is outside the wallet. Never enter a seed phrase, password, backup file, or private key.

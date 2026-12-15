@@ -9,7 +9,7 @@ This contract defines how wallet UI styling is discovered, changed, and verified
 
 ## Source of truth
 
-Use the repository source-of-truth order from [AGENTS.md](https://github.com/latent-to/wallet-tao-app-open/blob/main/AGENTS.md). For design-system work, that means:
+Use the repository's source-of-truth order. For design-system work, that means:
 
 1. explicit task requirements define intent;
 2. active chain facts define any chain-dependent presentation;
@@ -23,10 +23,10 @@ New UI must reuse the existing components, interaction patterns, and design-syst
 
 Every UI window links `src/ui/styles/global.css` once from its HTML `<head>`. Entry bundles do not import CSS. `global.css` imports the shared layers in this order:
 
-1. `tokens.css` — shared design values, semantic roles, typography roles, and theme overrides;
-2. `reset.css` — document defaults, normalized controls, focus treatment, selection, and scrollbars;
-3. `utilities.css` — opt-in layout, spacing, typography, color, sizing, and accessibility utilities;
-4. the remaining rules in `global.css` — shared component, screen, state, and UI-mode selectors.
+1. `tokens.css`: shared design values, semantic roles, typography roles, and theme overrides;
+2. `reset.css`: document defaults, normalized controls, focus treatment, selection, and scrollbars;
+3. `utilities.css`: opt-in layout, spacing, typography, color, sizing, and accessibility utilities;
+4. the remaining rules in `global.css`: shared component, screen, state, and UI-mode selectors.
 
 The HTML shells may keep the minimal sizing and first-paint styles required by their window context. They must consume shared tokens and must not become another theme or component-style source.
 

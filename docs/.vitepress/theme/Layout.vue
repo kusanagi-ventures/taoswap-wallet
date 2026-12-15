@@ -1,8 +1,9 @@
 <script setup>
 import { ref, watch, onUnmounted } from 'vue';
-import DefaultTheme from 'vitepress/theme';
+import DefaultTheme from 'vitepress/theme-without-fonts';
 import { startParticles } from './particles';
 import HomePage from './HomePage.vue';
+import TaoswapMark from './TaoswapMark.vue';
 import TrackingConsent from './TrackingConsent.vue';
 import { trackingConfigured } from '../analytics';
 
@@ -30,8 +31,8 @@ onUnmounted(() => {
 
 <template>
     <DefaultLayout>
-        <template #nav-bar-title-after>
-            <span class="brand-badge">Wallet</span>
+        <template #nav-bar-title-before>
+            <TaoswapMark class="logo" />
         </template>
         <template #home-hero-before>
             <canvas ref="particleCanvas" class="particle-canvas" />

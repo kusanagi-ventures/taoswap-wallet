@@ -23,7 +23,7 @@
         "docs:test": "vitest run --config vitest.docs.config.ts",
         "docs:test:e2e": "yarn docs:build && playwright test --config playwright.docs.config.ts",
         "docs:seo:verify": "node ./scripts/verify-docs-seo.mjs",
-        "docs:format:check": "prettier --check docs/.vitepress/config.ts docs/.vitepress/analytics*.ts docs/.vitepress/app-link*.ts docs/.vitepress/documentation.ts docs/.vitepress/seo*.ts docs/.vitepress/theme/HomePage.vue docs/.vitepress/theme/OpenTaoApp.vue docs/.vitepress/theme/custom.css docs/.vitepress/theme/carousel/carousel.manifest.json docs/.vitepress/theme/carousel/*.ts scripts/verify-carousel-assets.mjs scripts/verify-docs-seo.mjs tests/docs/*.ts playwright.docs.config.ts vitest.docs.config.ts tsconfig.docs.json package.json",
+        "docs:format:check": "prettier --check docs/.vitepress/config.ts docs/.vitepress/analytics*.ts docs/.vitepress/documentation.ts docs/.vitepress/seo*.ts docs/.vitepress/theme/HomePage.vue docs/.vitepress/theme/TaoswapMark.vue docs/.vitepress/theme/custom.css scripts/verify-carousel-assets.mjs scripts/verify-docs-seo.mjs tests/docs/*.ts playwright.docs.config.ts vitest.docs.config.ts tsconfig.docs.json package.json",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "lint:e2e": "tsc --noEmit -p tsconfig.e2e.json",

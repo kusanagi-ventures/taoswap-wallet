@@ -29,7 +29,7 @@ describe('consent-gated tracking', () => {
         vi.stubEnv('VITE_DOCS_GOOGLE_ADS_ID', '');
         vi.stubEnv('VITE_DOCS_X_PIXEL_ID', '');
         vi.stubEnv('VITE_DOCS_X_CONVERSION_EVENT_ID', '');
-        window.localStorage.setItem('taoapp-marketing-consent-v1', 'granted');
+        window.localStorage.setItem('taoswap-marketing-consent-v1', 'granted');
         const { trackingConfigured, startTracking, trackPageView, trackChromeInstallClick } = await loadAnalytics();
         expect(trackingConfigured).toBe(false);
         startTracking();
@@ -138,26 +138,6 @@ describe('consent-gated tracking', () => {
             ['config', 'example'],
             ['config', 'example'],
         ]);
-    });
-
-    it('never tracks the app link page, whose address carries a pairing key', async () => {
-        window.localStorage.setItem('taoapp-marketing-consent-v1', 'granted');
-        window.history.replaceState({}, '', '/wc?uri=wc%3Aabc%402%3FsymKey%3Dsecret');
-        const { startTracking, trackPageView } = await loadAnalytics();
-
-        startTracking();
-        trackPageView();
-
-        expect(document.querySelector(GOOGLE_SCRIPT_SELECTOR)).toBeNull();
-        expect(document.querySelector(X_SCRIPT_SELECTOR)).toBeNull();
-        expect((window as Window & { dataLayer?: unknown[] }).dataLayer).toBeUndefined();
-
-        window.history.pushState({}, '', '/accounts/ledger');
-        trackPageView();
-
-        const dataLayer = (window as Window & { dataLayer?: unknown[] }).dataLayer;
-        expect(document.querySelector(GOOGLE_SCRIPT_SELECTOR)).not.toBeNull();
-        expect(JSON.stringify(dataLayer)).not.toContain('symKey');
     });
 
     it('tracks the Chrome install conversion only after consent is granted', async () => {

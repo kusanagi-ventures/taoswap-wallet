@@ -5,16 +5,17 @@ description: 'Choose an RPC endpoint and test its connection latency.'
 
 # Network Settings
 
-Network Settings controls the RPC endpoint TAOApp Wallet uses for chain data and transaction submission.
+Network Settings controls the RPC endpoint Taoswap Wallet uses for chain data and transaction submission.
 
 ## Choose a Finney endpoint
 
 Select one of the built-in Finney endpoints:
 
-- Latent;
-- Archive (Latent);
-- OTF;
-- Archive (OTF).
+- OTF, the default;
+- Archive (OTF);
+- Archive (Kusanagi).
+
+The OTF endpoints are run by the Opentensor Foundation, and Archive (Kusanagi) by Kusanagi.
 
 ## Test latency
 

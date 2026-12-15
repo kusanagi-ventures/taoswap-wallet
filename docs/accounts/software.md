@@ -36,16 +36,7 @@ Validation errors appear before import when the seed format is not accepted.
 5. If you use Copy, acknowledge the clipboard warning and clear the clipboard after storing the secret safely.
 6. Close the screen.
 
-Anyone with this phrase can control the account. TAOApp Wallet cannot recover it for you.
-
-## Transfer to TAOApp Mobile
-
-1. Open the account's three-dot menu and select **Transfer to TAOApp Mobile**. Every account has it; the phone adds what it supports and says why when it cannot.
-2. Authenticate with the wallet password or passkey.
-3. On the phone, tap **Transfer from extension** when adding an account, and scan the QR codes.
-4. Select **Show confirmation code** and enter the 16 digits on the phone. The account is added.
-
-The code replaces the QR codes on screen. Anyone who sees both can take the account, so do not show them in a screen share.
+Anyone with this phrase can control the account. Taoswap Wallet cannot recover it for you.
 
 ## Remove the account
 

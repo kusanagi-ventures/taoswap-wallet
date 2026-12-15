@@ -70,7 +70,6 @@ function openPreferences(): void {
     padding: 20px;
     color: var(--vp-c-text-1);
     border: 1px solid var(--vp-c-divider);
-    border-radius: 12px;
     background: var(--vp-c-bg-elv);
     box-shadow: var(--vp-shadow-4);
 }
@@ -110,7 +109,6 @@ function openPreferences(): void {
     padding: 0 14px;
     color: var(--vp-c-text-1);
     border: 1px solid var(--vp-c-divider);
-    border-radius: 8px;
     background: var(--vp-c-bg-soft);
     font-size: 13px;
     font-weight: 600;
@@ -119,9 +117,9 @@ function openPreferences(): void {
 }
 
 .tracking-consent__button--primary {
-    color: var(--vp-c-bg);
-    border-color: var(--vp-c-brand-1);
-    background: var(--vp-c-brand-1);
+    color: var(--vp-button-brand-text);
+    border-color: var(--vp-button-brand-border);
+    background: var(--vp-button-brand-bg);
 }
 
 .tracking-consent__button:focus-visible,

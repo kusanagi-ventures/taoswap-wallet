@@ -113,7 +113,7 @@ You choose:
 
 For non-root subnets, the wallet may require price protection before you continue. This helps avoid sending a transaction with a stale or unsafe price.
 
-When the validator picker offers **Recommended Validator**, selecting it lets the wallet use its recommended eligible validator. Open the validator details if you want to choose a specific hotkey instead.
+When the validator picker offers **Recommended Validator**, selecting it lets the wallet use its recommended eligible validator. On Finney, that is Kusanagi's validator (hotkey `5CszMVts9ueMUSKdAwLFSLT7u4oyxN7fUBpo8Z3ETw1ggMUV`); Kusanagi publishes Taoswap Wallet. Open the validator details if you want to choose a specific hotkey instead.
 
 ## Sell or unstake
 
@@ -198,6 +198,8 @@ The announcement does not change stake. The staking change happens only when the
 ## MEV Shield and relay settings
 
 Staking can use settings from [Staking Settings](./settings/staking.md).
+
+By default, the account that signs the staking transaction also signs its MEV Shield wrapper. Taoswap Wallet ships without an external relay service, so that option stays unavailable; a personal relay account still works.
 
 Some relay options are not available when the staking action is wrapped in a proxy transaction. If the wallet disables a relay option, use the option that remains available on the screen.
 

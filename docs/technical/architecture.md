@@ -9,7 +9,7 @@ description: 'Understand isolated extension contexts, navigation, manifest bound
 
 The wallet is a Manifest V3 browser extension with five isolated execution contexts:
 
-1. **Inpage script** (`src/inpage/index.ts`) - injected into web pages. Exposes `window.injectedWeb3['wallet.tao.app']` for dApp interaction. Communicates via `postMessage` with the content script.
+1. **Inpage script** (`src/inpage/index.ts`) - injected into web pages. Exposes `window.injectedWeb3['taoswap-wallet']` for dApp interaction. Communicates via `postMessage` with the content script.
 
 2. **Content script** (`src/content-script/index.ts`) - runs in an isolated world on every HTTPS page and localhost. Bridges `postMessage` from the inpage script to `chrome.runtime.sendMessage` for the background. Injects `inpage.js` via a script tag and falls back to inline injection if loading the file fails.
 
@@ -32,10 +32,10 @@ Defined in `manifest/manifest.base.json`.
 
 - **Minimum Chrome version:** `127` (`minimum_chrome_version` in `manifest.base.json`)
 - **Permissions:** `storage`, `alarms`, `windows`, `sidePanel`, `notifications`
-- **Host permissions:** localhost, `127.0.0.1`, `tao.app`, `www.tao.app`, `api.coingecko.com`, `api.tao.app` (exact entries in `manifest.base.json`)
+- **Host permissions:** localhost, `127.0.0.1`, `taoswap.org`, `api.coingecko.com` (exact entries in `manifest.base.json`)
 - **Content script injection:** `document_start` on `https://*/*` and the localhost patterns listed in the manifest
 - **Web accessible resources:** `inpage.js` for the same match patterns as the content script
-- **CSP (extension pages):** `script-src` includes `'wasm-unsafe-eval'`; `connect-src` allows `self`, `https://api.coingecko.com`, `https://api.tao.app`, and WebSocket patterns as defined in the manifest
+- **CSP (extension pages):** `script-src` includes `'wasm-unsafe-eval'`; `connect-src` allows `self`, `https://api.coingecko.com`, and WebSocket patterns as defined in the manifest
 
 ## Build targets
 

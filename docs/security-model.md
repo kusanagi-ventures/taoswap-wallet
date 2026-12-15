@@ -1,6 +1,6 @@
 ---
 title: 'Self-Custody Security Model'
-description: 'How TAOApp Wallet protects secrets, sessions, and locally cached data.'
+description: 'How Taoswap Wallet protects secrets, sessions, and locally cached data.'
 ---
 
 # Security Model
@@ -115,5 +115,5 @@ These are accepted trade-offs with full rationale:
 
 - [Security Settings](./settings/security.md)
 - [Approval Flow](./approval-flow.md)
-- [Privacy Policy](./privacy.md)
+- [Privacy notes](./privacy.md)
 - [Security Policy](./security.md)

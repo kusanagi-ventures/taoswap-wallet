@@ -67,7 +67,7 @@ const technicalLinks: readonly DocumentationLink[] = [
 ];
 
 const legalLinks: readonly DocumentationLink[] = [
-    { text: 'Privacy Policy', link: '/privacy' },
+    { text: 'Privacy notes', link: '/privacy' },
     { text: 'Terms of Service', link: '/tos' },
     { text: 'Support', link: '/support' },
     { text: 'Security Policy', link: '/security' },

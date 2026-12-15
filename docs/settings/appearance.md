@@ -1,6 +1,6 @@
 ---
 title: 'Appearance Settings'
-description: 'Choose TAOApp Wallet theme, side panel or popup mode, language, fiat currency, and Pending tab visibility.'
+description: 'Choose Taoswap Wallet theme, side panel or popup mode, language, fiat currency, and Pending tab visibility.'
 ---
 
 # Appearance Settings

@@ -28,8 +28,6 @@ export default defineConfig({
     appearance: 'dark',
 
     themeConfig: {
-        logo: { src: '/logo.svg', alt: 'TaoApp', width: 127, height: 32 },
-        siteTitle: false,
         nav: [
             { text: 'Guide', link: '/onboarding-and-access' },
             { text: 'Accounts', link: documentationIndexRoutes.accounts },
