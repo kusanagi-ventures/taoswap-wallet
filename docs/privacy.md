@@ -72,5 +72,5 @@ Uninstalling the extension also does not remove those external copies.
 
 For a privacy question, read the
 [privacy policy](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/PRIVACY.md) or write to
-[hi@taoswap.org](mailto:hi@taoswap.org). Report a vulnerability through
+[contact@kusanagi.ventures](mailto:contact@kusanagi.ventures). Report a vulnerability through
 [Security reporting](./security.md).

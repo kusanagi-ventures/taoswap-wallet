@@ -110,4 +110,4 @@ for your own domain and optional consent-based measurement.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [technical documentation](docs/technical/index.md).
 Report vulnerabilities privately as explained in [SECURITY.md](SECURITY.md). Never include
 wallet secrets in issues or reports. Questions and feedback are welcome on
-[Discord](https://discord.gg/kusanagi-ventures) or at hi@taoswap.org.
+[Discord](https://discord.gg/kusanagi-ventures) or at contact@kusanagi.ventures.

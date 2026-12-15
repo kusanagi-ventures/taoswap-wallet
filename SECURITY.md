@@ -2,7 +2,7 @@
 
 Report suspected vulnerabilities privately through GitHub's private vulnerability reporting:
 this repository's **Security** tab, then **Report a vulnerability**. Without a GitHub account,
-write to hi@taoswap.org and ask for a private channel, without the details. Do not disclose
+write to contact@kusanagi.ventures and ask for a private channel, without the details. Do not disclose
 exploit steps, wallet secrets, or other users' data in a public issue.
 
 Include the affected source revision or extension version, browser and operating system,

@@ -70,4 +70,4 @@ backups and copies you made.
 ## Changes and contact
 
 Changes to this policy are published in this file, whose history lists each one. For a question,
-write to [hi@taoswap.org](mailto:hi@taoswap.org).
+write to [contact@kusanagi.ventures](mailto:contact@kusanagi.ventures).

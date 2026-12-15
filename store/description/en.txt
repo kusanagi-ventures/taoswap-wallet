@@ -19,4 +19,4 @@ Taoswap Wallet carries on TAOApp Wallet's open-source release. Export the encryp
 Open source
 The code is public under the MIT license: https://github.com/kusanagi-ventures/taoswap-wallet
 
-Support: hi@taoswap.org, or Taoswap's Discord: https://discord.gg/kusanagi-ventures
+Support: contact@kusanagi.ventures, or Taoswap's Discord: https://discord.gg/kusanagi-ventures

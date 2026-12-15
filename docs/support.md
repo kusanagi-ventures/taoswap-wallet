@@ -12,7 +12,7 @@ To reach Taoswap:
 
 - report a reproducible bug in the [issue tracker](https://github.com/kusanagi-ventures/taoswap-wallet/issues);
 - ask a question on [Discord](https://discord.gg/kusanagi-ventures);
-- write to [hi@taoswap.org](mailto:hi@taoswap.org);
+- write to [contact@kusanagi.ventures](mailto:contact@kusanagi.ventures);
 - follow [@taoswap_org on X](https://x.com/taoswap_org) for announcements.
 
 For an independent build, fork, RPC endpoint, or hosted service, contact its publisher.

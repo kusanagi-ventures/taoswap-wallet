@@ -10,7 +10,7 @@ export const PRIVACY_POLICY_URL = `${WALLET_SOURCE_URL}/blob/HEAD/PRIVACY.md`;
 /** The store listing's reviews page; the review prompt stays hidden while there is none. */
 export const STORE_REVIEW_URL: string | null = null;
 export const FEEDBACK_DISCORD_URL = 'https://discord.gg/kusanagi-ventures';
-export const FEEDBACK_EMAIL_ADDRESS = 'hi@taoswap.org';
+export const FEEDBACK_EMAIL_ADDRESS = 'contact@kusanagi.ventures';
 export const FEEDBACK_EMAIL_SUBJECT = 'Feedback for Taoswap Wallet';
 export const FEEDBACK_EMAIL_URL = `mailto:${FEEDBACK_EMAIL_ADDRESS}?subject=${encodeURIComponent(FEEDBACK_EMAIL_SUBJECT)}`;
 

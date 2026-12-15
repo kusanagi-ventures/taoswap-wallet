@@ -19,4 +19,4 @@ Taoswap Wallet prolonge la version open source de TAOApp Wallet. Exportez la sau
 Open source
 Le code est public sous licence MIT : https://github.com/kusanagi-ventures/taoswap-wallet
 
-Support : hi@taoswap.org, ou le Discord de Taoswap : https://discord.gg/kusanagi-ventures
+Support : contact@kusanagi.ventures, ou le Discord de Taoswap : https://discord.gg/kusanagi-ventures

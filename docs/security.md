@@ -7,7 +7,7 @@ description: "Privately report vulnerabilities in Taoswap Wallet without exposin
 
 Report suspected vulnerabilities privately through GitHub's
 [private vulnerability reporting](https://github.com/kusanagi-ventures/taoswap-wallet/security/advisories/new).
-Without a GitHub account, write to [hi@taoswap.org](mailto:hi@taoswap.org) and ask for a private
+Without a GitHub account, write to [contact@kusanagi.ventures](mailto:contact@kusanagi.ventures) and ask for a private
 channel, without the details. Do not publish exploit instructions or other users' data in a public
 issue. For a vulnerability in an independent fork or hosted service, contact its operator as well.
 

@@ -7,7 +7,7 @@ import { SettingsFeedback } from '../SettingsFeedback';
 import { STORE_REVIEW_URL } from '../../../../shared/links';
 
 const DISCORD_HREF = 'https://discord.gg/kusanagi-ventures';
-const EMAIL_HREF = 'mailto:hi@taoswap.org?subject=Feedback%20for%20Taoswap%20Wallet';
+const EMAIL_HREF = 'mailto:contact@kusanagi.ventures?subject=Feedback%20for%20Taoswap%20Wallet';
 
 describe('SettingsFeedback', () => {
     beforeEach(async () => {
@@ -44,7 +44,7 @@ describe('SettingsFeedback', () => {
         expect(discord.getAttribute('target')).toBe('_blank');
         expect(discord.getAttribute('rel')).toBe('noopener noreferrer');
 
-        const email = screen.getByRole('link', { name: /Email\s+hi@taoswap.org/ });
+        const email = screen.getByRole('link', { name: /Email\s+contact@kusanagi.ventures/ });
         expect(email.getAttribute('href')).toBe(EMAIL_HREF);
         expect(email.getAttribute('target')).toBeNull();
         expect(email.getAttribute('rel')).toBeNull();
