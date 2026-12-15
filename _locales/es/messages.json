@@ -1,6 +1,6 @@
 {
     "extName": {
-        "message": "Taoswap: Bittensor TAO wallet by taoswap.org"
+        "message": "Taoswap Wallet for Bittensor and TAO"
     },
     "extDescription": {
         "message": "Cartera Taoswap para Bittensor: staking TAO, trading de tokens de subredes (dTAO). Ledger, multisig, Polkadot Vault. Sin custodia."
