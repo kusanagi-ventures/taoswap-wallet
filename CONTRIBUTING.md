@@ -16,7 +16,21 @@ yarn build:chromium
 
 Load `dist/chromium` in a dedicated Chromium development profile. Use disposable test accounts;
 never use real wallet recovery material in tests, screenshots, logs, or issue reports.
-Read [AGENTS.md](AGENTS.md) and the [technical contracts](docs/technical/index.md) before editing.
+
+## Read before changing code
+
+- [Project invariants](docs/technical/project-invariants.md)
+- [Architecture](docs/technical/architecture.md)
+- [Signing](docs/technical/signing.md)
+- For UI work: [Design system](docs/technical/design-system.md)
+- Other relevant contracts in the [technical documentation](docs/technical/index.md)
+
+Verify current behavior in the source and tests; for chain-dependent changes, verify the
+relevant runtime metadata and Subtensor behavior. Reuse the existing architecture and shared
+rules, and keep wallet secrets, local credentials, and generated test evidence out of source
+control. For UI changes, trace the component, rendered classes, selectors, and tokens before
+editing, check the affected themes and window contexts (popup, side panel, approval windows),
+and follow the shared i18n and error-presentation patterns.
 
 ## Changes and verification
 
@@ -42,6 +56,12 @@ checked with `yarn docs:build`; website code has separate `docs:typecheck`, `doc
 Describe any failures or checks you could not run. UI changes should include the affected
 window modes and screenshots. Mocked Ledger or QR tests do not establish hardware compatibility;
 state when physical-device testing is still needed.
+
+## Upstream
+
+Taoswap Wallet is a fork of [TAOApp Wallet](https://github.com/latent-to/wallet-tao-app).
+Fixes that are not specific to Taoswap are worth proposing there as well, so both wallets
+benefit; Taoswap's names, links, services, and design stay in this repository.
 
 ## Licensing
 

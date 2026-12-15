@@ -1,11 +1,16 @@
-# TAOApp Wallet Extension
+# Taoswap Wallet
 
-An open-source Manifest V3 browser extension for Bittensor/Subtensor, built with TypeScript
-and Preact for Chromium browsers.
+The [Taoswap](https://taoswap.org) browser extension for Bittensor: a non-custodial Manifest V3
+wallet for Chromium browsers, built with TypeScript and Preact and maintained by Kusanagi.
 
-The repository's original code is licensed under the [MIT License](LICENSE). Bundled code,
-fonts, and other third-party materials retain their own licenses; see
-[Third-party notices](THIRD_PARTY_NOTICES.md).
+Taoswap Wallet carries on the open-source release of
+[TAOApp Wallet](https://github.com/latent-to/wallet-tao-app) with Taoswap's design and services.
+It is an independent fork; TAOApp does not endorse it.
+
+The repository's original code is licensed under the [MIT License](LICENSE). Bundled code
+and other third-party materials retain their own licenses; see
+[Third-party notices](THIRD_PARTY_NOTICES.md). The MIT license grants no right to the Taoswap
+or TAOApp names and logos.
 
 ## Features
 
@@ -15,14 +20,21 @@ fonts, and other third-party materials retain their own licenses; see
 - Per-origin dApp permissions and explicit signing approvals.
 - Popup and side panel interfaces, custom RPC endpoints, and developer tools.
 
+## Coming from TAOApp Wallet
+
+In TAOApp Wallet, open **Settings → Backup & Restore → Backup Wallet** and save the encrypted
+backup file (`.tawb`). In Taoswap Wallet, choose **Restore from Backup** and open that file with
+its password: every account it holds comes back. A recovery phrase, a Ledger or a Polkadot Vault
+account can also be added directly. Sites reach the wallet as `taoswap-wallet` in `injectedWeb3`.
+
 ## Build and load locally
 
 Use Node.js 22 from [`.node-version`](.node-version) and the committed Yarn 4.17.0 release.
 A compatible Chromium browser is required; the manifest specifies Chrome 127 or newer.
 
 ```bash
-git clone https://github.com/latent-to/wallet-tao-app-open.git
-cd wallet-tao-app-open
+git clone https://github.com/kusanagi-ventures/taoswap-wallet.git
+cd taoswap-wallet
 corepack enable
 yarn install --immutable
 yarn build:chromium
@@ -38,9 +50,10 @@ when rebuilding those artifacts; see [crypto/README.md](crypto/README.md).
 ## Configuration and external services
 
 No account credentials are required to compile the extension. It contacts the selected
-Bittensor RPC node and configured public services for network data, prices, and optional
-relay features. Hosted services have their own availability and access requirements; this
-source release does not provide privileged access to them.
+Bittensor RPC node (the Opentensor Foundation's public node by default) and CoinGecko for
+prices; links to accounts, extrinsics and blocks open on taoswap.org. MEV Shield transactions
+are signed by the account itself or by a personal relay account: this build ships no external
+relay service.
 
 Change RPC endpoints through Settings → Network. Service URLs, permissions, and browser CSP
 are defined in the source and manifest; changing a service may require coordinated edits.
@@ -75,8 +88,7 @@ yarn docs:preview
 
 The source documentation site has analytics disabled by default and no deployment account
 configured. See [documentation hosting](docs/technical/development.md#documentation-hosting)
-for your own domain, optional consent-based measurement, and mobile app association files.
-The official hosted site and browser-store releases are separate distributions.
+for your own domain and optional consent-based measurement.
 
 ## Project layout
 
@@ -94,6 +106,7 @@ The official hosted site and browser-store releases are separate distributions.
 
 ## Contributing and security
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), and the
-[technical documentation](docs/technical/index.md). Report vulnerabilities privately as
-explained in [SECURITY.md](SECURITY.md). Never include wallet secrets in issues or reports.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [technical documentation](docs/technical/index.md).
+Report vulnerabilities privately as explained in [SECURITY.md](SECURITY.md). Never include
+wallet secrets in issues or reports. Questions and feedback are welcome on
+[Discord](https://discord.gg/kusanagi-ventures) or at hi@taoswap.org.

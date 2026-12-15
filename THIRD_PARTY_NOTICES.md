@@ -1,10 +1,10 @@
 # Third-party notices
 
 The root [MIT license](LICENSE) covers TAOApp's original source and documentation,
-including the `tao-wallet-crypto` wrapper. It does not relicense third-party
-software, fonts, or artwork. Dependencies retain their own licenses. Names,
-logos, and store badges identify their respective owners; the MIT license does
-not grant trademark rights or imply endorsement.
+including the `tao-wallet-crypto` wrapper, and Kusanagi's changes to them. It does
+not relicense third-party software, fonts, or artwork. Dependencies retain their
+own licenses. Names, logos, and store badges identify their respective owners;
+the MIT license does not grant trademark rights or imply endorsement.
 
 Keep these notices and the relevant dependency license texts with distributions
 that include those components. Installed JavaScript packages and their native
@@ -35,19 +35,8 @@ original notices.
 
 ## Fonts
 
-The application installs Onest through `@fontsource-variable/onest` 5.3.0 and
-JetBrains Mono through `@fontsource-variable/jetbrains-mono` 5.2.8. Both font
-packages use the SIL Open Font License 1.1. Copies from the locked installed
-packages are included here:
-
-- [Onest OFL 1.1](LICENSES/Onest-OFL-1.1.txt).
-- [JetBrains Mono OFL 1.1](LICENSES/JetBrains-Mono-OFL-1.1.txt).
-
-The documentation bundles `docs/public/fonts/geist/Geist-Variable.woff2`.
-Copyright 2024 The Geist Project Authors. Its
-[OFL 1.1 notice](docs/public/fonts/geist/OFL.txt) is preserved beside the font.
-Keep font notices when distributing these fonts; modifications remain subject
-to the OFL rather than the project's MIT license.
+The extension and the documentation bundle no font: they use the fonts installed
+on the system.
 
 ## Bundled crypto WASM
 
@@ -87,7 +76,7 @@ update the provenance and dependency notices together. See
 
 ## Bundled Yarn tool
 
-`.yarn/releases/yarn-4.17.0.cjs` is Yarn's released CLI, not TAOApp source.
+`.yarn/releases/yarn-4.17.0.cjs` is Yarn's released CLI, not this project's source.
 Its [BSD-2-Clause license](LICENSES/Yarn-4.17.0-BSD.txt), Copyright (c)
 2016-present Yarn Contributors, is preserved here. The CLI's embedded
 third-party copyright and license banners are retained unchanged.
@@ -96,7 +85,7 @@ third-party copyright and license banners are retained unchanged.
 
 JavaScript dependencies are installed from `yarn.lock`.
 [LICENSES/JavaScript-Dependencies.txt](LICENSES/JavaScript-Dependencies.txt)
-collects the copyright, license, and NOTICE texts for 528 installed package/version
+collects the copyright, license, and NOTICE texts for 526 installed package/version
 pairs, including runtime, documentation, test, and build dependencies. It is a
 conservative superset of the extension's bundled packages. Extension and documentation builds
 copy this notice set with the other licenses into their output; preserve it when
@@ -115,10 +104,9 @@ artwork whose owners retain trademark rights. The checked dependency metadata
 contains no mandatory proprietary-only or GPL-only JavaScript package license;
 this does not replace a review of a later dependency update.
 
-## Third-party marks
+## Marks
 
-The Google Chrome Web Store badge artwork in
-`docs/public/google-web-store*.png` and the YouTube mark in
-`docs/public/youtube.svg` are third-party branding, excluded from the TAOApp MIT
-grant. Their owners' brand-use terms apply. Forks must use their own store
-listing and must not imply endorsement by Google, YouTube, or TAOApp.
+The Taoswap name, logo, and icons identify Kusanagi's products, and the TAOApp
+name identifies its owners'. The MIT license grants no right to these marks.
+Forks must use their own names, logos, and store listing, and must not imply
+endorsement by Kusanagi or TAOApp.
