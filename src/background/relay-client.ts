@@ -2,7 +2,7 @@
  * Relay client: submit encrypted MEV Shield transactions via HTTP POST.
  * Ported from TAOApp frontend/lib/relay-client.ts.
  */
-import { RELAY_API_URL } from '../shared/constants';
+import { EXTERNAL_RELAY } from '../shared/constants';
 import { debug, errDetail } from '../shared/logger';
 
 export interface RelaySubmissionResult {
@@ -18,8 +18,10 @@ export interface RelaySubmissionResult {
  * @param ciphertextHex - Hex-encoded ciphertext (0x-prefixed)
  */
 export async function submitViaRelay(author: string, ciphertextHex: string): Promise<RelaySubmissionResult> {
+    const relay = EXTERNAL_RELAY;
+    if (!relay) return { success: false, error: 'No relay service is available.' };
     try {
-        const response = await fetch(RELAY_API_URL, {
+        const response = await fetch(relay.submitUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ author, ciphertext: ciphertextHex }),

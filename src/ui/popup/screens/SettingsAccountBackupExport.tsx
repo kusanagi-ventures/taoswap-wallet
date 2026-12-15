@@ -1,5 +1,5 @@
 /**
- * Popup screens: Settings — AccountBackupExport, and the transfer to TAOApp mobile built on it.
+ * Popup screens: Settings — AccountBackupExport, and the transfer to mobile built on it.
  *
  * Both run the same `export_backup` with the same password rules. A backup file is downloaded;
  * a transfer shows the same encrypted backup as looping QR codes for the phone to scan, and holds

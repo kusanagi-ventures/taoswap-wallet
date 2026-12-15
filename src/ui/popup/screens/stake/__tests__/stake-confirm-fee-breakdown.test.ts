@@ -144,15 +144,15 @@ describe('staking confirm compact review model', () => {
         expect(summary.route.source.detail).toBe('SN58');
     });
 
-    it('shows TAO.app as the destination validator instead of the destination subnet', () => {
+    it('shows Kusanagi as the destination validator instead of the destination subnet', () => {
         expect(
             resolveStakeReviewDestinationLabel({
                 destinationHotkey: '5TaoApp',
-                destinationValidatorDisplayName: 'TAO.app',
+                destinationValidatorDisplayName: 'Kusanagi',
                 destinationSubnetName: 'Root subnet',
                 fallbackAddressLabel: '5Tao...App',
             }),
-        ).toBe('TAO.app');
+        ).toBe('Kusanagi');
     });
 
     it('falls back to the destination subnet only when no destination hotkey exists', () => {
@@ -261,14 +261,14 @@ describe('staking confirm compact details model', () => {
         expect(
             buildOperationDetailsRelayItem({
                 label: 'Relay',
-                relayValue: 'External (tao.app)',
+                relayValue: 'External relay',
                 effectiveRelayActive: true,
                 relayMode: 'external',
                 relayAccountDetail: { label: 'Relay Account', address: RELAY },
             }),
         ).toEqual({
             label: 'Relay',
-            value: 'External (tao.app)',
+            value: 'External relay',
         });
     });
 });

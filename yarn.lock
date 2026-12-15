@@ -1947,51 +1947,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@taoapp/tao-wallet-extension@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "@taoapp/tao-wallet-extension@workspace:."
-  dependencies:
-    "@fontsource-variable/jetbrains-mono": "npm:^5.2.8"
-    "@fontsource-variable/onest": "npm:^5.3.0"
-    "@noble/ciphers": "npm:^2.2.0"
-    "@playwright/test": "npm:^1.58.2"
-    "@polkadot-api/merkleize-metadata": "npm:^1.1.29"
-    "@polkadot-api/metadata-builders": "npm:^0.14.3"
-    "@polkadot-api/substrate-bindings": "npm:^0.20.3"
-    "@polkadot-api/substrate-client": "npm:^0.7.0"
-    "@polkadot-api/tx-utils": "npm:^0.5.0"
-    "@polkadot-api/utils": "npm:^0.4.0"
-    "@polkadot-api/ws-provider": "npm:^0.9.1"
-    "@polkadot/hw-ledger": "npm:^14.0.1"
-    "@polkadot/util": "npm:^14.0.1"
-    "@polkadot/util-crypto": "npm:^14.0.1"
-    "@preact/preset-vite": "npm:^2.10.3"
-    "@preact/signals": "npm:^2.8.1"
-    "@rollup/plugin-inject": "npm:^5.0.5"
-    "@scure/sr25519": "npm:0.2.0"
-    "@testing-library/preact": "npm:^3.2.4"
-    "@types/node": "npm:^22.16.5"
-    "@types/qrcode": "npm:^1.5.6"
-    "@vitest/coverage-v8": "npm:^4.1.0"
-    "@zxing/browser": "npm:^0.1.5"
-    "@zxing/library": "npm:^0.21.3"
-    buffer: "npm:^6.0.3"
-    i18next: "npm:^26.3.2"
-    i18next-resources-to-backend: "npm:^1.2.1"
-    jdenticon: "npm:^3.3.0"
-    jsdom: "npm:^28.1.0"
-    mlkem: "npm:^2.7.0"
-    preact: "npm:^10.28.4"
-    prettier: "npm:^3.8.3"
-    qr-svg: "npm:^1.1.0"
-    qrcode: "npm:^1.5.4"
-    typescript: "npm:^5.9.2"
-    vite: "npm:^7.3.7"
-    vitepress: "npm:^1.6.4"
-    vitest: "npm:^4.1.11"
-  languageName: unknown
-  linkType: soft
-
 "@testing-library/dom@npm:^8.11.1":
   version: 8.20.1
   resolution: "@testing-library/dom@npm:8.20.1"
@@ -5519,6 +5474,51 @@ __metadata:
   checksum: 10c0/7d778af05a3093800265831198cad9d0024f3d65cdd4405007490f7430b42ff4e80060b4679f45281fb96ddbddc5fb895e8ea36e3ebdc811051e14acc9c7c02c
   languageName: node
   linkType: hard
+
+"taoswap-wallet@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "taoswap-wallet@workspace:."
+  dependencies:
+    "@fontsource-variable/jetbrains-mono": "npm:^5.2.8"
+    "@fontsource-variable/onest": "npm:^5.3.0"
+    "@noble/ciphers": "npm:^2.2.0"
+    "@playwright/test": "npm:^1.58.2"
+    "@polkadot-api/merkleize-metadata": "npm:^1.1.29"
+    "@polkadot-api/metadata-builders": "npm:^0.14.3"
+    "@polkadot-api/substrate-bindings": "npm:^0.20.3"
+    "@polkadot-api/substrate-client": "npm:^0.7.0"
+    "@polkadot-api/tx-utils": "npm:^0.5.0"
+    "@polkadot-api/utils": "npm:^0.4.0"
+    "@polkadot-api/ws-provider": "npm:^0.9.1"
+    "@polkadot/hw-ledger": "npm:^14.0.1"
+    "@polkadot/util": "npm:^14.0.1"
+    "@polkadot/util-crypto": "npm:^14.0.1"
+    "@preact/preset-vite": "npm:^2.10.3"
+    "@preact/signals": "npm:^2.8.1"
+    "@rollup/plugin-inject": "npm:^5.0.5"
+    "@scure/sr25519": "npm:0.2.0"
+    "@testing-library/preact": "npm:^3.2.4"
+    "@types/node": "npm:^22.16.5"
+    "@types/qrcode": "npm:^1.5.6"
+    "@vitest/coverage-v8": "npm:^4.1.0"
+    "@zxing/browser": "npm:^0.1.5"
+    "@zxing/library": "npm:^0.21.3"
+    buffer: "npm:^6.0.3"
+    i18next: "npm:^26.3.2"
+    i18next-resources-to-backend: "npm:^1.2.1"
+    jdenticon: "npm:^3.3.0"
+    jsdom: "npm:^28.1.0"
+    mlkem: "npm:^2.7.0"
+    preact: "npm:^10.28.4"
+    prettier: "npm:^3.8.3"
+    qr-svg: "npm:^1.1.0"
+    qrcode: "npm:^1.5.4"
+    typescript: "npm:^5.9.2"
+    vite: "npm:^7.3.7"
+    vitepress: "npm:^1.6.4"
+    vitest: "npm:^4.1.11"
+  languageName: unknown
+  linkType: soft
 
 "tar-fs@npm:^2.0.0":
   version: 2.1.5

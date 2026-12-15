@@ -667,7 +667,6 @@ interface StakingDetailsAdapterProps {
 function StakingDetailsSheetAdapter(props: StakingDetailsAdapterProps) {
     const { t } = useTranslation('staking');
     const { t: tc } = useTranslation('common');
-    const savantContextLines = useMemo(() => [`Source: Staking confirmation (${props.operation})`], [props.operation]);
 
     const { rows, jsonData, operationLabel } = useMemo<{
         rows: DetailRowData[];
@@ -805,7 +804,6 @@ function StakingDetailsSheetAdapter(props: StakingDetailsAdapterProps) {
                     ? { proxyType: props.proxyType, delay: props.delay }
                     : undefined
             }
-            savantContextLines={savantContextLines}
         />
     );
 }

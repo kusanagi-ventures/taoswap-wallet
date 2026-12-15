@@ -13,6 +13,7 @@ import { isSoftwareSigningReady } from '../../lib/transaction-signing-ready';
 import { isMultisig } from '../../../shared/types';
 import { MIN_PASSPHRASE_LENGTH, multisigSetupQrMessage } from '../../../background/multisig-sharing';
 import { ACCOUNT_TRANSFER_CHUNK_BYTES } from '../../../shared/constants';
+import { MOBILE_TRANSFER_ENABLED } from '../../../shared/mobile-transfer';
 import { BackupQrDisplay } from '../../components/BackupQrDisplay';
 import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
@@ -28,7 +29,7 @@ export function MultisigExportSetup() {
     const [generated, setGenerated] = useState(false);
     const [password, setPassword] = useState('');
     const [passkeyAuthed, setPasskeyAuthed] = useState(false);
-    // The generated setup shown as QR codes for TAOApp on a phone, in place of its text.
+    // The generated setup shown as QR codes for a mobile wallet, in place of its text.
     const [showQr, setShowQr] = useState(false);
     // The button that switches the view hands the focus to its twin in the other one: the
     // pressed button leaves the page with the view it belonged to.
@@ -187,11 +188,13 @@ export function MultisigExportSetup() {
                                         ariaLabel={t('multisig.exportCopyAriaLabel')}
                                         label={t('common:copy')}
                                     />
-                                    <div ref={toggleRef}>
-                                        <Button fullWidth variant="secondary" onClick={() => switchView(true)}>
-                                            {t('multisig.exportShareQr')}
-                                        </Button>
-                                    </div>
+                                    {MOBILE_TRANSFER_ENABLED && (
+                                        <div ref={toggleRef}>
+                                            <Button fullWidth variant="secondary" onClick={() => switchView(true)}>
+                                                {t('multisig.exportShareQr')}
+                                            </Button>
+                                        </div>
+                                    )}
                                 </>
                             )}
                             {error && <p class="u-color-3">{error}</p>}

@@ -30,7 +30,7 @@ describe('tourRegistry', () => {
         expect(FIRST_LAUNCH_TOUR.steps.every((step) => step.bodyKey.startsWith('firstLaunch.'))).toBe(true);
     });
 
-    it('defines the home first account tour after navigation and before Savant', () => {
+    it('defines the home first account tour, ending on navigation', () => {
         expect(PRODUCT_TOURS.homeFirstAccount).toBe(HOME_FIRST_ACCOUNT_TOUR);
         expect(HOME_FIRST_ACCOUNT_TOUR.id).toBe('homeFirstAccount');
         expect(HOME_FIRST_ACCOUNT_TOUR.version).toBe(1);
@@ -41,9 +41,8 @@ describe('tourRegistry', () => {
             TOUR_TARGETS.homeFirstAccount.primaryActions,
             TOUR_TARGETS.homeFirstAccount.accountOverview,
             TOUR_TARGETS.homeFirstAccount.navigation,
-            TOUR_TARGETS.homeFirstAccount.savant,
         ]);
-        expect(HOME_FIRST_ACCOUNT_TOUR.steps.at(-1)?.id).toBe('savant');
+        expect(HOME_FIRST_ACCOUNT_TOUR.steps.at(-1)?.id).toBe('navigation');
     });
 
     it('defines the exact versioned root tours and ordered targets', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MIN_RELAY_BALANCE_RAO } from '../../shared/constants';
 import { KIND, type VaultAccountPublicInfo } from '../../shared/types';
 import {
@@ -17,6 +17,18 @@ import { isEffectiveMevShield } from '../mev-policy';
 import type { StakingRoute } from '../../shared/staking-transaction-routes';
 import { ROOT_SUBNET } from '../../shared/constants';
 import type { StakingFeeContext } from '../staking-fee-lines';
+
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/api/relay/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../shared/constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
 
 const ROMAN = '5Roman';
 const RELAY = '5Relay';

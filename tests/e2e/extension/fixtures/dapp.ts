@@ -17,7 +17,7 @@ const DAPP_PAGE = `<!doctype html>
 <head><meta charset="utf-8"><title>bridge-e2e</title></head>
 <body>
 <script>
-const KEY = 'wallet.tao.app';
+const KEY = 'taoswap-wallet';
 
 function waitInjected(ms = 3000) {
     return new Promise((resolve) => {

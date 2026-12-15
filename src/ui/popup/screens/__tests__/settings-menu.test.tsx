@@ -90,7 +90,7 @@ describe('Settings menu', () => {
             const dangerSection = deleteWallet.closest('section');
 
             expect(screen.queryByRole('button', { name: /Share feedback/ })).toBeNull();
-            expect(screen.queryByRole('button', { name: /Feedback\s+Help us improve TAOApp Wallet/ })).toBeNull();
+            expect(screen.queryByRole('button', { name: /Feedback\s+Help us improve Taoswap Wallet/ })).toBeNull();
             expect(content?.classList.contains('u-pb-2')).toBe(true);
             expect(helpSection?.querySelector('.section-label')?.textContent).toBe('Help');
             expect(sections.indexOf(dangerSection!)).toBe(sections.indexOf(helpSection!) + 1);

@@ -25,6 +25,18 @@ import { toLedgerUserError } from '../../../shared/ledger-errors';
 import { SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
 
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/api/relay/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../shared/constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
+
 const VALID_HOTKEY = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
 const VALID_DESTINATION_COLDKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ROUTE_ID = 'proxy-route-1';

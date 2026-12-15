@@ -19,7 +19,7 @@ import { formatCallLabel } from '../../../shared/call-labels';
 import { findAccountByAddress } from '../../../shared/identity';
 import { sendMessage } from '../../lib/api';
 import { debug, errDetail } from '../../../shared/logger';
-import { decodeEra, safeJson, truncateMiddle } from '../../lib/format';
+import { decodeEra, safeJson } from '../../lib/format';
 import { useDecodeCallData } from '../../lib/useDecodeCallData';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { Badge } from '../../components/ui';
@@ -313,12 +313,6 @@ export function SignRequest({
                 decodedCallLoading={decodedCallLoading}
                 decodedCallError={decodedCallError}
                 callDataHex={methodHex || null}
-                savantContextLines={[
-                    `Source: dApp sign request`,
-                    `Origin: ${request.origin}`,
-                    `Network: ${networkName}`,
-                    `Signing account: ${signingAccount?.label || truncateMiddle(signingAddress, 6, 4)}`,
-                ]}
             />
         </div>
     );

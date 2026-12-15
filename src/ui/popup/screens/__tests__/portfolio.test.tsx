@@ -71,15 +71,21 @@ const walletStateSig = signal<PopupState>({
 const showBalancesSig = signal<boolean>(true);
 const activeAccountSig = signal<VaultAccountPublicInfo | null>(null);
 
-const { sendMessageMock, switchTabMock, pushMock, selectAccountMock, toggleShowBalancesMock, openTaoAppPortfolioMock } =
-    vi.hoisted(() => ({
-        sendMessageMock: vi.fn(),
-        switchTabMock: vi.fn(),
-        pushMock: vi.fn(),
-        selectAccountMock: vi.fn(),
-        toggleShowBalancesMock: vi.fn(),
-        openTaoAppPortfolioMock: vi.fn(),
-    }));
+const {
+    sendMessageMock,
+    switchTabMock,
+    pushMock,
+    selectAccountMock,
+    toggleShowBalancesMock,
+    openTaoswapPortfolioMock,
+} = vi.hoisted(() => ({
+    sendMessageMock: vi.fn(),
+    switchTabMock: vi.fn(),
+    pushMock: vi.fn(),
+    selectAccountMock: vi.fn(),
+    toggleShowBalancesMock: vi.fn(),
+    openTaoswapPortfolioMock: vi.fn(),
+}));
 
 vi.mock('../../../lib/api', () => ({
     sendMessage: (...args: unknown[]) => sendMessageMock(...args),
@@ -126,12 +132,12 @@ vi.mock('../../../components/icons', () => ({
 }));
 
 vi.mock('../../../../shared/links', () => ({
-    taoAppPortfolioUrl: (addr: string) => `https://tao.app/portfolio/${addr}`,
+    taoswapPortfolioUrl: (addr: string) => `https://taoswap.org/portfolio/${addr}`,
     urlMatchPatternsWithQuery: (url: string) => [url, `${url}?*`],
 }));
 
 vi.mock('../../../lib/external-links', () => ({
-    openTaoAppPortfolio: (...args: unknown[]) => openTaoAppPortfolioMock(...args),
+    openTaoswapPortfolio: (...args: unknown[]) => openTaoswapPortfolioMock(...args),
 }));
 
 const MOCK_AGGREGATE: PortfolioAggregate = {
@@ -156,7 +162,7 @@ beforeEach(async () => {
     switchTabMock.mockReset();
     pushMock.mockReset();
     selectAccountMock.mockReset();
-    openTaoAppPortfolioMock.mockReset();
+    openTaoswapPortfolioMock.mockReset();
     showBalancesSig.value = true;
     activeAccountSig.value = null;
     walletStateSig.value = {
@@ -256,14 +262,14 @@ describe('Portfolio — view portfolio link', () => {
         return link!;
     }
 
-    it('dedupes a plain left-click via openTaoAppPortfolio and prevents native navigation', async () => {
+    it('dedupes a plain left-click via openTaoswapPortfolio and prevents native navigation', async () => {
         const link = await renderAndGetAliceLink();
         const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
         link.dispatchEvent(ev);
 
         expect(ev.defaultPrevented).toBe(true);
-        expect(openTaoAppPortfolioMock).toHaveBeenCalledTimes(1);
-        expect(openTaoAppPortfolioMock).toHaveBeenCalledWith(ALICE_ADDR);
+        expect(openTaoswapPortfolioMock).toHaveBeenCalledTimes(1);
+        expect(openTaoswapPortfolioMock).toHaveBeenCalledWith(ALICE_ADDR);
     });
 
     it('preserves native link behavior for a modified (cmd/ctrl) click', async () => {
@@ -273,7 +279,7 @@ describe('Portfolio — view portfolio link', () => {
         link.dispatchEvent(ev);
 
         expect(ev.defaultPrevented).toBe(false);
-        expect(openTaoAppPortfolioMock).not.toHaveBeenCalled();
+        expect(openTaoswapPortfolioMock).not.toHaveBeenCalled();
         openSpy.mockRestore();
     });
 });

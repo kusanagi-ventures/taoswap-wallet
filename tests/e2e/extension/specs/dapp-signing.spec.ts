@@ -6,7 +6,7 @@ import { test, expect } from '../testbed/test';
 import type { WalletHarness } from '../testbed/wallet-harness';
 
 const TRANSFER_AMOUNT_RAO = 1_000_000_000n;
-const APP_NAME = 'TAOApp E2E dApp';
+const APP_NAME = 'Taoswap E2E dApp';
 
 async function setupImportedAlice(wallet: WalletHarness): Promise<string> {
     const address = await deriveAddressForImportSecret(E2E_DEV_MNEMONIC, 'sr25519');

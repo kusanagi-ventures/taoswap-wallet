@@ -1,4 +1,4 @@
-const PROVIDER_NAME = 'wallet.tao.app';
+const PROVIDER_NAME = 'taoswap-wallet';
 const PROVIDER_EVENT = 'wallet#initialized';
 const PROVIDER_WAIT_TIMEOUT_MS = 10_000;
 const RPC_TIMEOUT_MS = 30_000;
@@ -128,7 +128,7 @@ window.testDapp = {
         providerStatus.textContent = `Provider ready: ${PROVIDER_NAME}`;
         providerStatus.classList.add('ready');
     },
-    startConnect(appName = 'TaoApp E2E dApp') {
+    startConnect(appName = 'Taoswap E2E dApp') {
         start('connect', async () => {
             await waitForProvider();
             state.extension = await window.injectedWeb3[PROVIDER_NAME].enable(appName);
@@ -296,7 +296,7 @@ const runUiAction = async (operation) => {
 
 element('connect').addEventListener('click', () => {
     void runUiAction(async () => {
-        window.testDapp.startConnect(element('app-name').value.trim() || 'TaoApp E2E dApp');
+        window.testDapp.startConnect(element('app-name').value.trim() || 'Taoswap E2E dApp');
         return window.testDapp.finish();
     });
 });

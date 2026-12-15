@@ -5,7 +5,7 @@ import { productTourStorageKey } from '@/ui/tour/tourStorage';
 export const EXTENSION_DIST_DIR = path.resolve(process.cwd(), 'dist/chromium');
 export const LOCALNET_IMAGE_NAME = process.env.LOCALNET_IMAGE_NAME ?? 'ghcr.io/raofoundation/subtensor-localnet:main';
 export const LOCALNET_RUN_ARGS = process.env.E2E_LOCALNET_RUN_ARGS?.split(/\s+/).filter(Boolean) ?? [];
-export const LOCALNET_CONTAINER_NAME_PREFIX = 'TAOAppWallet_e2e_localnet';
+export const LOCALNET_CONTAINER_NAME_PREFIX = 'TaoswapWallet_e2e_localnet';
 export const LOCALNET_WS_ENDPOINT = process.env.E2E_LOCALNET_WS ?? 'ws://127.0.0.1:9944';
 export const LOCALNET_HTTP_ENDPOINT = process.env.E2E_LOCALNET_HTTP ?? 'http://127.0.0.1:9944';
 export const LOCALNET_RPC_PORT = 9944;

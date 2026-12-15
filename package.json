@@ -1,5 +1,5 @@
 {
-    "name": "@taoapp/tao-wallet-extension",
+    "name": "taoswap-wallet",
     "private": true,
     "version": "0.6.1",
     "license": "MIT",

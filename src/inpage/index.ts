@@ -97,8 +97,8 @@ type PendingEntry = {
 };
 
 const EXTENSION_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev_version';
-const EXTENSION_NAME: string = 'TAOApp Wallet';
-const INJECTION_KEY = 'wallet.tao.app';
+const EXTENSION_NAME: string = 'Taoswap Wallet';
+const INJECTION_KEY = 'taoswap-wallet';
 const pending = new Map<string, PendingEntry>();
 
 /**
@@ -151,7 +151,7 @@ window.addEventListener('message', (event) => {
         return;
     }
 
-    entry.reject(new Error(response.error || 'TAOApp Wallet bridge error.'));
+    entry.reject(new Error(response.error || 'Taoswap Wallet bridge error.'));
 });
 
 function sendToContent(method: PageRpcMethod, params?: unknown): Promise<unknown> {
@@ -169,7 +169,7 @@ function sendToContent(method: PageRpcMethod, params?: unknown): Promise<unknown
     return new Promise((resolve, reject) => {
         const timeout = window.setTimeout(() => {
             pending.delete(id);
-            reject(new Error('TAOApp Wallet request timeout.'));
+            reject(new Error('Taoswap Wallet request timeout.'));
         }, 30_000);
 
         pending.set(id, { resolve, reject, timeout });
@@ -179,7 +179,7 @@ function sendToContent(method: PageRpcMethod, params?: unknown): Promise<unknown
 
 function assertPageRpcResult(value: unknown): PageRpcResult {
     if (!value || typeof value !== 'object') {
-        throw new Error('Invalid response from TAOApp Wallet.');
+        throw new Error('Invalid response from Taoswap Wallet.');
     }
 
     const candidate = value as Record<string, unknown>;
@@ -205,7 +205,7 @@ async function waitForApproval(requestId: string): Promise<unknown> {
         if (status.status === 'pending') continue;
         if (status.status === 'approved') return status.result;
 
-        throw new Error(status.error || 'TAOApp Wallet request rejected.');
+        throw new Error(status.error || 'Taoswap Wallet request rejected.');
     }
 
     throw new Error('Approval request timeout.');
@@ -217,7 +217,7 @@ async function resolveRpc(method: PageRpcMethod, params?: unknown): Promise<unkn
     if (initial.status === 'approved') return initial.result;
     if (initial.status === 'pending') return waitForApproval(initial.requestId);
 
-    throw new Error(initial.error || 'TAOApp Wallet request failed.');
+    throw new Error(initial.error || 'Taoswap Wallet request failed.');
 }
 
 function createInjectedExtension() {

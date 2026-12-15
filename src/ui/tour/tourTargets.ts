@@ -15,7 +15,6 @@ export const TOUR_TARGETS = {
         primaryActions: 'home.primaryActions',
         accountOverview: 'home.accountOverview',
         navigation: 'home.navigation',
-        savant: 'home.savant',
     },
     discover: {
         overview: 'discover.overview',

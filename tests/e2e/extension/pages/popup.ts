@@ -12,7 +12,7 @@ import {
 import type { E2eAccountType } from '../fixtures/import-fixtures';
 
 export const UI_TEXT = {
-    welcomeTitle: 'TAOApp Wallet',
+    welcomeTitle: 'Taoswap Wallet',
     createWallet: 'Create New Account',
     importExisting: 'Import Existing Account',
     restoreBackup: 'Restore from Backup',

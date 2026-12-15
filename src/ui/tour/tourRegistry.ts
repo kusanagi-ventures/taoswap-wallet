@@ -93,13 +93,6 @@ export const HOME_FIRST_ACCOUNT_TOUR: ProductTourDefinition<'homeFirstAccount'> 
             bodyKey: 'homeFirstAccount.navigation.body',
             preferredPlacement: 'top',
         },
-        {
-            id: 'savant',
-            targetId: TOUR_TARGETS.homeFirstAccount.savant,
-            titleKey: 'homeFirstAccount.savant.title',
-            bodyKey: 'homeFirstAccount.savant.body',
-            preferredPlacement: 'top',
-        },
     ],
 };
 

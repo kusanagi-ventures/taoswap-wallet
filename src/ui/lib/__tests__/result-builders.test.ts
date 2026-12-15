@@ -35,9 +35,9 @@ const BLOCK_HASH = '0xblockhash4567890123456789012345678901234567890123456789012
 const INNER_TX = '0xinner123456789012345678901234567890123456789012345678901234567890';
 
 describe('result-builders', () => {
-    it('buildResultHashes: Finney tx on tao.app, block copy-only; custom chain block on polkadot.js.org', () => {
+    it('buildResultHashes: Finney extrinsic on taoswap.org, block copy-only; custom chain block on polkadot.js.org', () => {
         const finney = buildResultHashes(FINNEY_NETWORK, TX_HASH, BLOCK_HASH);
-        expect(finney[0]).toMatchObject({ kind: 'tx', url: `https://www.tao.app/tx/${TX_HASH}` });
+        expect(finney[0]).toMatchObject({ kind: 'tx', url: `https://taoswap.org/extrinsics/${TX_HASH}` });
         expect(finney[1]).toMatchObject({ kind: 'block', url: undefined });
 
         const custom = buildResultHashes(CUSTOM_NETWORK, TX_HASH, BLOCK_HASH);
@@ -140,7 +140,7 @@ describe('result-builders', () => {
             ],
             network: FINNEY_NETWORK,
         });
-        expect(batch.model.items![0].txUrl).toContain('tao.app');
+        expect(batch.model.items![0].txUrl).toContain('taoswap.org');
         expect(batch.model.items![1].error).toBe('Revoke failed');
     });
 

@@ -4,10 +4,10 @@ import { cleanup, render, screen } from '@testing-library/preact';
 import { i18n } from '../../../../i18n';
 import { screenStack } from '../../../lib/navigate';
 import { SettingsFeedback } from '../SettingsFeedback';
-import { TAO_APP_REVIEW_URL } from '../../../../shared/links';
+import { STORE_REVIEW_URL } from '../../../../shared/links';
 
-const DISCORD_HREF = 'https://discord.com/channels/1363354957390024704/1539614295002718299';
-const EMAIL_HREF = 'mailto:feedback@tao.app?subject=Feedback%20for%20TAOApp%20Wallet%20Extension';
+const DISCORD_HREF = 'https://discord.gg/kusanagi-ventures';
+const EMAIL_HREF = 'mailto:hi@taoswap.org?subject=Feedback%20for%20Taoswap%20Wallet';
 
 describe('SettingsFeedback', () => {
     beforeEach(async () => {
@@ -35,32 +35,23 @@ describe('SettingsFeedback', () => {
         const { container } = render(<SettingsFeedback />);
 
         const links = screen.getAllByRole('link');
-        expect(links).toHaveLength(3);
-
-        const review = screen.getByRole('link', { name: /Leave a review\s+Chrome Web Store/ });
-        expect(review.getAttribute('href')).toBe(TAO_APP_REVIEW_URL);
-        expect(review.getAttribute('target')).toBe('_blank');
-        expect(review.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(links).toHaveLength(2);
+        expect(STORE_REVIEW_URL).toBeNull();
+        expect(screen.queryByRole('link', { name: /Leave a review/ })).toBeNull();
 
         const discord = screen.getByRole('link', { name: /Discord\s+Share feedback with the community/ });
         expect(discord.getAttribute('href')).toBe(DISCORD_HREF);
         expect(discord.getAttribute('target')).toBe('_blank');
         expect(discord.getAttribute('rel')).toBe('noopener noreferrer');
 
-        const email = screen.getByRole('link', { name: /Email\s+feedback@tao.app/ });
+        const email = screen.getByRole('link', { name: /Email\s+hi@taoswap.org/ });
         expect(email.getAttribute('href')).toBe(EMAIL_HREF);
         expect(email.getAttribute('target')).toBeNull();
         expect(email.getAttribute('rel')).toBeNull();
-        expect(new URL(email.getAttribute('href')!).searchParams.get('subject')).toBe(
-            'Feedback for TAOApp Wallet Extension',
-        );
+        expect(new URL(email.getAttribute('href')!).searchParams.get('subject')).toBe('Feedback for Taoswap Wallet');
 
         const options = container.querySelector('.screen-content > .list-group');
-        expect(options?.querySelectorAll(':scope > .list-row')).toHaveLength(3);
-        expect(Array.from(options?.querySelectorAll(':scope > a, :scope > button') ?? [])).toEqual([
-            review,
-            discord,
-            email,
-        ]);
+        expect(options?.querySelectorAll(':scope > .list-row')).toHaveLength(2);
+        expect(Array.from(options?.querySelectorAll(':scope > a, :scope > button') ?? [])).toEqual([discord, email]);
     });
 });

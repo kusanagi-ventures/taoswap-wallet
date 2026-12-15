@@ -118,7 +118,7 @@ describe('stakeReducer', () => {
             expect(state.hadPrefillNetuid).toBe(true);
         });
 
-        it('uses tao.app default sides when entryIntent is null', () => {
+        it('uses the default sides when entryIntent is null', () => {
             const state = createInitialState({ entryIntent: null });
             expect(state.source).toEqual(FREE_TAO_SIDE);
             expect(state.dest).toEqual(netuidSide(0));

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useTranslation } from '../../i18n/useTranslation';
-import { TAO_APP_REVIEW_URL } from '../../shared/links';
+import { STORE_REVIEW_URL } from '../../shared/links';
 import { Button, Checkbox } from './ui';
 import { CrossIcon, StarFilledIcon, StarIcon } from './icons';
 import { REVIEW_PROMPT_STORAGE_KEY } from '../../shared/constants';
@@ -24,20 +24,25 @@ export function ReviewPromptHost({ enabled }: { enabled: boolean }) {
         window.addEventListener('storage', onStorage);
         return () => window.removeEventListener('storage', onStorage);
     }, []);
-    if (!enabled || !reviewPromptVisible.value) return null;
+    if (!enabled || !STORE_REVIEW_URL || !reviewPromptVisible.value) return null;
     return (
         <div class="review-prompt-host">
-            <ReviewPrompt onClose={dismissReviewPrompt} onNeverAgain={setReviewPromptDisabled} />
+            <ReviewPrompt
+                reviewUrl={STORE_REVIEW_URL}
+                onClose={dismissReviewPrompt}
+                onNeverAgain={setReviewPromptDisabled}
+            />
         </div>
     );
 }
 
 interface ReviewPromptProps {
+    reviewUrl: string;
     onClose: () => void;
     onNeverAgain: (checked: boolean) => void;
 }
 
-export function ReviewPrompt({ onClose, onNeverAgain }: ReviewPromptProps) {
+export function ReviewPrompt({ reviewUrl, onClose, onNeverAgain }: ReviewPromptProps) {
     const { t } = useTranslation('common');
     const [hover, setHover] = useState(0);
     const [focus, setFocus] = useState(0);
@@ -64,7 +69,7 @@ export function ReviewPrompt({ onClose, onNeverAgain }: ReviewPromptProps) {
                 {REVIEW_STARS.map((star) => (
                     <a
                         key={star}
-                        href={TAO_APP_REVIEW_URL}
+                        href={reviewUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         class="review-prompt__star"

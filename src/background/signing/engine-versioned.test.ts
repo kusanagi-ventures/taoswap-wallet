@@ -34,7 +34,17 @@ import {
     buildStakingFeeLineDescriptors,
     type StakingFeeContext,
 } from '../../domain/staking-fee-lines';
-import { MEV_FEE_RAO, MEV_FEE_RECIPIENT } from '../../shared/constants';
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../shared/constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
 import { estimateExecuteAnnouncementFee } from '../controller/announcements';
 import type { ControllerContext } from '../controller/context';
 import { SoftwareSignerAdapter } from './software';
@@ -656,7 +666,10 @@ describe('external relay preview', () => {
         });
         expect(owner.resolve).not.toHaveBeenCalled();
         const call = chain.getSignerPayload.mock.calls[0][0];
-        const payment = chain.buildCall('Balances', 'transfer_keep_alive', [MEV_FEE_RECIPIENT, MEV_FEE_RAO]);
+        const payment = chain.buildCall('Balances', 'transfer_keep_alive', [
+            TEST_RELAY.feeRecipient,
+            TEST_RELAY.feeRao,
+        ]);
         await signEncryptAndSubmitViaRelay(
             network.rpcEndpoint,
             owner.account.address,
@@ -682,11 +695,11 @@ describe('external relay preview', () => {
             executionSignerAddress: owner.account.address,
         };
         expect(computeFeeReserveAllocation(fees)[owner.account.address]).toBe(
-            BigInt(result.estimatedFeeRao) + BigInt(MEV_FEE_RAO),
+            BigInt(result.estimatedFeeRao) + BigInt(TEST_RELAY.feeRao),
         );
         expect(buildStakingFeeLineDescriptors(fees)).toContainEqual({
             kind: 'external_relay',
-            amountRao: MEV_FEE_RAO,
+            amountRao: TEST_RELAY.feeRao,
             paidByAddress: owner.account.address,
         });
     });

@@ -1,5 +1,5 @@
 {
-    "title": "TAOApp Wallet",
+    "title": "Taoswap Wallet",
     "subtitle": "A carteira do ecossistema Bittensor",
     "createWallet": "Criar conta nova",
     "createDescription": "Configure uma conta nova com frase de recuperação. Escolha sr25519 ou ed25519 e um tamanho de 12 a 24 palavras.",
@@ -12,7 +12,7 @@
     "restoreBackup": "Restaurar do backup",
     "restoreDescription": "Carregar um arquivo de backup exportado",
     "disclaimer": "Ao continuar, você gerencia suas próprias chaves.",
-    "disclaimerStorage": "TAOApp Wallet nunca armazena sua frase em servidores.",
+    "disclaimerStorage": "Taoswap Wallet nunca armazena sua frase em servidores.",
     "viewSidePanel": "Painel",
     "viewPopup": "Popup"
 }

@@ -151,7 +151,7 @@ export function ProductTourHost() {
             body={t(bodyKey)}
             isIntro={activeTour.isIntro}
             introLogoSrc={iconUrl}
-            introLogoAlt="TAOApp Wallet"
+            introLogoAlt="Taoswap Wallet"
             currentIndex={activeTour.currentIndex}
             totalSteps={activeTour.totalSteps}
             skipLabel={t('common.skip')}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROOT_SUBNET, TAO_APP_VALIDATOR, TAO_APP_VALIDATOR_LABEL } from '../../../../../shared/constants';
+import { ROOT_SUBNET, RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../../shared/constants';
 import type { StakePositionEntry } from '../../../../../shared/types';
 import {
     type StakeFormResolveState,
@@ -10,7 +10,7 @@ import {
     resolveStakeFormPatch,
     resolveValidatorSlots,
 } from '../stakeFormResolve';
-import { FREE_TAO_SIDE, netuidSide, operationFromSides, taoAppDefaultSides, toWizardRouteInput } from '../stakeSides';
+import { FREE_TAO_SIDE, netuidSide, operationFromSides, defaultStakeSides, toWizardRouteInput } from '../stakeSides';
 import type { DestinationValidatorQuery } from '../recommendedValidator';
 
 const TAO = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
@@ -31,7 +31,7 @@ function pos(netuid: number, hotkey: string, alpha = 10): StakePositionEntry {
 }
 
 function baseState(over: Partial<StakeFormResolveState> = {}): StakeFormResolveState {
-    const defaults = taoAppDefaultSides();
+    const defaults = defaultStakeSides();
     return {
         source: defaults.source,
         dest: defaults.dest,
@@ -83,7 +83,7 @@ describe('resolveValidatorSlots', () => {
         expect(result.allPositions).toBe(false);
     });
 
-    it('V2: swap changing To selects TAO.app on Finney without waiting for RPC', () => {
+    it('V2: swap changing To selects Kusanagi on Finney without waiting for RPC', () => {
         const prev = baseState({
             entryIntent: 'swap',
             source: netuidSide(5),
@@ -107,11 +107,11 @@ describe('resolveValidatorSlots', () => {
             prevDest: prev.dest,
         });
         expect(result.hotkey).toBe('5Src');
-        expect(result.destHotkey).toBe(TAO_APP_VALIDATOR);
-        expect(result.destValidatorDisplayName).toBe(TAO_APP_VALIDATOR_LABEL);
+        expect(result.destHotkey).toBe(RECOMMENDED_VALIDATOR);
+        expect(result.destValidatorDisplayName).toBe(RECOMMENDED_VALIDATOR_LABEL);
     });
 
-    it('V3: stake recommended fills TAO.app on dest change', () => {
+    it('V3: stake recommended fills Kusanagi on dest change', () => {
         const prev = baseState({
             hotkey: '5Old',
             useRecommendedValidator: true,
@@ -131,8 +131,8 @@ describe('resolveValidatorSlots', () => {
             prevSource: prev.source,
             prevDest: prev.dest,
         });
-        expect(result.hotkey).toBe(TAO_APP_VALIDATOR);
-        expect(result.validatorDisplayName).toBe(TAO_APP_VALIDATOR_LABEL);
+        expect(result.hotkey).toBe(RECOMMENDED_VALIDATOR);
+        expect(result.validatorDisplayName).toBe(RECOMMENDED_VALIDATOR_LABEL);
     });
 
     it('keeps allPositions preference when resolving stake slots', () => {
@@ -158,7 +158,7 @@ describe('resolveValidatorSlots', () => {
             prevDest: prev.dest,
         });
         expect(result.allPositions).toBe(true);
-        expect(result.hotkey).toBe(TAO_APP_VALIDATOR);
+        expect(result.hotkey).toBe(RECOMMENDED_VALIDATOR);
     });
 
     it('V5: single eligible auto-selects hotkey and keeps allPositions preference', () => {
@@ -330,7 +330,7 @@ describe('resolveAfterSelectSide', () => {
         ).toMatchObject({ operation: 'transfer', selectedNetuid: null, destNetuid: null });
     });
 
-    it('selects TAO.app when a Finney stake destination subnet is selected with Recommended off', () => {
+    it('selects Kusanagi when a Finney stake destination subnet is selected with Recommended off', () => {
         const state = baseState({
             source: FREE_TAO_SIDE,
             dest: netuidSide(0),
@@ -352,13 +352,13 @@ describe('resolveAfterSelectSide', () => {
 
         expect({ ...state, ...patch }).toMatchObject({
             dest: netuidSide(9),
-            hotkey: TAO_APP_VALIDATOR,
-            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            hotkey: RECOMMENDED_VALIDATOR,
+            validatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
             useRecommendedValidator: false,
         });
     });
 
-    it('selects TAO.app when a Finney swap destination subnet is selected with Recommended off', () => {
+    it('selects Kusanagi when a Finney swap destination subnet is selected with Recommended off', () => {
         const state = baseState({
             entryIntent: 'swap',
             source: netuidSide(5),
@@ -384,8 +384,8 @@ describe('resolveAfterSelectSide', () => {
         expect({ ...state, ...patch }).toMatchObject({
             dest: netuidSide(9),
             hotkey: '5Source',
-            destHotkey: TAO_APP_VALIDATOR,
-            destValidatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            destHotkey: RECOMMENDED_VALIDATOR,
+            destValidatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
             useRecommendedValidator: false,
         });
     });
@@ -513,7 +513,7 @@ describe('resolveAfterSelectSide', () => {
 
 describe('resolveStakeFormPatch positions', () => {
     it('upgrades Sell mount default to largest → Available TAO', () => {
-        const defaults = taoAppDefaultSides();
+        const defaults = defaultStakeSides();
         const state = baseState({
             entryIntent: 'unstake',
             ...defaults,
@@ -539,12 +539,12 @@ describe('resolveStakeFormPatch positions', () => {
     ])(
         'replaces transient Buy Max when $entryIntent resolves to a single position',
         ({ entryIntent, expectedDest }) => {
-            const defaults = taoAppDefaultSides();
+            const defaults = defaultStakeSides();
             const state = baseState({
                 entryIntent,
                 ...defaults,
-                hotkey: TAO_APP_VALIDATOR,
-                validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+                hotkey: RECOMMENDED_VALIDATOR,
+                validatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
                 allPositions: true,
                 amountStr: '1.250000000',
                 outputAmountStr: '99',
@@ -554,11 +554,11 @@ describe('resolveStakeFormPatch positions', () => {
             const patch = resolveStakeFormPatch({
                 state,
                 reason: 'positions',
-                positions: [pos(5, TAO_APP_VALIDATOR, 7)],
+                positions: [pos(5, RECOMMENDED_VALIDATOR, 7)],
                 positionsLoaded: true,
                 minStakeRao: null,
                 isFinney: true,
-                validatorNames: { [TAO_APP_VALIDATOR]: TAO_APP_VALIDATOR_LABEL },
+                validatorNames: { [RECOMMENDED_VALIDATOR]: RECOMMENDED_VALIDATOR_LABEL },
             });
             const resolved = { ...state, ...patch };
 
@@ -573,12 +573,12 @@ describe('resolveStakeFormPatch positions', () => {
     );
 
     it('replaces transient Buy Max with the all-positions sum after Swap resolves', () => {
-        const defaults = taoAppDefaultSides();
+        const defaults = defaultStakeSides();
         const state = baseState({
             entryIntent: 'swap',
             ...defaults,
-            hotkey: TAO_APP_VALIDATOR,
-            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            hotkey: RECOMMENDED_VALIDATOR,
+            validatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
             allPositions: true,
             amountStr: '1.250000000',
             outputAmountStr: '99',
@@ -588,11 +588,11 @@ describe('resolveStakeFormPatch positions', () => {
         const patch = resolveStakeFormPatch({
             state,
             reason: 'positions',
-            positions: [pos(5, TAO_APP_VALIDATOR, 3), pos(5, '5Other', 7)],
+            positions: [pos(5, RECOMMENDED_VALIDATOR, 3), pos(5, '5Other', 7)],
             positionsLoaded: true,
             minStakeRao: null,
             isFinney: true,
-            validatorNames: { [TAO_APP_VALIDATOR]: TAO_APP_VALIDATOR_LABEL },
+            validatorNames: { [RECOMMENDED_VALIDATOR]: RECOMMENDED_VALIDATOR_LABEL },
         });
         const resolved = { ...state, ...patch };
 
@@ -740,8 +740,8 @@ describe('resolveAfterRecommended', () => {
         const state = baseState({
             source: FREE_TAO_SIDE,
             dest: netuidSide(0),
-            hotkey: TAO_APP_VALIDATOR,
-            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            hotkey: RECOMMENDED_VALIDATOR,
+            validatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
             useRecommendedValidator: true,
         });
         const patch = resolveAfterRecommended({
@@ -757,19 +757,19 @@ describe('resolveAfterRecommended', () => {
         expect(patch?.hotkey).toBeUndefined();
         expect(patch?.validatorDisplayName).toBeUndefined();
         expect({ ...state, ...patch }).toMatchObject({
-            hotkey: TAO_APP_VALIDATOR,
-            validatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            hotkey: RECOMMENDED_VALIDATOR,
+            validatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
         });
     });
 
-    it('keeps TAO.app selected for a Finney swap until the user chooses another validator', () => {
+    it('keeps Kusanagi selected for a Finney swap until the user chooses another validator', () => {
         const state = baseState({
             entryIntent: 'swap',
             source: netuidSide(5),
             dest: netuidSide(6),
             hotkey: '5Source',
-            destHotkey: TAO_APP_VALIDATOR,
-            destValidatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            destHotkey: RECOMMENDED_VALIDATOR,
+            destValidatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
             useRecommendedValidator: true,
         });
         const patch = resolveAfterRecommended({
@@ -786,8 +786,8 @@ describe('resolveAfterRecommended', () => {
         expect(patch?.destHotkey).toBeUndefined();
         expect(patch?.destValidatorDisplayName).toBeUndefined();
         expect({ ...state, ...patch }).toMatchObject({
-            destHotkey: TAO_APP_VALIDATOR,
-            destValidatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+            destHotkey: RECOMMENDED_VALIDATOR,
+            destValidatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
         });
     });
 
@@ -886,7 +886,7 @@ describe('resolveAfterRecommended', () => {
         expect(patch?.destValidatorDisplayName).toBe('Destination');
     });
 
-    it('selects TAO.app for Recommended on Finney even when the RPC list is empty', () => {
+    it('selects Kusanagi for Recommended on Finney even when the RPC list is empty', () => {
         const state = baseState({
             source: FREE_TAO_SIDE,
             dest: netuidSide(0),
@@ -906,8 +906,8 @@ describe('resolveAfterRecommended', () => {
         });
 
         expect(patch?.useRecommendedValidator).toBe(true);
-        expect(patch?.hotkey).toBe(TAO_APP_VALIDATOR);
-        expect(patch?.validatorDisplayName).toBe(TAO_APP_VALIDATOR_LABEL);
+        expect(patch?.hotkey).toBe(RECOMMENDED_VALIDATOR);
+        expect(patch?.validatorDisplayName).toBe(RECOMMENDED_VALIDATOR_LABEL);
     });
 
     it('keeps recommended ON across positions reconcile on non-Finney', () => {
@@ -965,7 +965,7 @@ describe('resolveAfterRecommended', () => {
 
     it('regression: pre-mutating state drops the flag from the patch', () => {
         const state = baseState({
-            hotkey: TAO_APP_VALIDATOR,
+            hotkey: RECOMMENDED_VALIDATOR,
             useRecommendedValidator: true,
         });
         // Broken call-site pattern — flag already false in input state.
@@ -990,7 +990,7 @@ describe('resolveAfterFlip', () => {
         const state = baseState({
             source: FREE_TAO_SIDE,
             dest: netuidSide(5),
-            hotkey: TAO_APP_VALIDATOR,
+            hotkey: RECOMMENDED_VALIDATOR,
             amountStr: '10',
             outputAmountStr: '20',
             useRecommendedValidator: true,
@@ -1016,7 +1016,7 @@ describe('resolveAfterFlip', () => {
         const state = baseState({
             source: FREE_TAO_SIDE,
             dest: netuidSide(ROOT_SUBNET.netuid),
-            hotkey: TAO_APP_VALIDATOR,
+            hotkey: RECOMMENDED_VALIDATOR,
             useRecommendedValidator: true,
         });
         const patch = resolveAfterFlip({

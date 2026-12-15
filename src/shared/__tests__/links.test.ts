@@ -4,56 +4,36 @@
 import { describe, expect, it } from 'vitest';
 import { FINNEY_GENESIS_HASH } from '../constants';
 import {
-    TAO_APP_BASE_URL,
-    TAO_APP_SAVANT_URL,
-    TAO_APP_SAVANT_MATCH_PATTERNS,
-    TAO_APP_TX_MATCH_PATTERNS,
-    TAO_APP_BLOCK_MATCH_PATTERNS,
+    TAOSWAP_BASE_URL,
+    TAOSWAP_TX_MATCH_PATTERNS,
+    TAOSWAP_BLOCK_MATCH_PATTERNS,
     POLKADOT_JS_APPS_MATCH_PATTERNS,
     urlMatchPatternsWithQuery,
-    taoAppPortfolioUrl,
-    taoAppSavantUrl,
-    taoAppTxUrl,
-    taoAppBlockUrl,
+    taoswapPortfolioUrl,
+    taoswapTxUrl,
+    taoswapBlockUrl,
     isFinneyGenesis,
     polkadotJsBlockUrl,
     txExplorerUrl,
     blockExplorerUrl,
     operationExplorerLinks,
-    TAO_APP_EXPLORER_NAME,
+    TAOSWAP_EXPLORER_NAME,
     POLKADOT_JS_EXPLORER_NAME,
     COINGECKO_API_BASE_URL,
     coingeckoPriceUrl,
 } from '../links';
 
-describe('taoAppPortfolioUrl', () => {
+describe('taoswapPortfolioUrl', () => {
     it('encodes address', () => {
         const addr = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
-        expect(taoAppPortfolioUrl(addr)).toBe(`${TAO_APP_BASE_URL}/portfolio/${encodeURIComponent(addr)}`);
-    });
-});
-
-describe('taoAppSavantUrl', () => {
-    it('appends the encoded query to the Savant URL', () => {
-        expect(taoAppSavantUrl('hello world')).toBe(`${TAO_APP_SAVANT_URL}?q=hello%20world`);
-    });
-
-    it('encodes reserved characters and newlines', () => {
-        const query = 'Explain this Bittensor extrinsic:\nfoo & bar';
-        expect(taoAppSavantUrl(query)).toBe(`${TAO_APP_SAVANT_URL}?q=${encodeURIComponent(query)}`);
+        expect(taoswapPortfolioUrl(addr)).toBe(`${TAOSWAP_BASE_URL}/portfolio/${encodeURIComponent(addr)}`);
     });
 });
 
 describe('urlMatchPatternsWithQuery', () => {
     it('returns the bare URL and a query-string wildcard variant', () => {
-        const url = 'https://www.tao.app/portfolio/5abc';
+        const url = 'https://taoswap.org/portfolio/5abc';
         expect(urlMatchPatternsWithQuery(url)).toEqual([url, `${url}?*`]);
-    });
-});
-
-describe('TAO_APP_SAVANT_MATCH_PATTERNS', () => {
-    it('matches the bare Savant URL and any query string variant', () => {
-        expect(TAO_APP_SAVANT_MATCH_PATTERNS).toEqual([TAO_APP_SAVANT_URL, `${TAO_APP_SAVANT_URL}?*`]);
     });
 });
 
@@ -61,16 +41,16 @@ describe('txExplorerUrl', () => {
     const hash = '0xabc123';
     const blockHashVal = '0xblockhash456';
 
-    it('returns tao.app link when genesisHash matches Finney', () => {
+    it('returns taoswap.org link when genesisHash matches Finney', () => {
         expect(txExplorerUrl(hash, FINNEY_GENESIS_HASH, 'wss://entrypoint-finney.opentensor.ai:443')).toBe(
-            `https://www.tao.app/tx/${hash}`,
+            `https://taoswap.org/extrinsics/${hash}`,
         );
     });
 
-    it('returns tao.app link for Finney even when blockHash is provided', () => {
+    it('returns taoswap.org link for Finney even when blockHash is provided', () => {
         expect(
             txExplorerUrl(hash, FINNEY_GENESIS_HASH, 'wss://entrypoint-finney.opentensor.ai:443', blockHashVal),
-        ).toBe(`https://www.tao.app/tx/${hash}`);
+        ).toBe(`https://taoswap.org/extrinsics/${hash}`);
     });
 
     it('returns polkadot.js.org explorer/query link for non-Finney with blockHash', () => {
@@ -120,13 +100,13 @@ describe('isFinneyGenesis', () => {
     });
 });
 
-describe('taoAppTxUrl / taoAppBlockUrl', () => {
-    it('builds the tao.app transaction page from a hash', () => {
-        expect(taoAppTxUrl('0xabc')).toBe(`${TAO_APP_BASE_URL}/tx/0xabc`);
+describe('taoswapTxUrl / taoswapBlockUrl', () => {
+    it('builds the taoswap.org extrinsic page from a hash', () => {
+        expect(taoswapTxUrl('0xabc')).toBe(`${TAOSWAP_BASE_URL}/extrinsics/0xabc`);
     });
 
-    it('builds the tao.app block page from a block number', () => {
-        expect(taoAppBlockUrl(5123456)).toBe(`${TAO_APP_BASE_URL}/block/5123456`);
+    it('builds the taoswap.org block page from a block number', () => {
+        expect(taoswapBlockUrl(5123456)).toBe(`${TAOSWAP_BASE_URL}/blocks/5123456`);
     });
 });
 
@@ -140,12 +120,12 @@ describe('polkadotJsBlockUrl', () => {
 });
 
 describe('explorer match patterns', () => {
-    it('reuse a single tao.app tx tab across hashes', () => {
-        expect(TAO_APP_TX_MATCH_PATTERNS).toEqual([`${TAO_APP_BASE_URL}/tx/*`]);
+    it('reuse a single taoswap.org extrinsic tab across hashes', () => {
+        expect(TAOSWAP_TX_MATCH_PATTERNS).toEqual([`${TAOSWAP_BASE_URL}/extrinsics/*`]);
     });
 
-    it('reuse a single tao.app block tab across block numbers', () => {
-        expect(TAO_APP_BLOCK_MATCH_PATTERNS).toEqual([`${TAO_APP_BASE_URL}/block/*`]);
+    it('reuse a single taoswap.org block tab across block numbers', () => {
+        expect(TAOSWAP_BLOCK_MATCH_PATTERNS).toEqual([`${TAOSWAP_BASE_URL}/blocks/*`]);
     });
 
     it('reuse a single Polkadot.js Apps tab regardless of rpc/fragment', () => {
@@ -156,7 +136,7 @@ describe('explorer match patterns', () => {
 describe('operationExplorerLinks', () => {
     const rpc = 'wss://entrypoint-finney.opentensor.ai:443';
 
-    it('maps Finney to tao.app tx + block (block requires resolved number)', () => {
+    it('maps Finney to taoswap.org extrinsic + block (block requires resolved number)', () => {
         expect(
             operationExplorerLinks({
                 genesisHash: FINNEY_GENESIS_HASH,
@@ -166,20 +146,20 @@ describe('operationExplorerLinks', () => {
                 blockNumber: 42,
             }),
         ).toEqual({
-            explorer: TAO_APP_EXPLORER_NAME,
-            txUrl: `${TAO_APP_BASE_URL}/tx/0xtx`,
-            blockUrl: `${TAO_APP_BASE_URL}/block/42`,
+            explorer: TAOSWAP_EXPLORER_NAME,
+            txUrl: `${TAOSWAP_BASE_URL}/extrinsics/0xtx`,
+            blockUrl: `${TAOSWAP_BASE_URL}/blocks/42`,
         });
     });
 
-    it('omits the tao.app block link until the block number is known', () => {
+    it('omits the taoswap.org block link until the block number is known', () => {
         const links = operationExplorerLinks({
             genesisHash: FINNEY_GENESIS_HASH,
             rpcEndpoint: rpc,
             txHash: '0xtx',
             blockHash: '0xblk',
         });
-        expect(links.txUrl).toBe(`${TAO_APP_BASE_URL}/tx/0xtx`);
+        expect(links.txUrl).toBe(`${TAOSWAP_BASE_URL}/extrinsics/0xtx`);
         expect(links.blockUrl).toBeUndefined();
     });
 

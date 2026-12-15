@@ -1,5 +1,5 @@
 {
-    "title": "TAOApp Wallet",
+    "title": "Taoswap Wallet",
     "subtitle": "Bittensorエコシステムのウォレット",
     "createWallet": "新しいアカウントを作成",
     "createDescription": "リカバリーフレーズで新しいアカウントを設定します。sr25519 または ed25519、12-24語の長さを選べます。",
@@ -12,7 +12,7 @@
     "restoreBackup": "バックアップから復元",
     "restoreDescription": "以前エクスポートしたバックアップファイルを読み込む",
     "disclaimer": "続行すると、自分の鍵を自分で管理することに同意したことになります。",
-    "disclaimerStorage": "TAOApp Walletはシードフレーズをどのサーバーにも保存しません。",
+    "disclaimerStorage": "Taoswap Walletはシードフレーズをどのサーバーにも保存しません。",
     "viewSidePanel": "サイドパネル",
     "viewPopup": "Popup"
 }

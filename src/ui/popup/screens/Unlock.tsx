@@ -12,7 +12,6 @@ import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
 import { Badge, TaoPrice, Tooltip } from '../../components/ui';
 import { ParticleNetwork } from '../../components/ParticleNetwork';
 import { ThemeIcon } from '../../components/ThemeIcon';
-import { SavantFooterInput } from '../../components/SavantFooterInput';
 import {
     type ThemePreference,
     getNextQuickTheme,
@@ -226,8 +225,6 @@ export function Unlock() {
                     </button>
                 )}
             </div>
-
-            <SavantFooterInput />
         </div>
     );
 }

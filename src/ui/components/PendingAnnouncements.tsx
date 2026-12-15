@@ -365,7 +365,6 @@ export function PendingAnnouncements({
                 decodedCallError={inspectDecodedError}
                 callDataHex={inspectAnn?.callDataHex}
                 callHash={inspectAnn?.callHash}
-                savantContextLines={['Source: Pending proxy announcement']}
             />
         </div>
     );

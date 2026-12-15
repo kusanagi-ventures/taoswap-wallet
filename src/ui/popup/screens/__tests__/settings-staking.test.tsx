@@ -10,6 +10,18 @@ import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferen
 import { FINNEY_GENESIS_HASH } from '../../../../shared/constants';
 import type { PopupState } from '../../../../shared/types';
 
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/api/relay/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../../../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../../shared/constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
+
 const DEFAULT_NETWORK = {
     name: 'Finney',
     rpcEndpoint: 'wss://finney.example',
@@ -159,7 +171,7 @@ describe('SettingsStaking', () => {
             stakingPreferences: { ...DEFAULT_STAKING_PREFERENCES, mevShield: true, relayEnabled: false },
         };
         render(<SettingsStaking />);
-        expect(screen.queryByText('External (tao.app)')).toBeNull();
+        expect(screen.queryByText('External relay')).toBeNull();
     });
 
     it('shows mode options when relay is enabled', () => {
@@ -168,7 +180,7 @@ describe('SettingsStaking', () => {
             stakingPreferences: { ...DEFAULT_STAKING_PREFERENCES, mevShield: true, relayEnabled: true },
         };
         render(<SettingsStaking />);
-        expect(screen.getByText('External (tao.app)')).toBeTruthy();
+        expect(screen.getByText('External relay')).toBeTruthy();
         expect(screen.getByText('Personal')).toBeTruthy();
     });
 
@@ -249,7 +261,7 @@ describe('SettingsStaking', () => {
             stakingPreferences: { ...DEFAULT_STAKING_PREFERENCES, mevShield: true, relayEnabled: true },
         };
         render(<SettingsStaking />);
-        const externalBtn = screen.getByText('External (tao.app)').closest('button');
+        const externalBtn = screen.getByText('External relay').closest('button');
         expect(externalBtn?.disabled).toBe(true);
     });
 

@@ -2,25 +2,25 @@
  * Unit tests for external-link openers (src/ui/lib/__tests__/external-links.test.ts).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { taoAppPortfolioUrl, urlMatchPatternsWithQuery } from '../../../shared/links';
+import { taoswapPortfolioUrl, urlMatchPatternsWithQuery } from '../../../shared/links';
 
 const { openOrFocusTabMock } = vi.hoisted(() => ({ openOrFocusTabMock: vi.fn() }));
 vi.mock('../tabs', () => ({
     openOrFocusTab: (...args: unknown[]) => openOrFocusTabMock(...args),
 }));
 
-import { openTaoAppPortfolio } from '../external-links';
+import { openTaoswapPortfolio } from '../external-links';
 
 beforeEach(() => {
     openOrFocusTabMock.mockReset();
 });
 
-describe('openTaoAppPortfolio', () => {
+describe('openTaoswapPortfolio', () => {
     it('opens or focuses the portfolio tab with query-tolerant match patterns', () => {
         const address = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
-        const url = taoAppPortfolioUrl(address);
+        const url = taoswapPortfolioUrl(address);
 
-        openTaoAppPortfolio(address);
+        openTaoswapPortfolio(address);
 
         expect(openOrFocusTabMock).toHaveBeenCalledTimes(1);
         expect(openOrFocusTabMock).toHaveBeenCalledWith({

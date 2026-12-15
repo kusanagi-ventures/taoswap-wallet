@@ -2,7 +2,7 @@
  * Wiring tests for the "View on explorer" context-menu item across the account,
  * multisig-overview and pure-proxy builders. These guard the contract the four
  * detail/list screens rely on: when a screen supplies an `onViewOnExplorer`
- * handler (which routes to `openTaoAppPortfolio`), the menu item invokes it with
+ * handler (which routes to `openTaoswapPortfolio`), the menu item invokes it with
  * the right argument; when the handler is omitted (e.g. non-Finney networks) the
  * item is hidden.
  */

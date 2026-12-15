@@ -7,7 +7,7 @@ import {
     operationFromSides,
     sidesFromPrefill,
     stakeSidesEqual,
-    taoAppDefaultSides,
+    defaultStakeSides,
 } from './stakeSides';
 import type { StakeFormPatch } from './stakeFormResolve';
 
@@ -39,7 +39,7 @@ export function buildConfirmQuote(
 export interface StakeWizardState {
     source: StakeSide;
     dest: StakeSide;
-    /** Prefill signal; null = open without prefill (tao.app default sides). */
+    /** Prefill signal; null = open without prefill (default sides). */
     entryIntent: StakingOperation | null;
     /** User changed From/To (select or flip); blocks auto reconcile after positions load. */
     sidesTouched: boolean;
@@ -157,7 +157,7 @@ function resolveSides(
     entryIntent: StakingOperation | null,
     netuid: number | null | undefined,
 ): { source: StakeSide; dest: StakeSide } {
-    if (entryIntent === null) return taoAppDefaultSides();
+    if (entryIntent === null) return defaultStakeSides();
     return sidesFromPrefill(entryIntent, netuid ?? null);
 }
 

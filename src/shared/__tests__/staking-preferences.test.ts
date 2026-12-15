@@ -16,6 +16,18 @@ import {
 import { FINNEY_GENESIS_HASH } from '../constants';
 import { KIND, type NetworkConfig, type StakingPreferences, type VaultAccountPublicInfo } from '../types';
 
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/api/relay/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
+
 beforeAll(async () => {
     await initLanguage();
 });
@@ -63,7 +75,7 @@ describe('DEFAULT_STAKING_PREFERENCES', () => {
         expect(DEFAULT_STAKING_PREFERENCES).toEqual({
             mevShield: true,
             relayEnabled: false,
-            relayMode: 'external',
+            relayMode: 'personal',
             personalRelayAddress: undefined,
             compensateRelayFee: true,
         });

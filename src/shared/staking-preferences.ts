@@ -14,7 +14,7 @@ export function stakingSettingsDesc(prefs: StakingPreferences): string {
 export const DEFAULT_STAKING_PREFERENCES: StakingPreferences = {
     mevShield: true,
     relayEnabled: false,
-    relayMode: 'external',
+    relayMode: 'personal',
     personalRelayAddress: undefined,
     compensateRelayFee: true,
 };
@@ -48,13 +48,13 @@ export function reconcilePreferences(ctx: ReconcileContext): StakingPreferences 
 
     if (r.relayMode === 'external' && !canUseExternalRelay(ctx.network)) {
         if (r.personalRelayAddress) {
-            debug('[reconcilePreferences]', 'External relay unavailable on non-Finney, falling back to personal', {
+            debug('[reconcilePreferences]', 'External relay unavailable, falling back to personal', {
                 saved: 'external',
                 applied: 'personal',
             });
             r.relayMode = 'personal';
         } else {
-            debug('[reconcilePreferences]', 'External relay unavailable on non-Finney, no personal relay configured', {
+            debug('[reconcilePreferences]', 'External relay unavailable, no personal relay configured', {
                 saved: true,
                 applied: false,
             });

@@ -1414,7 +1414,6 @@ export function MultisigOperationSection({
                 decodedCallError={inspectDecodedError}
                 callDataHex={inspectOp?.callDataHex}
                 callHash={inspectOp?.callHash}
-                savantContextLines={['Source: Multisig pending operation']}
             />
             <BottomSheet
                 open={callDataTarget !== null}

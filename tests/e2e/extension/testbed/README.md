@@ -24,7 +24,7 @@ The page does not start a Subtensor node. Enter the WebSocket endpoint of any no
 
 ## What the page can do
 
-- connect to `window.injectedWeb3['wallet.tao.app']` and list authorized accounts;
+- connect to `window.injectedWeb3['taoswap-wallet']` and list authorized accounts;
 - sign a complete payload with `withSignedTransaction` set to `true`, `false`, or omitted;
 - sign a raw hex message;
 - submit exact signed extrinsic bytes through `author_submitAndWatchExtrinsic` and wait for finalization;

@@ -19,7 +19,6 @@ const HOME_STEPS: readonly TourStepExpectation[] = [
     { title: 'Core actions', targetId: TOUR_TARGETS.homeFirstAccount.primaryActions },
     { title: 'Account overview', targetId: TOUR_TARGETS.homeFirstAccount.accountOverview },
     { title: 'Move around the wallet', targetId: TOUR_TARGETS.homeFirstAccount.navigation },
-    { title: 'Ask Savant AI', targetId: TOUR_TARGETS.homeFirstAccount.savant },
 ] as const;
 
 async function openGuidedTours(page: Page, pendingAvailable = false): Promise<void> {

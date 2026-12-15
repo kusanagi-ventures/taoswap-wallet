@@ -3,7 +3,7 @@ import { CHAIN_CALLS, CHAIN_PALLETS } from '../fixtures/chain-calls';
 import { readProxyOperation, WalletProxyPage } from '../pages/proxy';
 import { test, expect } from '../testbed/test';
 
-const APP_NAME = 'TAOApp E2E dApp';
+const APP_NAME = 'Taoswap E2E dApp';
 const CONTROLLER_LABEL = 'Alice';
 const NEW_CONTROLLER_LABEL = 'Dave';
 const PURE_PROXY_LABEL = 'Rotated Pure';

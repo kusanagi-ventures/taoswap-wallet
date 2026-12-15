@@ -9,7 +9,7 @@
     },
     "firstLaunch": {
         "intro": {
-            "title": "Добро пожаловать в TAOApp Wallet",
+            "title": "Добро пожаловать в Taoswap Wallet",
             "body": "Настройте кошелёк, подключите подписантов и начните работу"
         },
         "preferences": {
@@ -30,7 +30,7 @@
         },
         "restore": {
             "title": "Восстановите бэкап",
-            "body": "Используйте файл бэкапа, если хотите восстановить ранее экспортированную конфигурацию TAOApp Wallet."
+            "body": "Используйте файл бэкапа, если хотите восстановить ранее экспортированную конфигурацию Taoswap Wallet."
         }
     },
     "homeFirstAccount": {
@@ -66,10 +66,6 @@
         "navigation": {
             "title": "Навигация по кошельку",
             "body": "Нижняя навигация ведет в Wallet, Discover, Pending и Settings. В Pending появляются approvals и важные запросы кошелька."
-        },
-        "savant": {
-            "title": "Спросите Savant AI",
-            "body": "Savant помогает разобраться в subnets, staking, активности и терминах Bittensor прямо внутри кошелька."
         }
     },
     "discover": {

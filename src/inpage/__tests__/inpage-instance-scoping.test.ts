@@ -85,7 +85,7 @@ describe('inpage instance scoping', () => {
         });
 
         await loadInpage(EXT_A);
-        await injected()['wallet.tao.app'].enable('App');
+        await injected()['taoswap-wallet'].enable('App');
 
         expect(seen).toHaveLength(1);
         expect(seen[0].extId).toBe(EXT_A);
@@ -105,7 +105,7 @@ describe('inpage instance scoping', () => {
             });
 
             await loadInpage(EXT_A);
-            const pending = injected()['wallet.tao.app'].enable('App') as Promise<{
+            const pending = injected()['taoswap-wallet'].enable('App') as Promise<{
                 accounts: { get: () => Promise<unknown[]> };
             }>;
             await vi.runAllTimersAsync();
@@ -129,8 +129,8 @@ describe('inpage instance scoping', () => {
             });
 
             await loadInpage(EXT_A);
-            const pending = injected()['wallet.tao.app'].enable('App');
-            const guarded = expect(pending).rejects.toThrow('TAOApp Wallet request timeout.');
+            const pending = injected()['taoswap-wallet'].enable('App');
+            const guarded = expect(pending).rejects.toThrow('Taoswap Wallet request timeout.');
             await vi.runAllTimersAsync();
             await guarded;
         } finally {
@@ -145,8 +145,8 @@ describe('inpage instance scoping', () => {
         await loadInpage(EXT_B);
 
         const keys = Object.keys(injected());
-        expect(keys).toContain('wallet.tao.app');
-        expect(keys).toContain(`wallet.tao.app/${EXT_B.slice(0, 8)}`);
+        expect(keys).toContain('taoswap-wallet');
+        expect(keys).toContain(`taoswap-wallet/${EXT_B.slice(0, 8)}`);
     });
 
     it('without a resolvable id the second copy stays silent (legacy behavior)', async () => {
@@ -155,6 +155,6 @@ describe('inpage instance scoping', () => {
         await loadInpage(EXT_A);
         await loadInpage(null);
 
-        expect(Object.keys(injected())).toEqual(['wallet.tao.app']);
+        expect(Object.keys(injected())).toEqual(['taoswap-wallet']);
     });
 });

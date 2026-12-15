@@ -48,7 +48,7 @@ import { buildPureProxyContextMenuItems, buildDestroyPureProxyItem } from '../..
 import { PureProxyMetaExport } from '../components/PureProxyMetaExport';
 import { SearchIcon } from '../../components/icons';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
-import { openTaoAppPortfolio } from '../../lib/external-links';
+import { openTaoswapPortfolio } from '../../lib/external-links';
 import { catchDebug, debug, errDetail } from '../../../shared/logger';
 import { Header } from '../../components/Header';
 import { useTranslation } from '../../../i18n/useTranslation';
@@ -400,7 +400,7 @@ export function Accounts() {
                                                               );
                                                       },
                                                       onViewOnExplorer: isFinney
-                                                          ? () => openTaoAppPortfolio(acc.address)
+                                                          ? () => openTaoswapPortfolio(acc.address)
                                                           : undefined,
                                                       onImportSetup: () => {
                                                           selectAccount(acc.address);
@@ -495,7 +495,7 @@ export function Accounts() {
                                                                         );
                                                                 },
                                                                 onViewOnExplorer: isFinney
-                                                                    ? () => openTaoAppPortfolio(acc.address)
+                                                                    ? () => openTaoswapPortfolio(acc.address)
                                                                     : undefined,
                                                                 onExportMetadata: () => {
                                                                     const m = getPureProxyMeta(
@@ -549,7 +549,7 @@ export function Accounts() {
                                                                       );
                                                               },
                                                               onViewOnExplorer: isFinney
-                                                                  ? (addr) => openTaoAppPortfolio(addr)
+                                                                  ? (addr) => openTaoswapPortfolio(addr)
                                                                   : undefined,
                                                               onRename: (a) => {
                                                                   setEditingName(a.address);
@@ -578,7 +578,7 @@ export function Accounts() {
                                                                   );
                                                           },
                                                           onViewOnExplorer: isFinney
-                                                              ? (addr) => openTaoAppPortfolio(addr)
+                                                              ? (addr) => openTaoswapPortfolio(addr)
                                                               : undefined,
                                                           onRename: (a) => {
                                                               setEditingName(a.address);

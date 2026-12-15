@@ -12,7 +12,7 @@ import {
 import { truncateMiddle, formatAmount } from '../../../lib/format';
 import { raoToTaoString } from '../../../../shared/utils';
 import type { MultisigOperationType } from '../../../../shared/types';
-import { ALPHA_SYMBOL, RAO_PER_TAO, ROOT_SUBNET, TAO_APP_VALIDATOR } from '../../../../shared/constants';
+import { ALPHA_SYMBOL, RAO_PER_TAO, ROOT_SUBNET, RECOMMENDED_VALIDATOR } from '../../../../shared/constants';
 import type { StakingAccountCandidate } from '../../../../domain/staking-proxy-routes';
 import { accountAddressesEqual } from '../../../../shared/identity';
 import { Header } from '../../../components/Header';
@@ -121,7 +121,7 @@ export function StakeFormStep() {
     const [showProxyRoutePicker, setShowProxyRoutePicker] = useState(false);
     const [showActOnBehalfPicker, setShowActOnBehalfPicker] = useState(false);
     const [manualValidatorPickerOpen, setManualValidatorPickerOpen] = useState(false);
-    const featuredValidatorHotkey = derived.isFinney ? TAO_APP_VALIDATOR : undefined;
+    const featuredValidatorHotkey = derived.isFinney ? RECOMMENDED_VALIDATOR : undefined;
     const [multisigRedirect, setMultisigRedirect] = useState<Extract<
         StakingAccountCandidate,
         { status: 'multisig_redirect' }

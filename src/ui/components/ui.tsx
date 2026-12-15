@@ -19,11 +19,7 @@ import type {
 import { getPureProxyMeta, isDev, isMultisig, isPureProxy, isQrSigner, isWatchOnly, KIND } from '../../shared/types';
 import { stripLedgerPrefix } from '../../shared/ledger-utils';
 import { POLKADOT_VAULT_BADGE } from '../../shared/constants';
-import { ClipboardIcon, ChevronRightIcon, EyeIcon, CheckIcon, CrossIcon, SavantIcon } from './icons';
-import { taoAppSavantUrl, TAO_APP_SAVANT_MATCH_PATTERNS } from '../../shared/links';
-import { buildSavantExplainQuery } from '../../shared/savant';
-import { getLanguage } from '../../i18n';
-import { openOrFocusTab } from '../lib/tabs';
+import { ClipboardIcon, ChevronRightIcon, EyeIcon, CheckIcon, CrossIcon } from './icons';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
 import { debug, errDetail } from '../../shared/logger';
 import { normalizeProxyTypeName } from '../../domain/proxy';
@@ -1159,46 +1155,10 @@ export function JsonSyntax({ json, class: className }: { json: string; class?: s
 
 /* ── HighlightedJsonBlock ── */
 
-export function HighlightedJsonBlock({
-    json,
-    fill,
-    savantContextLines,
-}: {
-    json: string;
-    fill?: boolean;
-    savantContextLines?: string[];
-}) {
-    const handleAskSavant = () => {
-        const query = buildSavantExplainQuery({
-            contextLines: savantContextLines ?? [],
-            subject: json,
-            language: getLanguage(),
-        });
-        void openOrFocusTab({
-            url: taoAppSavantUrl(query),
-            matchUrl: TAO_APP_SAVANT_MATCH_PATTERNS,
-            navigateOnReuse: true,
-            logTag: '[savant]',
-        });
-    };
-
+export function HighlightedJsonBlock({ json, fill }: { json: string; fill?: boolean }) {
     return (
         <div class={fill ? 'decoded-json-block decoded-json-block--fill' : 'decoded-json-block'}>
             <div class="decoded-json-block__actions">
-                <Tooltip
-                    text={i18n.t('common:explainWithSavant')}
-                    position="bottom"
-                    bubbleClass="tooltip-bubble--savant"
-                >
-                    <button
-                        type="button"
-                        class="decoded-json-block__action"
-                        aria-label={i18n.t('common:explainWithSavant')}
-                        onClick={handleAskSavant}
-                    >
-                        <SavantIcon size={12} color="currentColor" />
-                    </button>
-                </Tooltip>
                 <CopyButton
                     text={json}
                     ariaLabel={i18n.t('common:copyJson')}

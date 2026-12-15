@@ -148,7 +148,7 @@ async function buildTarget(target, watchMode) {
         await writeTargetManifest(target);
         await copyLicenseNotices(outDir);
         await fs.cp(path.resolve(ROOT_DIR, '_locales'), path.resolve(outDir, '_locales'), { recursive: true });
-        console.log('[tao-wallet] Initial IIFE + manifest built');
+        console.log('[taoswap-wallet] Initial IIFE + manifest built');
 
         const watcher = await viteBuild({
             configFile: path.resolve(ROOT_DIR, 'vite.config.ts'),
@@ -164,9 +164,9 @@ async function buildTarget(target, watchMode) {
                         await buildInpageIife(target);
                         await writeTargetManifest(target);
                         await copyLicenseNotices(outDir);
-                        console.log('[tao-wallet] Rebuilt IIFE bundles + manifest');
+                        console.log('[taoswap-wallet] Rebuilt IIFE bundles + manifest');
                     } catch (err) {
-                        console.error('[tao-wallet] IIFE rebuild failed', err);
+                        console.error('[taoswap-wallet] IIFE rebuild failed', err);
                     }
                 }
             });
@@ -184,13 +184,13 @@ async function buildTarget(target, watchMode) {
                         try {
                             if (subdir === 'content-script') {
                                 await buildContentScriptIife(target);
-                                console.log('[tao-wallet] Rebuilt content-script.js');
+                                console.log('[taoswap-wallet] Rebuilt content-script.js');
                             } else {
                                 await buildInpageIife(target);
-                                console.log('[tao-wallet] Rebuilt inpage.js');
+                                console.log('[taoswap-wallet] Rebuilt inpage.js');
                             }
                         } catch (err) {
-                            console.error(`[tao-wallet] ${subdir} rebuild failed`, err);
+                            console.error(`[taoswap-wallet] ${subdir} rebuild failed`, err);
                         }
                     }, 300),
                 );
@@ -208,7 +208,7 @@ async function buildTarget(target, watchMode) {
         await fs.cp(path.resolve(ROOT_DIR, '_locales'), path.resolve(outDir, '_locales'), { recursive: true });
     }
 
-    console.log(`[tao-wallet] Built ${target}${watchMode ? ' (watch)' : ''}`);
+    console.log(`[taoswap-wallet] Built ${target}${watchMode ? ' (watch)' : ''}`);
 }
 
 async function main() {
@@ -231,12 +231,12 @@ async function main() {
     }
 
     if (watchMode) {
-        console.log('[tao-wallet] Watching for changes...');
+        console.log('[taoswap-wallet] Watching for changes...');
     }
 }
 
 main().catch((error) => {
-    console.error('[tao-wallet] Build failed');
+    console.error('[taoswap-wallet] Build failed');
     console.error(error);
     process.exitCode = 1;
 });

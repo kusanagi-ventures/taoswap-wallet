@@ -6,7 +6,7 @@ import { test, expect } from '../testbed/test';
 import type { WalletHarness } from '../testbed/wallet-harness';
 
 const SECOND_ACCOUNT_SEED = `0x${'11'.repeat(32)}`;
-const APP_NAME = 'TAOApp E2E permissions';
+const APP_NAME = 'Taoswap E2E permissions';
 
 async function setupWallet(
     wallet: WalletHarness,

@@ -12,8 +12,8 @@ import { isMultisig } from '../../../shared/types';
 import { DEFAULT_FIAT_CURRENCY } from '../../../shared/constants';
 import type { PortfolioAggregate, PortfolioAccountEntry } from '../../../shared/types';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
-import { taoAppPortfolioUrl } from '../../../shared/links';
-import { openTaoAppPortfolio } from '../../lib/external-links';
+import { taoswapPortfolioUrl } from '../../../shared/links';
+import { openTaoswapPortfolio } from '../../lib/external-links';
 import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { ListRow, ListRowAction } from '../../components/SurfaceButton';
@@ -245,7 +245,7 @@ export function Portfolio() {
                                 {isFinney && (
                                     <Tooltip text={t('portfolio.viewPortfolio')}>
                                         <a
-                                            href={taoAppPortfolioUrl(acc.address)}
+                                            href={taoswapPortfolioUrl(acc.address)}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             onClick={(e: MouseEvent) => {
@@ -255,7 +255,7 @@ export function Portfolio() {
                                                 if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
                                                     return;
                                                 e.preventDefault();
-                                                openTaoAppPortfolio(acc.address);
+                                                openTaoswapPortfolio(acc.address);
                                             }}
                                             class="u-flex u-items-center u-flex-shrink-0 u-p-1 u-mr-2"
                                             aria-label={t('portfolio.viewPortfolio')}

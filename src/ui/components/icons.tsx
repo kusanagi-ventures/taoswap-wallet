@@ -279,11 +279,6 @@ export function SidePanelIcon({ size = 16, color = 'currentColor', class: cls, s
     );
 }
 
-/** Sparkles (Savant AI branding). */
-export function SavantIcon({ size = 12, color = 'currentColor', class: cls, style: s }: IconProps) {
-    return <EcosystemIcon name="savant" size={size} color={color} class={cls} style={s} strokeWidth={2} />;
-}
-
 /** Paper plane (send prompt). */
 export function SendMessageIcon({ size = 14, color = 'currentColor', class: cls, style: s }: IconProps) {
     return <EcosystemIcon name="send" size={size} color={color} class={cls} style={s} strokeWidth={2} />;

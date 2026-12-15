@@ -1,5 +1,5 @@
 {
-    "title": "TAOApp Wallet",
+    "title": "Taoswap Wallet",
     "subtitle": "Кошелёк экосистемы Bittensor",
     "createWallet": "Создать новый аккаунт",
     "createDescription": "Новый аккаунт с сид-фразой. Можно выбрать sr25519 или ed25519 и длину от 12 до 24 слов.",
@@ -12,7 +12,7 @@
     "restoreBackup": "Восстановить бэкап",
     "restoreDescription": "Загрузить ранее экспортированный файл бэкапа",
     "disclaimer": "Продолжая, вы соглашаетесь сами управлять ключами.",
-    "disclaimerStorage": "TAOApp Wallet не хранит вашу сид-фразу на серверах.",
+    "disclaimerStorage": "Taoswap Wallet не хранит вашу сид-фразу на серверах.",
     "viewSidePanel": "Панель",
     "viewPopup": "Popup"
 }

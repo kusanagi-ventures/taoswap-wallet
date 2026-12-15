@@ -77,7 +77,7 @@ export function getSelectedNetuid(
 }
 
 /** Open-without-prefill / empty-portfolio default: Available TAO → Root. */
-export function taoAppDefaultSides(): { source: StakeSide; dest: StakeSide } {
+export function defaultStakeSides(): { source: StakeSide; dest: StakeSide } {
     return {
         source: FREE_TAO_SIDE,
         dest: netuidSide(ROOT_SUBNET.netuid),
@@ -110,15 +110,15 @@ export function sidesFromPrefill(
         };
     }
     if (intent === 'unstake') {
-        if (netuid == null) return taoAppDefaultSides();
+        if (netuid == null) return defaultStakeSides();
         return { source: netuidSide(netuid), dest: FREE_TAO_SIDE };
     }
     if (intent === 'transfer') {
-        if (netuid == null) return taoAppDefaultSides();
+        if (netuid == null) return defaultStakeSides();
         return { source: netuidSide(netuid), dest: netuidSide(netuid) };
     }
     // swap
-    if (netuid == null) return taoAppDefaultSides();
+    if (netuid == null) return defaultStakeSides();
     return { source: netuidSide(netuid), dest: defaultSwapDest() };
 }
 
@@ -250,7 +250,7 @@ interface ReconcileSidesAfterLoadArgs {
 
 /**
  * After positions load: upgrade Sell/Swap open-without-netuid defaults to largest position,
- * or fall back to tao.app default when a netuid From has no positions left.
+ * or fall back to the default sides when a netuid From has no positions left.
  * Returns null when no change.
  */
 export function reconcileSidesAfterLoad(
@@ -264,11 +264,11 @@ export function reconcileSidesAfterLoad(
 
     if (args.positions.length === 0) {
         if (args.source.kind === 'freeTao') return null;
-        return taoAppDefaultSides();
+        return defaultStakeSides();
     }
 
     // Open Sell/Swap without netuid mounts as Available TAO → Root; upgrade From to largest.
-    const defaults = taoAppDefaultSides();
+    const defaults = defaultStakeSides();
     const isMountDefault = stakeSidesEqual(args.source, defaults.source) && stakeSidesEqual(args.dest, defaults.dest);
     if (!isMountDefault) return null;
 
@@ -301,7 +301,7 @@ export function reconcileSidesAfterSenderPositions(args: {
     if (source.kind !== 'netuid') return null;
     const hasSource = args.positions.some((p) => p.netuid === source.netuid);
     if (hasSource) return null;
-    return taoAppDefaultSides();
+    return defaultStakeSides();
 }
 
 interface ToWizardRouteInputArgs {

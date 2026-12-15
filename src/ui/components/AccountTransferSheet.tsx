@@ -1,5 +1,5 @@
 /**
- * One account to TAOApp mobile. Authorised like a seed export, then shown as looping QR codes
+ * One account to the mobile app. Authorised like a seed export, then shown as looping QR codes
  * sealed with a one-time confirmation code (docs/technical/qr-transfer.md). The code takes the
  * codes' place when asked for, so no single look at the screen holds both; closing the sheet or a
  * lock drops both.

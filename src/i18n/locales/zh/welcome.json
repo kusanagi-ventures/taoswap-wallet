@@ -1,5 +1,5 @@
 {
-    "title": "TAOApp Wallet",
+    "title": "Taoswap Wallet",
     "subtitle": "Bittensor 生态系统钱包",
     "createWallet": "创建新账户",
     "createDescription": "用助记词设置新账户。可选择 sr25519 或 ed25519，以及 12 到 24 个词的长度。",
@@ -12,7 +12,7 @@
     "restoreBackup": "从备份恢复",
     "restoreDescription": "加载之前导出的备份文件",
     "disclaimer": "继续即表示您同意自行管理密钥。",
-    "disclaimerStorage": "TAOApp Wallet 从不在任何服务器上存储您的助记词。",
+    "disclaimerStorage": "Taoswap Wallet 从不在任何服务器上存储您的助记词。",
     "viewSidePanel": "侧面板",
     "viewPopup": "弹出窗口"
 }

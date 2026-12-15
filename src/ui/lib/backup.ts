@@ -31,7 +31,7 @@ export function makeWalletBackupFilename(createdAt: Date | string = new Date()):
     const yyyy = date.getFullYear();
     const mm = String(date.getMonth() + 1).padStart(2, '0');
     const dd = String(date.getDate()).padStart(2, '0');
-    return `taoapp-wallet-backup-${yyyy}-${mm}-${dd}.tawb`;
+    return `taoswap-wallet-backup-${yyyy}-${mm}-${dd}.tawb`;
 }
 
 function downloadBlob(content: string, fileName: string): void {

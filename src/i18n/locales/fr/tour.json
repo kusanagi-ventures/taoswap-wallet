@@ -9,7 +9,7 @@
     },
     "firstLaunch": {
         "intro": {
-            "title": "Bienvenue dans TAOApp Wallet",
+            "title": "Bienvenue dans Taoswap Wallet",
             "body": "Configurez votre wallet, connectez des signataires et commencez"
         },
         "preferences": {
@@ -30,7 +30,7 @@
         },
         "restore": {
             "title": "Restaurez une sauvegarde",
-            "body": "Utilisez un fichier de sauvegarde pour récupérer une configuration TAOApp Wallet exportée précédemment."
+            "body": "Utilisez un fichier de sauvegarde pour récupérer une configuration Taoswap Wallet exportée précédemment."
         }
     },
     "homeFirstAccount": {
@@ -66,10 +66,6 @@
         "navigation": {
             "title": "Naviguer dans le wallet",
             "body": "Utilisez la navigation inférieure pour Wallet, Discover, Pending et Settings. Pending affiche les approvals et demandes importantes."
-        },
-        "savant": {
-            "title": "Demandez à Savant AI",
-            "body": "Savant aide à comprendre les subnets, le staking, l’activité et les termes Bittensor sans quitter le wallet."
         }
     },
     "discover": {

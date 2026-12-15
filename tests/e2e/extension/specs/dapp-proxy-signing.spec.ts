@@ -12,7 +12,7 @@ import { readProxyOperation, WalletProxyPage } from '../pages/proxy';
 import { WalletMultisigPage } from '../pages/multisig';
 import { test, expect } from '../testbed/test';
 
-const APP_NAME = 'TAOApp E2E dApp';
+const APP_NAME = 'Taoswap E2E dApp';
 const TRANSFER_AMOUNT_RAO = 1_000_000_000n;
 const PURE_FUNDING_RAO = 1_000_000_000_000n;
 const CONTROLLER_LABEL = 'Alice';

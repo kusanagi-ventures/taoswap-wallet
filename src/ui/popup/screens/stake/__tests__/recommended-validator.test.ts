@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { TAO_APP_VALIDATOR, TAO_APP_VALIDATOR_LABEL } from '../../../../../shared/constants';
+import { RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../../shared/constants';
 import {
     destinationValidatorQueriesEqual,
     requireRecommendedValidatorSelection,
@@ -37,13 +37,13 @@ function resolve(
 }
 
 describe('resolveRecommendedValidator', () => {
-    it('resolves TAO.app on Finney without waiting for the validator request', () => {
+    it('resolves Kusanagi on Finney without waiting for the validator request', () => {
         expect(
             resolve({ status: 'loading', query: QUERY }, { isFinney: true, query: null, destinationNetuid: 12 }),
         ).toEqual({
             status: 'resolved',
-            hotkey: TAO_APP_VALIDATOR,
-            label: TAO_APP_VALIDATOR_LABEL,
+            hotkey: RECOMMENDED_VALIDATOR,
+            label: RECOMMENDED_VALIDATOR_LABEL,
         });
     });
 
@@ -117,7 +117,7 @@ describe('destinationValidatorQueriesEqual', () => {
 });
 
 describe('shouldLoadDestinationValidators', () => {
-    it('does not load validators for a Finney recommendation because TAO.app is resolved locally', () => {
+    it('does not load validators for a Finney recommendation because Kusanagi is resolved locally', () => {
         expect(
             shouldLoadDestinationValidators({
                 destinationNetuid: 7,

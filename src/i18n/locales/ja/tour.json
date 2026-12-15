@@ -9,7 +9,7 @@
     },
     "firstLaunch": {
         "intro": {
-            "title": "TAOApp Walletへようこそ",
+            "title": "Taoswap Walletへようこそ",
             "body": "ウォレットを設定し、署名者を接続して始めましょう"
         },
         "preferences": {
@@ -30,7 +30,7 @@
         },
         "restore": {
             "title": "バックアップを復元",
-            "body": "以前エクスポートした TAOApp Wallet 設定を復元する場合は、ウォレットのバックアップファイルを使います。"
+            "body": "以前エクスポートした Taoswap Wallet 設定を復元する場合は、ウォレットのバックアップファイルを使います。"
         }
     },
     "homeFirstAccount": {
@@ -66,10 +66,6 @@
         "navigation": {
             "title": "ウォレット内を移動",
             "body": "下部ナビゲーションで Wallet、Discover、Pending、Settings に移動できます。Pending には approvals と重要なウォレット要求が表示されます。"
-        },
-        "savant": {
-            "title": "Savant AI に質問",
-            "body": "Savant はウォレットを離れずに subnets、staking、activity、Bittensor 用語の理解を助けます。"
         }
     },
     "discover": {

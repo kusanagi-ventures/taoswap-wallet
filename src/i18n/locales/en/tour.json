@@ -9,7 +9,7 @@
     },
     "firstLaunch": {
         "intro": {
-            "title": "Welcome to TAOApp Wallet",
+            "title": "Welcome to Taoswap Wallet",
             "body": "Set up your wallet, connect signers, and get started"
         },
         "preferences": {
@@ -30,7 +30,7 @@
         },
         "restore": {
             "title": "Restore a backup",
-            "body": "Use a wallet backup file when you want to recover a previously exported TAOApp Wallet setup."
+            "body": "Use a wallet backup file when you want to recover a previously exported Taoswap Wallet setup."
         }
     },
     "homeFirstAccount": {
@@ -66,10 +66,6 @@
         "navigation": {
             "title": "Move around the wallet",
             "body": "Use the bottom navigation for Wallet, Discover, Pending, and Settings. Pending is where approvals and important wallet requests appear."
-        },
-        "savant": {
-            "title": "Ask Savant AI",
-            "body": "Savant helps you understand subnets, staking, activity, and Bittensor terms without leaving the wallet."
         }
     },
     "discover": {

@@ -61,17 +61,6 @@ describe('form control focus styles', () => {
         );
     });
 
-    it('keeps Savant footer input styling in shared CSS instead of inline styles', () => {
-        expect(cssRule('.savant-field-shell')).toContain('background: var(--savant-field-fill);');
-        expect(cssRule('.savant-input')).toContain('background: transparent;');
-        expect(cssRule('.savant-input')).toContain('border: 0;');
-        expect(cssRule('.savant-placeholder')).toContain('overflow: hidden;');
-        expect(cssRule('.savant-placeholder')).toContain('text-overflow: ellipsis;');
-        expect(cssRule('.savant-placeholder')).toContain('white-space: nowrap;');
-        expect(cssRule('.savant-submit')).toContain('width: var(--savant-submit-size);');
-        expect(cssRule(".savant-submit[data-active='true']")).toContain('background: var(--accent-soft);');
-    });
-
     it('keeps segmented control keyboard focus visible after removing borders', () => {
         expect(globalCss).toMatch(
             /\.segmented__option:focus-visible\s*{[^}]*outline:\s*none;[^}]*box-shadow:\s*inset 0 0 0 2px var\(--focus-ring\);/s,

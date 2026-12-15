@@ -57,7 +57,7 @@ import { truncateMiddle } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { AccountMetricRow } from '../../components/AccountMetricRow';
 import { formatBalanceMetricFromRao, formatStakedMetricFromPortfolio } from '../../lib/account-metric-display';
-import { openTaoAppPortfolio } from '../../lib/external-links';
+import { openTaoswapPortfolio } from '../../lib/external-links';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import { buildCallbackResult, buildErrorResult, buildNestedResult, buildSingleResult } from '../../lib/result-builders';
 import { MULTISIG_OP_COPY } from '../../components/MultisigOperationSection';
@@ -566,7 +566,7 @@ export function MultisigDetails() {
                     setEditingMultisigName(true);
                 },
                 onCopyAddress: () => void navigator.clipboard.writeText(multisigAccount.address),
-                onViewOnExplorer: isFinney ? () => openTaoAppPortfolio(multisigAccount.address) : undefined,
+                onViewOnExplorer: isFinney ? () => openTaoswapPortfolio(multisigAccount.address) : undefined,
                 onImportSetup: () => push('multisig-import-setup'),
                 onShareSetup: () => push('multisig-export-setup'),
                 onRemoveFromWallet: async () => {

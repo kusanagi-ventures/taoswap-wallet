@@ -15,7 +15,7 @@ import { sendMessage } from '../../lib/api';
 import { formatDelayedProxyConfirmWarning, formatDelayedProxyResultMessage } from '../../../shared/proxy-timelock';
 import { i18n } from '../../../i18n';
 import { resolveTranslation } from '../../../i18n/resolve-translation';
-import { ROOT_SUBNET, getNetworkDisplayName } from '../../../shared/constants';
+import { ROOT_SUBNET } from '../../../shared/constants';
 import {
     activeAccount,
     walletState,
@@ -913,10 +913,6 @@ export function SendTao() {
                     rows={detailsRows}
                     jsonData={detailsJson}
                     operationLabel={formatCallLabel(sendExtrinsic)}
-                    savantContextLines={[
-                        'Source: Send TAO confirmation',
-                        `Network: ${getNetworkDisplayName(state.network.rpcEndpoint)}`,
-                    ]}
                 />
             </div>
         );

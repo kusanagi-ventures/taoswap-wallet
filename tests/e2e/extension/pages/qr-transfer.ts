@@ -15,7 +15,7 @@ import { E2E_UI_SETTLE_TIMEOUT_MS } from '../fixtures/config';
 export const QR_TRANSFER_UI_TEXT = {
     qrImage: 'Transfer QR code',
     showQrCodes: 'Show QR Codes',
-    transferToMobile: 'Transfer to TAOApp Mobile',
+    transferToMobile: 'Transfer to mobile',
     reveal: 'Reveal',
     showCode: 'Show confirmation code',
     done: 'Done',

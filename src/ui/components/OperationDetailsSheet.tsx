@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { DecodedCallInfo } from '../../shared/messages';
 import { truncateMiddle } from '../../shared/utils';
 import { BottomSheet } from './BottomSheet';
@@ -33,8 +33,6 @@ export interface OperationDetailsSheetProps {
     decodedCallError?: string | null;
     callDataHex?: string | null;
     callHash?: string | null;
-    /** Extra context lines passed to Savant explain query (e.g. origin, signing account). */
-    savantContextLines?: string[];
 }
 
 type Tab = 'details' | 'json';
@@ -83,7 +81,6 @@ export function OperationDetailsSheet({
     decodedCallError,
     callDataHex,
     callHash,
-    savantContextLines: extraContext,
 }: OperationDetailsSheetProps) {
     const { t } = useTranslation('common');
     const [activeTab, setActiveTab] = useState<Tab>('details');
@@ -91,18 +88,6 @@ export function OperationDetailsSheet({
     useEffect(() => {
         if (open) setActiveTab('details');
     }, [open]);
-
-    const savantContextLines = useMemo(() => {
-        const lines: string[] = extraContext ? [...extraContext] : [];
-        if (operationLabel) lines.push(`Operation: ${operationLabel}`);
-        if (proxyBadge) lines.push(`Proxy: ${formatProxyBadge(proxyBadge.proxyType, proxyBadge.delay)}`);
-        if (mevShield) lines.push('MeV Shield: yes');
-        for (const row of rows) {
-            lines.push(`${row.label}: ${row.value}`);
-        }
-        if (callHash) lines.push(`Call hash: ${truncateMiddle(callHash, 10, 8)}`);
-        return lines;
-    }, [extraContext, operationLabel, proxyBadge, mevShield, rows, callHash]);
 
     const hasBadgeRow = !!proxyBadge || mevShield === true;
     const hasInnerCalls = (decodedCall?.innerCalls?.length ?? 0) > 0;
@@ -209,19 +194,11 @@ export function OperationDetailsSheet({
                             )}
                         </div>
                     ) : (
-                        <HighlightedJsonBlock
-                            json={JSON.stringify(jsonData, null, 2)}
-                            fill
-                            savantContextLines={savantContextLines}
-                        />
+                        <HighlightedJsonBlock json={JSON.stringify(jsonData, null, 2)} fill />
                     )}
                 </>
             ) : (
-                <HighlightedJsonBlock
-                    json={JSON.stringify(jsonData, null, 2)}
-                    fill
-                    savantContextLines={savantContextLines}
-                />
+                <HighlightedJsonBlock json={JSON.stringify(jsonData, null, 2)} fill />
             )}
         </BottomSheet>
     );

@@ -14,6 +14,7 @@ import {
     QrCodeIcon,
 } from '../components/icons';
 import { i18n } from '../../i18n';
+import { MOBILE_TRANSFER_ENABLED } from '../../shared/mobile-transfer';
 
 export interface AccountContextMenuHandlers {
     onMessageAuthority?: (address: string) => void;
@@ -87,14 +88,14 @@ export function buildAccountContextMenuItems(
 }
 
 /**
- * Transfer to TAOApp Mobile, on every account's menu: any account with an address goes, and the
- * phone decides what it can do with it — import it, or show why not.
+ * Transfer to mobile, on every account's menu once a mobile app reads it: any account with an
+ * address goes, and the phone decides what it can do with it — import it, or show why not.
  */
 export function buildTransferToMobileItem(onClick?: () => void): ContextMenuItem {
     return {
         label: i18n.t('accounts:menu.transferToMobile'),
         icon: <QrCodeIcon size={14} />,
         onClick: () => onClick?.(),
-        hidden: !onClick,
+        hidden: !onClick || !MOBILE_TRANSFER_ENABLED,
     };
 }

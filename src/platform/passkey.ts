@@ -34,7 +34,7 @@ export function isPasskeyDismissed(err: unknown): boolean {
     );
 }
 
-export const EXTENSION_RP_NAME = 'TAOApp Wallet';
+export const EXTENSION_RP_NAME = 'Taoswap Wallet';
 
 export class PrfUnsupportedError extends Error {
     constructor() {

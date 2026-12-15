@@ -3,26 +3,19 @@
  */
 import { FINNEY_GENESIS_HASH } from './constants';
 
-// --- tao.app ---
-export const TAO_APP_BASE_URL = 'https://www.tao.app';
-export const TAO_APP_SAVANT_URL = `${TAO_APP_BASE_URL}/savant`;
-export const TAO_APP_EXPLORER_URL = `${TAO_APP_BASE_URL}/explorer`;
-export const TAO_APP_SUBNET_ZERO_URL = `${TAO_APP_BASE_URL}/subnets/0`;
-export const TAO_APP_WALLET_URL = 'https://wallet.tao.app';
-export const TAO_APP_PRIVACY_URL = `${TAO_APP_WALLET_URL}/privacy.html`;
-export const TAO_APP_REVIEW_URL =
-    'https://chromewebstore.google.com/detail/taoapp-bittensor-tao-wall/plipkdflloklldnmnjdlonijlihafjjc/reviews';
-export const TAO_APP_FEEDBACK_DISCORD_URL = 'https://discord.com/channels/1363354957390024704/1539614295002718299';
-export const TAO_APP_FEEDBACK_EMAIL_ADDRESS = 'feedback@tao.app';
-export const TAO_APP_FEEDBACK_EMAIL_SUBJECT = 'Feedback for TAOApp Wallet Extension';
-export const TAO_APP_FEEDBACK_EMAIL_URL = `mailto:${TAO_APP_FEEDBACK_EMAIL_ADDRESS}?subject=${encodeURIComponent(TAO_APP_FEEDBACK_EMAIL_SUBJECT)}`;
+// --- taoswap.org ---
+export const TAOSWAP_BASE_URL = 'https://taoswap.org';
+export const TAOSWAP_PRIVACY_URL = `${TAOSWAP_BASE_URL}/privacy`;
+export const WALLET_SOURCE_URL = 'https://github.com/kusanagi-ventures/taoswap-wallet';
+/** The store listing's reviews page; the review prompt stays hidden while there is none. */
+export const STORE_REVIEW_URL: string | null = null;
+export const FEEDBACK_DISCORD_URL = 'https://discord.gg/kusanagi-ventures';
+export const FEEDBACK_EMAIL_ADDRESS = 'hi@taoswap.org';
+export const FEEDBACK_EMAIL_SUBJECT = 'Feedback for Taoswap Wallet';
+export const FEEDBACK_EMAIL_URL = `mailto:${FEEDBACK_EMAIL_ADDRESS}?subject=${encodeURIComponent(FEEDBACK_EMAIL_SUBJECT)}`;
 
-export function taoAppPortfolioUrl(address: string): string {
-    return `${TAO_APP_BASE_URL}/portfolio/${encodeURIComponent(address)}`;
-}
-
-export function taoAppSavantUrl(query: string): string {
-    return `${TAO_APP_SAVANT_URL}?q=${encodeURIComponent(query)}`;
+export function taoswapPortfolioUrl(address: string): string {
+    return `${TAOSWAP_BASE_URL}/portfolio/${encodeURIComponent(address)}`;
 }
 
 /**
@@ -35,32 +28,29 @@ export function urlMatchPatternsWithQuery(url: string): readonly string[] {
     return [url, `${url}?*`];
 }
 
-/** Match patterns for locating an already-open Savant tab regardless of its query string. */
-export const TAO_APP_SAVANT_MATCH_PATTERNS: readonly string[] = urlMatchPatternsWithQuery(TAO_APP_SAVANT_URL);
-
 /** True when the given genesis hash is the Bittensor Finney mainnet. */
 export function isFinneyGenesis(genesisHash: string): boolean {
     return genesisHash === FINNEY_GENESIS_HASH;
 }
 
-// --- tao.app explorer (Finney) ---
+// --- taoswap.org explorer (Finney) ---
 /** Human-readable explorer names (brand nouns; not localized). */
-export const TAO_APP_EXPLORER_NAME = 'tao.app';
+export const TAOSWAP_EXPLORER_NAME = 'taoswap.org';
 export const POLKADOT_JS_EXPLORER_NAME = 'Polkadot.js.org';
 
-/** tao.app transaction page, indexed by extrinsic hash. */
-export function taoAppTxUrl(txHash: string): string {
-    return `${TAO_APP_BASE_URL}/tx/${txHash}`;
+/** taoswap.org extrinsic page, which resolves an extrinsic hash to its block position. */
+export function taoswapTxUrl(txHash: string): string {
+    return `${TAOSWAP_BASE_URL}/extrinsics/${txHash}`;
 }
 
-/** tao.app block page, indexed by block number (not hash). */
-export function taoAppBlockUrl(blockNumber: number | string): string {
-    return `${TAO_APP_BASE_URL}/block/${blockNumber}`;
+/** taoswap.org block page, indexed by block number. */
+export function taoswapBlockUrl(blockNumber: number | string): string {
+    return `${TAOSWAP_BASE_URL}/blocks/${blockNumber}`;
 }
 
-/** Match patterns to reuse a single tao.app tx/block tab across hashes/numbers. */
-export const TAO_APP_TX_MATCH_PATTERNS: readonly string[] = [`${TAO_APP_BASE_URL}/tx/*`];
-export const TAO_APP_BLOCK_MATCH_PATTERNS: readonly string[] = [`${TAO_APP_BASE_URL}/block/*`];
+/** Match patterns to reuse a single taoswap.org extrinsic/block tab across hashes/numbers. */
+export const TAOSWAP_TX_MATCH_PATTERNS: readonly string[] = [`${TAOSWAP_BASE_URL}/extrinsics/*`];
+export const TAOSWAP_BLOCK_MATCH_PATTERNS: readonly string[] = [`${TAOSWAP_BASE_URL}/blocks/*`];
 
 // --- Polkadot.js Apps (fallback block explorer for non-Finney chains) ---
 const POLKADOT_JS_APPS_URL = 'https://polkadot.js.org/apps';
@@ -80,7 +70,7 @@ export function txExplorerUrl(
     blockHash?: string,
 ): string | undefined {
     if (isFinneyGenesis(genesisHash)) {
-        return taoAppTxUrl(txHash);
+        return taoswapTxUrl(txHash);
     }
     if (blockHash) {
         return polkadotJsBlockUrl(blockHash, rpcEndpoint);
@@ -102,9 +92,9 @@ export interface OperationExplorerLinks {
 }
 
 /**
- * Resolve external explorer links for a single operation. Finney maps to tao.app
- * (tx by hash, block by number); other chains map to Polkadot.js (block by hash).
- * The tao.app block link requires the resolved `blockNumber`, so it is omitted
+ * Resolve external explorer links for a single operation. Finney maps to taoswap.org
+ * (extrinsic by hash, block by number); other chains map to Polkadot.js (block by hash).
+ * The taoswap.org block link uses the resolved `blockNumber`, so it is omitted
  * until block data is available.
  */
 export function operationExplorerLinks(params: {
@@ -116,9 +106,9 @@ export function operationExplorerLinks(params: {
 }): OperationExplorerLinks {
     if (isFinneyGenesis(params.genesisHash)) {
         return {
-            explorer: TAO_APP_EXPLORER_NAME,
-            txUrl: taoAppTxUrl(params.txHash),
-            ...(params.blockNumber != null ? { blockUrl: taoAppBlockUrl(params.blockNumber) } : {}),
+            explorer: TAOSWAP_EXPLORER_NAME,
+            txUrl: taoswapTxUrl(params.txHash),
+            ...(params.blockNumber != null ? { blockUrl: taoswapBlockUrl(params.blockNumber) } : {}),
         };
     }
     return {

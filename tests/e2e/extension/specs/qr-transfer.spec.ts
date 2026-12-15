@@ -16,15 +16,20 @@ import {
     readQrTransferMessage,
 } from '../pages/qr-transfer';
 import type { AccountTransferEnvelope, WalletBackupEnvelope } from '../../../../src/shared/types';
+import { MOBILE_TRANSFER_ENABLED } from '../../../../src/shared/mobile-transfer';
 
 /**
- * Scenario: The transfer to TAOApp mobile can be read off the popup's pixels and opened.
+ * Scenario: The transfer to mobile can be read off the popup's pixels and opened.
  *
  * Unit tests draw the QR codes on a mocked canvas; only a real browser shows whether a camera
  * can read what is drawn and whether it fits the popup. Each case reads every frame from
  * screenshots of the 380×600 popup, reassembles the message and opens it as the phone would.
  */
-test.describe('QR transfer to TAOApp mobile', () => {
+test.describe('QR transfer to mobile', () => {
+    test.skip(
+        !MOBILE_TRANSFER_ENABLED,
+        'No Taoswap mobile app reads these QR codes yet, so the transfer stays hidden.',
+    );
     test('shows the whole wallet as QR codes the wallet password opens', async ({ extension }) => {
         const page = await extension.openPopup();
         await page.setViewportSize(E2E_POPUP_VIEWPORT);

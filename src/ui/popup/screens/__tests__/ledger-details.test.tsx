@@ -64,13 +64,15 @@ const createProxyPrefilledDelegateSig = signal('');
 
 const DELEGATE_ADDR = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 
-const { sendMessageMock, popMock, pushMock, requestPortfolioRefreshMock, openTaoAppPortfolioMock } = vi.hoisted(() => ({
-    sendMessageMock: vi.fn(),
-    popMock: vi.fn(),
-    pushMock: vi.fn(),
-    requestPortfolioRefreshMock: vi.fn(),
-    openTaoAppPortfolioMock: vi.fn(),
-}));
+const { sendMessageMock, popMock, pushMock, requestPortfolioRefreshMock, openTaoswapPortfolioMock } = vi.hoisted(
+    () => ({
+        sendMessageMock: vi.fn(),
+        popMock: vi.fn(),
+        pushMock: vi.fn(),
+        requestPortfolioRefreshMock: vi.fn(),
+        openTaoswapPortfolioMock: vi.fn(),
+    }),
+);
 
 vi.mock('../../../lib/api', () => ({
     sendMessage: (...args: unknown[]) => sendMessageMock(...args),
@@ -91,7 +93,7 @@ vi.mock('../../../lib/store', () => ({
 }));
 
 vi.mock('../../../lib/external-links', () => ({
-    openTaoAppPortfolio: (...args: unknown[]) => openTaoAppPortfolioMock(...args),
+    openTaoswapPortfolio: (...args: unknown[]) => openTaoswapPortfolioMock(...args),
 }));
 
 vi.mock('../../../components/Header', () => ({
@@ -187,7 +189,7 @@ beforeEach(async () => {
     popMock.mockReset();
     pushMock.mockReset();
     requestPortfolioRefreshMock.mockReset();
-    openTaoAppPortfolioMock.mockReset();
+    openTaoswapPortfolioMock.mockReset();
 
     activeAccountSig.value = LEDGER_ACCOUNT;
     walletStateSig.value = {
@@ -252,11 +254,11 @@ describe('LedgerDetails — account card', () => {
         expect(screen.getByText('View on explorer')).toBeDefined();
     });
 
-    it('calls openTaoAppPortfolio when View on explorer is clicked', () => {
+    it('calls openTaoswapPortfolio when View on explorer is clicked', () => {
         render(<LedgerDetails />);
         fireEvent.click(screen.getByTestId('context-menu-toggle'));
         fireEvent.click(screen.getByText('View on explorer'));
-        expect(openTaoAppPortfolioMock).toHaveBeenCalledWith(LEDGER_ADDR);
+        expect(openTaoswapPortfolioMock).toHaveBeenCalledWith(LEDGER_ADDR);
     });
 });
 

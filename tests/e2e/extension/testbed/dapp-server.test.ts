@@ -21,7 +21,7 @@ describe('DappServer', () => {
         ]);
 
         expect(page.headers.get('content-type')).toContain('text/html');
-        expect(await page.text()).toContain('TAOApp E2E dApp');
+        expect(await page.text()).toContain('Taoswap E2E dApp');
         expect(script.headers.get('content-type')).toContain('text/javascript');
         expect(await script.text()).toContain('window.testDapp');
         expect(stylesheet.headers.get('content-type')).toContain('text/css');

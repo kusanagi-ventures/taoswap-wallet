@@ -162,7 +162,7 @@ describe('ProductTourHost', () => {
         render(<ProductTourHost />);
 
         await waitFor(() => {
-            expect(document.body.textContent).toContain('Welcome to TAOApp Wallet');
+            expect(document.body.textContent).toContain('Welcome to Taoswap Wallet');
         });
     });
 

@@ -27,7 +27,7 @@ import { raoToTaoString } from '../../shared/utils';
 import {
     isFinneyGenesis,
     operationExplorerLinks,
-    TAO_APP_BLOCK_MATCH_PATTERNS,
+    TAOSWAP_BLOCK_MATCH_PATTERNS,
     POLKADOT_JS_APPS_MATCH_PATTERNS,
 } from '../../shared/links';
 import { parseOperationDetailsParams, type OperationDetailsParams } from '../../shared/operation-details';
@@ -374,7 +374,7 @@ function BlockHeader({
         blockNumber: block.blockNumber,
     });
     const isFinney = isFinneyGenesis(params.genesisHash);
-    const blockMatch = isFinney ? TAO_APP_BLOCK_MATCH_PATTERNS : POLKADOT_JS_APPS_MATCH_PATTERNS;
+    const blockMatch = isFinney ? TAOSWAP_BLOCK_MATCH_PATTERNS : POLKADOT_JS_APPS_MATCH_PATTERNS;
 
     const openLink = async (url: string, matchUrl: readonly string[]) => {
         try {

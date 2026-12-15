@@ -61,8 +61,7 @@ import type { StakingRoute } from '../../shared/staking-transaction-routes';
 import { accountAddressesEqual } from '../../shared/identity';
 import { fetchLockForSubnet, fetchStakeAvailability } from '../lock-state';
 import {
-    MEV_FEE_RECIPIENT,
-    MEV_FEE_RAO,
+    EXTERNAL_RELAY,
     MIN_RELAY_BALANCE_RAO,
     INNER_ERA_PERIOD,
     ROOT_SUBNET,
@@ -501,9 +500,11 @@ async function estimateStakingCallFee(
     if (mevRelay.mevShield && !isDelayedProxy) {
         try {
             if (mevRelay.useRelay && !mevRelay.relayAddress) {
+                const relay = EXTERNAL_RELAY;
+                if (!relay) throw new Error('No relay service is available.');
                 const servicePayment = chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
-                    MEV_FEE_RECIPIENT,
-                    MEV_FEE_RAO,
+                    relay.feeRecipient,
+                    relay.feeRao,
                 ]);
                 const { payload: innerPayload } = await chain.getSignerPayload(
                     chain.flattenBatch(callData, servicePayment, true),
@@ -1013,14 +1014,16 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 error: undefined,
             });
         } else if (useRelay) {
-            // Path 4: External HTTP relay (api.tao.app)
+            // Path 4: External HTTP relay (EXTERNAL_RELAY)
             if (exec.proxyFor) {
                 throw new Error('External relay is unavailable for staking via proxy.');
             }
+            const relay = EXTERNAL_RELAY;
+            if (!relay) throw new Error('No relay service is available.');
 
             const feeTransferCallData = chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
-                MEV_FEE_RECIPIENT,
-                MEV_FEE_RAO,
+                relay.feeRecipient,
+                relay.feeRao,
             ]);
             const batchedCallData = chain.flattenBatch(callData, feeTransferCallData, true);
 

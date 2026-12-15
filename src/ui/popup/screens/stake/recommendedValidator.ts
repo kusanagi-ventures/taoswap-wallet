@@ -1,4 +1,4 @@
-import { TAO_APP_VALIDATOR, TAO_APP_VALIDATOR_LABEL } from '../../../../shared/constants';
+import { RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../shared/constants';
 import type { StakingOperation } from './stakeSides';
 
 export interface DestinationValidatorQuery {
@@ -59,8 +59,8 @@ export function resolveRecommendedValidator(args: {
     if (args.isFinney) {
         return {
             status: 'resolved',
-            hotkey: TAO_APP_VALIDATOR,
-            label: TAO_APP_VALIDATOR_LABEL,
+            hotkey: RECOMMENDED_VALIDATOR,
+            label: RECOMMENDED_VALIDATOR_LABEL,
         };
     }
 
@@ -86,7 +86,7 @@ export function resolveRecommendedValidator(args: {
     return {
         status: 'resolved',
         hotkey,
-        label: hotkey === TAO_APP_VALIDATOR ? TAO_APP_VALIDATOR_LABEL : args.validatorNames[hotkey] || '',
+        label: hotkey === RECOMMENDED_VALIDATOR ? RECOMMENDED_VALIDATOR_LABEL : args.validatorNames[hotkey] || '',
     };
 }
 

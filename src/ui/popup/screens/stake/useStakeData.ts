@@ -8,7 +8,7 @@ import {
     ROOT_SUBNET,
     SIMULATE_DEBOUNCE_MS,
     STAKE_FEE_ESTIMATE_PROBE_RAO,
-    TAO_APP_VALIDATOR,
+    RECOMMENDED_VALIDATOR,
 } from '../../../../shared/constants';
 import { computeFeeReserveAllocation } from '../../../../domain/staking-fee-lines';
 import { debug, errDetail, catchDebug } from '../../../../shared/logger';
@@ -411,7 +411,7 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
             sendMessage('estimate_stake_fee', {
                 fromAddress: executionSignerAddress,
                 selectedExecutionRouteId: viaProxy ? selectedExecutionRouteId : undefined,
-                hotkey: TAO_APP_VALIDATOR,
+                hotkey: RECOMMENDED_VALIDATOR,
                 netuid: selectedNetuid ?? ROOT_SUBNET.netuid,
                 amountRao: STAKE_FEE_ESTIMATE_PROBE_RAO,
                 operation: 'stake',

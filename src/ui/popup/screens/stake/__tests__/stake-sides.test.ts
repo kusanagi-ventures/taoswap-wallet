@@ -19,7 +19,7 @@ import {
     reconcileSidesAfterSenderPositions,
     sidesFromPrefill,
     smartFlipSides,
-    taoAppDefaultSides,
+    defaultStakeSides,
     toWizardRouteInput,
 } from '../stakeSides';
 
@@ -87,9 +87,9 @@ describe('netuid accessors', () => {
     });
 });
 
-describe('taoAppDefaultSides', () => {
+describe('defaultStakeSides', () => {
     it('is Available TAO → Root stake (netuid 0)', () => {
-        const { source, dest } = taoAppDefaultSides();
+        const { source, dest } = defaultStakeSides();
         expect(source).toEqual(FREE_TAO_SIDE);
         expect(dest).toEqual(netuidSide(ROOT_SUBNET.netuid));
         expect(deriveOperation(source, dest)).toBe('stake');
@@ -125,7 +125,7 @@ describe('sidesFromPrefill', () => {
     });
 
     it('Sell without netuid → Available TAO → Root (upgrade later after load)', () => {
-        expect(sidesFromPrefill('unstake', null)).toEqual(taoAppDefaultSides());
+        expect(sidesFromPrefill('unstake', null)).toEqual(defaultStakeSides());
     });
 
     it('Swap with netuid → N → Root', () => {
@@ -136,7 +136,7 @@ describe('sidesFromPrefill', () => {
     });
 
     it('Swap without netuid → Available TAO → Root', () => {
-        expect(sidesFromPrefill('swap', null)).toEqual(taoAppDefaultSides());
+        expect(sidesFromPrefill('swap', null)).toEqual(defaultStakeSides());
     });
 
     it('Transfer with netuid retains the subnet on both sides', () => {
@@ -147,7 +147,7 @@ describe('sidesFromPrefill', () => {
     });
 
     it('Transfer without netuid mounts temporarily on concrete default sides', () => {
-        expect(sidesFromPrefill('transfer', null)).toEqual(taoAppDefaultSides());
+        expect(sidesFromPrefill('transfer', null)).toEqual(defaultStakeSides());
     });
 });
 
@@ -216,7 +216,7 @@ describe('largestPositionNetuid', () => {
 });
 
 describe('reconcileSidesAfterLoad', () => {
-    const defaults = taoAppDefaultSides();
+    const defaults = defaultStakeSides();
 
     it('no-ops when sidesTouched', () => {
         expect(
@@ -364,7 +364,7 @@ describe('reconcileSidesAfterLoad', () => {
                 positionsLoaded: true,
                 hadPrefillNetuid: false,
             }),
-        ).toEqual(taoAppDefaultSides());
+        ).toEqual(defaultStakeSides());
     });
 });
 
@@ -378,7 +378,7 @@ describe('reconcileSidesAfterSenderPositions', () => {
                 positionsLoaded: true,
                 hadPrefillNetuid: false,
             }),
-        ).toEqual(taoAppDefaultSides());
+        ).toEqual(defaultStakeSides());
     });
 
     it('keeps prefilled From when netuid missing from positions', () => {

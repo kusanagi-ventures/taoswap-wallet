@@ -27,7 +27,7 @@ function renderOverlay(step: ProductTourStep = BASE_STEP, onMissingTarget = vi.f
             body="Generate a new account."
             isIntro={false}
             introLogoSrc="/mock-icon.png"
-            introLogoAlt="TAOApp Wallet"
+            introLogoAlt="Taoswap Wallet"
             currentIndex={0}
             totalSteps={3}
             skipLabel="Skip"
@@ -258,11 +258,11 @@ describe('ProductTourOverlay', () => {
         const { container } = render(
             <ProductTourOverlay
                 step={null}
-                title="Welcome to TAOApp Wallet"
+                title="Welcome to Taoswap Wallet"
                 body="Set up your wallet."
                 isIntro={true}
                 introLogoSrc="/mock-icon.png"
-                introLogoAlt="TAOApp Wallet"
+                introLogoAlt="Taoswap Wallet"
                 currentIndex={0}
                 totalSteps={3}
                 skipLabel="Skip"
@@ -281,7 +281,7 @@ describe('ProductTourOverlay', () => {
         expect(container.querySelector('.product-tour__intro')).toBeTruthy();
         expect(container.querySelector('.product-tour__spotlight')).toBeNull();
         expect(container.querySelector('.product-tour__focus-frame')).toBeNull();
-        expect(container.textContent).toContain('Welcome to TAOApp Wallet');
+        expect(container.textContent).toContain('Welcome to Taoswap Wallet');
         expect(container.textContent).toContain('Get Started');
         expect(onMissingTarget).not.toHaveBeenCalled();
     });
@@ -292,11 +292,11 @@ describe('ProductTourOverlay', () => {
         const { getByText } = render(
             <ProductTourOverlay
                 step={null}
-                title="Welcome to TAOApp Wallet"
+                title="Welcome to Taoswap Wallet"
                 body="Set up your wallet."
                 isIntro={true}
                 introLogoSrc="/mock-icon.png"
-                introLogoAlt="TAOApp Wallet"
+                introLogoAlt="Taoswap Wallet"
                 currentIndex={0}
                 totalSteps={3}
                 skipLabel="Skip"
@@ -325,11 +325,11 @@ describe('ProductTourOverlay', () => {
         const { getByText, unmount } = render(
             <ProductTourOverlay
                 step={null}
-                title="Welcome to TAOApp Wallet"
+                title="Welcome to Taoswap Wallet"
                 body="Set up your wallet."
                 isIntro={true}
                 introLogoSrc="/mock-icon.png"
-                introLogoAlt="TAOApp Wallet"
+                introLogoAlt="Taoswap Wallet"
                 currentIndex={0}
                 totalSteps={3}
                 skipLabel="Skip"
@@ -380,7 +380,7 @@ describe('ProductTourOverlay', () => {
                 body="Generate a new account."
                 isIntro={false}
                 introLogoSrc="/mock-icon.png"
-                introLogoAlt="TAOApp Wallet"
+                introLogoAlt="Taoswap Wallet"
                 currentIndex={0}
                 totalSteps={3}
                 skipLabel="Skip"
@@ -429,7 +429,7 @@ describe('ProductTourOverlay', () => {
                 body="Generate a new account."
                 isIntro={false}
                 introLogoSrc="/mock-icon.png"
-                introLogoAlt="TAOApp Wallet"
+                introLogoAlt="Taoswap Wallet"
                 currentIndex={0}
                 totalSteps={3}
                 skipLabel="Skip"
@@ -482,7 +482,7 @@ describe('ProductTourOverlay', () => {
                 body="Generate a new account."
                 isIntro={false}
                 introLogoSrc="/mock-icon.png"
-                introLogoAlt="TAOApp Wallet"
+                introLogoAlt="Taoswap Wallet"
                 currentIndex={2}
                 totalSteps={3}
                 skipLabel="Skip"
@@ -533,7 +533,7 @@ describe('ProductTourOverlay', () => {
                 body="Generate a new account."
                 isIntro={false}
                 introLogoSrc="/mock-icon.png"
-                introLogoAlt="TAOApp Wallet"
+                introLogoAlt="Taoswap Wallet"
                 currentIndex={1}
                 totalSteps={3}
                 skipLabel="Skip"

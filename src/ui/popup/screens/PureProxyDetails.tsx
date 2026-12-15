@@ -18,7 +18,7 @@ import {
 import { truncateMiddle } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { POST_EXECUTE_SYNC_DELAY_MS, FINNEY_GENESIS_HASH } from '../../../shared/constants';
-import { openTaoAppPortfolio } from '../../lib/external-links';
+import { openTaoswapPortfolio } from '../../lib/external-links';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import {
     buildAddressDetail,
@@ -857,7 +857,7 @@ export function PureProxyDetails() {
                             setEditingName(true);
                         },
                         onCopyAddress: () => void navigator.clipboard.writeText(pureProxyAccount.address),
-                        onViewOnExplorer: isFinney ? () => openTaoAppPortfolio(pureProxyAccount.address) : undefined,
+                        onViewOnExplorer: isFinney ? () => openTaoswapPortfolio(pureProxyAccount.address) : undefined,
                         onExportMetadata: () => setShowMetaExport(true),
                         onRemoveFromWallet: () => setShowRemoveFromWalletAlert(true),
                     },

@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { ReviewPrompt, ReviewPromptHost } from '../ReviewPrompt';
-import { TAO_APP_REVIEW_URL } from '../../../shared/links';
+
+const { REVIEW_URL } = vi.hoisted(() => ({ REVIEW_URL: 'https://store.example.invalid/reviews' }));
+vi.mock('../../../shared/links', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../shared/links')>()),
+    STORE_REVIEW_URL: REVIEW_URL,
+}));
 import { REVIEW_PROMPT_STORAGE_KEY } from '../../../shared/constants';
 import { reviewPromptVisible } from '../../lib/review-prompt';
 
@@ -14,7 +19,7 @@ afterEach(cleanup);
 
 describe('ReviewPrompt', () => {
     it('highlights the hovered star and preceding stars, then clears on leave', () => {
-        const { container } = render(<ReviewPrompt onClose={vi.fn()} onNeverAgain={vi.fn()} />);
+        const { container } = render(<ReviewPrompt reviewUrl={REVIEW_URL} onClose={vi.fn()} onNeverAgain={vi.fn()} />);
         const stars = screen.getAllByRole('link');
         const highlighted = () => Array.from(container.querySelectorAll('[data-highlighted="true"]'));
         expect(highlighted()).toHaveLength(0);
@@ -28,11 +33,11 @@ describe('ReviewPrompt', () => {
 
     it('offers the same reviews link for all five stars and supports keyboard focus', () => {
         const onClose = vi.fn();
-        const { container } = render(<ReviewPrompt onClose={onClose} onNeverAgain={vi.fn()} />);
+        const { container } = render(<ReviewPrompt reviewUrl={REVIEW_URL} onClose={onClose} onNeverAgain={vi.fn()} />);
         const stars = screen.getAllByRole('link');
         expect(stars).toHaveLength(5);
         for (const star of stars) {
-            expect(star.getAttribute('href')).toBe(TAO_APP_REVIEW_URL);
+            expect(star.getAttribute('href')).toBe(REVIEW_URL);
             expect(star.getAttribute('target')).toBe('_blank');
             expect(star.getAttribute('rel')).toBe('noopener noreferrer');
         }
@@ -47,7 +52,7 @@ describe('ReviewPrompt', () => {
     it('lets the user close the invitation and change the permanent opt-out', () => {
         const onClose = vi.fn();
         const onNeverAgain = vi.fn();
-        render(<ReviewPrompt onClose={onClose} onNeverAgain={onNeverAgain} />);
+        render(<ReviewPrompt reviewUrl={REVIEW_URL} onClose={onClose} onNeverAgain={onNeverAgain} />);
         const checkbox = screen.getByRole('checkbox', { name: 'Don’t show again' });
         fireEvent.click(checkbox);
         expect(onNeverAgain).toHaveBeenLastCalledWith(true);
@@ -70,7 +75,7 @@ describe('ReviewPrompt', () => {
     it('clears a pending invitation when the wallet locks', () => {
         reviewPromptVisible.value = true;
         const view = render(<ReviewPromptHost enabled />);
-        expect(screen.getByRole('region', { name: 'Rate TAOApp Wallet' })).toBeTruthy();
+        expect(screen.getByRole('region', { name: 'Rate Taoswap Wallet' })).toBeTruthy();
         view.rerender(<ReviewPromptHost enabled={false} />);
         expect(screen.queryByRole('region')).toBeNull();
         expect(reviewPromptVisible.value).toBe(false);

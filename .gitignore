@@ -24,7 +24,7 @@ playwright-report/
 
 .serena/*
 
-/taoapp-wallet-v*-chrome-web-store.zip
+/taoswap-wallet-v*-chrome-web-store.zip
 # Local signing credentials, build reports, and crypto build inputs
 *.pem
 *.key

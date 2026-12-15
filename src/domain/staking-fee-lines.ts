@@ -1,4 +1,4 @@
-import { FEE_RESERVE_FALLBACK_RAO, MEV_FEE_RAO } from '../shared/constants';
+import { EXTERNAL_RELAY, FEE_RESERVE_FALLBACK_RAO } from '../shared/constants';
 import { debug } from '../shared/logger';
 import type { StakingRouteOperation } from '../shared/staking-transaction-routes';
 import { resolveProxyNetworkFeePayerAddress } from './proxy-network-fee-payer';
@@ -97,7 +97,7 @@ export function computeFeeReserveAllocation(ctx: StakingFeeContext): Record<stri
     }
 
     if (ctx.mevShield && useRelay && ctx.relayMode === 'external') {
-        addToAllocation(allocation, ctx.executionSignerAddress, BigInt(MEV_FEE_RAO));
+        addToAllocation(allocation, ctx.executionSignerAddress, BigInt(EXTERNAL_RELAY?.feeRao ?? '0'));
     }
 
     const wrapperFee = parseFeeRao(ctx.wrapperFeeRao);
@@ -154,7 +154,7 @@ export function buildStakingFeeLineDescriptors(ctx: StakingFeeContext): StakingF
     if (ctx.mevShield && useRelay && ctx.relayMode === 'external') {
         lines.push({
             kind: 'external_relay',
-            amountRao: MEV_FEE_RAO,
+            amountRao: EXTERNAL_RELAY?.feeRao ?? '0',
             paidByAddress: ctx.executionSignerAddress,
         });
     }

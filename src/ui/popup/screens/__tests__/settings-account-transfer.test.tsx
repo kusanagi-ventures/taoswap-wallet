@@ -8,6 +8,8 @@ import { SettingsAccountTransfer } from '../SettingsAccountTransfer';
 import { SettingsAccountBackupExport } from '../SettingsAccountBackupExport';
 import { SettingsAccountBackup } from '../SettingsAccountBackup';
 
+vi.mock('../../../../shared/mobile-transfer', () => ({ MOBILE_TRANSFER_ENABLED: true }));
+
 const { downloadWalletBackupMock, sendMessageMock, pushMock, popMock, encodeSpy } = vi.hoisted(() => ({
     downloadWalletBackupMock: vi.fn(),
     sendMessageMock: vi.fn(),
@@ -72,16 +74,16 @@ async function showCodes(passwordMode: 'wallet' | 'custom' = 'wallet') {
     return screen.findByTestId('backup-qr-parts');
 }
 
-describe('Transfer to TAOApp mobile', () => {
+describe('Transfer to mobile', () => {
     it('has its own row on the Backup & Restore page', () => {
         render(<SettingsAccountBackup />);
-        fireEvent.click(screen.getByText('Transfer to TAOApp Mobile'));
+        fireEvent.click(screen.getByText('Transfer to mobile'));
         expect(pushMock).toHaveBeenCalledWith('settings-account-transfer');
     });
 
     it('asks only what a transfer needs: no file name, no network note, no password hint', () => {
         render(<SettingsAccountTransfer />);
-        expect(screen.getByText('Transfer to TAOApp Mobile')).toBeTruthy();
+        expect(screen.getByText('Transfer to mobile')).toBeTruthy();
         expect(screen.queryByText('FILENAME (OPTIONAL)')).toBeNull();
         expect(screen.queryByText(/network data for Finney/)).toBeNull();
         expect(screen.queryByText('PASSWORD HINT (OPTIONAL)')).toBeNull();
@@ -98,7 +100,7 @@ describe('Transfer to TAOApp mobile', () => {
         expect(downloadWalletBackupMock).not.toHaveBeenCalled();
         expect(
             screen.getByText(
-                'In TAOApp on your phone, tap Transfer from extension — when adding an account, or in More → Backup & Restore.',
+                'In the mobile app, tap Transfer from extension when adding an account, or in its backup settings.',
             ),
         ).toBeTruthy();
         expect(screen.getByText(/asks for the “Extension password”, enter your wallet password/)).toBeTruthy();
@@ -150,9 +152,7 @@ describe('Transfer to TAOApp mobile', () => {
 
     it('points to the single-account transfer, by the names its screen and menu item carry', () => {
         render(<SettingsAccountTransfer />);
-        expect(
-            screen.getByText('Open “Manage accounts” and choose “Transfer to TAOApp Mobile” in its menu.'),
-        ).toBeTruthy();
+        expect(screen.getByText('Open “Manage accounts” and choose “Transfer to mobile” in its menu.')).toBeTruthy();
         fireEvent.click(screen.getByText('Only one account?'));
         expect(pushMock).toHaveBeenCalledWith('accounts');
     });

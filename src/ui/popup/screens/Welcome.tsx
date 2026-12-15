@@ -228,7 +228,7 @@ export function Welcome() {
                     </div>
                 </div>
 
-                <img src={iconUrl} alt="TAOApp Wallet" width={72} height={72} class="u-r-lg" />
+                <img src={iconUrl} alt="Taoswap Wallet" width={72} height={72} class="u-r-lg" />
                 <div>
                     <h1 class="u-text-lg u-role-primary u-mb-1">{t('title')}</h1>
                     <p class="u-text-sm u-color-3">{t('subtitle')}</p>

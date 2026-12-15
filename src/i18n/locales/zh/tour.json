@@ -9,7 +9,7 @@
     },
     "firstLaunch": {
         "intro": {
-            "title": "欢迎使用 TAOApp Wallet",
+            "title": "欢迎使用 Taoswap Wallet",
             "body": "设置你的钱包、连接签名设备，然后开始使用"
         },
         "preferences": {
@@ -30,7 +30,7 @@
         },
         "restore": {
             "title": "恢复备份",
-            "body": "如果要恢复之前导出的 TAOApp Wallet 设置，请使用钱包备份文件。"
+            "body": "如果要恢复之前导出的 Taoswap Wallet 设置，请使用钱包备份文件。"
         }
     },
     "homeFirstAccount": {
@@ -66,10 +66,6 @@
         "navigation": {
             "title": "浏览钱包",
             "body": "使用底部导航进入 Wallet、Discover、Pending 和 Settings。Pending 会显示 approvals 和重要钱包请求。"
-        },
-        "savant": {
-            "title": "询问 Savant AI",
-            "body": "Savant 可帮助你理解 subnets、staking、活动和 Bittensor 术语，无需离开钱包。"
         }
     },
     "discover": {

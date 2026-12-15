@@ -59,13 +59,15 @@ export const METADATA_HASH_DECIMALS = 9;
 export const DEFAULT_AUTO_LOCK_MINUTES = 15;
 export const DEFAULT_FIAT_CURRENCY = 'usd';
 
-/** Relay service endpoint for MEV Shield encrypted transactions. */
-export const RELAY_API_URL = 'https://api.tao.app/api/relay/submit';
+/** A relay service that signs and pays the MEV Shield wrapper, paid `feeRao` to `feeRecipient` inside the batch it relays. */
+export interface ExternalRelayService {
+    submitUrl: string;
+    feeRecipient: string;
+    feeRao: string;
+}
 
-/** Address that receives the MEV Shield service fee (verified from taoapp). */
-export const MEV_FEE_RECIPIENT = '5CGFafirkRFzQRRtRqEXXgmGH91wVbsKRfdGxuqAAQb8kLUi';
-export const MEV_FEE_TAO = 0.00021;
-export const MEV_FEE_RAO = '210000';
+/** None ships with this build: MEV Shield is signed by the account itself or by a personal relay account. */
+export const EXTERNAL_RELAY: ExternalRelayService | null = null;
 
 /** Fallback fee reserve when RPC estimate is unavailable (0.0005 TAO). */
 export const FEE_RESERVE_FALLBACK_RAO = 500_000;
@@ -266,20 +268,6 @@ export interface NetworkPreset {
 
 export const NETWORK_PRESETS: NetworkPreset[] = [
     {
-        id: 'latent',
-        label: 'Latent',
-        rpcEndpoint: 'wss://lite.sub.latent.to:443',
-        genesisHash: FINNEY_GENESIS_HASH,
-        chainId: 'bittensor-finney',
-    },
-    {
-        id: 'archive-latent',
-        label: 'Archive (Latent)',
-        rpcEndpoint: 'wss://archive.sub.latent.to:443',
-        genesisHash: FINNEY_GENESIS_HASH,
-        chainId: 'bittensor-finney',
-    },
-    {
         id: 'finney',
         label: 'OTF',
         rpcEndpoint: 'wss://entrypoint-finney.opentensor.ai:443',
@@ -294,6 +282,13 @@ export const NETWORK_PRESETS: NetworkPreset[] = [
         chainId: 'bittensor-finney',
     },
     {
+        id: 'archive-kusanagi',
+        label: 'Archive (Kusanagi)',
+        rpcEndpoint: 'wss://archive.kusanagi.ventures',
+        genesisHash: FINNEY_GENESIS_HASH,
+        chainId: 'bittensor-finney',
+    },
+    {
         id: 'testnet',
         label: 'Testnet',
         rpcEndpoint: 'wss://test.finney.opentensor.ai:443',
@@ -303,7 +298,7 @@ export const NETWORK_PRESETS: NetworkPreset[] = [
 ];
 
 export const DEFAULT_NETWORK: NetworkConfig = {
-    name: 'Latent',
+    name: 'OTF',
     rpcEndpoint: NETWORK_PRESETS[0].rpcEndpoint,
     genesisHash: FINNEY_GENESIS_HASH,
     chainId: 'bittensor-finney',
@@ -529,11 +524,11 @@ export const VALIDATOR_CACHE_TTL_MS = 15 * 60 * 1000;
 /** In-memory TTL for cached validator identity names (24 hours). */
 export const VALIDATOR_NAME_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** The sole tao.app validator hotkey — uses Child Hotkeys to distribute stake. */
-export const TAO_APP_VALIDATOR = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
+/** Kusanagi's validator hotkey, recommended on Finney: it validates on nearly every subnet, as taoswap.org's default. */
+export const RECOMMENDED_VALIDATOR = '5CszMVts9ueMUSKdAwLFSLT7u4oyxN7fUBpo8Z3ETw1ggMUV';
 
-/** Display label for the tao.app validator shown in the UI. */
-export const TAO_APP_VALIDATOR_LABEL = 'TAO.app';
+/** Display label for the recommended validator shown in the UI. */
+export const RECOMMENDED_VALIDATOR_LABEL = 'Kusanagi';
 
 /** Polkadot Vault badge display — two uppercase lines for account cards. */
 export const POLKADOT_VAULT_BADGE = {
@@ -610,10 +605,10 @@ export const PRICE_CACHE_KEYS = {
 } as const;
 
 /** Default archive endpoint for historical RPC queries (Finney only). */
-export const DEFAULT_ARCHIVE_ENDPOINT = 'wss://archive.sub.latent.to:443';
+export const DEFAULT_ARCHIVE_ENDPOINT = 'wss://archive.chain.opentensor.ai:443';
 
 /** Archive endpoints that support historical block queries. */
-export const ARCHIVE_ENDPOINTS = new Set(['wss://archive.sub.latent.to:443', 'wss://archive.chain.opentensor.ai:443']);
+export const ARCHIVE_ENDPOINTS = new Set(['wss://archive.chain.opentensor.ai:443', 'wss://archive.kusanagi.ventures']);
 
 /** Approximate number of blocks produced in 24 hours (12s block time). */
 export const BLOCKS_PER_DAY = 7200;

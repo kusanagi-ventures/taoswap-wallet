@@ -4,7 +4,7 @@ import { CHAIN_CALLS, CHAIN_PALLETS } from '../fixtures/chain-calls';
 import { WalletProxyPage } from '../pages/proxy';
 import { test, expect } from '../testbed/test';
 
-const APP_NAME = 'TAOApp E2E dApp';
+const APP_NAME = 'Taoswap E2E dApp';
 const MEV_ROUTE_ERROR =
     'This MEV-protected request must be signed directly. Proxy, multisig, and announcement routes are not supported.';
 // Opaque call data for signing only. Never broadcast: decryption is outside this route-guard test.

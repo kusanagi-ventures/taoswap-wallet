@@ -23,6 +23,8 @@ import {
 import { KIND, type PopupState, type ProxyRelationship, type VaultAccountPublicInfo } from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES } from '../../../../shared/constants';
 
+vi.mock('../../../../shared/mobile-transfer', () => ({ MOBILE_TRANSFER_ENABLED: true }));
+
 const qrMock = vi.hoisted(() => ({ fails: false }));
 const { sendMessageMock, pushMock, switchTabMock } = vi.hoisted(() => ({
     sendMessageMock: vi.fn(),
@@ -779,10 +781,10 @@ describe('Accounts — pure proxy context menu', () => {
         fireEvent.click(triggers[1]);
     }
 
-    it('offers the transfer to TAOApp Mobile on a pure proxy too', () => {
+    it('offers the transfer to mobile on a pure proxy too', () => {
         render(<Accounts />);
         openPureProxyMenu();
-        expect(screen.getByText('Transfer to TAOApp Mobile')).toBeDefined();
+        expect(screen.getByText('Transfer to mobile')).toBeDefined();
     });
 
     it('shows pure-proxy-specific menu items', () => {
@@ -968,7 +970,7 @@ describe('Accounts — proxy account context menu', () => {
     });
 });
 
-describe('Accounts — transfer to TAOApp Mobile', () => {
+describe('Accounts — transfer to mobile', () => {
     const SEALED = {
         envelope: { format: 'taoapp-account-transfer', version: 1, createdAt: 'now', accountCount: 1, vault: {} },
         code: '4821093755126604',
@@ -977,21 +979,21 @@ describe('Accounts — transfer to TAOApp Mobile', () => {
     it('offers the transfer on every account: a key, a Ledger, a multisig', () => {
         render(<Accounts />);
         fireEvent.click(screen.getAllByLabelText('More actions')[0]);
-        expect(screen.getByText('Transfer to TAOApp Mobile')).toBeDefined();
+        expect(screen.getByText('Transfer to mobile')).toBeDefined();
         cleanup();
 
         walletState.value = makeState([{ address: ADDR_1, label: 'Ledger', isLedger: true }]);
         selectedAddress.value = ADDR_1;
         render(<Accounts />);
         fireEvent.click(screen.getByLabelText('More actions'));
-        expect(screen.getByText('Transfer to TAOApp Mobile')).toBeDefined();
+        expect(screen.getByText('Transfer to mobile')).toBeDefined();
         cleanup();
 
         // The phone decides what it can do with an account; the extension sends any of them.
         setupWithMultisig();
         render(<Accounts />);
         fireEvent.click(screen.getAllByLabelText('More actions')[1]);
-        expect(screen.getByText('Transfer to TAOApp Mobile')).toBeDefined();
+        expect(screen.getByText('Transfer to mobile')).toBeDefined();
     });
 
     it('shows the sealed account as QR codes, and the code only in their place', async () => {
@@ -1000,7 +1002,7 @@ describe('Accounts — transfer to TAOApp Mobile', () => {
         );
         render(<Accounts />);
         fireEvent.click(screen.getAllByLabelText('More actions')[0]);
-        fireEvent.click(screen.getByText('Transfer to TAOApp Mobile'));
+        fireEvent.click(screen.getByText('Transfer to mobile'));
         fireEvent.input(screen.getByPlaceholderText('Enter your wallet password'), { target: { value: 'pw' } });
         fireEvent.click(screen.getByText('Reveal'));
 
@@ -1041,7 +1043,7 @@ describe('Accounts — transfer to TAOApp Mobile', () => {
             );
             render(<Accounts />);
             fireEvent.click(screen.getAllByLabelText('More actions')[0]);
-            fireEvent.click(screen.getByText('Transfer to TAOApp Mobile'));
+            fireEvent.click(screen.getByText('Transfer to mobile'));
             fireEvent.input(screen.getByPlaceholderText('Enter your wallet password'), { target: { value: 'pw' } });
             fireEvent.click(screen.getByText('Reveal'));
 
@@ -1064,7 +1066,7 @@ describe('Accounts — transfer to TAOApp Mobile', () => {
         );
         render(<Accounts />);
         fireEvent.click(screen.getAllByLabelText('More actions')[0]);
-        fireEvent.click(screen.getByText('Transfer to TAOApp Mobile'));
+        fireEvent.click(screen.getByText('Transfer to mobile'));
         fireEvent.input(screen.getByPlaceholderText('Enter your wallet password'), { target: { value: 'pw' } });
         fireEvent.click(screen.getByText('Reveal'));
         await vi.waitFor(() =>
@@ -1072,10 +1074,10 @@ describe('Accounts — transfer to TAOApp Mobile', () => {
         );
 
         fireEvent.click(screen.getByTestId('sheet-backdrop'));
-        if (!screen.queryByText('Transfer to TAOApp Mobile')) {
+        if (!screen.queryByText('Transfer to mobile')) {
             fireEvent.click(screen.getAllByLabelText('More actions')[0]);
         }
-        fireEvent.click(screen.getByText('Transfer to TAOApp Mobile'));
+        fireEvent.click(screen.getByText('Transfer to mobile'));
 
         // The closed sheet's answer lands on the reopened one: it is not shown there.
         answer(SEALED);

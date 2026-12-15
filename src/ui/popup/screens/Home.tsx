@@ -65,7 +65,6 @@ import {
     ALPHA_SYMBOL,
 } from '../../../shared/constants';
 import { useTranslation } from '../../../i18n/useTranslation';
-import { SavantFooterInput } from '../../components/SavantFooterInput';
 import { TOUR_TARGETS } from '../../tour/tourTargets';
 import { ListRowButton } from '../../components/SurfaceButton';
 
@@ -370,9 +369,6 @@ export function Home() {
             )}
 
             <div class="spacer" />
-
-            {/* Savant AI */}
-            <SavantFooterInput />
 
             {/* Account switcher sheet */}
             <BottomSheet

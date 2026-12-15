@@ -355,10 +355,7 @@ export function DevCustomExtrinsic() {
                 {decodedCall && (
                     <div>
                         <label class="form-label">{t('devExtrinsic.decodedExtrinsic')}</label>
-                        <HighlightedJsonBlock
-                            json={JSON.stringify(formatDecodedCall(decodedCall), null, 2)}
-                            savantContextLines={['Source: Developer custom extrinsic']}
-                        />
+                        <HighlightedJsonBlock json={JSON.stringify(formatDecodedCall(decodedCall), null, 2)} />
                     </div>
                 )}
 

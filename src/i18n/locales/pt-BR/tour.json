@@ -9,7 +9,7 @@
     },
     "firstLaunch": {
         "intro": {
-            "title": "Boas-vindas ao TAOApp Wallet",
+            "title": "Boas-vindas ao Taoswap Wallet",
             "body": "Configure sua carteira, conecte assinadores e comece"
         },
         "preferences": {
@@ -30,7 +30,7 @@
         },
         "restore": {
             "title": "Restaure um backup",
-            "body": "Use um arquivo de backup quando quiser recuperar uma configuração do TAOApp Wallet exportada anteriormente."
+            "body": "Use um arquivo de backup quando quiser recuperar uma configuração do Taoswap Wallet exportada anteriormente."
         }
     },
     "homeFirstAccount": {
@@ -66,10 +66,6 @@
         "navigation": {
             "title": "Navegue pela carteira",
             "body": "Use a navegação inferior para Wallet, Discover, Pending e Settings. Pending mostra approvals e solicitações importantes."
-        },
-        "savant": {
-            "title": "Pergunte ao Savant AI",
-            "body": "Savant ajuda a entender subnets, staking, atividade e termos da Bittensor sem sair da carteira."
         }
     },
     "discover": {

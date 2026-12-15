@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { FEE_RESERVE_FALLBACK_RAO, MEV_FEE_RAO, MIN_RELAY_BALANCE_RAO } from '../../shared/constants';
+import { describe, expect, it, vi } from 'vitest';
+import { FEE_RESERVE_FALLBACK_RAO, MIN_RELAY_BALANCE_RAO } from '../../shared/constants';
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../shared/constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
 import {
     buildStakingFeeLineDescriptors,
     computeFeeReserveAllocation,
@@ -137,7 +148,7 @@ describe('computeFeeReserveAllocation', () => {
                 innerFeeRao: '100000',
             }),
         );
-        expect(alloc[ROMAN]).toBe(100000n + BigInt(MEV_FEE_RAO));
+        expect(alloc[ROMAN]).toBe(100000n + BigInt(TEST_RELAY.feeRao));
     });
 
     it('adds compensation wrapper fee to execution signer', () => {

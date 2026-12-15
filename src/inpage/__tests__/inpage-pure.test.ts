@@ -50,7 +50,7 @@ async function loadProvider() {
                 }
             >;
         }
-    ).injectedWeb3?.['wallet.tao.app'];
+    ).injectedWeb3?.['taoswap-wallet'];
     if (!provider) {
         throw new Error('Injected provider not found');
     }
@@ -113,7 +113,7 @@ describe('inpage pure behavior', () => {
         });
         const provider = await loadProvider();
 
-        await expect(provider.enable('App')).rejects.toThrow('Invalid response from TAOApp Wallet.');
+        await expect(provider.enable('App')).rejects.toThrow('Invalid response from Taoswap Wallet.');
     });
 
     it('isInpageResponse ignores wrong source and times out request', async () => {
@@ -143,7 +143,7 @@ describe('inpage pure behavior', () => {
 
             await vi.advanceTimersByTimeAsync(30_100);
             const error = await captured;
-            expect((error as Error).message).toBe('TAOApp Wallet request timeout.');
+            expect((error as Error).message).toBe('Taoswap Wallet request timeout.');
         } finally {
             vi.useRealTimers();
         }
@@ -162,7 +162,7 @@ describe('inpage pure behavior', () => {
         const provider = await loadProvider();
 
         await expect(provider.connect('App')).resolves.toMatchObject({
-            name: 'TAOApp Wallet',
+            name: 'Taoswap Wallet',
             version: 'dev_version',
         });
     });

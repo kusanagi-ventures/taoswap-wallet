@@ -1,4 +1,4 @@
-import { MIN_RELAY_BALANCE_RAO, RELAY_EXCLUDED_KINDS } from '../shared/constants';
+import { EXTERNAL_RELAY, MIN_RELAY_BALANCE_RAO, RELAY_EXCLUDED_KINDS } from '../shared/constants';
 import { isFinney } from '../shared/staking-preferences';
 import type { NetworkConfig, VaultAccountPublicInfo } from '../shared/types';
 import type { StakingFeeContext, StakingMevRelayFlags, StakingRelayMode } from './staking-fee-lines';
@@ -11,7 +11,7 @@ export type PersonalRelayUnavailableReason =
     'no_personal_address' | 'account_not_found' | 'excluded_kind' | 'signer_is_relay';
 
 export type RelayUnavailableReason =
-    MevUnavailableReason | 'non_finney_external' | 'via_proxy' | PersonalRelayUnavailableReason;
+    MevUnavailableReason | 'no_relay_service' | 'non_finney_external' | 'via_proxy' | PersonalRelayUnavailableReason;
 
 export interface RelayAvailabilityResult {
     available: boolean;
@@ -34,7 +34,7 @@ export interface PersonalRelayValidation {
 }
 
 export function canUseExternalRelay(network: NetworkConfig): boolean {
-    return isFinney(network);
+    return EXTERNAL_RELAY !== null && isFinney(network);
 }
 
 export function validatePersonalRelay(params: {
@@ -144,6 +144,8 @@ export function normalizeStakingMevRelayFields(
 
 export function relayUnavailableTooltip(reason: RelayUnavailableReason): string {
     switch (reason) {
+        case 'no_relay_service':
+            return 'common:relay.noRelayService';
         case 'non_finney_external':
             return 'common:relay.nonFinneyExternal';
         case 'via_proxy':
@@ -182,6 +184,7 @@ export function resolveRelayAvailability(
     if (!serviceCheck.available) return serviceCheck;
 
     if (mode === 'external') {
+        if (!EXTERNAL_RELAY) return { available: false, reason: 'no_relay_service' };
         if (ctx.viaProxy) return { available: false, reason: 'via_proxy' };
         if (!ctx.isFinney) {
             return { available: false, reason: 'non_finney_external' };

@@ -8,7 +8,7 @@ beforeAll(async () => {
 });
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { KIND, type VaultAccountPublicInfo } from '../../../../shared/types';
-import { DEFAULT_NETWORK, TAO_APP_VALIDATOR } from '../../../../shared/constants';
+import { DEFAULT_NETWORK, RECOMMENDED_VALIDATOR } from '../../../../shared/constants';
 
 const ADDR = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
 const HOTKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
@@ -202,12 +202,12 @@ describe('LockAction — move mode wiring', () => {
         expect(dest).toBeTruthy();
         expect(dest.source).toBe('rpc');
         expect(dest.allowManualInput).toBe(true);
-        expect(dest.featuredHotkey).toBe(TAO_APP_VALIDATOR);
+        expect(dest.featuredHotkey).toBe(RECOMMENDED_VALIDATOR);
         expect(dest.excludeHotkey).toBe(HOTKEY);
         expect(dest.value).toBe('');
     });
 
-    it('does not feature TAO.app in the destination picker outside Finney', () => {
+    it('does not feature Kusanagi in the destination picker outside Finney', () => {
         walletStateSig.value = {
             ...walletStateSig.value,
             network: { ...DEFAULT_NETWORK, genesisHash: '0xnon-finney' },
@@ -387,7 +387,7 @@ describe('LockAction — lock mode picker rules', () => {
         const hotkeyField = validatorPickerProps.at(-1);
         expect(hotkeyField?.locked).toBeFalsy();
         expect(hotkeyField?.allowManualInput).toBe(true);
-        expect(hotkeyField?.featuredHotkey).toBe(TAO_APP_VALIDATOR);
+        expect(hotkeyField?.featuredHotkey).toBe(RECOMMENDED_VALIDATOR);
         expect((getByText('Decaying') as HTMLButtonElement).disabled).toBe(false);
         expect((getByText('Perpetual') as HTMLButtonElement).disabled).toBe(false);
     });

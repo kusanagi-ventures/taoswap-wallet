@@ -18,7 +18,7 @@ import { TruncatedAddress } from '../../../components/TruncatedAddress';
 import { ChevronDownIcon, InfoCircleIcon } from '../../../components/icons';
 import { Badge } from '../../../components/ui';
 import { truncateMiddle, formatAmount } from '../../../lib/format';
-import { ROOT_SUBNET, TAO_APP_VALIDATOR, TAO_APP_VALIDATOR_LABEL } from '../../../../shared/constants';
+import { ROOT_SUBNET, RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../shared/constants';
 import type { StakePositionEntry } from '../../../../shared/types';
 import { debug, errDetail } from '../../../../shared/logger';
 import { isDustPosition } from './stakeHelpers';
@@ -194,7 +194,7 @@ export function ValidatorPicker({
     const getUserStake = (hk: string): number => getPositionEntry(hk)?.alphaAmount ?? 0;
 
     const getDisplayName = (hk: string): string => {
-        if (hk === TAO_APP_VALIDATOR) return TAO_APP_VALIDATOR_LABEL;
+        if (hk === RECOMMENDED_VALIDATOR) return RECOMMENDED_VALIDATOR_LABEL;
         return namesState[hk] || '';
     };
 

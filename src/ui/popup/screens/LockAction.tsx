@@ -50,7 +50,7 @@ import { formatConviction } from '../../../shared/lock-helpers';
 import { formatCallLabel } from '../../../shared/call-labels';
 import { isDeviceSigner, isDev, isLedger, isQrSigner } from '../../../shared/types';
 import { hasCapability } from '../../../domain/capabilities';
-import { FINNEY_GENESIS_HASH, RAO_PER_TAO, ROOT_SUBNET, TAO_APP_VALIDATOR } from '../../../shared/constants';
+import { FINNEY_GENESIS_HASH, RAO_PER_TAO, ROOT_SUBNET, RECOMMENDED_VALIDATOR } from '../../../shared/constants';
 import type {
     StakePositionEntry,
     SubnetMeta,
@@ -190,7 +190,7 @@ function LockWizard({
 }: LockWizardProps) {
     const isToggleMode = mode === 'toggle-perpetual';
     const ws = walletState.value;
-    const featuredValidatorHotkey = network.genesisHash === FINNEY_GENESIS_HASH ? TAO_APP_VALIDATOR : undefined;
+    const featuredValidatorHotkey = network.genesisHash === FINNEY_GENESIS_HASH ? RECOMMENDED_VALIDATOR : undefined;
     const [senderAccount, setSenderAccount] = useState<VaultAccountPublicInfo>(initialAccount);
     const [showAccountPicker, setShowAccountPicker] = useState(false);
     const [senderBalanceRao, setSenderBalanceRao] = useState<string | null>(null);
@@ -1059,7 +1059,6 @@ function LockWizard({
                     rows={lockDetailsRows}
                     jsonData={lockDetailsJson}
                     operationLabel={formatCallLabel(getLockExtrinsic(mode))}
-                    savantContextLines={[`Source: Conviction lock confirmation (${mode})`]}
                 />
             </div>
         );

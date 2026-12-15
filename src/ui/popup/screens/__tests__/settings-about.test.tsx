@@ -3,12 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { i18n } from '../../../../i18n';
 import { screenStack } from '../../../lib/navigate';
-import {
-    TAO_APP_BASE_URL,
-    TAO_APP_PRIVACY_URL,
-    TAO_APP_WALLET_URL,
-    TAO_APP_REVIEW_URL,
-} from '../../../../shared/links';
+import { TAOSWAP_BASE_URL, TAOSWAP_PRIVACY_URL, WALLET_SOURCE_URL, STORE_REVIEW_URL } from '../../../../shared/links';
 
 vi.mock('../../../../platform/browser', () => ({
     webext: { runtime: { getURL: (path: string) => `chrome-extension://test/${path}` } },
@@ -45,23 +40,22 @@ describe('SettingsAbout', () => {
             }
 
             const links = screen.getAllByRole('link');
-            expect(links).toHaveLength(4);
+            expect(links).toHaveLength(3);
             expect(links.map((link) => link.getAttribute('href'))).toEqual([
-                TAO_APP_BASE_URL,
-                TAO_APP_WALLET_URL,
-                TAO_APP_PRIVACY_URL,
-                TAO_APP_REVIEW_URL,
+                TAOSWAP_BASE_URL,
+                WALLET_SOURCE_URL,
+                TAOSWAP_PRIVACY_URL,
             ]);
             for (const link of links) {
                 expect(link.getAttribute('target')).toBe('_blank');
                 expect(link.getAttribute('rel')).toBe('noopener noreferrer');
             }
 
-            const feedback = screen.getByRole('button', { name: /Feedback\s+Help us improve TAOApp Wallet/ });
+            const feedback = screen.getByRole('button', { name: /Feedback\s+Help us improve Taoswap Wallet/ });
             const rows = Array.from(container.querySelector('.list-group')!.children);
-            expect(screen.getByRole('link', { name: /Leave a review/ }).getAttribute('href')).toBe(TAO_APP_REVIEW_URL);
-            expect(rows[rows.length - 3]).toBe(links[2]);
-            expect(rows[rows.length - 2]).toBe(links[3]);
+            expect(STORE_REVIEW_URL).toBeNull();
+            expect(screen.queryByRole('link', { name: /Leave a review/ })).toBeNull();
+            expect(rows[rows.length - 2]).toBe(links[2]);
             expect(rows[rows.length - 1]).toBe(feedback);
 
             fireEvent.click(feedback);

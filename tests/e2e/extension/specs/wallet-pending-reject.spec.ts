@@ -11,7 +11,7 @@ import { WalletPendingPage, readPendingOperation } from '../pages/pending';
 import { WalletProxyPage } from '../pages/proxy';
 import { test, expect } from '../testbed/test';
 
-const APP_NAME = 'TAOApp E2E delayed proxy reject';
+const APP_NAME = 'Taoswap E2E delayed proxy reject';
 const CALL_HASH_BITS = 256;
 const PROXY_DELAY_BLOCKS = 5;
 const STANDARD_RUNTIME_TEST_TIMEOUT_MS = 600_000;

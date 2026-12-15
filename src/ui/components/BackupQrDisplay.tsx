@@ -1,5 +1,5 @@
 /**
- * Shows a wallet backup as a looping series of QR codes for TAOApp on a phone to collect.
+ * Shows a wallet backup as a looping series of QR codes for the mobile app to collect.
  *
  * Separate from `QrPayloadDisplay` (the UOS signing frames) because the transfer contract needs
  * what that display does not give: text frames in byte mode, one QR version for the whole series

@@ -61,7 +61,7 @@ import { scheduleAlarm, clearAlarm } from '../../../platform/alarms';
 import { setSessionStorageValue } from '../../../platform/storage';
 
 const TESTNET_ENDPOINT = NETWORK_PRESETS.find((p) => p.id === 'testnet')!.rpcEndpoint;
-const LATENT_ENDPOINT = NETWORK_PRESETS.find((p) => p.id === 'latent')!.rpcEndpoint;
+const KUSANAGI_ENDPOINT = NETWORK_PRESETS.find((p) => p.id === 'archive-kusanagi')!.rpcEndpoint;
 
 function makeCtx(
     overrides: {
@@ -94,7 +94,7 @@ function makeCtx(
 
     const updateNetworkMock = vi.fn(async (payload: { rpcEndpoint: string }) => {
         state.settings.network = {
-            name: 'Latent',
+            name: 'Archive (Kusanagi)',
             rpcEndpoint: payload.rpcEndpoint,
             genesisHash: '',
             chainId: 'bittensor-finney',
@@ -146,8 +146,8 @@ describe('endpointRequiresDevMode', () => {
         expect(endpointRequiresDevMode('wss://my-custom-node.example.com:443')).toBe(true);
     });
 
-    it('returns false for latent', () => {
-        expect(endpointRequiresDevMode(LATENT_ENDPOINT)).toBe(false);
+    it('returns false for the Kusanagi archive', () => {
+        expect(endpointRequiresDevMode(KUSANAGI_ENDPOINT)).toBe(false);
     });
 
     it('returns false for OTF', () => {
@@ -185,12 +185,12 @@ describe('handleDevModeAlarm', () => {
         );
     });
 
-    it('does NOT schedule grace alarm when on Latent', async () => {
-        const ctx = makeCtx({ developerMode: true, rpcEndpoint: LATENT_ENDPOINT });
+    it('does NOT schedule grace alarm when on the Kusanagi archive', async () => {
+        const ctx = makeCtx({ developerMode: true, rpcEndpoint: KUSANAGI_ENDPOINT });
         ctx.vault.unlockedState!.settings.network = {
             ...ctx.vault.unlockedState!.settings.network,
-            name: 'Latent',
-            rpcEndpoint: LATENT_ENDPOINT,
+            name: 'Archive (Kusanagi)',
+            rpcEndpoint: KUSANAGI_ENDPOINT,
         };
 
         await handleDevModeAlarm(ctx);
@@ -249,12 +249,12 @@ describe('handleDevModeNetworkSwitchAlarm', () => {
     });
 
     it('does NOT switch network when on production endpoint', async () => {
-        const ctx = makeCtx({ developerMode: false, rpcEndpoint: LATENT_ENDPOINT });
+        const ctx = makeCtx({ developerMode: false, rpcEndpoint: KUSANAGI_ENDPOINT });
         ctx.vault.unlockedState!.settings.developerMode = false;
         ctx.vault.unlockedState!.settings.network = {
             ...ctx.vault.unlockedState!.settings.network,
-            name: 'Latent',
-            rpcEndpoint: LATENT_ENDPOINT,
+            name: 'Archive (Kusanagi)',
+            rpcEndpoint: KUSANAGI_ENDPOINT,
         };
 
         await handleDevModeNetworkSwitchAlarm(ctx);
@@ -319,12 +319,12 @@ describe('dismissDevModeNotice', () => {
     });
 
     it('does NOT switch network when on production endpoint', async () => {
-        const ctx = makeCtx({ developerMode: false, rpcEndpoint: LATENT_ENDPOINT, devModeExpiredNotice: true });
+        const ctx = makeCtx({ developerMode: false, rpcEndpoint: KUSANAGI_ENDPOINT, devModeExpiredNotice: true });
         ctx.vault.unlockedState!.settings.developerMode = false;
         ctx.vault.unlockedState!.settings.network = {
             ...ctx.vault.unlockedState!.settings.network,
-            name: 'Latent',
-            rpcEndpoint: LATENT_ENDPOINT,
+            name: 'Archive (Kusanagi)',
+            rpcEndpoint: KUSANAGI_ENDPOINT,
         };
 
         await dismissDevModeNotice(ctx);

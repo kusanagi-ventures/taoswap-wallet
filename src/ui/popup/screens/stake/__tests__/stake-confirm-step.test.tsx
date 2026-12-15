@@ -5,7 +5,7 @@ import { truncateMiddle } from '../../../../lib/format';
 import { initLanguage } from '../../../../../i18n';
 import { useDeviceError } from '../../../../lib/useDeviceError';
 import { KIND, type StakePositionEntry, type VaultAccountPublicInfo } from '../../../../../shared/types';
-import { TAO_APP_VALIDATOR, TAO_APP_VALIDATOR_LABEL } from '../../../../../shared/constants';
+import { RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../../shared/constants';
 import { buildStakeWizardState } from './stake-state-test-utils';
 import type { StakingConfirmDetailsGroup } from '../stakingConfirmDetails';
 import type { StakeWizardContextValue } from '../StakeWizardContext';
@@ -134,8 +134,8 @@ function createWizard(positionCount: number): StakeWizardContextValue {
         hotkey: allPositionsMode ? '' : SOURCE_HOTKEY,
         amountStr: '90',
         allPositions: true,
-        destHotkey: TAO_APP_VALIDATOR,
-        destValidatorDisplayName: TAO_APP_VALIDATOR_LABEL,
+        destHotkey: RECOMMENDED_VALIDATOR,
+        destValidatorDisplayName: RECOMMENDED_VALIDATOR_LABEL,
         confirmQuote: {
             estimatedOutputRao: '90000000000',
             priceImpact: null,
@@ -200,7 +200,7 @@ describe('StakeConfirmStep review route', () => {
     it.each([
         { positions: 1, sourceLabel: 'tao.bot' },
         { positions: 2, sourceLabel: 'All positions' },
-    ])('renders $sourceLabel to TAO.app for $positions source position(s)', ({ positions, sourceLabel }) => {
+    ])('renders $sourceLabel to Kusanagi for $positions source position(s)', ({ positions, sourceLabel }) => {
         wizard = createWizard(positions);
         const { container } = render(<StakeConfirmStep />);
         const route = container.querySelector('.stake-review-card__route');
@@ -209,7 +209,7 @@ describe('StakeConfirmStep review route', () => {
             Array.from(route?.querySelectorAll('.stake-review-card__endpoint-label') ?? []).map(
                 (element) => element.textContent,
             ),
-        ).toEqual([sourceLabel, TAO_APP_VALIDATOR_LABEL]);
+        ).toEqual([sourceLabel, RECOMMENDED_VALIDATOR_LABEL]);
         expect(
             Array.from(route?.querySelectorAll('.stake-review-card__endpoint-detail') ?? []).map(
                 (element) => element.textContent,

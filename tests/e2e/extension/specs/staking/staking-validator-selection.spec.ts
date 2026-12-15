@@ -23,8 +23,8 @@ const BUY_AMOUNT = '0.1';
  * - Disable Recommended Validator and verify that the current selection is preserved.
  * - Verify that an invalid pasted address cannot be selected, then replace the validator with a valid custom address.
  * - Reopen the wallet with Finney policy backed by the same deterministic local chain.
- * - Select a subnet, disable Recommended Validator, and verify that TAO.app remains selected.
- * - Open manual selection and verify that TAO.app is pinned to the first row without forcing a later user choice.
+ * - Select a subnet, disable Recommended Validator, and verify that Kusanagi remains selected.
+ * - Open manual selection and verify that Kusanagi is pinned to the first row without forcing a later user choice.
  */
 test('uses network-aware validator defaults and preserves explicit manual selection', async ({ extension, chain }) => {
     const netuid = await chain.createSubnet('alice', 'bob');
@@ -47,7 +47,7 @@ test('uses network-aware validator defaults and preserves explicit manual select
     const validatorPill = destinationCard.locator('.validator-pill');
     await expect(validatorPill).toBeVisible();
     await expect(validatorPill).not.toContainText('Select validator');
-    await expect(validatorPill).not.toContainText(STAKING_UI_TEXT.taoApp);
+    await expect(validatorPill).not.toContainText(STAKING_UI_TEXT.featuredValidator);
     const localnetDefault = (await validatorPill.textContent())?.trim();
     expect(localnetDefault).toBeTruthy();
 
@@ -76,11 +76,11 @@ test('uses network-aware validator defaults and preserves explicit manual select
     await applyAdvancedStakingSettings(advanced);
 
     const finneyValidatorPill = stakingAmountCard(page, STAKING_UI_TEXT.destinationAmount).locator('.validator-pill');
-    await expect(finneyValidatorPill).toContainText(STAKING_UI_TEXT.taoApp);
+    await expect(finneyValidatorPill).toContainText(STAKING_UI_TEXT.featuredValidator);
     await finneyValidatorPill.click();
     validatorDialog = page.getByRole('dialog', { name: STAKING_UI_TEXT.selectValidatorTitle });
     const validatorRows = validatorDialog.locator('.token-row-group').getByRole('button');
-    await expect(validatorRows.first()).toContainText(STAKING_UI_TEXT.taoApp);
+    await expect(validatorRows.first()).toContainText(STAKING_UI_TEXT.featuredValidator);
     await validatorDialog.getByRole('button', { name: STAKING_UI_TEXT.cancel, exact: true }).click();
     await expect(stakingFooterButton(page)).toBeEnabled();
 });

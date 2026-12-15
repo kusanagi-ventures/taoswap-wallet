@@ -41,15 +41,15 @@ describe('openOrFocusTab', () => {
     });
 
     it('re-navigates an existing tab to the new url when navigateOnReuse is true', async () => {
-        const matchUrl = ['https://www.tao.app/savant', 'https://www.tao.app/savant?*'];
-        webextMock.tabs.query.mockResolvedValue([{ id: 7, windowId: 3, url: 'https://www.tao.app/savant?q=old' }]);
+        const matchUrl = ['https://taoswap.org/subnets', 'https://taoswap.org/subnets?*'];
+        webextMock.tabs.query.mockResolvedValue([{ id: 7, windowId: 3, url: 'https://taoswap.org/subnets?q=old' }]);
 
-        await openOrFocusTab({ url: 'https://www.tao.app/savant?q=new', matchUrl, navigateOnReuse: true });
+        await openOrFocusTab({ url: 'https://taoswap.org/subnets?q=new', matchUrl, navigateOnReuse: true });
 
         expect(webextMock.tabs.query).toHaveBeenCalledWith({ url: matchUrl });
         expect(webextMock.tabs.update).toHaveBeenCalledWith(7, {
             active: true,
-            url: 'https://www.tao.app/savant?q=new',
+            url: 'https://taoswap.org/subnets?q=new',
         });
         expect(webextMock.windows.update).toHaveBeenCalledWith(3, { focused: true });
         expect(webextMock.tabs.create).not.toHaveBeenCalled();
@@ -58,9 +58,9 @@ describe('openOrFocusTab', () => {
     it('creates a new tab when no existing tab matches', async () => {
         webextMock.tabs.query.mockResolvedValue([]);
 
-        await expect(openOrFocusTab({ url: 'https://www.tao.app/savant?q=x' })).resolves.toBe(true);
+        await expect(openOrFocusTab({ url: 'https://taoswap.org/subnets?q=x' })).resolves.toBe(true);
 
-        expect(webextMock.tabs.create).toHaveBeenCalledWith({ url: 'https://www.tao.app/savant?q=x', active: true });
+        expect(webextMock.tabs.create).toHaveBeenCalledWith({ url: 'https://taoswap.org/subnets?q=x', active: true });
         expect(webextMock.tabs.update).not.toHaveBeenCalled();
         expect(webextMock.windows.update).not.toHaveBeenCalled();
     });

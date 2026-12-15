@@ -91,7 +91,7 @@ test.describe('dApp bridge with two installed copies', () => {
         // other under an instance-scoped key — not silently swallowed.
         const providerKeys = (await page.evaluate(() => (window as any).bridge.listProviders())) as string[];
         expect(providerKeys).toHaveLength(2);
-        expect(providerKeys).toContain('wallet.tao.app');
+        expect(providerKeys).toContain('taoswap-wallet');
 
         // Dashboard-style walk over every injector, approving the connect
         // request that the onboarded copy raises.

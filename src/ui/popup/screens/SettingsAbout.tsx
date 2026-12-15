@@ -6,7 +6,7 @@ import { EcosystemIcon } from '../../components/EcosystemIcon';
 import { WalletAltIcon, GlobeIcon, ExternalLinkIcon, ChevronRightIcon, StarIcon } from '../../components/icons';
 import { webext } from '../../../platform/browser';
 import { APP_VERSION } from '../../../shared/constants';
-import { TAO_APP_BASE_URL, TAO_APP_WALLET_URL, TAO_APP_PRIVACY_URL, TAO_APP_REVIEW_URL } from '../../../shared/links';
+import { TAOSWAP_BASE_URL, WALLET_SOURCE_URL, TAOSWAP_PRIVACY_URL, STORE_REVIEW_URL } from '../../../shared/links';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { push } from '../../lib/navigate';
 
@@ -19,9 +19,9 @@ type AboutLink = {
 };
 
 const ABOUT_LINKS_RAW: AboutLink[] = [
-    { href: TAO_APP_BASE_URL, title: 'www.tao.app', subtitle: '', icon: 'globe' },
-    { href: TAO_APP_WALLET_URL, title: 'wallet.tao.app', subtitle: '', icon: 'wallet' },
-    { href: TAO_APP_PRIVACY_URL, title: '', subtitle: '', icon: 'shieldCheck' },
+    { href: TAOSWAP_BASE_URL, title: 'taoswap.org', subtitle: '', icon: 'globe' },
+    { href: WALLET_SOURCE_URL, title: 'GitHub', subtitle: '', icon: 'wallet' },
+    { href: TAOSWAP_PRIVACY_URL, title: '', subtitle: '', icon: 'shieldCheck' },
 ];
 
 function LinkCardIcon({ kind }: { kind: AboutLink['icon'] }) {
@@ -40,10 +40,19 @@ export function SettingsAbout() {
     const iconUrl = webext.runtime.getURL('icons/icon-128.png');
 
     const ABOUT_LINKS: AboutLink[] = [
-        { ...ABOUT_LINKS_RAW[0], subtitle: t('help.taoAppSubtitle') },
+        { ...ABOUT_LINKS_RAW[0], subtitle: t('help.taoswapSubtitle') },
         { ...ABOUT_LINKS_RAW[1], subtitle: t('help.walletSubtitle') },
         { ...ABOUT_LINKS_RAW[2], title: t('help.privacyPolicy'), subtitle: t('help.privacySubtitle') },
-        { href: TAO_APP_REVIEW_URL, title: t('help.leaveReview'), subtitle: 'Chrome Web Store', icon: 'star' },
+        ...(STORE_REVIEW_URL
+            ? [
+                  {
+                      href: STORE_REVIEW_URL,
+                      title: t('help.leaveReview'),
+                      subtitle: 'Chrome Web Store',
+                      icon: 'star' as const,
+                  },
+              ]
+            : []),
     ];
 
     return (

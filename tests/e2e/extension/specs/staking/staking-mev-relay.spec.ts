@@ -28,7 +28,7 @@ import {
  * - Enable Relay Service on non-Finney, verify external relay is blocked, and select Personal relay with Bob.
  * - Toggle fee compensation and verify the personal relay settings persist after Apply.
  * - Proxy through Charlie and verify that Relay Service remains focusable but policy-disabled.
- * - Return to Direct, apply Finney policy, and verify that External tao.app relay becomes selectable.
+ * - Return to Direct, apply Finney policy, and verify that the External relay stays unavailable: no relay service ships with this build.
  * - Select Root subnet and verify that MEV Shield is policy-disabled for a route that cannot move price.
  */
 test('enforces MEV and relay policy across direct, proxy, Finney, and Root routes', async ({ extension, chain }) => {
@@ -117,9 +117,7 @@ test('enforces MEV and relay policy across direct, proxy, Finney, and Root route
     const finneyRelay = advanced.getByRole('switch', { name: STAKING_UI_TEXT.relayService });
     if ((await finneyRelay.getAttribute('aria-checked')) !== 'true') await finneyRelay.click();
     const finneyExternal = advanced.getByRole('radio', { name: STAKING_UI_TEXT.externalRelay });
-    await expect(finneyExternal).not.toHaveAttribute('aria-disabled', 'true');
-    await finneyExternal.click();
-    await expect(finneyExternal).toHaveAttribute('aria-checked', 'true');
+    await expect(finneyExternal).toHaveAttribute('aria-disabled', 'true');
     await applyAdvancedStakingSettings(advanced);
 
     await selectStakingSubnet(page, STAKING_UI_TEXT.destinationAmount, E2E_ROOT_NETUID);

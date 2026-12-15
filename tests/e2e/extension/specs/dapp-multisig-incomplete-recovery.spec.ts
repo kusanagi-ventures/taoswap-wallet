@@ -3,7 +3,7 @@ import { CHAIN_CALLS, CHAIN_PALLETS } from '../fixtures/chain-calls';
 import { WalletMultisigPage } from '../pages/multisig';
 import { test, expect } from '../testbed/test';
 
-const APP_NAME = 'TAOApp E2E dApp';
+const APP_NAME = 'Taoswap E2E dApp';
 const FUNDER_LABEL = 'Alice';
 const SIGNATORY_LABEL = 'Dave';
 const MULTISIG_LABEL = 'External Multisig';

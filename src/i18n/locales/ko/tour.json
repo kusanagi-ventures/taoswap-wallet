@@ -9,7 +9,7 @@
     },
     "firstLaunch": {
         "intro": {
-            "title": "TAOApp Wallet에 오신 것을 환영합니다",
+            "title": "Taoswap Wallet에 오신 것을 환영합니다",
             "body": "지갑을 설정하고 서명자를 연결한 뒤 시작하세요"
         },
         "preferences": {
@@ -30,7 +30,7 @@
         },
         "restore": {
             "title": "백업 복원",
-            "body": "이전에 내보낸 TAOApp Wallet 설정을 복구하려면 지갑 백업 파일을 사용합니다."
+            "body": "이전에 내보낸 Taoswap Wallet 설정을 복구하려면 지갑 백업 파일을 사용합니다."
         }
     },
     "homeFirstAccount": {
@@ -66,10 +66,6 @@
         "navigation": {
             "title": "지갑 이동",
             "body": "하단 내비게이션에서 Wallet, Discover, Pending, Settings로 이동합니다. Pending에는 approvals와 중요한 지갑 요청이 표시됩니다."
-        },
-        "savant": {
-            "title": "Savant AI에게 묻기",
-            "body": "Savant는 지갑을 떠나지 않고 subnets, staking, 활동, Bittensor 용어를 이해하도록 도와줍니다."
         }
     },
     "discover": {

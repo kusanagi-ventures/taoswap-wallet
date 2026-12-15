@@ -6,7 +6,7 @@ import type { ContextMenuItem } from '../components/ContextMenu';
 import { buildAccountContextMenuItems } from './account-context-menu';
 import { prependAddProxyTypeMenuItems } from './add-proxy-type-menu';
 import { sendMessage } from './api';
-import { openTaoAppPortfolio } from './external-links';
+import { openTaoswapPortfolio } from './external-links';
 import { pop, push } from './navigate';
 import { requestPortfolioRefresh, walletState } from './store';
 
@@ -107,7 +107,7 @@ export function useAccountCardActions(account: VaultAccountPublicInfo | null | u
                         .writeText(addr)
                         .catch(catchDebug(logTag, 'copy address failed', () => setError(t('failedToCopy'))));
                 },
-                onViewOnExplorer: isFinney ? (addr) => openTaoAppPortfolio(addr) : undefined,
+                onViewOnExplorer: isFinney ? (addr) => openTaoswapPortfolio(addr) : undefined,
                 onRename: () => {
                     setEditValue(account.label);
                     setEditingName(true);

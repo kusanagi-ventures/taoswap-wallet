@@ -1,13 +1,13 @@
 /**
  * Openers for external web destinations. Route all such navigations through
  * `openOrFocusTab` so an already-open tab is reused instead of spawning
- * duplicates. Single source of truth for opening external tao.app pages.
+ * duplicates. Single source of truth for opening external taoswap.org pages.
  */
-import { taoAppPortfolioUrl, urlMatchPatternsWithQuery } from '../../shared/links';
+import { taoswapPortfolioUrl, urlMatchPatternsWithQuery } from '../../shared/links';
 import { openOrFocusTab } from './tabs';
 
-/** Open (or focus) the tao.app portfolio page for an address. */
-export function openTaoAppPortfolio(address: string): void {
-    const url = taoAppPortfolioUrl(address);
+/** Open (or focus) the taoswap.org portfolio page for an address. */
+export function openTaoswapPortfolio(address: string): void {
+    const url = taoswapPortfolioUrl(address);
     void openOrFocusTab({ url, matchUrl: urlMatchPatternsWithQuery(url), logTag: '[portfolio]' });
 }

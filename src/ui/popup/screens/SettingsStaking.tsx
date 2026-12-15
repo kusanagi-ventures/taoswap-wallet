@@ -15,7 +15,7 @@ import { AccountInfoCard } from '../../approval/screens/sign-wizard/AccountInfoC
 import { WarningCallout } from '../../components/WarningCallout';
 import { RelayAccountPicker } from './stake/RelayAccountPicker';
 import { i18n } from '../../../i18n';
-import { FINNEY_GENESIS_HASH, RELAY_EXCLUDED_KINDS } from '../../../shared/constants';
+import { EXTERNAL_RELAY, FINNEY_GENESIS_HASH, RELAY_EXCLUDED_KINDS } from '../../../shared/constants';
 import type { StakingPreferences } from '../../../shared/types';
 import { catchDebug } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
@@ -29,6 +29,11 @@ export function SettingsStaking() {
     const prefs = state.stakingPreferences;
     const accounts = state.accounts ?? [];
     const isFinney = state.network.genesisHash === FINNEY_GENESIS_HASH;
+    const externalUnavailableNote = !EXTERNAL_RELAY
+        ? t('staking.noRelayService')
+        : !isFinney
+          ? t('staking.finneyOnly')
+          : null;
 
     const [showRelayPicker, setShowRelayPicker] = useState(false);
     const [relayBalanceRao, setRelayBalanceRao] = useState<string | null>(null);
@@ -125,7 +130,7 @@ export function SettingsStaking() {
                             <div class="u-flex-col u-gap-2 u-pl-3">
                                 <RadioGroup class="list-group" aria-label={i18n.t('common:relayService')}>
                                     {RELAY_MODE_OPTIONS.map((opt) => {
-                                        const isDisabled = opt.value === 'external' && !isFinney;
+                                        const isDisabled = opt.value === 'external' && externalUnavailableNote !== null;
                                         return (
                                             <RadioRow
                                                 key={opt.value}
@@ -137,9 +142,9 @@ export function SettingsStaking() {
                                                 <div class="u-flex-1 u-min-w-0">
                                                     <div class="account-label">
                                                         {opt.label}
-                                                        {opt.value === 'external' && !isFinney && (
+                                                        {isDisabled && (
                                                             <span class="u-text-xs u-color-3 u-ml-1">
-                                                                ({t('staking.finneyOnly')})
+                                                                ({externalUnavailableNote})
                                                             </span>
                                                         )}
                                                     </div>
@@ -150,8 +155,8 @@ export function SettingsStaking() {
                                     })}
                                 </RadioGroup>
 
-                                {!isFinney && prefs.relayMode === 'external' && (
-                                    <WarningCallout messages={[t('staking.finneyOnly')]} />
+                                {externalUnavailableNote !== null && prefs.relayMode === 'external' && (
+                                    <WarningCallout messages={[externalUnavailableNote]} />
                                 )}
 
                                 {prefs.relayMode === 'personal' && (

@@ -61,8 +61,8 @@ vi.mock('../../../../lib/format', () => ({
     formatAmount: (n: number) => n.toFixed(9),
 }));
 vi.mock('../../../../../shared/constants', () => ({
-    TAO_APP_VALIDATOR: '5FakeValidator',
-    TAO_APP_VALIDATOR_LABEL: 'tao.app',
+    RECOMMENDED_VALIDATOR: '5FakeValidator',
+    RECOMMENDED_VALIDATOR_LABEL: 'Kusanagi',
     FINNEY_GENESIS_HASH: '0xfinney',
     RAO_PER_TAO: 1_000_000_000,
     ROOT_SUBNET: { netuid: 0, name: 'Root subnet', tokenName: 'TAO', tokenSymbol: '\u03C4' },
@@ -527,7 +527,7 @@ describe('ValidatorPicker featured hotkey', () => {
 
     const OTHER_A = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
     const OTHER_B = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
-    const TAO_APP = '5FakeValidator';
+    const FEATURED = '5FakeValidator';
 
     const mockRpc = (validators: string[], names: Record<string, string> = {}) => {
         sendMessageMock.mockImplementation((action: string) => {
@@ -559,7 +559,7 @@ describe('ValidatorPicker featured hotkey', () => {
                 positions={[]}
                 tokenSymbol="ALPHA"
                 source="rpc"
-                featuredHotkey={TAO_APP}
+                featuredHotkey={FEATURED}
             />,
         );
 
@@ -567,14 +567,14 @@ describe('ValidatorPicker featured hotkey', () => {
         fireEvent.click(screen.getByLabelText('Select validator'));
         const rows = screen.getByTestId('bottom-sheet').querySelectorAll('button.list-row');
         expect(rows).toHaveLength(3);
-        expect(rows[0].textContent).toContain('tao.app');
+        expect(rows[0].textContent).toContain('Kusanagi');
         expect(onChange).not.toHaveBeenCalled();
     });
 
     it('does not duplicate a featured hotkey already returned by RPC', async () => {
-        mockRpc([OTHER_A, TAO_APP, OTHER_B], {
+        mockRpc([OTHER_A, FEATURED, OTHER_B], {
             [OTHER_A]: 'Alpha',
-            [TAO_APP]: 'Ignored remote label',
+            [FEATURED]: 'Ignored remote label',
             [OTHER_B]: 'Beta',
         });
         render(
@@ -585,7 +585,7 @@ describe('ValidatorPicker featured hotkey', () => {
                 positions={[]}
                 tokenSymbol="ALPHA"
                 source="rpc"
-                featuredHotkey={TAO_APP}
+                featuredHotkey={FEATURED}
             />,
         );
 
@@ -593,8 +593,8 @@ describe('ValidatorPicker featured hotkey', () => {
         fireEvent.click(screen.getByLabelText('Select validator'));
         const rows = screen.getByTestId('bottom-sheet').querySelectorAll('button.list-row');
         expect(rows).toHaveLength(3);
-        expect(Array.from(rows).filter((row) => row.textContent?.includes('tao.app'))).toHaveLength(1);
-        expect(rows[0].textContent).toContain('tao.app');
+        expect(Array.from(rows).filter((row) => row.textContent?.includes('Kusanagi'))).toHaveLength(1);
+        expect(rows[0].textContent).toContain('Kusanagi');
     });
 });
 

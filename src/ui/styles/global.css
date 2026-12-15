@@ -1411,20 +1411,6 @@ button.stake-form-account-picker {
     }
 }
 
-@keyframes savant-pulse {
-    0%,
-    100% {
-        color: var(--text-3);
-    }
-    50% {
-        color: var(--savant);
-    }
-}
-
-.savant-pulse {
-    animation: savant-pulse 3.4s ease-in-out infinite;
-}
-
 /* ── Device animation (breathing glow) ── */
 @keyframes device-anim-breathe {
     0%,
@@ -3164,39 +3150,6 @@ button.stake-form-account-picker {
     cursor: pointer;
     color: var(--text-3);
 }
-.savant-field-shell {
-    cursor: pointer;
-    background: var(--savant-field-fill);
-}
-.savant-field-shell[data-focused='true'] {
-    cursor: text;
-}
-.savant-input {
-    background: transparent;
-    border: 0;
-    padding: var(--sp-1) 0;
-}
-.savant-placeholder {
-    all: unset;
-    display: block;
-    width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    cursor: text;
-    transition: color var(--duration-normal) var(--ease);
-}
-.savant-submit {
-    width: var(--savant-submit-size);
-    height: var(--savant-submit-size);
-    border-radius: var(--r-pill);
-    background: var(--bg-2);
-    transition: background var(--duration-normal) var(--ease);
-}
-.savant-submit[data-active='true'] {
-    background: var(--accent-soft);
-}
-
 .msig-signatory-remove {
     background: none;
     border: none;
@@ -6081,14 +6034,6 @@ button.stake-form-account-picker {
 }
 .tooltip-arrow--bottom {
     top: -4px;
-}
-
-.tooltip-bubble--savant {
-    background: var(--surface-card);
-    box-shadow: var(--shadow-overlay);
-}
-.tooltip-bubble--savant .tooltip-arrow {
-    background: var(--surface-card);
 }
 
 /* ── dApp request shell ── */

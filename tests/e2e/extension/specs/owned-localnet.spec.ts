@@ -22,7 +22,7 @@ async function docker(args: string[]): Promise<string> {
  * 3. Remove the sentinel during test cleanup.
  */
 test('preserves a foreign container when owned localnet stops @testbed', async ({ localnet }) => {
-    const sentinelName = `TAOAppWallet_testbed_sentinel_${crypto.randomUUID().slice(0, 8)}`;
+    const sentinelName = `TaoswapWallet_testbed_sentinel_${crypto.randomUUID().slice(0, 8)}`;
     let sentinelId: string | null = null;
     try {
         sentinelId = await docker(['create', '--name', sentinelName, LOCALNET_IMAGE_NAME]);

@@ -9,7 +9,6 @@ import {
     LedgerIcon,
     MultisigGroupIcon,
     PieChartIcon,
-    SavantIcon,
     StarFilledIcon,
     StarIcon,
     VaultIcon,
@@ -88,24 +87,24 @@ describe('ecosystem icon rendering', () => {
         expect(container.querySelector('svg')?.getAttribute('fill')).toBe('none');
     });
 
-    it.each([
-        ['SavantIcon', SavantIcon],
-        ['StarFilledIcon', StarFilledIcon],
-    ] as const)('preserves inline fill overrides and their removal for %s', (_name, Icon) => {
-        const { container, rerender } = render(<Icon color="green" style={{ fill: 'red' }} />);
-        const svg = container.querySelector('svg')!;
-        const path = () => container.querySelector('svg > path')!;
-        expect(svg.style.fill).toBe('red');
-        expect(path().getAttribute('fill')).toBe('red');
+    it.each([['StarFilledIcon', StarFilledIcon]] as const)(
+        'preserves inline fill overrides and their removal for %s',
+        (_name, Icon) => {
+            const { container, rerender } = render(<Icon color="green" style={{ fill: 'red' }} />);
+            const svg = container.querySelector('svg')!;
+            const path = () => container.querySelector('svg > path')!;
+            expect(svg.style.fill).toBe('red');
+            expect(path().getAttribute('fill')).toBe('red');
 
-        rerender(<Icon color="green" style={{ fill: 'none' }} />);
-        expect(path().getAttribute('fill')).toBe('none');
-        rerender(<Icon color="green" style={{ fill: '' }} />);
-        expect(path().getAttribute('fill')).toBe('green');
-        rerender(<Icon color="green" />);
-        expect(svg.style.fill).toBe('');
-        expect(path().getAttribute('fill')).toBe('green');
-    });
+            rerender(<Icon color="green" style={{ fill: 'none' }} />);
+            expect(path().getAttribute('fill')).toBe('none');
+            rerender(<Icon color="green" style={{ fill: '' }} />);
+            expect(path().getAttribute('fill')).toBe('green');
+            rerender(<Icon color="green" />);
+            expect(svg.style.fill).toBe('');
+            expect(path().getAttribute('fill')).toBe('green');
+        },
+    );
 
     it('keeps the approval info pulse selector attached to both letter shapes', () => {
         const { container } = render(

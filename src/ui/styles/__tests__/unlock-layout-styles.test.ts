@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const globalCss = readFileSync(resolve(process.cwd(), 'src/ui/styles/global.css'), 'utf8');
 
 describe('unlock layout styles', () => {
-    it('keeps the Savant footer close to the bottom edge without changing the top spacing', () => {
+    it('keeps the unlock screen bottom padding tight without changing the top spacing', () => {
         expect(globalCss).toMatch(/\.unlock-screen\s*{[^}]*padding:\s*var\(--sp-4\) 0 var\(--sp-2\);/s);
     });
 

@@ -9,6 +9,18 @@ import { useState } from 'preact/hooks';
 import { relayUnavailableTooltip } from '../../../../../domain/relay-policy';
 import { AdvancedStakeOptions } from '../AdvancedStakeOptions';
 
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/api/relay/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../../../../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../../../shared/constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
+
 beforeAll(async () => {
     await initLanguage();
 });
@@ -98,7 +110,7 @@ describe('AdvancedStakeOptions relay mode gating', () => {
         render(<AdvancedStakeOptions {...baseProps} />);
 
         const group = screen.getByRole('radiogroup', { name: 'Relay Service' });
-        const external = screen.getByRole('radio', { name: 'External (tao.app)' });
+        const external = screen.getByRole('radio', { name: 'External relay' });
         const personal = screen.getByRole('radio', { name: 'Personal' });
         expect(group.contains(external)).toBe(true);
         expect(group.contains(personal)).toBe(true);
@@ -116,7 +128,7 @@ describe('AdvancedStakeOptions relay mode gating', () => {
                 }}
             />,
         );
-        const externalBtn = screen.getByRole('radio', { name: 'External (tao.app)' });
+        const externalBtn = screen.getByRole('radio', { name: 'External relay' });
         expect(externalBtn.getAttribute('aria-disabled')).toBe('true');
         expect((externalBtn as HTMLButtonElement).disabled).toBe(false);
         const descriptionId = externalBtn.getAttribute('aria-describedby');
@@ -126,13 +138,13 @@ describe('AdvancedStakeOptions relay mode gating', () => {
 
     it('enables external relay option when relay policy allows it', () => {
         render(<AdvancedStakeOptions {...baseProps} relayModeDisabled={{ external: { disabled: false } }} />);
-        const externalBtn = screen.getByRole('radio', { name: 'External (tao.app)' });
+        const externalBtn = screen.getByRole('radio', { name: 'External relay' });
         expect(externalBtn.getAttribute('aria-disabled')).toBeNull();
     });
 
     it('uses roving Arrow, Home, and End selection for the stable relay choices', () => {
         render(<RelayModeHarness />);
-        const external = screen.getByRole('radio', { name: 'External (tao.app)' });
+        const external = screen.getByRole('radio', { name: 'External relay' });
         const personal = screen.getByRole('radio', { name: 'Personal' });
 
         expect(personal.tabIndex).toBe(0);
@@ -154,7 +166,7 @@ describe('AdvancedStakeOptions relay mode gating', () => {
 
     it('skips a disabled relay choice without creating another tab stop', () => {
         render(<RelayModeHarness disableExternal />);
-        const external = screen.getByRole('radio', { name: 'External (tao.app)' });
+        const external = screen.getByRole('radio', { name: 'External relay' });
         const personal = screen.getByRole('radio', { name: 'Personal' });
 
         personal.focus();

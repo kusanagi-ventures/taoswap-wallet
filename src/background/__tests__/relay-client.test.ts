@@ -1,6 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { submitViaRelay } from '../relay-client';
 
+const { TEST_RELAY } = vi.hoisted(() => ({
+    TEST_RELAY: {
+        submitUrl: 'https://relay.example.invalid/api/relay/submit',
+        feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        feeRao: '210000',
+    },
+}));
+vi.mock('../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../shared/constants')>()),
+    EXTERNAL_RELAY: TEST_RELAY,
+}));
+
 vi.mock('../../shared/logger', () => ({
     debug: vi.fn(),
     errDetail: (e: unknown) => String(e),

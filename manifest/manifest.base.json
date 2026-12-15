@@ -1,8 +1,8 @@
 {
     "manifest_version": 3,
     "name": "__MSG_extName__",
-    "short_name": "TAOApp",
-    "homepage_url": "https://wallet.tao.app",
+    "short_name": "Taoswap",
+    "homepage_url": "https://taoswap.org",
     "minimum_chrome_version": "127",
     "description": "__MSG_extDescription__",
     "default_locale": "en",
@@ -31,7 +31,7 @@
         "type": "module"
     },
     "content_security_policy": {
-        "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.coingecko.com https://api.tao.app wss: ws://localhost:* ws://127.0.0.1:*"
+        "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://api.coingecko.com wss: ws://localhost:* ws://127.0.0.1:*"
     },
     "permissions": ["storage", "alarms", "windows", "sidePanel", "notifications"],
     "side_panel": {
@@ -40,10 +40,8 @@
     "host_permissions": [
         "http://localhost/*",
         "http://127.0.0.1/*",
-        "https://www.tao.app/*",
-        "https://tao.app/*",
-        "https://api.coingecko.com/*",
-        "https://api.tao.app/*"
+        "https://taoswap.org/*",
+        "https://api.coingecko.com/*"
     ],
     "content_scripts": [
         {

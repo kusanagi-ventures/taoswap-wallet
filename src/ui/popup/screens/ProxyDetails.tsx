@@ -21,7 +21,7 @@ import { AccountMetricRow } from '../../components/AccountMetricRow';
 import { formatBalanceMetricFromRao, formatStakedMetricFromPortfolio } from '../../lib/account-metric-display';
 import { openAddProxyTypeFlow } from '../../lib/add-proxy-type-menu';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
-import { openTaoAppPortfolio } from '../../lib/external-links';
+import { openTaoswapPortfolio } from '../../lib/external-links';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import { buildBatchResult, buildCallbackResult, buildNestedResult } from '../../lib/result-builders';
 import { Header } from '../../components/Header';
@@ -656,7 +656,7 @@ export function ProxyDetails() {
                                     ),
                                 );
                         },
-                        onViewOnExplorer: isFinney ? (addr) => openTaoAppPortfolio(addr) : undefined,
+                        onViewOnExplorer: isFinney ? (addr) => openTaoswapPortfolio(addr) : undefined,
                         onRename: (account) => {
                             setEditValue(account.label);
                             setEditingName(true);

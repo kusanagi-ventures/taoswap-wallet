@@ -8,7 +8,7 @@ import { E2E_ALICE_ADDRESS, E2E_BOB_ADDRESS, E2E_CHARLIE_ADDRESS } from '../fixt
 import { CHAIN_CALLS, CHAIN_PALLETS } from '../fixtures/chain-calls';
 import { WalletProxyPage } from '../pages/proxy';
 
-const APP_NAME = 'TAOApp E2E delayed proxy';
+const APP_NAME = 'Taoswap E2E delayed proxy';
 export const PROXY_DELAY_BLOCKS = 5;
 export const TRANSFER_AMOUNT_RAO = 500_000_000n;
 

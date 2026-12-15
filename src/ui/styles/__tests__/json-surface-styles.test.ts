@@ -37,7 +37,6 @@ describe('JSON surfaces', () => {
             /\.decoded-json-block__action\.copy-btn--copied:hover,[\s\S]*?\.decoded-json-block__action\.copy-btn--copied:focus-visible\s*{[^}]*background:\s*var\(--bg-3\);/,
         );
         expect(uiSource).toContain('class="decoded-json-block__action"');
-        expect(uiSource).toContain('bubbleClass="tooltip-bubble--savant"');
     });
 
     it('removes the obsolete overlay, ancestor, and duplicate syntax paths', () => {
@@ -46,6 +45,5 @@ describe('JSON surfaces', () => {
         expect(globalCss).not.toContain('.bottom-sheet-panel .decoded-json-block');
         expect(globalCss).not.toContain('body:has(.bottom-sheet-panel .decoded-json-block');
         expect(globalCss).not.toMatch(/\.json-(?:key|str|num|null|bracket|lit)\s*{/);
-        expect(globalCss).toContain('.tooltip-bubble--savant');
     });
 });

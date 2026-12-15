@@ -24,7 +24,7 @@ import {
 import { withTimeout } from './timeout';
 
 const execFileAsync = promisify(execFile);
-const OWNERSHIP_LABEL = 'taoapp.e2e.localnet.owner';
+const OWNERSHIP_LABEL = 'taoswap.e2e.localnet.owner';
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const RPC_METHODS = {
     chain_getBlockHash: 'chain_getBlockHash',

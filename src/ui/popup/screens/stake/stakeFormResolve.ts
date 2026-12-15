@@ -2,7 +2,7 @@
  * Single pure pipeline for staking form derived slots (sides → validators → amounts).
  * Replaces Effect A/B/C/F/G/H domain logic.
  */
-import { TAO_APP_VALIDATOR, TAO_APP_VALIDATOR_LABEL } from '../../../../shared/constants';
+import { RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../shared/constants';
 import type { StakePositionEntry } from '../../../../shared/types';
 import {
     getEligiblePositionCountForNetuid,
@@ -99,7 +99,7 @@ interface ResolveStakeFormPatchInput {
 }
 
 function nameFor(hotkey: string, names: Record<string, string>): string {
-    if (hotkey === TAO_APP_VALIDATOR) return TAO_APP_VALIDATOR_LABEL;
+    if (hotkey === RECOMMENDED_VALIDATOR) return RECOMMENDED_VALIDATOR_LABEL;
     return names[hotkey] || '';
 }
 
@@ -155,7 +155,7 @@ export function resolveValidatorSlots(args: {
     const destinationNetuid = op === 'stake' || op === 'swap' ? getDestNetuid(args.dest) : null;
     const resolveDestinationDefault = (sourceHotkey: string): { hotkey: string; label: string } => {
         // Subnet selection always resolves through the same policy helper:
-        // TAO.app on Finney, first eligible chain validator elsewhere.
+        // Kusanagi on Finney, first eligible chain validator elsewhere.
         const resolved = resolveRecommendedValidator({
             enabled: true,
             isFinney: args.isFinney,
@@ -429,7 +429,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
     }
 
     // 2) Recommended gate — compare against prior SSOT in `state`, never pre-mutate it.
-    // Recommended selects TAO.app on Finney and the first chain-returned validator elsewhere.
+    // Recommended selects Kusanagi on Finney and the first chain-returned validator elsewhere.
     if (reason === 'recommended') {
         useRecommended = input.recommendedEnabled ?? state.useRecommendedValidator;
     }

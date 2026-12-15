@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { DecodedCallInfo } from '../../shared/messages';
 import { formatCallTechnicalLabel } from '../../shared/call-labels';
 import { formatDecodedCall } from '../lib/format';
@@ -52,11 +52,6 @@ export function CallExplorer({ root, accounts }: CallExplorerProps) {
         { value: 'json', label: t('callExplorer.showJson') },
     ];
 
-    const savantContextLines = useMemo(() => {
-        const breadcrumb = path.map((c) => formatCallTechnicalLabel(c.section, c.method)).join(' > ');
-        return [`Source: Call explorer`, `Call path: ${breadcrumb}`];
-    }, [path]);
-
     return (
         <div class="call-explorer">
             <div class="call-explorer__tabs">
@@ -79,11 +74,7 @@ export function CallExplorer({ root, accounts }: CallExplorerProps) {
 
             <div key={path.length} class={bodyClass} onAnimationEnd={() => setSlideDirection(null)}>
                 {showJson ? (
-                    <HighlightedJsonBlock
-                        json={JSON.stringify(formatDecodedCall(current), null, 2)}
-                        fill
-                        savantContextLines={savantContextLines}
-                    />
+                    <HighlightedJsonBlock json={JSON.stringify(formatDecodedCall(current), null, 2)} fill />
                 ) : (
                     <CallSummary call={current} accounts={accounts} onSelectInnerCall={handleDrillDown} />
                 )}
