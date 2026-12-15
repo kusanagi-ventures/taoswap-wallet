@@ -9,6 +9,7 @@ import {
     DEFAULT_AUTO_LOCK_MINUTES,
     DEFAULT_CRYPTO_TYPE,
     DEFAULT_NETWORK,
+    endpointRequiresDevMode,
     KNOWN_GENESIS_HASHES,
 } from '../shared/constants';
 import {
@@ -119,6 +120,13 @@ export function normalizeVaultForBackup(vault: VaultPlaintext): VaultPlaintext {
         settings: { ...vault.settings, network },
         networkData,
     };
+}
+
+/** A restored node that only Developer Mode allows, such as a retired preset, gives way to the default network while it is off. */
+export function withRestorableNetwork(vault: VaultPlaintext): VaultPlaintext {
+    const { settings } = vault;
+    if (settings.developerMode || !endpointRequiresDevMode(settings.network.rpcEndpoint)) return vault;
+    return { ...vault, settings: { ...settings, network: DEFAULT_NETWORK } };
 }
 
 interface VaultRef {

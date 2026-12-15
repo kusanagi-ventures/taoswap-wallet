@@ -23,6 +23,7 @@ import {
     addImportedAccountToVault,
     addKeyJsonAccountToVault,
     normalizeVaultForBackup,
+    withRestorableNetwork,
 } from '../../domain/vault';
 import { deriveAddressFromSecret } from '../../domain/accounts';
 import { KeyJsonImportError } from '../../domain/key-json';
@@ -431,7 +432,9 @@ export async function restoreBackup(ctx: WalletControllerContext, payload: Resto
     // SSOT: same helper used by exportBackup.
     const decoded = await decryptVault(backupVault, backupPassword);
     if (decoded.version !== payload.backup.version) throw new Error('Backup versions do not match.');
-    const decryptedVault = normalizeVaultForBackup({ ...decoded, version: VAULT_PLAINTEXT_VERSION });
+    const decryptedVault = withRestorableNetwork(
+        normalizeVaultForBackup({ ...decoded, version: VAULT_PLAINTEXT_VERSION }),
+    );
 
     let reEncrypted: EncryptedVault;
     const savedSession = !payload.newPassword ? ctx.vault.unlockSession : null;

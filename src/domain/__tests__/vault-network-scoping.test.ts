@@ -11,11 +11,12 @@ import {
     addPureProxyAccount,
     addMultisigAccountToVault,
     normalizeVaultForBackup,
+    withRestorableNetwork,
     EMPTY_NETWORK_DATA,
 } from '../vault';
 import { addProxyRelationship } from '../proxy';
 import { KIND, type VaultPlaintext, type PureProxyMeta } from '../../shared/types';
-import { FINNEY_GENESIS_HASH, TESTNET_GENESIS_HASH, DEFAULT_NETWORK } from '../../shared/constants';
+import { FINNEY_GENESIS_HASH, TESTNET_GENESIS_HASH, DEFAULT_NETWORK, NETWORK_PRESETS } from '../../shared/constants';
 
 const HASH_A = '0xAAAA';
 const HASH_B = '0xBBBB';
@@ -229,5 +230,45 @@ describe('normalizeVaultForBackup', () => {
         normalizeVaultForBackup(vault);
         expect(vault.networkData[HASH_A].multisigCallDataCache).toEqual({ custom: 'drop' });
         expect(vault.settings.network.genesisHash).toBe(HASH_A);
+    });
+});
+
+describe('withRestorableNetwork', () => {
+    const latentLite = {
+        name: 'Latent',
+        rpcEndpoint: 'wss://lite.sub.latent.to:443',
+        genesisHash: FINNEY_GENESIS_HASH,
+        chainId: 'bittensor-finney',
+    };
+
+    function withNetwork(
+        vault: VaultPlaintext,
+        network: VaultPlaintext['settings']['network'],
+        developerMode?: boolean,
+    ) {
+        return { ...vault, settings: { ...vault.settings, network, developerMode } };
+    }
+
+    it("moves a TAOApp backup off Latent's retired node while Developer Mode is off", () => {
+        const vault = withNetwork(makeVault(FINNEY_GENESIS_HASH), latentLite);
+        const result = withRestorableNetwork(vault);
+        expect(result.settings.network).toEqual(DEFAULT_NETWORK);
+        expect(result.accounts).toBe(vault.accounts);
+        expect(result.permissions).toBe(vault.permissions);
+    });
+
+    it('keeps a preset node', () => {
+        const kusanagi = NETWORK_PRESETS.find((p) => p.id === 'archive-kusanagi')!;
+        const vault = withNetwork(makeVault(FINNEY_GENESIS_HASH), {
+            ...DEFAULT_NETWORK,
+            name: kusanagi.label,
+            rpcEndpoint: kusanagi.rpcEndpoint,
+        });
+        expect(withRestorableNetwork(vault)).toBe(vault);
+    });
+
+    it('keeps a custom node while Developer Mode is on', () => {
+        const vault = withNetwork(makeVault(FINNEY_GENESIS_HASH), latentLite, true);
+        expect(withRestorableNetwork(vault)).toBe(vault);
     });
 });
