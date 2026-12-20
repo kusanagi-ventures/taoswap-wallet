@@ -9,8 +9,10 @@ yarn store:verify       # compares the package the store serves with a build of 
 The screenshots come from the built extension on the Opentensor Foundation's node, with a new
 wallet and live subnet data; the connection request is the testbed page served under
 polkadot.js.org, which asks to connect as polkadot.js apps does. `captions.json` holds their
-captions, a `**word**` in the accent. Every upload needs a `version` in `package.json` above the last
-one uploaded, and its section in `CHANGELOG.md`, since the store has no field for what changed.
+captions, a `**word**` in the accent, and the light behind the frames is drawn at random from `DRAW`,
+in `screenshots.spec.ts`: another value draws it again. Every upload needs a `version` in
+`package.json` above the last one uploaded, and its section in `CHANGELOG.md`, since the store has no
+field for what changed.
 
 ## Signed uploads
 
