@@ -23,3 +23,16 @@ rm -f "$ARCHIVE"
 )
 
 echo "Created: $ARCHIVE"
+
+# With SIGNING_KEY, the path of a private key, Chrome also packs the signed .crx that verified uploads require.
+if [[ -n "${SIGNING_KEY:-}" ]]; then
+  CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+  PACKAGE="${ARCHIVE%.zip}.crx"
+  PROFILE="$(mktemp -d)"
+  trap 'rm -rf "$PROFILE"' EXIT
+  rm -f dist/chromium.crx "$PACKAGE"
+  "$CHROME" --pack-extension="$ROOT/dist/chromium" --pack-extension-key="$SIGNING_KEY" \
+    --user-data-dir="$PROFILE" --no-message-box
+  mv dist/chromium.crx "$PACKAGE"
+  echo "Created: $PACKAGE"
+fi

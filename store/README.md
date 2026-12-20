@@ -12,6 +12,18 @@ polkadot.js.org, which asks to connect as polkadot.js apps does. `captions.json`
 captions, a `**word**` in the accent. Every upload needs a `version` in `package.json` above the last
 one uploaded, and its section in `CHANGELOG.md`, since the store has no field for what changed.
 
+## Signed uploads
+
+Once **Verified CRX uploads** is on, under **Package** in the dashboard, the store refuses a package that
+the publisher's key did not sign, even from someone who holds the account. The private key stays out of
+this repository and of the Google account that publishes; the store's support replaces a lost one.
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out <key>.pem   # once
+openssl rsa -in <key>.pem -pubout                                             # the public key to give the dashboard
+SIGNING_KEY=<key>.pem yarn package:chromium                                   # also writes the signed .crx to upload
+```
+
 ## Store listing
 
 - Name and summary: `extName` and `extDescription` in `_locales/<locale>/messages.json`, read from the
