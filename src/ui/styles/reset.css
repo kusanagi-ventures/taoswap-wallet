@@ -21,6 +21,8 @@ html {
 }
 
 body {
+    /* Chrome sets its own family on the body of an extension page. */
+    font-family: var(--font);
     font-size: var(--fs-base);
     width: var(--popup-w);
     height: var(--popup-h);

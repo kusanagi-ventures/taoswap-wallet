@@ -1,14 +1,25 @@
 /** Source: TAOApp Mobile src/icons/glyphs.ts at c9ccddcd9ae9a6a90d0839f19ccd6f21e7763505.
- * Selected portable drawings retain their original geometry. Upstream notices are in contours.ts.
+ * Selected portable drawings retain their original geometry, but for TAO's symbol, drawn as its logo.
+ * Upstream notices are in contours.ts.
  */
 import { FEATHER, TABLER, TABLER_FILLED } from './contours';
 import { circle, cut, group, painted, path, rect, type IconGlyph, type IconNode } from './nodes';
 
 const f = FEATHER;
+/** TAO's logo, `height` grid units tall around a centre. */
+const taoLogo = (cx: number, cy: number, height: number): IconNode => {
+    const scale = height / 23.1;
+    return group(cx - 10.75 * scale, cy - height / 2, scale, [
+        path(
+            'M13.1,17.7V8.3c0-2.4-1.9-4.3-4.3-4.3v15.1c0,2.2,1.7,4,3.9,4c0.1,0,0.1,0,0.2,0c1,0.1,2.1-0.2,2.9-0.9C13.3,22,13.1,20.5,13.1,17.7z',
+            'solid',
+        ),
+        path('M3.9,0C1.8,0,0,1.8,0,4h17.6c2.2,0,3.9-1.8,3.9-4C21.6,0,3.9,0,3.9,0z', 'solid'),
+    ]);
+};
 const KEY: readonly IconNode[] = [
     circle(15.5, 8.5, 5.6),
-    path('M13 7h5'),
-    path('M15.5 7v3.3a1.3 1.3 0 0 0 2 1.1'),
+    taoLogo(15.5, 8.5, 5.4),
     path('M11.4 12.6 3 21'),
     path('M5.6 18.4l1.9 1.9'),
     path('M8.1 15.9l1.6 1.6'),
@@ -67,7 +78,6 @@ const SWAP_RING: readonly IconNode[] = [
     path('M22 12.54A10 10 0 0 1 3.74 17.65L3.09 17'),
     path('M3.09 21.13V17H7.22'),
 ];
-const TAU_IN_RING: readonly IconNode[] = [path('M8.6 8.8h6.8'), path('M12 8.8v5.4a1.7 1.7 0 0 0 2.6 1.4')];
 const SUBNETS_LINES: readonly IconNode[] = [
     path('M18.5 18.5l2.5 2.5'),
     path('M4 6h16'),
@@ -111,7 +121,10 @@ export const ICONS = {
     favorite: one(f.star, TABLER_FILLED.star),
     send: one(f.send),
     receive: one(f.download),
-    swap: one([...SWAP_RING, ...TAU_IN_RING], [cut([circle(12, 12, 7.2, 'solid')], TAU_IN_RING, 'line'), ...SWAP_RING]),
+    swap: one(
+        [...SWAP_RING, taoLogo(12, 12, 10)],
+        [cut([circle(12, 12, 7.2, 'solid')], [taoLogo(12, 12, 8.4)], 0), ...SWAP_RING],
+    ),
     flip: one(f.repeat),
     wallet: one(WALLET, WALLET_ON),
     portfolio: one(f['pie-chart']),

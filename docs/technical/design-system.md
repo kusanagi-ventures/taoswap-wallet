@@ -36,6 +36,8 @@ The HTML shells may keep the minimal sizing and first-paint styles required by t
 
 `src/ui/styles/tokens.css` is the shared CSS value authority. Put reusable semantic color, typography, spacing, radius, sizing, z-index, and motion decisions there. Components and utilities consume those roles. A truly local geometric detail may remain with its selector, but it must not duplicate a shared role or create a competing token vocabulary.
 
+TAO's symbol is typed as text, `τ`. `TaoSymbols`, first in `--font-ui` and `--font-mono`, holds that one glyph and draws it as TAO's logo, in the size and colour of the text around it. An icon that shows TAO takes its logo from `taoLogo` in `src/ui/components/ecosystem/glyphs.ts`.
+
 The base `:root` block is the Dark token set. Explicit overrides exist for `light`, `deep-subnet`, and `rich`. Theme-specific changes must preserve effective inherited values, not only declarations present in one override block.
 
 `src/ui/lib/theme.ts` owns preference identifiers, persistence, and application to `document.documentElement.dataset.theme`:

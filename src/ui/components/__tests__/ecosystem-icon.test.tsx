@@ -73,6 +73,13 @@ describe('ecosystem icon rendering', () => {
         expect(svg.style.getPropertyValue('--ecosystem-icon-stroke')).toBe('');
     });
 
+    it.each(['swap', 'create-account', 'import-account'] as const)("shows TAO by its logo in '%s'", (name) => {
+        const { container } = render(<EcosystemIcon name={name} size={24} color="red" strokeWidth={2} />);
+        const bar = container.querySelector('path[d^="M3.9,0C1.8,0"]');
+        expect(bar?.getAttribute('fill')).toBe('red');
+        expect(bar?.getAttribute('stroke')).toBe('none');
+    });
+
     it('retains the revoke circle and cross', () => {
         const { container } = render(<XCircleIcon />);
         expect(container.querySelector('circle')?.getAttribute('r')).toBe('10');

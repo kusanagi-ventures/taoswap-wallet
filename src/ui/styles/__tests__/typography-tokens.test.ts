@@ -58,8 +58,20 @@ const filesOutsideTokens = sourceFiles('src').filter((file) => relative(root, re
 const declared = (pattern: RegExp) => [...tokensCss.matchAll(pattern)];
 
 describe('typography tokens', () => {
-    it('loads no web font: the interface is set in the system stack, as on taoswap.org', () => {
-        expect(tokensCss).not.toMatch(/@import|@font-face/);
+    it("loads one web font, TAO's logo on the tau alone: the rest is set in the system stack, as on taoswap.org", () => {
+        const fontFaces = tokensCss.match(/@font-face\s*{[^}]*}/g) ?? [];
+
+        expect(tokensCss).not.toMatch(/@import/);
+        expect(fontFaces).toHaveLength(1);
+        expect(fontFaces[0]).toMatch(/font-family:\s*'TaoSymbols';/);
+        // `text-transform: uppercase` turns the first into the second.
+        expect(fontFaces[0]).toMatch(/unicode-range:\s*U\+03C4, U\+03A4;/);
+    });
+
+    it("draws TAO's symbol with that font in every text", () => {
+        for (const face of ['ui', 'mono']) expect(tokensCss).toMatch(new RegExp(`--font-${face}:\\s*'TaoSymbols',`));
+        // Chrome sets a family of its own on the body of an extension page.
+        expect(/body\s*{[^}]*}/s.exec(resetCss)?.[0] ?? '').toMatch(/font-family:\s*var\(--font\);/);
     });
 
     it('names a typeface only in the token file', () => {
