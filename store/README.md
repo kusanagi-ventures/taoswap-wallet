@@ -9,7 +9,7 @@ The screenshots come from the built extension on the Opentensor Foundation's nod
 wallet and live subnet data; the connection request is the testbed page served under
 polkadot.js.org, which asks to connect as polkadot.js apps does. `captions.json` holds their
 captions, a `**word**` in the accent. Every upload needs a `version` in `package.json` above the last
-one uploaded.
+one uploaded, and its section in `CHANGELOG.md`, since the store has no field for what changed.
 
 ## Store listing
 
