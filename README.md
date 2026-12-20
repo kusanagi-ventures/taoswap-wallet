@@ -77,6 +77,20 @@ and [dApp testbed](tests/e2e/extension/testbed/README.md).
 To create a local extension archive, use `yarn package:chromium`. Packaging does not upload
 or publish it to a browser store.
 
+## Check the published extension
+
+Anyone can check that the Chrome Web Store serves what this repository builds. In a checkout of the
+version that your browser's extensions page shows:
+
+```bash
+yarn install --immutable
+yarn store:verify
+```
+
+The command downloads the store's package, builds the checkout and names every file that differs. The
+store adds its update server to the manifest and its signatures under `_metadata/`, nothing else.
+`yarn store:verify <file>` checks a `.crx` or a `.zip` instead.
+
 ## Documentation
 
 The `docs/` directory contains user guides and contributor documentation, built with VitePress:

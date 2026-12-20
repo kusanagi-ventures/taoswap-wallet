@@ -1,4 +1,4 @@
-// Node test runner: all `src` tests matching .test.ts / .test.tsx
+// Node test runner: the tests of `src`, of the scripts and of the dApp testbed
 import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 
@@ -13,7 +13,12 @@ export default defineConfig({
     },
     test: {
         environment: 'node',
-        include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'tests/e2e/extension/testbed/**/*.test.ts'],
+        include: [
+            'src/**/*.test.ts',
+            'src/**/*.test.tsx',
+            'scripts/**/*.test.mjs',
+            'tests/e2e/extension/testbed/**/*.test.ts',
+        ],
         setupFiles: ['src/i18n/vitest-global-setup.ts'],
         execArgv: ['--no-experimental-webstorage'],
         server: {

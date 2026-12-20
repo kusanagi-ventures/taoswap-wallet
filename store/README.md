@@ -3,6 +3,7 @@
 ```sh
 yarn store:assets       # store/out: five 1280x800 screenshots, the 440x280 and 1400x560 promo tiles
 yarn package:chromium   # taoswap-wallet-v<version>-chrome-web-store.zip, after lint, tests and the build
+yarn store:verify       # compares the package the store serves with a build of this checkout
 ```
 
 The screenshots come from the built extension on the Opentensor Foundation's node, with a new

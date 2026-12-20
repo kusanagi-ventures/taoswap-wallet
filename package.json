@@ -33,6 +33,7 @@
         "c": "yarn format && yarn lint && yarn test && yarn build",
         "c+": "yarn c && yarn lint:e2e && yarn test:e2e:extension",
         "store:assets": "yarn build:chromium && playwright test --config store/playwright.config.ts",
+        "store:verify": "node ./scripts/verify-store-package.mjs",
         "package:chromium": "./scripts/package-chromium.sh"
     },
     "dependencies": {
