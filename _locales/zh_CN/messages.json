@@ -1,6 +1,6 @@
 {
     "extName": {
-        "message": "Taoswap Wallet for Bittensor and TAO"
+        "message": "Taoswap: Bittensor Wallet"
     },
     "extDescription": {
         "message": "面向 Bittensor 的 Taoswap 钱包：质押 TAO、交易子网代币（dTAO）。支持 Ledger、多签和 Polkadot Vault。非托管。"
