@@ -250,6 +250,7 @@ export const BITTENSOR_SIGNED_EXTENSIONS_ALLOWLIST: ReadonlySet<string> = new Se
     'SudoTransactionExtension',
     'SubtensorTransactionExtension',
     'DrandPriority',
+    'CheckPqBinding',
     'CheckMetadataHash',
 ]);
 

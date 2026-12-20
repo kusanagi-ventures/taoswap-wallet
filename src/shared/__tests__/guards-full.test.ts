@@ -130,6 +130,26 @@ describe('parseSignPayloadRequest', () => {
         expect(req.signedExtensions).toEqual(['CheckNonce', 'ChargeTransactionPayment']);
     });
 
+    it('accepts every signed extension the Finney and testnet runtimes declare', () => {
+        const declared = [
+            'CheckNonZeroSender',
+            'CheckSpecVersion',
+            'CheckTxVersion',
+            'CheckGenesis',
+            'CheckMortality',
+            'CheckNonce',
+            'CheckWeight',
+            'ChargeTransactionPayment',
+            'SudoTransactionExtension',
+            'CheckShieldedTxValidity',
+            'SubtensorTransactionExtension',
+            'DrandPriority',
+            'CheckPqBinding',
+            'CheckMetadataHash',
+        ];
+        expect(parseSignPayloadRequest({ ...valid, signedExtensions: declared }).signedExtensions).toEqual(declared);
+    });
+
     it('rejects unsupported signedExtensions', () => {
         expect(() =>
             parseSignPayloadRequest({ ...valid, signedExtensions: ['CheckNonce', 'UnknownExtension'] }),

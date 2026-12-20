@@ -65,6 +65,7 @@ const BITTENSOR_SIGNED_EXTENSIONS_ALLOWLIST = [
     'SudoTransactionExtension',
     'SubtensorTransactionExtension',
     'DrandPriority',
+    'CheckPqBinding',
     'CheckMetadataHash',
 ] as const;
 
