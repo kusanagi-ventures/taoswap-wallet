@@ -173,6 +173,7 @@ function setupPortfolio(stakedTao = 2.5) {
         address: LEDGER_ADDR,
         unstakedTao: 1,
         stakedTao,
+        lending: [],
         taoPriceInFiat: null,
         fiatCurrency: 'usd',
         source: 'test',

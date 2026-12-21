@@ -34,6 +34,7 @@ function mockPortfolio(overrides: Partial<PortfolioSummary> = {}): PortfolioSumm
         address: '5Test',
         unstakedTao: null,
         stakedTao: null,
+        lending: [],
         taoPriceInFiat: null,
         fiatCurrency: 'usd',
         source: null,
@@ -136,6 +137,32 @@ describe('totalBalance', () => {
             mockPortfolio({ unstakedTao: 10.5, stakedTao: 20.3, taoPriceInFiat: 200, fiatCurrency: 'usd' }),
         );
         expect(totalBalance.value).toBeCloseTo(30.8, 4);
+    });
+
+    it('counts what the account owns in its lending positions', () => {
+        const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
+        const losing = { side: 'short' as const, netuid: 9, taoValue: -5, rootBacked: true };
+        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: 100, lending: [short, losing] }));
+        expect(totalBalance.value).toBe(156);
+    });
+
+    it('keeps the rest of the total when the positions could not be read', () => {
+        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: 100, lending: null }));
+        expect(totalBalance.value).toBe(101);
+    });
+
+    it('counts every position it has a value for', () => {
+        const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
+        const unpriced = { side: 'long' as const, netuid: 9, taoValue: null, rootBacked: false };
+        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: 100, lending: [short, unpriced] }));
+        expect(totalBalance.value).toBe(161);
+    });
+
+    it('takes no loss from a root stake it does not know', () => {
+        const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
+        const losing = { side: 'short' as const, netuid: 9, taoValue: -64, rootBacked: true };
+        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: null, lending: [short, losing] }));
+        expect(totalBalance.value).toBe(61);
     });
 
     it('handles only unstaked (staked null)', () => {

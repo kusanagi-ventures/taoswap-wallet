@@ -12,6 +12,7 @@ import {
     DEFAULT_FIAT_CURRENCY,
     getNetworkPreset,
 } from '../../shared/constants';
+import { lendingInTotal } from '../../shared/lending';
 import { debug, errDetail } from '../../shared/logger';
 import { DEFAULT_STAKING_PREFERENCES } from '../../shared/staking-preferences';
 
@@ -276,7 +277,7 @@ export const totalBalance = computed<number | null>(() => {
     const unstaked = p.unstakedTao ?? 0;
     const staked = p.stakedTao ?? 0;
     if (p.unstakedTao === null && p.stakedTao === null) return null;
-    return unstaked + staked;
+    return unstaked + staked + lendingInTotal(p.lending, p.stakedTao);
 });
 
 export function updateState(state: PopupState): void {

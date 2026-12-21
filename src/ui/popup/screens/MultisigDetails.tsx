@@ -31,7 +31,7 @@ import { navigateToAccount } from '../../lib/account-navigation';
 import { sendMessage } from '../../lib/api';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { debug, errDetail } from '../../../shared/logger';
-import type { MultisigSigner, VaultAccountPublicInfo } from '../../../shared/types';
+import type { LendingPosition, MultisigSigner, VaultAccountPublicInfo } from '../../../shared/types';
 import { isDeviceSigner, isMultisig, isQrSigner, KIND } from '../../../shared/types';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
 import {
@@ -66,6 +66,7 @@ import { QrSigningFlow } from '../../components/QrSigningFlow';
 import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../../lib/useQrSigningFlow';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
+import { mayHoldLending } from '../../../shared/lending';
 import { buildMultisigDeleteDescription } from '../../lib/multisig-delete';
 import { AnnouncementSection, type AnnouncementOperationResult } from '../../components/AnnouncementSection';
 import { CollapsibleSection } from '../../components/CollapsibleSection';
@@ -86,7 +87,11 @@ export function MultisigDetails() {
     const [announcementResult, setAnnouncementResult] = useState<AnnouncementOperationResult | null>(null);
     const [multisigMenuOpen, setMultisigMenuOpen] = useState(false);
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-    const [deleteBalanceInfo, setDeleteBalanceInfo] = useState<{ unstakedTao: number; stakedTao: number } | null>(null);
+    const [deleteBalanceInfo, setDeleteBalanceInfo] = useState<{
+        unstakedTao: number;
+        stakedTao: number;
+        lending: LendingPosition[] | null;
+    } | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [cardBalances, setCardBalances] = useState<Record<string, string | null>>({});
     const [editingMultisigName, setEditingMultisigName] = useState(false);
@@ -583,6 +588,7 @@ export function MultisigDetails() {
                         setDeleteBalanceInfo({
                             unstakedTao: portfolio.unstakedTao ?? 0,
                             stakedTao: portfolio.stakedTao ?? 0,
+                            lending: portfolio.lending,
                         });
                     } catch (err) {
                         debug('[MultisigDetails]', 'delete flow portfolio check failed', errDetail(err));
@@ -1010,6 +1016,7 @@ export function MultisigDetails() {
                 description={buildMultisigDeleteDescription({
                     unstakedTao: deleteBalanceInfo?.unstakedTao ?? 0,
                     stakedTao: deleteBalanceInfo?.stakedTao ?? 0,
+                    lending: deleteBalanceInfo?.lending,
                     pureProxyCount: pureProxyEntries.length,
                     proxyCount: proxyDelegateEntries.length + regularProxyEntries.length,
                 })}
@@ -1018,7 +1025,9 @@ export function MultisigDetails() {
                         label: deleting
                             ? t('multisig.details.removing')
                             : deleteBalanceInfo &&
-                                (deleteBalanceInfo.unstakedTao > 0 || deleteBalanceInfo.stakedTao > 0)
+                                (deleteBalanceInfo.unstakedTao > 0 ||
+                                    deleteBalanceInfo.stakedTao > 0 ||
+                                    mayHoldLending(deleteBalanceInfo.lending))
                               ? t('multisig.details.removeAnyway')
                               : t('multisig.details.remove'),
                         variant: 'ghost-danger',

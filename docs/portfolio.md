@@ -5,11 +5,11 @@ description: 'Review balances across the accounts included in your portfolio.'
 
 # Portfolio
 
-Portfolio combines the available and staked balances of accounts that are currently included in the portfolio.
+Portfolio combines the available and staked balances of accounts that are currently included in the portfolio, and what they own in open lending positions.
 
 ## Open Portfolio
 
-Open the account selector on Wallet Home, then select **Portfolio**. Each row shows an account label, available TAO, and staked TAO. Select a row to make that account active and return to Wallet Home.
+Open the account selector on Wallet Home, then select **Portfolio**. Each row shows an account label, available TAO, staked TAO, and its [lending positions](./wallet-home.md#read-the-account-summary) when it has any. Select a row to make that account active and return to Wallet Home.
 
 ## Read the total
 

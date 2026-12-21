@@ -94,6 +94,10 @@ export const STORAGE = {
     MevShield: {
         NextKey: 'NextKey',
     },
+    Lending: {
+        HolderPositions: 'HolderPositions',
+        ShortRootCollateral: 'ShortRootCollateral',
+    },
     SubtensorModule: {
         SubtokenEnabled: 'SubtokenEnabled',
         TransferToggle: 'TransferToggle',
@@ -118,6 +122,7 @@ export const RUNTIME_APIS = {
     StakeInfoRuntimeApi: 'StakeInfoRuntimeApi',
     SwapRuntimeApi: 'SwapRuntimeApi',
     ProxyFilterRuntimeApi: 'ProxyFilterRuntimeApi',
+    LendingRuntimeApi: 'LendingRuntimeApi',
     TransactionPaymentApi: 'TransactionPaymentApi',
     TransactionPaymentCallApi: 'TransactionPaymentCallApi',
     Metadata: 'Metadata',
@@ -152,6 +157,11 @@ export const RUNTIME_API_METHODS = {
     ProxyFilterRuntimeApi: {
         getProxyFilters: 'get_proxy_filters',
         getProxyTypes: 'get_proxy_types',
+    },
+    LendingRuntimeApi: {
+        positionsOf: 'positions_of',
+        longsOf: 'longs_of',
+        buyLongsOf: 'buy_longs_of',
     },
 } as const;
 

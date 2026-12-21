@@ -2,6 +2,7 @@
  * The calls of the chain's Lending pallet that move a holder's position, and the amounts they carry: one call mixes
  * TAO and alpha. Root's setters are left out.
  */
+import type { LendingPosition } from './types';
 
 /** A short, a long bought with borrowed TAO, or TAO borrowed against alpha. */
 export type LendingSide = 'short' | 'long' | 'borrow';
@@ -51,4 +52,31 @@ export type LendingCallName = keyof typeof LENDING_CALLS;
 
 export function isLendingCallName(name: string): name is LendingCallName {
     return Object.hasOwn(LENDING_CALLS, name);
+}
+
+/** Whether there are positions to show, or some that could not be read. */
+export function mayHoldLending(positions: readonly LendingPosition[] | null | undefined): boolean {
+    return positions === null || Boolean(positions?.length);
+}
+
+/** What the positions are worth together, null when they, or the price of one of them, could not be read. */
+export function lendingValueTao(positions: readonly LendingPosition[] | null): number | null {
+    if (!positions) return null;
+    let total = 0;
+    for (const { taoValue } of positions) {
+        if (taoValue === null) return null;
+        total += taoValue;
+    }
+    return total;
+}
+
+/**
+ * What the positions add to an account's total: every value known, but for a short on root stake while that stake is
+ * not, since its value is only a gain or a loss on it.
+ */
+export function lendingInTotal(positions: readonly LendingPosition[] | null, stakedTao: number | null): number {
+    return (positions ?? []).reduce(
+        (sum, { taoValue, rootBacked }) => (rootBacked && stakedTao === null ? sum : sum + (taoValue ?? 0)),
+        0,
+    );
 }

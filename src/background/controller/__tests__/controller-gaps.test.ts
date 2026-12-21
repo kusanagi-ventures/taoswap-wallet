@@ -40,6 +40,7 @@ const localStore: Record<string, unknown> = {};
 const sessionStore: Record<string, unknown> = {};
 const CONNECT_ACCOUNT_ADDRESS = encodeAddress(new Uint8Array(32).fill(21), 42);
 const SECOND_CONNECT_ACCOUNT_ADDRESS = encodeAddress(new Uint8Array(32).fill(22), 42);
+const SHORT = { side: 'short', netuid: 66, taoValue: 60, rootBacked: false };
 const { mockDebug } = vi.hoisted(() => ({ mockDebug: vi.fn() }));
 
 const DUMMY_ENCRYPTED_VAULT: EncryptedVault = {
@@ -264,6 +265,10 @@ vi.mock('../../balance', () => ({
     getCachedTaoPrice: vi.fn(() => null),
     getSelectedFiatCurrency: vi.fn(() => 'usd'),
     assertColdkey: vi.fn(),
+}));
+
+vi.mock('../../lending', () => ({
+    fetchLendingPositions: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, [SHORT]]))),
 }));
 
 vi.mock('../../rpc', () => ({
@@ -612,6 +617,7 @@ describe('WalletController method gaps', () => {
         expect(fetchTaoPrice).toHaveBeenCalled();
         expect(portfolio.unstakedTao).toBe(10.5);
         expect(portfolio.stakedTao).toBe(3.25);
+        expect(portfolio.lending).toEqual([SHORT]);
         expect(portfolio.taoPriceInFiat).toBe(455.1);
         expect(portfolio.fiatCurrency).toBe('usd');
     });
@@ -634,6 +640,7 @@ describe('WalletController method gaps', () => {
         expect(result.accounts[0].address).toBe('5Main');
         expect(result.accounts[0].available).toBeCloseTo(10.5, 1);
         expect(result.accounts[0].staked).toBe(3.25);
+        expect(result.accounts[0].lending).toEqual([SHORT]);
         expect(result.taoPriceInFiat).toBe(455.1);
         expect(result.fiatCurrency).toBe('usd');
     });

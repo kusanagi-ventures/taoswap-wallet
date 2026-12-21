@@ -3,7 +3,7 @@
  */
 import type { CryptoProfile, Recovery } from '../domain/subtensor-crypto/types';
 import type { AuthenticatorType } from './constants';
-import type { LendingAmountName, LendingCallName } from './lending';
+import type { LendingAmountName, LendingCallName, LendingSide } from './lending';
 import type { CachedProxyFilterData } from './proxy-filter';
 import type { TranslatableString } from './translatable';
 
@@ -697,6 +697,8 @@ export interface PortfolioSummary {
     address: string;
     unstakedTao: number | null;
     stakedTao: number | null;
+    /** Null when they could not be read. */
+    lending: LendingPosition[] | null;
     taoPriceInFiat: number | null;
     fiatCurrency: string;
     source: string | null;
@@ -731,6 +733,18 @@ export interface StakePositionEntry {
     lock?: LockInfo | null;
 }
 
+/** One open position on the chain's Lending pallet. */
+export interface LendingPosition {
+    side: LendingSide;
+    netuid: number;
+    /**
+     * What its holder owns in it at the spot price, null without a price. A short backed by root stake leaves out that
+     * stake, which the staked balance counts, so a losing one is negative.
+     */
+    taoValue: number | null;
+    rootBacked: boolean;
+}
+
 /** Response for get_stake_positions. */
 export interface StakePositionsResult {
     address: string;
@@ -762,6 +776,7 @@ export interface PortfolioAccountEntry {
     address: string;
     available: number | null;
     staked: number | null;
+    lending: LendingPosition[] | null;
 }
 
 /** Aggregate portfolio response for multiple accounts. */

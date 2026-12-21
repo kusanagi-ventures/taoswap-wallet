@@ -48,6 +48,7 @@ import {
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { BalanceCard } from '../../components/BalanceCard';
 import { BottomSheet } from '../../components/BottomSheet';
+import { LendingPositionsSheet } from '../components/LendingPositionsSheet';
 import { QuickControlsSheet } from '../../components/QuickControlsSheet';
 import {
     BadgeBlocks,
@@ -64,6 +65,7 @@ import {
     ROOT_SUBNET,
     ALPHA_SYMBOL,
 } from '../../../shared/constants';
+import { lendingValueTao, mayHoldLending } from '../../../shared/lending';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { TOUR_TARGETS } from '../../tour/tourTargets';
 import { ListRowButton } from '../../components/SurfaceButton';
@@ -82,6 +84,7 @@ export function Home() {
     const balancesVisible = showBalances.value;
     const [showAccountSheet, setShowAccountSheet] = useState(false);
     const [showDetailsSheet, setShowDetailsSheet] = useState(false);
+    const [showLendingSheet, setShowLendingSheet] = useState(false);
     const activeCardRef = useRef<HTMLDivElement>(null);
     const switcherAccounts = useMemo(
         () => [...state.accounts].filter((a) => a.pinned !== false).sort((a, b) => a.label.localeCompare(b.label)),
@@ -118,6 +121,13 @@ export function Home() {
         }
     }, [showAccountSheet]);
 
+    const lending = portfolio.value?.lending;
+    const holdsLending = mayHoldLending(lending);
+    // Left open once its positions are gone, the sheet would come back by itself with the next ones.
+    useEffect(() => {
+        if (!holdsLending) setShowLendingSheet(false);
+    }, [holdsLending]);
+
     const previousPendingCountRef = useRef<number>(state.pendingRequests.length);
     useEffect(() => {
         const previous = previousPendingCountRef.current;
@@ -147,6 +157,7 @@ export function Home() {
     }
     const isWatchOnlyAcc = isWatchOnly(account);
     const canLock = hasCapability(account, 'can_sign');
+    const lendingTao = lendingValueTao(lending ?? null);
 
     const handleStakingActionClick = (operation: StakingRouteOperation) =>
         openStakingEntry({ operation, navigation: 'preserve-history' });
@@ -331,6 +342,28 @@ export function Home() {
                         )}
                     </div>
                 </ListRowButton>
+                {holdsLending && (
+                    <ListRowButton onClick={() => setShowLendingSheet(true)} aria-label={t('tokenLending')}>
+                        <CurrencyIcon kind="alpha" />
+                        <div class="u-flex-1 u-min-w-0">
+                            <div class="u-text-base u-role-display">{t('tokenLending')}</div>
+                        </div>
+                        <div class="u-text-base u-role-display u-text-right u-nowrap">
+                            {lendingTao === null
+                                ? t('portfolio.noValue')
+                                : maskedValue(
+                                      balancesVisible,
+                                      lendingTao,
+                                      portfolio.value?.taoPriceInFiat ?? null,
+                                      portfolioLoading.value,
+                                      displayCurrency.value,
+                                      portfolio.value?.fiatCurrency ?? state.fiatCurrency,
+                                      true,
+                                      4,
+                                  )}
+                        </div>
+                    </ListRowButton>
+                )}
                 {hasAccountDetails(account, { proxyRelationships: state.proxyRelationships }) && (
                     <ListRowButton
                         onClick={() => {
@@ -491,6 +524,12 @@ export function Home() {
                     })}
                 </div>
             </BottomSheet>
+
+            <LendingPositionsSheet
+                open={showLendingSheet}
+                onClose={() => setShowLendingSheet(false)}
+                positions={lending ?? null}
+            />
 
             {/* Account details type picker sheet */}
             <BottomSheet open={showDetailsSheet} onClose={() => setShowDetailsSheet(false)} title={t('accountDetails')}>

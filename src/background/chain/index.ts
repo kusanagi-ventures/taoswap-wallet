@@ -292,11 +292,18 @@ function createChainHandle(
             return storageEntry.value.dec(fromHex(resultHex));
         },
 
-        async batchGetStorage(pallet: string, entry: string, keysList: unknown[][]): Promise<(unknown | undefined)[]> {
+        async batchGetStorage(
+            pallet: string,
+            entry: string,
+            keysList: unknown[][],
+            blockHash?: string,
+        ): Promise<(unknown | undefined)[]> {
             const client = await connection();
             const storageEntry = parsed.builder.buildStorage(pallet, entry);
             const storageKeys = keysList.map((k) => storageEntry.keys.enc(...k));
-            const raw = (await client.request(RPC_METHODS.state_queryStorageAt, [storageKeys])) as Array<{
+            const rpcParams: unknown[] = [storageKeys];
+            if (blockHash) rpcParams.push(blockHash);
+            const raw = (await client.request(RPC_METHODS.state_queryStorageAt, rpcParams)) as Array<{
                 changes: [string, string | null][];
             }> | null;
             const changeMap = new Map<string, string | null>();

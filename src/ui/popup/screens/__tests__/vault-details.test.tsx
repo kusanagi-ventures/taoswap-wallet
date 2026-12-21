@@ -168,6 +168,7 @@ function setupPortfolio(stakedTao = 3) {
         address: VAULT_ADDR,
         unstakedTao: 1,
         stakedTao,
+        lending: [],
         taoPriceInFiat: null,
         fiatCurrency: 'usd',
         source: 'test',

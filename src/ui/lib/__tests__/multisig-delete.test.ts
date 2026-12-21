@@ -2,6 +2,7 @@
  * Unit tests for multisig-delete (src/ui/lib/__tests__/multisig-delete.test.ts).
  */
 import { describe, it, expect } from 'vitest';
+import type { LendingPosition } from '../../../shared/types';
 import { buildMultisigDeleteDescription } from '../multisig-delete';
 
 describe('buildMultisigDeleteDescription', () => {
@@ -77,6 +78,21 @@ describe('buildMultisigDeleteDescription', () => {
         });
         expect(result).toContain('controls 1 Pure Proxy(s)');
         expect(result).toContain('linked to 2 Proxy relationship(s)');
+    });
+
+    it('warns about lending positions, whose TAO is in neither balance', () => {
+        const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
+        const describeWith = (lending?: LendingPosition[] | null) =>
+            buildMultisigDeleteDescription({ unstakedTao: 0, stakedTao: 0, lending, pureProxyCount: 0 });
+
+        expect(describeWith([short, short])).toContain('2 open lending position(s) worth 120.000000000 TAO');
+        expect(describeWith([{ ...short, taoValue: null }])).toContain('1 open lending position(s). They');
+        expect(describeWith([{ ...short, taoValue: -5, rootBacked: true }])).toContain(
+            '1 open lending position(s). They',
+        );
+        expect(describeWith(null)).toContain('lending positions could not be read');
+        expect(describeWith([])).not.toContain('lending');
+        expect(describeWith()).not.toContain('lending');
     });
 
     it('omits proxy warning when proxyCount is 0 or undefined', () => {

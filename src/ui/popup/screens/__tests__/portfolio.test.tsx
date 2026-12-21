@@ -142,9 +142,9 @@ vi.mock('../../../lib/external-links', () => ({
 
 const MOCK_AGGREGATE: PortfolioAggregate = {
     accounts: [
-        { address: ALICE_ADDR, available: 10, staked: 5 },
-        { address: BOB_ADDR, available: 0, staked: 0 },
-        { address: CHARLIE_ADDR, available: 0.5, staked: 0 },
+        { address: ALICE_ADDR, available: 10, staked: 5, lending: [] },
+        { address: BOB_ADDR, available: 0, staked: 0, lending: [] },
+        { address: CHARLIE_ADDR, available: 0.5, staked: 0, lending: [] },
     ],
     taoPriceInFiat: 400,
     fiatCurrency: 'usd',
@@ -205,6 +205,45 @@ describe('Portfolio — zero balance filter', () => {
         const badges = screen.getAllByTestId('badge');
         const zeroBadge = badges.find((b) => b.textContent === '1');
         expect(zeroBadge).toBeDefined();
+    });
+});
+
+describe('Portfolio — lending positions', () => {
+    const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
+    const answer = (bob: PortfolioAggregate['accounts'][number]['lending']) =>
+        sendMessageMock.mockResolvedValue({
+            ...MOCK_AGGREGATE,
+            accounts: MOCK_AGGREGATE.accounts.map((entry) =>
+                entry.address === BOB_ADDR ? { ...entry, lending: bob } : entry,
+            ),
+        });
+
+    it('says nothing of lending when no account has a position', async () => {
+        const { container } = render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+        expect(container.textContent).not.toMatch(/lending/i);
+    });
+
+    it('shows an account that holds nothing else, and counts its positions', async () => {
+        answer([short]);
+        const { container } = render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Bob'));
+        expect(screen.getByText('Bob').closest('[data-list-row="true"]')?.textContent).toContain(
+            'Lending: τ60.000000000',
+        );
+        expect(container.textContent).toContain('Total Lendingτ60.000000000Totalτ75.500000000');
+    });
+
+    it.each([
+        ['positions it could not read', null],
+        ['a position without a price', [short, { ...short, side: 'long' as const, taoValue: null }]],
+    ])('does not pass %s for less', async (_case, lending) => {
+        answer(lending);
+        const { container } = render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Bob'));
+        expect(screen.getByText('Bob').closest('[data-list-row="true"]')?.textContent).toContain('Lending: τ—');
+        expect(container.textContent).toContain('Total Lendingτ—');
+        expect(container.textContent).toContain(`Totalτ${lending ? '75.5' : '15.5'}00000000`);
     });
 });
 

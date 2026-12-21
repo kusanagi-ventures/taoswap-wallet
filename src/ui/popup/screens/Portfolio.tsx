@@ -11,6 +11,7 @@ import { switchTab, push } from '../../lib/navigate';
 import { isMultisig } from '../../../shared/types';
 import { DEFAULT_FIAT_CURRENCY } from '../../../shared/constants';
 import type { PortfolioAggregate, PortfolioAccountEntry } from '../../../shared/types';
+import { lendingInTotal, lendingValueTao, mayHoldLending } from '../../../shared/lending';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
 import { taoswapPortfolioUrl } from '../../../shared/links';
 import { openTaoswapPortfolio } from '../../lib/external-links';
@@ -19,6 +20,10 @@ import { useTranslation } from '../../../i18n/useTranslation';
 import { ListRow, ListRowAction } from '../../components/SurfaceButton';
 
 const isPopup = typeof window !== 'undefined' && window.location.pathname.includes('/ui/popup/');
+
+function isEmptyEntry(entry: PortfolioAccountEntry): boolean {
+    return (entry.available ?? 0) === 0 && (entry.staked ?? 0) === 0 && !mayHoldLending(entry.lending);
+}
 
 export function Portfolio() {
     const { t } = useTranslation('home');
@@ -86,8 +91,7 @@ export function Portfolio() {
         () =>
             visibleAccounts.filter((acc) => {
                 const entry = entryMap.get(acc.address);
-                if (!entry) return false;
-                return (entry.available ?? 0) === 0 && (entry.staked ?? 0) === 0;
+                return entry !== undefined && isEmptyEntry(entry);
             }).length,
         [visibleAccounts, entryMap],
     );
@@ -96,8 +100,7 @@ export function Portfolio() {
         if (showZero) return visibleAccounts;
         return visibleAccounts.filter((acc) => {
             const entry = entryMap.get(acc.address);
-            if (!entry) return true;
-            return (entry.available ?? 0) !== 0 || (entry.staked ?? 0) !== 0;
+            return !entry || !isEmptyEntry(entry);
         });
     }, [visibleAccounts, entryMap, showZero]);
 
@@ -106,7 +109,10 @@ export function Portfolio() {
 
     const totals = useMemo(() => {
         let available = 0,
-            staked = 0;
+            staked = 0,
+            total = 0;
+        let lending: number | null = 0;
+        let hasLending = false;
         let hasData = false;
         for (const acc of displayedAccounts) {
             const entry = entryMap.get(acc.address);
@@ -114,9 +120,14 @@ export function Portfolio() {
                 hasData = true;
                 available += entry.available ?? 0;
                 staked += entry.staked ?? 0;
+                total += (entry.available ?? 0) + (entry.staked ?? 0) + lendingInTotal(entry.lending, entry.staked);
+                // One account that could not be read leaves the sum unknown, not smaller.
+                const value = lendingValueTao(entry.lending);
+                lending = lending === null || value === null ? null : lending + value;
+                hasLending ||= mayHoldLending(entry.lending);
             }
         }
-        return { available, staked, total: available + staked, hasData };
+        return { available, staked, lending, hasLending, total, hasData };
     }, [displayedAccounts, entryMap]);
 
     function renderBalance(value: number | null | undefined): string {
@@ -191,6 +202,9 @@ export function Portfolio() {
                     !error &&
                     displayedAccounts.map((acc) => {
                         const entry = entryMap.get(acc.address);
+                        const showsLending = entry !== undefined && mayHoldLending(entry.lending);
+                        // The third figure takes one more line than the row holds.
+                        const rowHeight = (isPopup ? 50 : 62) + (showsLending ? 20 : 0);
                         const selectAndGoHome = () => {
                             selectAccount(acc.address);
                             switchTab('home');
@@ -201,7 +215,7 @@ export function Portfolio() {
                                 class="account-list-item"
                                 style={
                                     {
-                                        '--ali-h': isPopup ? '50px' : '62px',
+                                        '--ali-h': `${rowHeight}px`,
                                         ...(isMultisig(acc) ? { background: 'var(--multisig-tint)' } : {}),
                                     } as Record<string, string>
                                 }
@@ -232,7 +246,7 @@ export function Portfolio() {
                                     </div>
                                     <button
                                         type="button"
-                                        class="u-text-xs u-color-2 u-role-address u-nowrap"
+                                        class="u-text-xs u-color-2 u-role-address u-nowrap u-text-right"
                                         onClick={() => {
                                             selectAccount(acc.address);
                                             push('stakes');
@@ -241,6 +255,12 @@ export function Portfolio() {
                                         {t('portfolio.stakeLabel')} <span class="u-color-3">{'\u03C4'}</span>
                                         {renderBalance(entry?.staked)}
                                     </button>
+                                    {showsLending && (
+                                        <div class="u-text-xs u-color-2 u-role-address u-nowrap u-text-right">
+                                            {t('portfolio.lendingLabel')} <span class="u-color-3">{'\u03C4'}</span>
+                                            {renderBalance(lendingValueTao(entry.lending))}
+                                        </div>
+                                    )}
                                 </div>
                                 {isFinney && (
                                     <Tooltip text={t('portfolio.viewPortfolio')}>
@@ -284,6 +304,15 @@ export function Portfolio() {
                                 {renderBalance(totals.staked)}
                             </span>
                         </div>
+                        {totals.hasLending && (
+                            <div class="u-flex u-justify-between u-items-baseline">
+                                <span class="u-text-sm u-color-2 u-uppercase">{t('portfolio.totalLending')}</span>
+                                <span class="u-text-sm u-role-address">
+                                    <span class="u-color-3">{'\u03C4'}</span>
+                                    {renderBalance(totals.lending)}
+                                </span>
+                            </div>
+                        )}
                         <div class="u-pt-2 u-flex u-justify-between u-items-baseline">
                             <span class="u-text-sm u-role-primary u-uppercase">{t('portfolio.total')}</span>
                             <span class="u-text-sm u-role-amount">

@@ -67,6 +67,7 @@ import {
     fetchSupportedFiatCurrencies,
     fetchSubnetMetadata,
 } from '../balance';
+import { fetchLendingPositions } from '../lending';
 import type { UpdateFiatCurrencyPayload, SaveStakingPreferencesPayload } from '../../shared/messages';
 import { DEFAULT_STAKING_PREFERENCES } from '../../shared/staking-preferences';
 import { DEFAULT_FIAT_CURRENCY, MULTISIG_OP_OPTIMISTIC_REMOVAL_GRACE_MS } from '../../shared/constants';
@@ -1321,9 +1322,10 @@ export class WalletController {
 
         const rpcEndpoint = vault.settings.network.rpcEndpoint;
 
-        const [balanceResult, stakeResult, priceResult] = await Promise.allSettled([
+        const [balanceResult, stakeResult, lendingResult, priceResult] = await Promise.allSettled([
             fetchBalance(address, rpcEndpoint),
             fetchStakedTao(address, rpcEndpoint),
+            fetchLendingPositions([address], rpcEndpoint),
             fetchTaoPrice(),
         ]);
 
@@ -1335,6 +1337,7 @@ export class WalletController {
             address,
             unstakedTao,
             stakedTao,
+            lending: lendingResult.status === 'fulfilled' ? lendingResult.value[address] : null,
             taoPriceInFiat: taoPrice,
             fiatCurrency: getSelectedFiatCurrency(),
             source: unstakedTao !== null || stakedTao !== null ? 'rpc' : null,
@@ -1371,20 +1374,23 @@ export class WalletController {
             };
         }
 
-        const [balancesResult, stakedResult, priceResult] = await Promise.allSettled([
+        const [balancesResult, stakedResult, lendingResult, priceResult] = await Promise.allSettled([
             fetchBalances(addresses, rpcEndpoint),
             fetchStakedTaoBatch(addresses, rpcEndpoint),
+            fetchLendingPositions(addresses, rpcEndpoint),
             fetchTaoPrice(),
         ]);
 
         const balances = balancesResult.status === 'fulfilled' ? balancesResult.value : {};
         const staked = stakedResult.status === 'fulfilled' ? stakedResult.value : {};
+        const lending = lendingResult.status === 'fulfilled' ? lendingResult.value : {};
         const taoPrice = priceResult.status === 'fulfilled' ? priceResult.value : null;
 
         const accounts: PortfolioAccountEntry[] = addresses.map((addr) => ({
             address: addr,
             available: balances[addr] != null ? Number(balances[addr]!) / RAO_PER_TAO : null,
             staked: staked[addr] ?? null,
+            lending: lending[addr] ?? null,
         }));
 
         return {

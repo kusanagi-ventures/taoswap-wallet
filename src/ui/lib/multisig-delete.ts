@@ -1,11 +1,27 @@
 /**
  * Popup client utilities: multisig delete.
  */
+import { i18n } from '../../i18n/index';
+import { lendingValueTao, mayHoldLending } from '../../shared/lending';
+import type { LendingPosition } from '../../shared/types';
 import { formatTao } from './format';
+
+const sentence = (key: string, values?: Record<string, unknown>): string =>
+    i18n.t(`accounts:removeMultisig.${key}`, values);
+
+function describeLending(positions: readonly LendingPosition[] | null): string {
+    if (!positions) return sentence('lendingUnread');
+    const value = lendingValueTao(positions);
+    return value !== null && value > 0
+        ? sentence('lendingWorth', { positions: positions.length, value: formatTao(value) })
+        : sentence('lending', { positions: positions.length });
+}
 
 export function buildMultisigDeleteDescription(opts: {
     unstakedTao: number | null;
     stakedTao: number | null;
+    /** Null when they could not be read, left out when nothing asked for them. */
+    lending?: readonly LendingPosition[] | null;
     pureProxyCount: number;
     proxyCount?: number;
 }): string {
@@ -15,32 +31,17 @@ export function buildMultisigDeleteDescription(opts: {
     const staked = opts.stakedTao ?? 0;
 
     if (unstaked > 0 && staked > 0) {
-        parts.push(
-            `This multisig has a balance of ${formatTao(unstaked) ?? '0'} TAO and ${formatTao(staked) ?? '0'} TAO staked. All funds will be inaccessible if removed.`,
-        );
+        parts.push(sentence('freeAndStaked', { free: formatTao(unstaked) ?? '0', staked: formatTao(staked) ?? '0' }));
     } else if (unstaked > 0) {
-        parts.push(`This multisig has a balance of ${formatTao(unstaked) ?? '0'} TAO. Funds will be lost if removed.`);
+        parts.push(sentence('free', { free: formatTao(unstaked) ?? '0' }));
     } else if (staked > 0) {
-        parts.push(
-            `This multisig has ${formatTao(staked) ?? '0'} TAO staked. Staked funds will be inaccessible if removed.`,
-        );
+        parts.push(sentence('staked', { staked: formatTao(staked) ?? '0' }));
     }
 
-    if (opts.pureProxyCount > 0) {
-        parts.push(
-            `This account controls ${opts.pureProxyCount} Pure Proxy(s). After removal, you won't be able to sign multisig operations for them. On-chain delegates are not affected.`,
-        );
-    }
+    if (mayHoldLending(opts.lending)) parts.push(describeLending(opts.lending ?? null));
 
-    if (opts.proxyCount && opts.proxyCount > 0) {
-        parts.push(
-            `This account is linked to ${opts.proxyCount} Proxy relationship(s). After removal, you won't be able to manage them.`,
-        );
-    }
+    if (opts.pureProxyCount > 0) parts.push(sentence('pureProxies', { proxies: opts.pureProxyCount }));
+    if (opts.proxyCount && opts.proxyCount > 0) parts.push(sentence('proxies', { proxies: opts.proxyCount }));
 
-    if (parts.length === 0) {
-        return 'This will remove the multisig account from your wallet. On-chain data is not affected.';
-    }
-
-    return parts.join(' ');
+    return parts.length === 0 ? sentence('nothing') : parts.join(' ');
 }

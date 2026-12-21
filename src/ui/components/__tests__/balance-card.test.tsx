@@ -16,6 +16,7 @@ function setPortfolio(price: number | null) {
         address: ADDR,
         unstakedTao: 10,
         stakedTao: 0,
+        lending: [],
         taoPriceInFiat: price,
         fiatCurrency: 'usd',
         source: null,

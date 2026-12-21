@@ -31,7 +31,7 @@ import {
     getPureProxyMeta,
     KIND,
 } from '../../../shared/types';
-import type { PureProxyMeta, VaultAccountPublicInfo } from '../../../shared/types';
+import type { LendingPosition, PureProxyMeta, VaultAccountPublicInfo } from '../../../shared/types';
 import { getCryptoType } from '../../../shared/types';
 import { isHexSoftwareSecretInput } from '../../../shared/utils';
 import { getLinkedPureProxies, getLinkedRegularProxies, getProxyDelegatesForReal } from '../../../domain/proxy';
@@ -48,6 +48,7 @@ import { buildPureProxyContextMenuItems, buildDestroyPureProxyItem } from '../..
 import { PureProxyMetaExport } from '../components/PureProxyMetaExport';
 import { SearchIcon } from '../../components/icons';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
+import { mayHoldLending } from '../../../shared/lending';
 import { openTaoswapPortfolio } from '../../lib/external-links';
 import { catchDebug, debug, errDetail } from '../../../shared/logger';
 import { Header } from '../../components/Header';
@@ -68,6 +69,7 @@ export function Accounts() {
         proxyCount: number;
         unstakedTao: number | null;
         stakedTao: number | null;
+        lending?: LendingPosition[] | null;
         loading: boolean;
     } | null>(null);
     const [deleting, setDeleting] = useState(false);
@@ -444,6 +446,7 @@ export function Accounts() {
                                                                             ...prev,
                                                                             unstakedTao: p.unstakedTao ?? 0,
                                                                             stakedTao: p.stakedTao ?? 0,
+                                                                            lending: p.lending,
                                                                             loading: false,
                                                                         }
                                                                       : prev,
@@ -737,6 +740,7 @@ export function Accounts() {
                             : buildMultisigDeleteDescription({
                                   unstakedTao: multisigDeleteAlert.unstakedTao,
                                   stakedTao: multisigDeleteAlert.stakedTao,
+                                  lending: multisigDeleteAlert.lending,
                                   pureProxyCount: multisigDeleteAlert.pureProxyCount,
                                   proxyCount: multisigDeleteAlert.proxyCount,
                               })
@@ -749,7 +753,8 @@ export function Accounts() {
                                   label: deleting
                                       ? t('deleting')
                                       : (multisigDeleteAlert.unstakedTao ?? 0) > 0 ||
-                                          (multisigDeleteAlert.stakedTao ?? 0) > 0
+                                          (multisigDeleteAlert.stakedTao ?? 0) > 0 ||
+                                          mayHoldLending(multisigDeleteAlert.lending)
                                         ? t('removeAnyway')
                                         : t('deleteButton'),
                                   variant: 'ghost-danger',

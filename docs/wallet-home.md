@@ -19,9 +19,12 @@ The large amount is the combined value shown for the selected account. The rows 
 
 - **Available TAO**: TAO that is not currently staked;
 - **Staked positions**: existing subnet positions for this account;
+- **Lending positions**: what this account owns in its open shorts and longs, when it has any;
 - **Account details**: type-specific information and controls, when available.
 
 Select **Staked positions** to open [Staked Positions](./staked-positions.md). This only opens a view; it does not submit a transaction.
+
+Select **Lending positions** to list them by subnet. Opening a position moves its collateral out of the two balances above, so the wallet counts what is left of it here: the collateral and the sale of a short less the alpha it owes, or the alpha of a long less the TAO it owes, at the current price. Closing can return a little less, since it pays interest and trades against the pool. The root stake behind a short stays in **Staked positions**, and only the short's gain or loss appears here. The row shows a dash when the positions could not be read.
 
 ## Start an action
 

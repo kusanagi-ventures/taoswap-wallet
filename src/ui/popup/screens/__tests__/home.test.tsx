@@ -7,7 +7,13 @@ import { initLanguage } from '../../../../i18n';
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
 import { signal } from '@preact/signals';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
-import { APPROVAL_KIND, KIND, type PopupState, type VaultAccountPublicInfo } from '../../../../shared/types';
+import {
+    APPROVAL_KIND,
+    KIND,
+    type PopupState,
+    type PortfolioSummary,
+    type VaultAccountPublicInfo,
+} from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES, DEFAULT_BLOCK_TIME_SECONDS } from '../../../../shared/constants';
 import { TOUR_TARGETS } from '../../../tour/tourTargets';
 
@@ -40,6 +46,8 @@ const walletStateSig = signal<PopupState>({
 });
 
 const activeAccountSig = signal<VaultAccountPublicInfo | null>(null);
+const portfolioSig = signal<PortfolioSummary | null>(null);
+const portfolioLoadingSig = signal(false);
 const networkHealthSig = signal<string>('ok');
 const isCustomNetworkSig = signal<boolean>(false);
 const showBalancesSig = signal<boolean>(true);
@@ -63,6 +71,10 @@ vi.mock('../../../lib/navigate', () => ({
     switchTab: (...args: unknown[]) => switchTabMock(...args),
 }));
 
+vi.mock('../../../lib/api', () => ({
+    sendMessage: vi.fn(async () => [{ netuid: 66, name: 'Sixty-six', logoUrl: '', tokenSymbol: 'x' }]),
+}));
+
 vi.mock('../../../lib/store', () => ({
     walletState: walletStateSig,
     activeAccount: activeAccountSig,
@@ -74,8 +86,8 @@ vi.mock('../../../lib/store', () => ({
     showBalances: showBalancesSig,
     toggleShowBalances: vi.fn(),
     requestPortfolioRefresh: (...args: unknown[]) => requestPortfolioRefreshMock(...args),
-    portfolio: signal(null),
-    portfolioLoading: signal(false),
+    portfolio: portfolioSig,
+    portfolioLoading: portfolioLoadingSig,
     displayCurrency: signal('tao'),
     showThemeShortcut: showThemeShortcutSig,
     showViewModeShortcut: showViewModeShortcutSig,
@@ -298,6 +310,96 @@ describe('Home — rendering', () => {
         render(<Home />);
         const lockBtn = screen.getByText('Lock').closest('button')!;
         expect(lockBtn.disabled).toBe(false);
+    });
+});
+
+describe('Home — lending positions', () => {
+    const summary: PortfolioSummary = {
+        address: ADDR,
+        unstakedTao: 1,
+        stakedTao: 100,
+        lending: [],
+        taoPriceInFiat: null,
+        fiatCurrency: 'usd',
+        source: 'rpc',
+        fetchedAt: 0,
+    };
+    // Home clears the portfolio as it mounts, then the answer comes in.
+    const show = (lending: PortfolioSummary['lending']) => {
+        render(<Home />);
+        act(() => {
+            portfolioSig.value = { ...summary, lending };
+            portfolioLoadingSig.value = false;
+        });
+        return screen.queryByRole('button', { name: 'Lending positions' });
+    };
+
+    it('has no row for an account without a position', () => {
+        expect(show([])).toBeNull();
+    });
+
+    it('sums the positions and lists them', async () => {
+        const row = show([
+            { side: 'short', netuid: 66, taoValue: 60, rootBacked: false },
+            { side: 'long', netuid: 7, taoValue: 15.5, rootBacked: false },
+        ]);
+        expect(row?.textContent).toContain('75.5000 τ');
+
+        await act(async () => {
+            fireEvent.click(row!);
+        });
+        // The subnets' names come in once the sheet is open.
+        await act(async () => {});
+        const rows = [...screen.getByRole('dialog').querySelectorAll('[data-list-row="true"]')];
+        expect(rows.map((entry) => entry.textContent)).toEqual([
+            expect.stringMatching(/Sixty-sixSN66 · Short60\.0+ τ/),
+            expect.stringMatching(/SN7SN7 · Long15\.50+ τ/),
+        ]);
+        expect(screen.getByRole('dialog').textContent).not.toContain('root stake');
+    });
+
+    it('says where the root stake behind a short is counted', async () => {
+        const row = show([{ side: 'short', netuid: 66, taoValue: -5, rootBacked: true }]);
+        expect(row?.textContent).toContain('-5.0000 τ');
+        await act(async () => {
+            fireEvent.click(row!);
+        });
+        expect(screen.getByRole('dialog').textContent).toContain('counted in Staked positions');
+    });
+
+    it('does not show positions it could not read as nothing', async () => {
+        const row = show(null);
+        expect(row?.textContent).toContain('—');
+        await act(async () => {
+            fireEvent.click(row!);
+        });
+        expect(screen.getByRole('dialog').textContent).toContain('The positions could not be read.');
+    });
+
+    it('does not list them again by itself once they were gone', async () => {
+        const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
+        const row = show([short]);
+        await act(async () => {
+            fireEvent.click(row!);
+        });
+        expect(screen.queryByRole('dialog')).toBeTruthy();
+        for (const lending of [[], [short]]) {
+            await act(async () => {
+                portfolioSig.value = { ...summary, lending };
+            });
+            expect(screen.queryByRole('dialog')).toBeNull();
+        }
+    });
+
+    it('says so when a refresh fails while the sheet lists them', async () => {
+        const row = show([{ side: 'short', netuid: 66, taoValue: 60, rootBacked: false }]);
+        await act(async () => {
+            fireEvent.click(row!);
+        });
+        act(() => {
+            portfolioSig.value = { ...summary, lending: null };
+        });
+        expect(screen.getByRole('dialog').textContent).toContain('The positions could not be read.');
     });
 });
 

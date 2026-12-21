@@ -180,7 +180,12 @@ export interface ChainHandle {
      * state_queryStorageAt call. Returns decoded values in the same order as keysList.
      * Absent keys return undefined (fallback is NOT applied).
      */
-    batchGetStorage(pallet: string, entry: string, keysList: unknown[][]): Promise<(unknown | undefined)[]>;
+    batchGetStorage(
+        pallet: string,
+        entry: string,
+        keysList: unknown[][],
+        blockHash?: string,
+    ): Promise<(unknown | undefined)[]>;
 
     /** Fetch and decode all events for a given block hash. Async. */
     getBlockEvents(blockHash: string): Promise<InclusionEvent[]>;
