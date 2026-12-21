@@ -6,12 +6,13 @@ yarn package:chromium   # taoswap-wallet-v<version>-chrome-web-store.zip, after 
 yarn store:verify       # compares the package the store serves with a build of this checkout
 ```
 
-The screenshots come from the built extension on the Opentensor Foundation's node, with a new
-wallet and live subnet data; the connection request is the testbed page served under
-polkadot.js.org, which asks to connect as polkadot.js apps does. `captions.json` holds their
-captions, a `**word**` in the accent, and the light behind the frames is drawn at random from `DRAW`,
-in `screenshots.spec.ts`: another value draws it again. Every upload needs a `version` in
-`package.json` above the last one uploaded, and its section in `CHANGELOG.md`, since the store has no
+The screenshots come from the built extension on the Opentensor Foundation's node, with live subnet
+data and a new wallet that shows demo holdings (`HOLDINGS`, in `screenshots.spec.ts`) valued at the
+live prices; the connection request is the testbed page served under polkadot.js.org, which asks to
+connect as polkadot.js apps does. `captions.json` holds their captions, a `**word**` in the accent.
+The cut between the words and the screens follows the slant of the mark (`SLANT`), and the halos on its
+blue side are drawn at random from `DRAW`: another value draws them again. Every upload needs a `version`
+in `package.json` above the last one uploaded, and its section in `CHANGELOG.md`, since the store has no
 field for what changed.
 
 ## Signed uploads
@@ -34,7 +35,7 @@ SIGNING_KEY=<key>.pem yarn package:chromium                                   # 
   the other languages show the English one.
 - Category: Productivity, Tools. Language: English. Homepage: `https://taoswap.org`. Support:
   `https://github.com/kusanagi-ventures/taoswap-wallet/issues`. Mature content: no.
-- Store icon: `src/public/icons/icon-128.png`. Screenshots: `out/1-discover.png` to `out/5-welcome.png`.
+- Store icon: `src/public/icons/icon-128.png`. Screenshots: `out/1-wallet.png` to `out/5-connect.png`.
   Promo tiles: `out/small-promo-tile.png` and `out/marquee-promo-tile.png`.
 
 ## Privacy practices

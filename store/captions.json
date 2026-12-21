@@ -1,4 +1,9 @@
 {
+    "wallet": {
+        "title": "The Bittensor wallet for **TAO and subnets**",
+        "text": "Hold and stake TAO, trade subnet tokens, use Bittensor apps. Your keys stay on your device.",
+        "tags": ["Ledger", "Multisig", "MEV Shield", "Open source"]
+    },
     "discover": {
         "title": "Explore every **subnet**",
         "text": "Live prices, market caps and 24 hour moves, read straight from the chain."
@@ -9,14 +14,10 @@
     },
     "accounts": {
         "title": "**Ledger**, Polkadot Vault and multisig",
-        "text": "Your keys stay encrypted on your device, or never leave your hardware."
+        "text": "Your keys stay encrypted on your device, or on your hardware. Coming from TAOApp Wallet? Your backup opens here."
     },
     "connect": {
         "title": "Connect to Bittensor **apps**",
         "text": "A site sees only the accounts you share, and every signature waits for your approval."
-    },
-    "welcome": {
-        "title": "Open source, **non-custodial**",
-        "text": "Create a wallet, import a recovery phrase, or restore your TAOApp Wallet backup."
     }
 }
