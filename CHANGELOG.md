@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.5 (2026-12-21)
 
 - Signing a short or a long shows its subnet, the collateral it locks, what it borrows and how it can be lost.
 - What an account owns in its open shorts and longs counts in the total, and the home lists each position.
