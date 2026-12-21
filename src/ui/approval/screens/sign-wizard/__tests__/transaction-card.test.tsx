@@ -234,7 +234,7 @@ describe('TransactionCard lending', () => {
         expect(text).toContain('Open shortSN66');
         expect(text).toContain('Alpha borrowed3214.526339043 Alpha');
         expect(text).toContain('Sale brings at least19.848 TAO');
-        expect(text).toContain('A rising price eats into your collateral. You can lose all of it.');
+        expect(text).toContain('If the price rises, you can lose this collateral.');
         expect(text).toContain('lending.openShort');
         expect(screen.getByText('Signer')).toBeTruthy();
     });
@@ -269,7 +269,7 @@ describe('TransactionCard lending', () => {
         expect(text).toContain('Collateral you lock551.5941Alpha');
         expect(text).toContain('TAO borrowed1 TAO');
         expect(text).toContain('Purchase brings at least236 Alpha');
-        expect(text).toContain('A falling price eats into your collateral.');
+        expect(text).toContain('If the price falls, you can lose this collateral.');
     });
 
     it.each([
@@ -342,7 +342,7 @@ describe('TransactionCard batch', () => {
         expect(text).toContain('Close shortSN9Buy-back costs at most21 TAO');
         expect(text).toContain('Collateral you lock64TAOTransactionOpen shortSN66');
         expect(text).toContain('Borrow TAOSN14');
-        expect(text.match(/You can lose all of it/g)).toHaveLength(2);
+        expect(text.match(/you can lose this collateral/g)).toHaveLength(2);
         expect(screen.getAllByText('From')).toHaveLength(1);
     });
 
