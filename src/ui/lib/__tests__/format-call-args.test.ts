@@ -125,6 +125,47 @@ describe('formatCallArgs', () => {
         expect(amount!.value).toContain('TAO');
     });
 
+    it('gives each amount of a lending call its own unit', () => {
+        const result = formatCallArgs(
+            [
+                { name: 'netuid', value: '66' },
+                { name: 'q', value: '3214526339043' },
+                { name: 'collateral', value: '64192931325' },
+                { name: 'minTaoOut', value: '19848000000' },
+            ],
+            undefined,
+            { section: 'lending', method: 'openShort' },
+        );
+        expect(result.map(({ label, value }) => [label, value])).toEqual([
+            ['Subnet', '66'],
+            ['Alpha borrowed', '3214.526339043 Alpha'],
+            ['Collateral you lock', '64.192931325 TAO'],
+            ['Sale brings at least', '19.848 TAO'],
+        ]);
+    });
+
+    it('gives no unit to an amount of a lending call it does not know', () => {
+        const [amount] = formatCallArgs([{ name: 'alphaAmount', value: '135000000000' }], undefined, {
+            section: 'lending',
+            method: 'openBuyLong',
+        });
+        expect(amount).toMatchObject({ value: '135000000000', kind: 'plain' });
+    });
+
+    it('tells root stake from TAO, and a bound that binds nothing', () => {
+        const only = (method: string, name: string, value: string) =>
+            formatCallArgs([{ name, value }], undefined, { section: 'lending', method })[0];
+        expect(only('openShortWithRootStake', 'collateral', '1000000000')).toMatchObject({
+            label: 'Root stake you lock',
+            value: '1 TAO',
+        });
+        expect(only('closeShort', 'maxTaoIn', '18446744073709551615')).toMatchObject({
+            label: 'Buy-back costs at most',
+            value: 'No limit',
+            rawValue: '18446744073709551615',
+        });
+    });
+
     it('falls back to plain for rao field with non-numeric value', () => {
         const result = formatCallArgs([{ name: 'amountStaked', value: 'not-a-number' }]);
         expect(result).toHaveLength(1);

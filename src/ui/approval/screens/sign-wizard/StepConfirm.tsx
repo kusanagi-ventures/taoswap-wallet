@@ -87,6 +87,7 @@ interface StepConfirmProps {
     selections: WizardSelections;
     isRaw: boolean;
     rawData?: string;
+    methodHex: string;
     effectiveIsDevice: boolean;
     /** Ledger-only: used for `setDeviceError` code classification. */
     ledgerErrorClassification: boolean;
@@ -118,6 +119,7 @@ export function StepConfirm({
     selections,
     isRaw,
     rawData,
+    methodHex,
     effectiveIsDevice,
     ledgerErrorClassification,
     userProxyFor,
@@ -363,6 +365,7 @@ export function StepConfirm({
                             accounts={accounts}
                             isRaw={isRaw}
                             rawData={rawData}
+                            methodHex={methodHex}
                             compact
                             decodedCall={request.decodedCall}
                         />

@@ -1,14 +1,21 @@
 /**
  * Service worker module: chain utils.
  */
-import { u8aToHex } from '@polkadot/util';
+import { stringCamelCase, u8aToHex } from '@polkadot/util';
 import { encodeAddress, xxhashAsU8a } from '@polkadot/util-crypto';
 import { BITTENSOR_SS58_PREFIX } from '../shared/constants';
-import { humanizeCallDescription } from '../shared/call-labels';
-import type { TransactionDescription, DecodedTransferInfo, DecodedStakingInfo } from '../shared/types';
+import { BATCH_METHOD_NAMES, humanizeCallDescription } from '../shared/call-labels';
+import { LENDING_CALLS, isLendingCallName, type LendingCall } from '../shared/lending';
+import type {
+    TransactionDescription,
+    DecodedTransferInfo,
+    DecodedStakingInfo,
+    DecodedLendingInfo,
+} from '../shared/types';
 import { debug, errDetail } from '../shared/logger';
 import { raoToTaoString } from '../shared/utils';
-import type { ChainHandle } from './chain';
+import type { ChainHandle, RawDecodedCall } from './chain';
+import { CALLS, PALLETS } from './chain/pallets';
 
 /* ── Metadata-driven pallet indices ─────────────────────────────────
  *
@@ -370,6 +377,58 @@ export function decodeStakingCall(methodHex: string): DecodedStakingCall | null 
     }
 }
 
+/**
+ * A lending call by the runtime's own argument names and types. One whose arguments are not exactly those the wallet
+ * knows is left to the generic card and its details, rather than shown wrong or with one of them missing.
+ */
+function readLendingCall({ methodName, args }: RawDecodedCall): DecodedLendingInfo | null {
+    const callName = stringCamelCase(methodName);
+    if (!isLendingCallName(callName)) return null;
+    const { amounts, onHotkey }: LendingCall = LENDING_CALLS[callName];
+    const { netuid, hotkey } = args;
+    if (Object.keys(args).length !== 1 + amounts.length + Number(onHotkey)) return null;
+    if (!Number.isInteger(netuid) || (onHotkey && typeof hotkey !== 'string')) return null;
+    if (!amounts.every((name) => typeof args[name] === 'bigint')) return null;
+    return {
+        callName,
+        netuid: netuid as number,
+        amounts: amounts.map((name) => ({ name, rao: String(args[name]) })),
+        ...(onHotkey ? { hotkeyAddress: hotkey as string } : {}),
+    };
+}
+
+/**
+ * The lending calls in `call`, through the wrappers the rest of the description unwraps and no other: a lone one is
+ * shown by its card alone, so nothing beside it may go unseen.
+ */
+function lendingCallsIn(call: RawDecodedCall, realAddress?: string): DecodedLendingInfo[] {
+    const inner = call.innerCalls ?? [];
+    if (call.palletName === PALLETS.Lending) {
+        const lending = readLendingCall(call);
+        return lending ? [realAddress ? { ...lending, realAddress } : lending] : [];
+    }
+    if (call.palletName === PALLETS.Proxy && call.methodName === CALLS.Proxy.proxy) {
+        const real = call.args.real as { type?: string; value?: unknown } | undefined;
+        const address = real?.value;
+        if (real?.type !== 'Id' || typeof address !== 'string') return [];
+        return inner.flatMap((nested) => lendingCallsIn(nested, address));
+    }
+    if (call.palletName === PALLETS.Utility && BATCH_METHOD_NAMES.has(stringCamelCase(call.methodName))) {
+        return inner.flatMap((nested) => lendingCallsIn(nested, realAddress));
+    }
+    return [];
+}
+
+function decodeLendingCalls(methodHex: string, source: ChainHandle): DecodedLendingInfo[] {
+    if (source.getPalletIndex(PALLETS.Lending) < 0) return [];
+    try {
+        return lendingCallsIn(source.decodeCallRecursive(methodHex));
+    } catch (err) {
+        debug('[chain-utils]', 'decode lending calls failed', errDetail(err));
+        return [];
+    }
+}
+
 /* ── Utility batch unwrapping ─────────────────────────────────────────
  *
  * Utility pallet (0x0b) wraps inner calls in batch/batchAll/forceBatch.
@@ -454,7 +513,7 @@ const STAKING_LABELS: Record<StakingCallName, string> = {
 const MAX_TRANSACTION_DESCRIPTION_UNWRAP_DEPTH = 4;
 
 function emptyTransactionDescription(batchLabel: string | null = null): TransactionDescription {
-    return { transfer: null, staking: null, mevShield: false, batchLabel };
+    return { transfer: null, staking: null, lending: [], mevShield: false, batchLabel };
 }
 
 function hasUsefulTransactionDescription(description: TransactionDescription): boolean {
@@ -471,7 +530,7 @@ function describeDirectTransactionCall(methodHex: string): TransactionDescriptio
                 amountTao: raoToTaoString(decodedTransfer.amountRao),
                 amountRao: decodedTransfer.amountRao.toString(),
             };
-            return { transfer: info, staking: null, mevShield: false, batchLabel: null };
+            return { ...emptyTransactionDescription(), transfer: info };
         } catch (err) {
             debug('[chain-utils]', 'buildTransactionDescription encode transfer recipient', errDetail(err));
         }
@@ -501,7 +560,7 @@ function describeDirectTransactionCall(methodHex: string): TransactionDescriptio
                     BITTENSOR_SS58_PREFIX,
                 );
             }
-            return { transfer: null, staking: info, mevShield: false, batchLabel: null };
+            return { ...emptyTransactionDescription(), staking: info };
         } catch (err) {
             debug('[chain-utils]', 'buildTransactionDescription encode staking fields', errDetail(err));
         }
@@ -512,9 +571,8 @@ function describeDirectTransactionCall(methodHex: string): TransactionDescriptio
 
 function getBatchCallLabel(methodHex: string, source: ChainHandle): string | null {
     try {
-        const decoded = source.decodeCall(methodHex);
-        const key = `${decoded.palletName}.${decoded.methodName}`;
-        return humanizeCallDescription(key);
+        const { palletName, methodName } = source.decodeCall(methodHex);
+        return humanizeCallDescription(`${palletName}.${stringCamelCase(methodName)}`);
     } catch (err) {
         debug('[chain-utils]', 'buildTransactionDescription batch label failed', errDetail(err));
         return null;
@@ -529,7 +587,7 @@ function buildTransactionDescriptionInner(
     if (depth > MAX_TRANSACTION_DESCRIPTION_UNWRAP_DEPTH) return emptyTransactionDescription();
 
     if (isMevShieldCall(methodHex)) {
-        return { transfer: null, staking: null, mevShield: true, batchLabel: null };
+        return { ...emptyTransactionDescription(), mevShield: true };
     }
 
     if (isBatchCall(methodHex)) {
@@ -555,9 +613,13 @@ function buildTransactionDescriptionInner(
 /**
  * Builds a TransactionDescription from raw method hex for background enrichment.
  * Uses raw byte decoders for transfer/staking and unwraps batch/proxy wrappers when the inner call is public.
+ * Lending calls are all read from metadata, wherever they sit in the request.
  */
 export function buildTransactionDescription(methodHex: string, source: ChainHandle): TransactionDescription {
-    return buildTransactionDescriptionInner(methodHex, source, 0);
+    return {
+        ...buildTransactionDescriptionInner(methodHex, source, 0),
+        lending: decodeLendingCalls(methodHex, source),
+    };
 }
 
 /** `proxy.proxy` real account, optional forced type, and inner call hex. */

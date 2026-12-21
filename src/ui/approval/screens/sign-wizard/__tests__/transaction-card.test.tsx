@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { DecodedCallInfo } from '../../../../../shared/messages';
 import { KIND, type TransactionDescription, type VaultAccountPublicInfo } from '../../../../../shared/types';
 import { setupI18nForTests } from '../../../../../i18n/test-setup';
 import { TransactionCard } from '../TransactionCard';
+
+const { sendMessageMock } = vi.hoisted(() => ({ sendMessageMock: vi.fn() }));
+vi.mock('../../../../lib/api', () => ({ sendMessage: (...args: unknown[]) => sendMessageMock(...args) }));
 
 vi.stubGlobal('chrome', {
     storage: { local: { get: vi.fn().mockResolvedValue({}), set: vi.fn().mockResolvedValue(undefined) } },
@@ -56,12 +60,16 @@ function stakingDescription(
             netuid: 18,
             ...overrides,
         },
+        lending: [],
         mevShield: false,
         batchLabel: null,
     };
 }
 
-afterEach(() => cleanup());
+afterEach(() => {
+    cleanup();
+    sendMessageMock.mockReset();
+});
 
 describe('TransactionCard staking details', () => {
     it('renders the archive-style amount summary for a full staking review', () => {
@@ -139,6 +147,7 @@ describe('TransactionCard transfer details', () => {
         const description: TransactionDescription = {
             transfer: { recipientAddress: HOTKEY_ADDRESS, amountTao: '12.50', amountRao: '12500000000' },
             staking: null,
+            lending: [],
             mevShield: false,
             batchLabel: null,
         };
@@ -196,10 +205,169 @@ describe('TransactionCard call row', () => {
     });
 });
 
+describe('TransactionCard lending', () => {
+    type Lending = TransactionDescription['lending'][number];
+    const draw = (lending: Lending, props: { compact?: boolean } = {}) =>
+        render(
+            <TransactionCard
+                description={{ transfer: null, staking: null, lending: [lending], mevShield: false, batchLabel: null }}
+                signingAddress={SIGNER_ADDRESS}
+                accounts={accounts}
+                isRaw={false}
+                decodedCall={{ palletName: 'lending', callName: lending.callName }}
+                {...props}
+            />,
+        ).container.textContent;
+    const SHORT: Lending = {
+        callName: 'openShort',
+        netuid: 66,
+        amounts: [
+            { name: 'collateral', rao: '64192931325' },
+            { name: 'q', rao: '3214526339043' },
+            { name: 'min_tao_out', rao: '19848000000' },
+        ],
+    };
+
+    it('says what a short locks, borrows and can lose', () => {
+        const text = draw(SHORT);
+        expect(text).toContain('Collateral you lock64.192931325TAO');
+        expect(text).toContain('Open shortSN66');
+        expect(text).toContain('Alpha borrowed3214.526339043 Alpha');
+        expect(text).toContain('Sale brings at least19.848 TAO');
+        expect(text).toContain('A rising price eats into your collateral. You can lose all of it.');
+        expect(text).toContain('lending.openShort');
+        expect(screen.getByText('Signer')).toBeTruthy();
+    });
+
+    it('tells a short on root stake from one paid in TAO', () => {
+        const text = draw({ ...SHORT, callName: 'openShortWithRootStake', hotkeyAddress: HOTKEY_ADDRESS });
+        expect(text).toContain('Root stake you lock64.192931325TAO');
+        expect(screen.getByText('Validator A')).toBeTruthy();
+    });
+
+    it('names the account a proxy acts for beside the signer', () => {
+        draw({ ...SHORT, realAddress: DESTINATION_HOTKEY_ADDRESS });
+        const party = (label: string) => screen.getByText(label).closest('.sign-card-row')?.textContent;
+        expect(party('From')).toContain('Signer');
+        expect(party('On behalf of')).toContain('Validator B');
+        cleanup();
+        draw({ ...SHORT, realAddress: DESTINATION_HOTKEY_ADDRESS }, { compact: true });
+        expect(party('On behalf of')).toContain('Validator B');
+    });
+
+    it('keeps alpha and TAO apart on a long', () => {
+        const text = draw({
+            callName: 'openBuyLong',
+            netuid: 14,
+            amounts: [
+                { name: 'collateral_alpha', rao: '551594100000' },
+                { name: 'lifted_tao', rao: '1000000000' },
+                { name: 'min_alpha_out', rao: '236000000000' },
+            ],
+            hotkeyAddress: HOTKEY_ADDRESS,
+        });
+        expect(text).toContain('Collateral you lock551.5941Alpha');
+        expect(text).toContain('TAO borrowed1 TAO');
+        expect(text).toContain('Purchase brings at least236 Alpha');
+        expect(text).toContain('A falling price eats into your collateral.');
+    });
+
+    it.each([
+        ['21000000000', 'Buy-back costs at most21 TAO'],
+        ['18446744073709551615', 'Buy-back costs at mostNo limit'],
+    ])('bounds a close by %s rao', (rao, bound) => {
+        const text = draw({ callName: 'closeShort', netuid: 66, amounts: [{ name: 'max_tao_in', rao }] });
+        expect(text).toContain('Close shortSN66');
+        expect(text).toContain(bound);
+        expect(text).not.toContain('collateral');
+    });
+
+    it('keeps every amount in the compact card of the last step', () => {
+        const text = draw(SHORT, { compact: true });
+        expect(text).toContain('Collateral you lock64.192931325 TAO');
+        expect(text).toContain('Alpha borrowed3214.526339043 Alpha');
+        expect(text).not.toContain('From');
+    });
+});
+
+describe('TransactionCard batch', () => {
+    const first: TransactionDescription = {
+        transfer: { recipientAddress: HOTKEY_ADDRESS, amountTao: '0.001', amountRao: '1000000' },
+        staking: null,
+        lending: [],
+        mevShield: false,
+        batchLabel: 'Batch all',
+    };
+    const transfer = (value: string) => ({
+        section: 'balances',
+        method: 'transferKeepAlive',
+        args: [{ name: 'value', value }],
+    });
+    const draw = (description: TransactionDescription, props: { compact?: boolean } = {}) =>
+        render(
+            <TransactionCard
+                description={description}
+                signingAddress={SIGNER_ADDRESS}
+                accounts={accounts}
+                isRaw={false}
+                methodHex="0x0b0208"
+                {...props}
+            />,
+        );
+    const answer = (...innerCalls: DecodedCallInfo[]) =>
+        sendMessageMock.mockResolvedValue({ section: 'utility', method: 'batchAll', args: [], innerCalls });
+
+    it.each([false, true])('lists every call under the one it describes (last step: %s)', async (compact) => {
+        answer(transfer('1000000'), transfer('1000000000000'));
+        draw(first, { compact });
+        expect(await screen.findByText('1000 TAO')).toBeTruthy();
+        // The compact card writes its own amount as the list does.
+        expect(screen.getAllByText('0.001 TAO')).toHaveLength(compact ? 2 : 1);
+    });
+
+    it('gives each lending call its own card and warning, wherever it sits', async () => {
+        const open = { netuid: 66, amounts: [{ name: 'collateral' as const, rao: '64000000000' }] };
+        answer(transfer('1000000'));
+        const { container } = draw({
+            ...first,
+            lending: [
+                { callName: 'closeShort', netuid: 9, amounts: [{ name: 'max_tao_in', rao: '21000000000' }] },
+                { callName: 'openShort', ...open },
+                { callName: 'openLong', ...open, netuid: 14 },
+            ],
+        });
+        expect(await screen.findByText('Transfer TAO')).toBeTruthy();
+        const text = container.textContent!;
+        expect(text).toContain('You send0.001TAO');
+        expect(text).toContain('Close shortSN9Buy-back costs at most21 TAO');
+        expect(text).toContain('Collateral you lock64TAOTransactionOpen shortSN66');
+        expect(text).toContain('Borrow TAOSN14');
+        expect(text.match(/You can lose all of it/g)).toHaveLength(2);
+        expect(screen.getAllByText('From')).toHaveLength(1);
+    });
+
+    it('keeps the batch and its signer when a lending call comes first', () => {
+        answer();
+        const { container } = draw({
+            ...first,
+            transfer: null,
+            lending: [{ callName: 'closeLong', netuid: 14, amounts: [] }],
+        });
+        expect(container.textContent).toContain('TransactionBatch allFrom');
+        expect(container.textContent).toContain('Repay TAOSN14');
+    });
+
+    it('asks for no list outside a batch', () => {
+        draw({ ...first, batchLabel: null });
+        expect(sendMessageMock).not.toHaveBeenCalled();
+    });
+});
+
 describe('TransactionCard raw message', () => {
     const emptyDescription: TransactionDescription = {
         transfer: null,
         staking: null,
+        lending: [],
         mevShield: false,
         batchLabel: null,
     };

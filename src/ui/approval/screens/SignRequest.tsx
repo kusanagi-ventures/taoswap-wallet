@@ -73,7 +73,13 @@ export function SignRequest({
     const methodHex = !isRaw ? ((request.data as SignPayloadRequestData).request.method ?? '') : '';
 
     // 2. Transaction description (pre-computed by background)
-    const description = request.description ?? { transfer: null, staking: null, mevShield: false, batchLabel: null };
+    const description = request.description ?? {
+        transfer: null,
+        staking: null,
+        lending: [],
+        mevShield: false,
+        batchLabel: null,
+    };
 
     // 3. Proxy plan (pre-computed by background; App polls get_request until available)
     const proxyPlan = useMemo(() => request.proxyPlan ?? null, [request.proxyPlan]);
@@ -257,6 +263,7 @@ export function SignRequest({
                     selections={sel.selections}
                     isRaw={isRaw}
                     rawData={rawData}
+                    methodHex={methodHex}
                     effectiveIsDevice={effectiveIsDevice}
                     ledgerErrorClassification={ledgerErrorClassification}
                     userProxyFor={sel.userProxyFor}

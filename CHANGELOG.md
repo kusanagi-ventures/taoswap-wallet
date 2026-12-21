@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Signing a short or a long shows its subnet, the collateral it locks, what it borrows and how it can be lost.
+- The signing screen lists every transaction of a batch.
+
 ## 0.6.4 (2026-12-20)
 
 - TAO's symbol is drawn as its logo everywhere in the wallet.

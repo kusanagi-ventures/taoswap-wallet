@@ -1,0 +1,158 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { toHex } from '@polkadot-api/utils';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { ChainHandle, RawDecodedCall } from '../chain';
+import { buildCall } from '../chain/call';
+import { decodeCall, decodeCallRecursive } from '../chain/call-decoder';
+import { parseMetadataHex } from '../chain/metadata';
+import { buildTransactionDescription, initChainUtilsFromMetadata } from '../chain-utils';
+
+const runtime = parseMetadataHex(
+    toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-600.scale.gz', import.meta.url)))),
+);
+const chain = {
+    getPalletIndex: (name: string) => runtime.unified.pallets.find((pallet) => pallet.name === name)?.index ?? -1,
+    decodeCall: (hex: string) => decodeCall(runtime, hex),
+    decodeCallRecursive: (hex: string) => decodeCallRecursive(runtime, hex),
+} as ChainHandle;
+
+const BOB = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
+const HOTKEY = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
+const SHORT = { netuid: 66, q: 3_214_526_339_043n, collateral: 64_192_931_325n, min_tao_out: 19_848_000_000n };
+const SHORT_AMOUNTS = [
+    { name: 'collateral', rao: '64192931325' },
+    { name: 'q', rao: '3214526339043' },
+    { name: 'min_tao_out', rao: '19848000000' },
+];
+const LONG = { netuid: 14, lifted_tao: 1n, collateral_alpha: 2n, hotkey: HOTKEY };
+
+interface Call {
+    type: string;
+    value: { type: string; value: unknown };
+}
+const call = (pallet: string, method: string, args: unknown): Call => ({
+    type: pallet,
+    value: { type: method, value: args },
+});
+const lending = (method: string, args: unknown) => call('Lending', method, args);
+const transfer = call('Balances', 'transfer_keep_alive', {
+    dest: { type: 'Id', value: BOB },
+    value: 900_000_000_000n,
+});
+const batch = (...calls: Call[]) => call('Utility', 'batch_all', { calls });
+const proxied = (inner: Call, real: unknown = { type: 'Id', value: BOB }) =>
+    call('Proxy', 'proxy', { real, force_proxy_type: undefined, call: inner });
+
+const describeCall = ({ type, value }: Call) =>
+    buildTransactionDescription(toHex(buildCall(runtime, type, value.type, value.value)), chain);
+
+beforeAll(() => initChainUtilsFromMetadata(chain));
+
+describe('lending calls of a transaction', () => {
+    it.each([
+        ['open_short', SHORT, { callName: 'openShort', amounts: SHORT_AMOUNTS }],
+        [
+            'open_short_with_root_stake',
+            { ...SHORT, hotkey: HOTKEY },
+            { callName: 'openShortWithRootStake', amounts: SHORT_AMOUNTS, hotkeyAddress: HOTKEY },
+        ],
+        [
+            'close_short',
+            { netuid: 66, max_tao_in: 21_000_000_000n },
+            { callName: 'closeShort', amounts: [{ name: 'max_tao_in', rao: '21000000000' }] },
+        ],
+        [
+            'open_buy_long',
+            { ...LONG, min_alpha_out: 3n },
+            {
+                callName: 'openBuyLong',
+                amounts: [
+                    { name: 'collateral_alpha', rao: '2' },
+                    { name: 'lifted_tao', rao: '1' },
+                    { name: 'min_alpha_out', rao: '3' },
+                ],
+                hotkeyAddress: HOTKEY,
+            },
+        ],
+        ['close_buy_long', { netuid: 14 }, { callName: 'closeBuyLong', amounts: [] }],
+        [
+            'open_long',
+            LONG,
+            {
+                callName: 'openLong',
+                amounts: [
+                    { name: 'collateral_alpha', rao: '2' },
+                    { name: 'lifted_tao', rao: '1' },
+                ],
+                hotkeyAddress: HOTKEY,
+            },
+        ],
+        ['close_long', { netuid: 14 }, { callName: 'closeLong', amounts: [] }],
+    ])('reads %s as the runtime encodes it', (method, args, expected) => {
+        expect(describeCall(lending(method, args))).toEqual({
+            transfer: null,
+            staking: null,
+            lending: [{ netuid: args.netuid, ...expected }],
+            mevShield: false,
+            batchLabel: null,
+        });
+    });
+
+    it('names the account a proxy acts for, whose collateral it is', () => {
+        const description = describeCall(proxied(lending('open_short', SHORT)));
+        expect(description.lending).toEqual([
+            { callName: 'openShort', netuid: 66, amounts: SHORT_AMOUNTS, realAddress: BOB },
+        ]);
+    });
+
+    it('reads every lending call of a batch, each for its own account', () => {
+        const description = describeCall(
+            batch(transfer, proxied(lending('open_short', SHORT)), batch(lending('close_long', { netuid: 14 }))),
+        );
+        expect(description.batchLabel).toBe('Batch all');
+        expect(description.transfer?.recipientAddress).toBe(BOB);
+        expect(description.lending.map(({ callName, realAddress }) => [callName, realAddress])).toEqual([
+            ['openShort', BOB],
+            ['closeLong', undefined],
+        ]);
+    });
+
+    it('never reads one lending call out of a request whose batch goes unseen', () => {
+        const hidden = batch(lending('open_short', SHORT), transfer);
+        const announced = call('Proxy', 'proxy_announced', {
+            delegate: { type: 'Id', value: HOTKEY },
+            real: { type: 'Id', value: BOB },
+            force_proxy_type: undefined,
+            call: hidden,
+        });
+        const deep = proxied(proxied(proxied(proxied(hidden))));
+        for (const request of [announced, deep]) {
+            const { lending, batchLabel } = describeCall(request);
+            expect(lending.length === 0 || batchLabel !== null).toBe(true);
+        }
+    });
+
+    it('reads no lending call behind a real account it cannot name', () => {
+        const real = { type: 'Address32', value: new Uint8Array(32).fill(7) };
+        expect(describeCall(proxied(lending('open_short', SHORT), real)).lending).toEqual([]);
+    });
+
+    it("leaves root's setters to the generic card", () => {
+        expect(describeCall(lending('set_is_shorting_enabled', { enabled: true })).lending).toEqual([]);
+    });
+
+    it.each<[string, string, Record<string, unknown>]>([
+        ['an argument it does not know', 'open_short', { ...SHORT, max_rate: 1n }],
+        ['an argument missing', 'open_short', { netuid: 66, q: 1n, collateral: 1n }],
+        ['a renamed argument', 'open_short', { netuid: 66, q: 1n, collateral: 1n, min_out: 1n }],
+        ['a bound that became optional', 'close_short', { netuid: 66, max_tao_in: undefined }],
+        ['an amount that became a pair', 'open_short', { ...SHORT, q: [1n, 2n] }],
+        ['a hotkey that became a MultiAddress', 'open_long', { ...LONG, hotkey: { type: 'Id', value: HOTKEY } }],
+        ['a subnet that became a pair', 'close_long', { netuid: [14, 0] }],
+    ])('leaves a call with %s to the generic card', (_case, methodName, args) => {
+        const changed: RawDecodedCall = { palletName: 'Lending', methodName, args };
+        const later = { ...chain, decodeCallRecursive: () => changed };
+        expect(buildTransactionDescription('0x2300', later).lending).toEqual([]);
+    });
+});

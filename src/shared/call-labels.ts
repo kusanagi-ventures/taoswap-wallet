@@ -1,5 +1,6 @@
 import { raoToTaoString } from './utils';
 import { ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from './constants';
+import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from './lending';
 import type { DecodedCallInfo } from './messages';
 import { debug, errDetail } from './logger';
 
@@ -49,6 +50,13 @@ export const CALL_LABELS: Record<string, string> = {
     'proxy.rejectannouncement': 'Reject announcement',
     'proxy.proxyannounced': 'Execute announcement',
     'mevshield.submitencrypted': 'MEV shield',
+    'lending.openshort': 'Open short',
+    'lending.openshortwithrootstake': 'Open short (root stake)',
+    'lending.closeshort': 'Close short',
+    'lending.openbuylong': 'Open long',
+    'lending.closebuylong': 'Close long',
+    'lending.openlong': 'Borrow TAO',
+    'lending.closelong': 'Repay TAO',
 };
 
 export function humanizeCallDescription(description: string): string {
@@ -90,6 +98,12 @@ function toSnakeCase(name: string): string {
 
 export function isRaoField(name: string): boolean {
     return RAO_FIELD_NAMES.has(toSnakeCase(name));
+}
+
+/** The amount a lending call's argument names, null for any other argument. */
+export function lendingAmountName(section: string | undefined, name: string): LendingAmountName | null {
+    const key = toSnakeCase(name);
+    return section === LENDING_SECTION && Object.hasOwn(LENDING_AMOUNTS, key) ? (key as LendingAmountName) : null;
 }
 
 const ADDRESS_FIELD_NAMES = new Set([
@@ -186,6 +200,17 @@ export interface CallPreview {
     detail: string | null;
 }
 
+/** The one amount a preview shows: of a lending call its collateral, the others being a debt and bounds. */
+function previewedAmount({ section, method, args }: DecodedCallInfo): { value: string; unit: string } | null {
+    for (const { name, value } of args) {
+        const lending = lendingAmountName(section, name);
+        if (lending?.startsWith('collateral')) return { value, unit: LENDING_AMOUNTS[lending].unit };
+        if (section !== LENDING_SECTION && isRaoField(name))
+            return { value, unit: resolveAmountUnit(section, method, args) };
+    }
+    return null;
+}
+
 export function summarizeCall(call: DecodedCallInfo): CallPreview | null {
     const label = getHumanLabel(call.section, call.method);
     if (!label) return null;
@@ -195,11 +220,10 @@ export function summarizeCall(call: DecodedCallInfo): CallPreview | null {
         return { label, detail: `${innerCalls.length} call${innerCalls.length === 1 ? '' : 's'}` };
     }
 
-    const raoArg = call.args.find((a) => isRaoField(a.name));
-    if (raoArg && /^\d+$/.test(raoArg.value)) {
+    const amount = previewedAmount(call);
+    if (amount && /^\d+$/.test(amount.value)) {
         try {
-            const unit = resolveAmountUnit(call.section, call.method, call.args);
-            return { label, detail: `${raoToTaoString(BigInt(raoArg.value))} ${unit}` };
+            return { label, detail: `${raoToTaoString(BigInt(amount.value))} ${amount.unit}` };
         } catch (err) {
             debug('[call-labels]', 'format call preview amount failed', errDetail(err));
             return { label, detail: null };
@@ -209,13 +233,13 @@ export function summarizeCall(call: DecodedCallInfo): CallPreview | null {
     return { label, detail: null };
 }
 
+/** The calls nested in `root`, depth first; one without a label goes by its own name rather than unseen. */
 export function collectPreviewCalls(root: DecodedCallInfo, limit = 3): CallPreview[] {
     const results: CallPreview[] = [];
     function walk(calls: DecodedCallInfo[]) {
         for (const call of calls) {
             if (results.length >= limit) return;
-            const summary = summarizeCall(call);
-            if (summary) results.push(summary);
+            results.push(summarizeCall(call) ?? { label: `${call.section}.${call.method}`, detail: null });
             if (call.innerCalls) walk(call.innerCalls);
         }
     }

@@ -23,6 +23,7 @@ function stakingDescription(callName: string, label: string): TransactionDescrip
             hotkeyAddress: '5DZmXqC4MQB9kgJi5mJMtNfHY2vJTDwXGLgAhUcT6dfYsFqp',
             netuid: 18,
         },
+        lending: [],
         mevShield: false,
         batchLabel: null,
     };

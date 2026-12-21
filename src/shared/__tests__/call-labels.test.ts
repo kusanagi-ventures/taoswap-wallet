@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     isRaoField,
     isAddressField,
+    lendingAmountName,
     getHumanLabel,
     formatCallLabel,
     summarizeCall,
@@ -49,6 +50,17 @@ describe('isRaoField', () => {
     it('rejects non-rao fields', () => {
         expect(isRaoField('dest')).toBe(false);
         expect(isRaoField('netuid')).toBe(false);
+    });
+});
+
+describe('lendingAmountName', () => {
+    it("knows the Lending pallet's amounts in its own calls only", () => {
+        expect(lendingAmountName('lending', 'collateral')).toBe('collateral');
+        expect(lendingAmountName('lending', 'minTaoOut')).toBe('min_tao_out');
+        expect(lendingAmountName('lending', 'netuid')).toBeNull();
+        expect(lendingAmountName('lending', 'collateralShares')).toBeNull();
+        expect(lendingAmountName('subtensorModule', 'q')).toBeNull();
+        expect(lendingAmountName(undefined, 'collateral')).toBeNull();
     });
 });
 
@@ -176,6 +188,50 @@ describe('summarizeCall', () => {
     });
 });
 
+describe('summarizeCall on lending calls', () => {
+    it.each([
+        [
+            'openShort',
+            'q',
+            '5000000000',
+            'collateral',
+            '64192931325',
+            { label: 'Open short', detail: '64.192931325 TAO' },
+        ],
+        [
+            'openBuyLong',
+            'liftedTao',
+            '1000000000',
+            'collateralAlpha',
+            '551594100000',
+            { label: 'Open long', detail: '551.5941 Alpha' },
+        ],
+    ])('previews %s by its collateral', (method, debt, owed, name, value, preview) => {
+        const args = [
+            { name: 'netuid', value: '66' },
+            { name: debt, value: owed },
+            { name, value },
+        ];
+        expect(summarizeCall({ section: 'lending', method, args })).toEqual(preview);
+    });
+
+    it('gives a close no amount: the one it carries is only its bound', () => {
+        const args = [
+            { name: 'netuid', value: '66' },
+            { name: 'maxTaoIn', value: '21000000000' },
+        ];
+        expect(summarizeCall({ section: 'lending', method: 'closeShort', args })).toEqual({
+            label: 'Close short',
+            detail: null,
+        });
+    });
+
+    it.each(['collateralShares', 'alphaAmount'])('gives no unit to %s, which it does not know', (name) => {
+        const args = [{ name, value: '135000000000' }];
+        expect(summarizeCall({ section: 'lending', method: 'openBuyLong', args })?.detail).toBeNull();
+    });
+});
+
 describe('collectPreviewCalls', () => {
     it('collects up to 3 summaries from flat batch', () => {
         const root: DecodedCallInfo = {
@@ -224,17 +280,20 @@ describe('collectPreviewCalls', () => {
         ]);
     });
 
-    it('returns empty array when all calls are unknown', () => {
+    it('names a call it has no label for', () => {
         const root: DecodedCallInfo = {
             section: 'utility',
             method: 'batchAll',
             args: [],
             innerCalls: [
-                { section: 'unknown', method: 'foo', args: [] },
-                { section: 'unknown', method: 'bar', args: [] },
+                { section: 'evm', method: 'withdraw', args: [] },
+                { section: 'balances', method: 'transferAll', args: [] },
             ],
         };
-        expect(collectPreviewCalls(root)).toEqual([]);
+        expect(collectPreviewCalls(root)).toEqual([
+            { label: 'evm.withdraw', detail: null },
+            { label: 'Transfer all TAO', detail: null },
+        ]);
     });
 
     it('returns empty array when root has no innerCalls', () => {

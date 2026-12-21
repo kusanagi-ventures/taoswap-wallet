@@ -3,6 +3,7 @@
  */
 import type { CryptoProfile, Recovery } from '../domain/subtensor-crypto/types';
 import type { AuthenticatorType } from './constants';
+import type { LendingAmountName, LendingCallName } from './lending';
 import type { CachedProxyFilterData } from './proxy-filter';
 import type { TranslatableString } from './translatable';
 
@@ -510,10 +511,23 @@ export interface DecodedStakingInfo {
     destinationColdkeyAddress?: string;
 }
 
+/** Decoded lending call fields pre-computed by the background for UI consumption. */
+export interface DecodedLendingInfo {
+    callName: LendingCallName;
+    netuid: number;
+    /** In the order the approval shows them: an open's collateral first. */
+    amounts: Array<{ name: LendingAmountName; rao: string }>;
+    hotkeyAddress?: string;
+    /** The account a proxy acts for: the position and its collateral are that account's, not the signer's. */
+    realAddress?: string;
+}
+
 /** Pre-computed transaction description attached to approval records. */
 export interface TransactionDescription {
     transfer: DecodedTransferInfo | null;
     staking: DecodedStakingInfo | null;
+    /** Every lending call the signature covers, where the other fields describe its first call alone. */
+    lending: DecodedLendingInfo[];
     mevShield: boolean;
     batchLabel: string | null;
 }

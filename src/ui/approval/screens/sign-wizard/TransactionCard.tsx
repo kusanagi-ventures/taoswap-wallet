@@ -8,6 +8,7 @@ import { WarningCallout } from '../../../components/WarningCallout';
 import type { TransactionDescription } from './types';
 import { AccountInfoCard } from './AccountInfoCard';
 import { InnerCallsList } from './InnerCallsList';
+import { LendingCard } from './LendingCard';
 import { decodeHex } from '../../../../shared/codec';
 
 type BadgeVariant = 'danger' | 'success' | 'warning' | 'accent' | 'default';
@@ -43,11 +44,20 @@ function operationVariant(label: string): BadgeVariant {
 function CallLabelRow({ label, onShowDetails }: { label: string; onShowDetails?: () => void }) {
     const { t } = useTranslation('approval');
     if (onShowDetails) {
+        const [pallet, call] = label.split('.');
         return (
             <button type="button" class="sign-call-row-button" onClick={onShowDetails}>
                 <span class="u-uppercase">{t('sign.callLabel')}</span>
                 <span class="sign-call-row-button__value">
-                    <span class="u-role-address u-color-1">{label}</span>
+                    <span class="u-role-address u-color-1">
+                        {pallet}
+                        {call && (
+                            <>
+                                .<wbr />
+                                {call}
+                            </>
+                        )}
+                    </span>
                     <ChevronRightIcon size={14} color="var(--text-3)" />
                 </span>
             </button>
@@ -61,17 +71,7 @@ function CallLabelRow({ label, onShowDetails }: { label: string; onShowDetails?:
     );
 }
 
-export function TransactionCard({
-    description,
-    signingAddress,
-    accounts,
-    isRaw,
-    rawData,
-    methodHex,
-    compact,
-    decodedCall,
-    onShowDetails,
-}: {
+interface TransactionCardProps {
     description: TransactionDescription;
     signingAddress: string;
     accounts: VaultAccountPublicInfo[];
@@ -81,12 +81,58 @@ export function TransactionCard({
     compact?: boolean;
     decodedCall?: { palletName: string; callName: string | null } | null;
     onShowDetails?: () => void;
-}) {
+}
+
+/** `pallet.call`, or the pallet alone for a call the metadata does not name. */
+function callLabelOf(decodedCall: TransactionCardProps['decodedCall']): string | null {
+    return decodedCall ? `${decodedCall.palletName}${decodedCall.callName ? `.${decodedCall.callName}` : ''}` : null;
+}
+
+/**
+ * The card of a batch describes its first call: every lending call has its own under it, then all of them are listed.
+ */
+export function TransactionCard(props: TransactionCardProps) {
+    const { description, signingAddress, accounts, methodHex, compact, decodedCall, onShowDetails } = props;
+    const { lending, batchLabel } = description;
+
+    if (lending.length === 1 && !batchLabel) {
+        const callLabel = callLabelOf(decodedCall);
+        return (
+            <LendingCard
+                lending={lending[0]}
+                signingAddress={compact ? undefined : signingAddress}
+                accounts={accounts}
+                compact={compact}
+            >
+                {!compact && callLabel && <CallLabelRow label={callLabel} onShowDetails={onShowDetails} />}
+            </LendingCard>
+        );
+    }
+
+    return (
+        <>
+            <CallCard {...props} />
+            {lending.map((entry, index) => (
+                <LendingCard key={index} lending={entry} accounts={accounts} compact={compact} />
+            ))}
+            {batchLabel && methodHex && <InnerCallsList methodHex={methodHex} />}
+        </>
+    );
+}
+
+function CallCard({
+    description,
+    signingAddress,
+    accounts,
+    isRaw,
+    rawData,
+    compact,
+    decodedCall,
+    onShowDetails,
+}: TransactionCardProps) {
     const { t } = useTranslation('approval');
     const { transfer, staking, mevShield, batchLabel } = description;
-    const decodedCallLabel = decodedCall
-        ? `${decodedCall.palletName}${decodedCall.callName ? `.${decodedCall.callName}` : ''}`
-        : null;
+    const decodedCallLabel = callLabelOf(decodedCall);
 
     if (transfer) {
         if (!compact) {
@@ -277,23 +323,20 @@ export function TransactionCard({
 
     if (batchLabel) {
         return (
-            <>
-                <div class="sign-card">
-                    <div class="u-flex u-items-center u-justify-between">
-                        <span class="sign-title-group">
-                            <span class="sign-txn-label">{t('sign.transactionLabel')}</span>
-                            <Badge variant={operationVariant(batchLabel)}>{batchLabel}</Badge>
-                        </span>
-                    </div>
-                    {!compact && (
-                        <div class="sign-card-row">
-                            <span class="sign-row-label">{t('sign.from')}</span>
-                            <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                        </div>
-                    )}
+            <div class="sign-card">
+                <div class="u-flex u-items-center u-justify-between">
+                    <span class="sign-title-group">
+                        <span class="sign-txn-label">{t('sign.transactionLabel')}</span>
+                        <Badge variant={operationVariant(batchLabel)}>{batchLabel}</Badge>
+                    </span>
                 </div>
-                {!compact && methodHex && <InnerCallsList methodHex={methodHex} />}
-            </>
+                {!compact && (
+                    <div class="sign-card-row">
+                        <span class="sign-row-label">{t('sign.from')}</span>
+                        <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
+                    </div>
+                )}
+            </div>
         );
     }
 

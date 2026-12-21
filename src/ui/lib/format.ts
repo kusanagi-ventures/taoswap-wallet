@@ -4,7 +4,15 @@
 import type { DecodedCallInfo } from '../../shared/messages';
 
 import { formatExtrinsicIndexDecimal, isImmortalEra, raoToTaoString, truncateMiddle } from '../../shared/utils';
-import { isRaoField, isAddressField, humanizeArgName, resolveAmountUnit } from '../../shared/call-labels';
+import {
+    isRaoField,
+    isAddressField,
+    humanizeArgName,
+    lendingAmountName,
+    resolveAmountUnit,
+} from '../../shared/call-labels';
+import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from '../../shared/lending';
+import { RAO_PER_TAO } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
 import { i18n } from '../../i18n/index';
 
@@ -223,6 +231,25 @@ export interface CallContext {
     method: string;
 }
 
+/** No buy-back can cost every TAO there will be: a caller without a limit sends the largest integer. */
+const TAO_SUPPLY_RAO = 21_000_000n * BigInt(RAO_PER_TAO);
+
+/** An amount of the lending call `method` as its signer reads it, in its own unit. */
+export function formatLendingAmount(
+    method: string,
+    name: LendingAmountName,
+    rao: bigint,
+): { label: string; amount: string; unit: string } {
+    const { label, unit } = LENDING_AMOUNTS[name];
+    const onRootStake = method === 'openShortWithRootStake' && name === 'collateral';
+    const unlimited = name === 'max_tao_in' && rao >= TAO_SUPPLY_RAO;
+    return {
+        label: i18n.t(onRootStake ? 'approval:sign.lendingRootCollateral' : label),
+        amount: unlimited ? i18n.t('approval:sign.lendingNoLimit') : raoToTaoString(rao),
+        unit: unlimited ? '' : unit,
+    };
+}
+
 export function formatCallArgs(
     args: ReadonlyArray<{ name: string; value: string }>,
     accounts?: ReadonlyArray<{ address: string; label: string }>,
@@ -232,13 +259,24 @@ export function formatCallArgs(
     const result: FormattedArg[] = [];
     for (const arg of args) {
         if (arg.value.length > MAX_ARG_VALUE_LENGTH) continue;
+        const lendingAmount = lendingAmountName(callContext?.section, arg.name);
+        if (callContext && lendingAmount && /^\d+$/.test(arg.value)) {
+            const shown = formatLendingAmount(callContext.method, lendingAmount, BigInt(arg.value));
+            result.push({
+                label: shown.label,
+                value: `${shown.amount} ${shown.unit}`.trim(),
+                rawValue: arg.value,
+                kind: 'amount',
+            });
+            continue;
+        }
         const label = humanizeArgName(arg.name);
         if (isAddressField(arg.name)) {
             const displayValue = accounts
                 ? resolveAddressLabel(arg.value, accounts)
                 : truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail);
             result.push({ label, value: displayValue, rawValue: arg.value, kind: 'address' });
-        } else if (isRaoField(arg.name) && /^\d+$/.test(arg.value)) {
+        } else if (callContext?.section !== LENDING_SECTION && isRaoField(arg.name) && /^\d+$/.test(arg.value)) {
             try {
                 result.push({
                     label,

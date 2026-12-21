@@ -92,6 +92,36 @@ describe('InnerCallsList', () => {
         expect(sendMessageMock).toHaveBeenCalledWith('decode_call_data', { hex: '0x0b0204aabb' });
     });
 
+    it('lists every call, however many and however little known', async () => {
+        const transfer = (value: string) => ({
+            section: 'balances',
+            method: 'transferKeepAlive',
+            args: [{ name: 'value', value }],
+        });
+        sendMessageMock.mockResolvedValue({
+            section: 'utility',
+            method: 'batchAll',
+            args: [],
+            innerCalls: [
+                ...['1000000', '2000000', '3000000'].map(transfer),
+                { section: 'evm', method: 'withdraw', args: [] },
+                transfer('900000000000'),
+            ],
+        });
+
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+
+        await waitFor(() => screen.getByText('900 TAO'));
+        const rows = [...container.querySelectorAll('.inner-calls-preview-row')].map((row) => row.textContent);
+        expect(rows).toEqual([
+            'Transfer TAO0.001 TAO',
+            'Transfer TAO0.002 TAO',
+            'Transfer TAO0.003 TAO',
+            'evm.withdraw',
+            'Transfer TAO900 TAO',
+        ]);
+    });
+
     it('opens bottom sheet on hint card click', async () => {
         sendMessageMock.mockResolvedValue({
             section: 'utility',

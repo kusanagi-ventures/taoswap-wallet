@@ -10,12 +10,14 @@ import type { DecodedCallInfo } from '../../shared/messages';
 interface InnerCallsSheetProps {
     root: DecodedCallInfo;
     count: number;
+    /** How many calls the card lists before the sheet is open. */
+    previewLimit?: number;
 }
 
-export function InnerCallsSheet({ root, count }: InnerCallsSheetProps) {
+export function InnerCallsSheet({ root, count, previewLimit }: InnerCallsSheetProps) {
     const { t } = useTranslation('approval');
     const [open, setOpen] = useState(false);
-    const previews = collectPreviewCalls(root);
+    const previews = collectPreviewCalls(root, previewLimit);
 
     return (
         <>

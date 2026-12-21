@@ -3,7 +3,8 @@
  *
  * These match the metadata-native PascalCase pallet names and snake_case call
  * names used by PAPI DynamicBuilder.buildCall(). Verified against Finney
- * specVersion 432; HashedAccounts entries against pinned runtime 487; verify against the active runtime metadata.
+ * specVersion 432; HashedAccounts entries against pinned runtime 487; Lending entries against Finney 600; verify
+ * against the active runtime metadata.
  */
 
 export const PALLETS = {
@@ -15,6 +16,7 @@ export const PALLETS = {
     Proxy: 'Proxy',
     Multisig: 'Multisig',
     MevShield: 'MevShield',
+    Lending: 'Lending',
     System: 'System',
     Timestamp: 'Timestamp',
     TransactionPayment: 'TransactionPayment',
