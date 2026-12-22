@@ -3,6 +3,8 @@
 The [Taoswap](https://taoswap.org) browser extension for Bittensor: a non-custodial Manifest V3
 wallet for Chromium browsers, built with TypeScript and Preact and maintained by Kusanagi.
 
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/taoswap-bittensor-wallet/ckhkfgfdoeancbmnnjicdcjjeoclamdc).
+
 Taoswap Wallet carries on the open-source release of
 [TAOApp Wallet](https://github.com/latent-to/wallet-tao-app) with Taoswap's design and services.
 It is an independent fork; TAOApp does not endorse it.
