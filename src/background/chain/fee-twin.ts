@@ -5,21 +5,26 @@
 import { toHex } from '@polkadot-api/utils';
 import { debug, errDetail } from '../../shared/logger';
 import { buildCall } from './call';
-import { decodeCall } from './call-decoder';
+import { BATCH_METHODS, decodeCall } from './call-decoder';
 import { ZERO_ACCOUNT } from './consts';
 import type { ParsedMetadata } from './metadata';
 import { CALLS, PALLETS } from './pallets';
 import type { SignerPayloadJSON } from './types';
 import { isProxyWrapperCall } from './wrapper-calls';
 
-/** The orders, by pallet. `keeps` names the argument a declared weight reads: what a fund holds weighs in its price. */
+/** What trades, by pallet: a stake that moves, or a call that bounds a price. `keeps` names the argument a declared weight
+ *  reads: the subnets and the dividends of a fund weigh in its fee. */
 export const ORDERS: Readonly<Record<string, Readonly<Record<string, { keeps?: string }>>>> = {
     [PALLETS.SubtensorModule]: {
         add_stake: {},
         add_stake_limit: {},
+        add_stake_burn: {},
+        add_stake_and_lock: {},
         remove_stake: {},
         remove_stake_limit: {},
         remove_stake_full_limit: {},
+        unstake_all: {},
+        unstake_all_alpha: {},
         move_stake: {},
         move_stake_limit: {},
         swap_stake: {},
@@ -28,6 +33,12 @@ export const ORDERS: Readonly<Record<string, Readonly<Record<string, { keeps?: s
         transfer_stake_and_hotkey: {},
         stake_into_basket: { keeps: 'hotkey' },
         claim_root_with_hotkey: { keeps: 'hotkey' },
+        swap_basket: { keeps: 'hotkey' },
+        swap_basket_many: { keeps: 'hotkey' },
+        add_collateral: {},
+        register_limit: {},
+        mint_gamma: {},
+        mint_gamma_with_stake: {},
     },
     [PALLETS.Lending]: {
         open_short: {},
@@ -41,24 +52,34 @@ export const ORDERS: Readonly<Record<string, Readonly<Record<string, { keeps?: s
     },
 };
 
-const BATCHES = new Set(['batch', 'batch_all', 'force_batch']);
+/** The calls that dispatch another one at once, beside the proxies: they weigh by its weight and its length alone. */
+const CARRIERS = new Set([
+    `${PALLETS.Multisig}.${CALLS.Multisig.as_multi_threshold1}`,
+    `${PALLETS.Utility}.as_derivative`,
+]);
 
 interface Call {
     type: string;
     value: { type: string; value: Record<string, unknown> };
 }
 
-/** An argument of an order, blank in as many bytes: an account, a fixed-size amount, a flag, a subnet or no option.
- *  Root stays root, since a sale declares another weight there. */
+/** A value blank in as many bytes, a variant under its own name. A subnet reads 1 and root stays 0, since a sale declares
+ *  another weight there. */
 function blank(value: unknown): unknown {
-    if (typeof value === 'string') return ZERO_ACCOUNT;
+    if (typeof value === 'string') return value.startsWith('0x') ? `0x${'0'.repeat(value.length - 2)}` : ZERO_ACCOUNT;
     if (typeof value === 'bigint') return 0n;
     if (typeof value === 'boolean') return false;
-    return typeof value === 'number' ? Math.min(value, 1) : value;
+    if (typeof value === 'number') return Math.min(value, 1);
+    if (value instanceof Uint8Array) return new Uint8Array(value.length);
+    if (Array.isArray(value)) return value.map(blank);
+    return value && blankAll(value as Record<string, unknown>, 'type');
 }
 
-const nobody = (address: unknown): unknown =>
-    (address as { type: string }).type === 'Id' ? { type: 'Id', value: ZERO_ACCOUNT } : address;
+function blankAll(fields: Record<string, unknown>, kept?: string): Record<string, unknown> {
+    return Object.fromEntries(
+        Object.entries(fields).map(([name, value]) => [name, name === kept ? value : blank(value)]),
+    );
+}
 
 /** The least number whose compact form takes as many bytes as this one's. */
 function sameWidth(value: bigint): bigint {
@@ -67,49 +88,41 @@ function sameWidth(value: bigint): bigint {
     return bytes > 4n ? 1n << (8n * (bytes - 1n)) : 1n << 30n;
 }
 
-/** The twin of a call, null for one that is no order nor carries only orders. */
+/** The twin of a call, null for one that is no order nor carries any. */
 function twinOf({ type: pallet, value: { type: method, value: args } }: Call): Call | null {
     const twin = (value: Record<string, unknown>): Call => ({ type: pallet, value: { type: method, value } });
     const order = ORDERS[pallet]?.[method];
-    if (order) {
-        return twin(
-            Object.fromEntries(
-                Object.entries(args).map(([name, value]) => [name, name === order.keeps ? value : blank(value)]),
-            ),
-        );
+    if (order) return twin(blankAll(args, order.keeps));
+    if (pallet === PALLETS.Utility && BATCH_METHODS.has(method)) {
+        const calls = args.calls as Call[];
+        const twins = calls.map(twinOf);
+        return twins.some((call) => call !== null) ? twin({ calls: twins.map((call, i) => call ?? calls[i]) }) : null;
     }
-    if (pallet === PALLETS.Utility && BATCHES.has(method)) {
-        const calls = (args.calls as Call[]).map(twinOf);
-        return calls.length > 0 && calls.every((call) => call !== null) ? twin({ calls }) : null;
-    }
-    if (isProxyWrapperCall(pallet, method)) {
-        const call = twinOf(args.call as Call);
-        if (!call) return null;
-        const delegate = 'delegate' in args ? { delegate: nobody(args.delegate) } : {};
-        return twin({ ...args, ...delegate, real: nobody(args.real), call });
+    if (isProxyWrapperCall(pallet, method) || CARRIERS.has(`${pallet}.${method}`)) {
+        const { call: carried, ...route } = args;
+        const call = twinOf(carried as Call);
+        return call && twin({ ...blankAll(route), call });
     }
     // What a batch pays the relay that carries its order.
     if (pallet === PALLETS.Balances && method === CALLS.Balances.transfer_keep_alive) {
-        return twin({ dest: nobody(args.dest), value: sameWidth(args.value as bigint) });
+        return twin({ dest: blank(args.dest), value: sameWidth(args.value as bigint) });
     }
     return null;
 }
 
 /** `payload` as the node reads it for a fee: its twin for an order, itself for any other call. */
 export function feeTwin(parsed: ParsedMetadata, payload: SignerPayloadJSON): SignerPayloadJSON {
-    let twin: Call | null;
     try {
         const { palletName, methodName, args } = decodeCall(parsed, payload.method);
-        twin = twinOf({ type: palletName, value: { type: methodName, value: args } });
+        const twin = twinOf({ type: palletName, value: { type: methodName, value: args } });
+        if (!twin) return payload;
+        const method = toHex(buildCall(parsed, twin.type, twin.value.type, twin.value.value));
+        // A call followed by stray bytes, or an argument this runtime encodes otherwise: another length, another fee.
+        if (method.length !== payload.method.length) throw new Error('the twin has another length');
+        const nonce = `0x${sameWidth(BigInt(payload.nonce)).toString(16).padStart(8, '0')}`;
+        return { ...payload, address: ZERO_ACCOUNT, nonce, method };
     } catch (err) {
-        debug('[chain]', 'fee quoted on a call this runtime cannot decode', errDetail(err));
+        debug('[chain]', 'fee quoted on the call itself, which has no twin', errDetail(err));
         return payload;
     }
-    if (!twin) return payload;
-    return {
-        ...payload,
-        address: ZERO_ACCOUNT,
-        nonce: `0x${sameWidth(BigInt(payload.nonce)).toString(16).padStart(8, '0')}`,
-        method: toHex(buildCall(parsed, twin.type, twin.value.type, twin.value.value)),
-    };
 }

@@ -182,10 +182,11 @@ Versioned results carry their full SDK-encoded signed extrinsic; the engine neve
 parses them as legacy 64/65-byte signatures. Fee/payment-info calls carry the actual
 signer's profile and use upstream SCALE-encoded zero proofs from the WASM wrapper,
 without deriving a key or producing a real signature. The node prices an order (stake,
-swap, short, long or fund share, alone, in a batch or through a proxy) on its twin
-(`src/background/chain/fee-twin.ts`): the same calls in as many bytes, without its
-accounts, subnets, amounts or limits. A fund's hotkey stays, since its declared weight
-reads it. An order added to the wallet needs its entry in `ORDERS`. Same-signer MEV uses outer
+swap, short, long or fund share, alone or carried by a batch, a proxy or a multisig of
+one) on its twin (`src/background/chain/fee-twin.ts`): the same calls in as many bytes,
+without its accounts, subnets, amounts or limits. A fund's hotkey stays, since its declared
+weight reads it, and so does any other call of the batch. An order the runtime adds needs
+its entry in `ORDERS`. Same-signer MEV uses outer
 nonce/generation `n/g` and inner `n+1/g+1`; fixed profiles retain generation zero.
 The pair shares one queue scope. Separate actual signers use independent authority and
 acquire their existing queues in canonical AccountId order, including preparation.

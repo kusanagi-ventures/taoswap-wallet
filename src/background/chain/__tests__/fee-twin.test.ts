@@ -7,6 +7,13 @@ import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { stringCamelCase } from '@polkadot/util';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
+import {
+    STAKING_MOVE_METHODS,
+    STAKING_REMOVAL_METHODS,
+    STAKING_SWAP_METHODS,
+    STAKING_TRANSFER_METHODS,
+    TAO_INPUT_METHODS,
+} from '../../../shared/call-labels';
 import { LENDING_CALLS } from '../../../shared/lending';
 import { buildCall } from '../call';
 import { decodeCall } from '../call-decoder';
@@ -25,7 +32,7 @@ const [HOTKEY, COLDKEY, RELAY, SENDER] = [0xe1, 0xc2, 0xb3, 0xa4].map(account);
 const NOBODY = account(0);
 const AMOUNT = 5_123_456_789n;
 
-/** What each argument of an order holds, by its name in the metadata. */
+/** What each argument of an order holds, by its name in the metadata: the amount where none is given. */
 const VALUES: Record<string, unknown> = {
     hotkey: HOTKEY,
     origin_hotkey: HOTKEY,
@@ -35,25 +42,23 @@ const VALUES: Record<string, unknown> = {
     origin_netuid: 64,
     destination_netuid: 51,
     allow_partial: true,
+    legs: [[64, 51, AMOUNT, AMOUNT]],
 };
-const inRuntime = Object.entries(ORDERS).flatMap(([pallet, calls]) =>
-    Object.keys(calls).flatMap((method) => {
-        const calls = parsed.unified.pallets.find((p) => p.name === pallet)!.calls as unknown as { type: number };
-        const variants = parsed.unified.lookup[calls.type].def.value as {
-            name: string;
-            fields: { name: string }[];
-        }[];
-        const fields = variants.find((v) => v.name === method)?.fields;
-        if (!fields) return [];
-        return [
-            [
-                pallet,
-                method,
-                Object.fromEntries(fields.map(({ name }) => [name, name in VALUES ? VALUES[name] : AMOUNT])),
-            ] as const,
-        ];
-    }),
+
+/** The calls of a pallet in the recorded runtime, with the names of their arguments. */
+function callsOf(pallet: string): [string, string[]][] {
+    const calls = parsed.unified.pallets.find((p) => p.name === pallet)!.calls as unknown as { type: number };
+    const variants = parsed.unified.lookup[calls.type].def.value as { name: string; fields: { name: string }[] }[];
+    return variants.map(({ name, fields }) => [name, fields.map((field) => field.name)]);
+}
+const listed = Object.entries(ORDERS).flatMap(([pallet, calls]) =>
+    Object.keys(calls).map((name) => `${pallet}.${name}`),
 );
+const recorded = Object.keys(ORDERS).flatMap((pallet) =>
+    callsOf(pallet).map(([name, args]) => ({ name: `${pallet}.${name}`, args })),
+);
+/** The orders of a fund: their declared weight reads what its hotkey holds. */
+const OF_A_FUND = ['stake_into_basket', 'claim_root_with_hotkey', 'swap_basket', 'swap_basket_many'];
 
 const payloadOf = (method: Uint8Array, nonce = 5_000): SignerPayloadJSON => ({
     address: SENDER,
@@ -87,23 +92,47 @@ function expectTwin(call: Uint8Array, kept: string[] = []) {
 }
 
 describe('feeTwin', () => {
-    it.each(inRuntime)('quotes %s.%s without its accounts, amounts and subnets', (pallet, method, args) => {
-        const keeps = ORDERS[pallet][method].keeps;
-        const twin = expectTwin(
-            buildCall(parsed, pallet, method, args),
-            keeps ? [toHex(decodeAddress(args[keeps] as string)).slice(2)] : [],
-        );
-        expect([twin.palletName, twin.methodName]).toEqual([pallet, method]);
-        for (const [name, value] of Object.entries(twin.args)) {
-            if (name === keeps) expect(value).toBe(args[name]);
-            else if (name.endsWith('netuid')) expect(value).toBe(1);
-            else expect([NOBODY, 0n, false]).toContainEqual(value);
-        }
+    it.each(recorded.filter(({ name }) => listed.includes(name)))(
+        'quotes $name without its accounts, amounts and subnets',
+        ({ name, args }) => {
+            const [pallet, method] = name.split('.');
+            const order = Object.fromEntries(args.map((arg) => [arg, arg in VALUES ? VALUES[arg] : AMOUNT]));
+            const ofAFund = OF_A_FUND.includes(method);
+            const twin = expectTwin(
+                buildCall(parsed, pallet, method, order),
+                ofAFund ? [toHex(decodeAddress(HOTKEY)).slice(2)] : [],
+            );
+            expect([twin.palletName, twin.methodName]).toEqual([pallet, method]);
+            for (const [arg, value] of Object.entries(twin.args)) {
+                if (arg === 'hotkey' && ofAFund) expect(value).toBe(HOTKEY);
+                else if (arg === 'legs') expect(value).toEqual([[1, 1, 0n, 0n]]);
+                else if (arg.endsWith('netuid')) expect(value).toBe(1);
+                else expect([NOBODY, 0n, false]).toContainEqual(value);
+            }
+        },
+    );
+
+    it('names calls of the runtime, but for the one it is too old to hold', () => {
+        const names = recorded.map(({ name }) => name);
+        expect(listed.filter((name) => !names.includes(name))).toEqual(['Lending.close_buy_long_v2']);
     });
 
-    it('knows every short and long the signing screen explains', () => {
-        const lending = Object.keys(ORDERS.Lending).map((name) => stringCamelCase(name));
-        expect(Object.keys(LENDING_CALLS).filter((name) => !lending.includes(name))).toEqual([]);
+    it('knows every call that bounds a price, and every stake, short and long the signing screen explains', () => {
+        const bounded = recorded.filter(({ args }) =>
+            args.some((arg) => /^(limit|limit_price|(min|max)_\w+_(in|out))$/.test(arg)),
+        );
+        const staking = [
+            TAO_INPUT_METHODS,
+            STAKING_REMOVAL_METHODS,
+            STAKING_SWAP_METHODS,
+            STAKING_MOVE_METHODS,
+            STAKING_TRANSFER_METHODS,
+        ].flatMap((methods) => [...methods]);
+        const camel = (name: string) => stringCamelCase(name.split('.').pop()!);
+        const orders = listed.map(camel);
+        const known = [...bounded.map(({ name }) => camel(name)), ...staking, ...Object.keys(LENDING_CALLS)];
+        expect(bounded.length).toBeGreaterThan(12);
+        expect(known.filter((name) => !orders.includes(name))).toEqual([]);
     });
 
     it('keeps a full sale without a limit as short as it is, and root apart from the subnets', () => {
@@ -161,6 +190,23 @@ describe('feeTwin', () => {
         expect(expectTwin(announced).args.delegate).toEqual({ type: 'Id', value: NOBODY });
     });
 
+    it('goes through a multisig of one, a derived account and a proxy named by its raw bytes', () => {
+        const order = buildCall(parsed, 'Lending', 'close_buy_long', { netuid: 64 });
+        const twin = { type: 'Lending', value: { type: 'close_buy_long', value: { netuid: 1 } } };
+        const multisig = { other_signatories: [HOTKEY, COLDKEY], call: order };
+        expect(expectTwin(buildCall(parsed, 'Multisig', 'as_multi_threshold_1', multisig)).args).toEqual({
+            other_signatories: [NOBODY, NOBODY],
+            call: twin,
+        });
+        expect(expectTwin(buildCall(parsed, 'Utility', 'as_derivative', { index: 3, call: order })).args).toEqual({
+            index: 1,
+            call: twin,
+        });
+        const real = { type: 'Address32', value: toHex(decodeAddress(COLDKEY)) };
+        const proxied = buildCall(parsed, 'Proxy', 'proxy', { real, force_proxy_type: undefined, call: order });
+        expect(expectTwin(proxied).args.real).toEqual({ type: 'Address32', value: `0x${'00'.repeat(32)}` });
+    });
+
     it('says no more of the nonce than the bytes it takes', () => {
         const order = buildCall(parsed, 'Lending', 'close_buy_long', { netuid: 64 });
         for (const [nonce, least] of [
@@ -173,12 +219,30 @@ describe('feeTwin', () => {
             expect(Number(feeTwin(parsed, payloadOf(order, nonce)).nonce)).toBe(least);
     });
 
-    it('leaves any other call, or a batch that holds one, as it stands', () => {
+    it('hides the orders of a batch that holds another call, which stays as it is', () => {
         const remark = buildCall(parsed, 'System', 'remark', { remark: new Uint8Array([1, 2, 3]) });
+        const order = buildCall(parsed, 'SubtensorModule', 'add_stake', {
+            hotkey: HOTKEY,
+            netuid: 64,
+            amount_staked: AMOUNT,
+        });
+        const [first, second] = expectTwin(buildCall(parsed, 'Utility', 'batch', { calls: [remark, order] })).args
+            .calls as { type: string; value: { type: string; value: Record<string, unknown> } }[];
+        expect([first.type, first.value.type]).toEqual(['System', 'remark']);
+        expect(second.value.value).toEqual({ hotkey: NOBODY, netuid: 1, amount_staked: 0n });
+    });
+
+    it('quotes an order followed by stray bytes as it stands, for the node to refuse', () => {
         const order = buildCall(parsed, 'Lending', 'close_buy_long', { netuid: 64 });
-        const mixed = buildCall(parsed, 'Utility', 'batch_all', { calls: [order, remark] });
+        const payload = payloadOf(new Uint8Array([...order, 0, 0]));
+        expect(feeTwin(parsed, payload)).toBe(payload);
+    });
+
+    it('leaves any other call, and a batch without an order, as they stand', () => {
+        const remark = buildCall(parsed, 'System', 'remark', { remark: new Uint8Array([1, 2, 3]) });
+        const remarks = buildCall(parsed, 'Utility', 'batch_all', { calls: [remark, remark] });
         const empty = buildCall(parsed, 'Utility', 'batch_all', { calls: [] });
-        for (const call of [remark, mixed, empty, new Uint8Array([0xff, 0xff, 1])]) {
+        for (const call of [remark, remarks, empty, new Uint8Array([0xff, 0xff, 1])]) {
             const payload = payloadOf(call);
             expect(feeTwin(parsed, payload)).toBe(payload);
         }

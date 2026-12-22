@@ -9,7 +9,7 @@ import { fromHex } from '@polkadot-api/utils';
 import { PALLETS, MAX_DECODE_DEPTH } from './pallets';
 import { isProxyWrapperCall } from './wrapper-calls';
 
-const BATCH_METHODS = new Set(['batch_all', 'batch', 'force_batch']);
+export const BATCH_METHODS = new Set(['batch_all', 'batch', 'force_batch']);
 const MULTISIG_INNER_CALL_METHODS = new Set(['as_multi', 'as_multi_threshold_1']);
 
 /**
