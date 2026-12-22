@@ -29,7 +29,7 @@ const MINIMUM_RESERVE_RAO = 1_000_000n;
 const MAX_INPUT_PER_RESERVE = 1_000n;
 
 /** What `amountRao` returns from the pool, its fee taken first; zero where the runtime refuses the swap. The `min_price`
- *  where the runtime stops a sale is left out: reaching it takes more alpha than any Finney subnet has issued. */
+ *  where the runtime stops a sale is left out: a Finney pool is only sold down to it by over twenty times its alpha. */
 export function swapOutput(pool: Pool, amountRao: bigint, direction: SimulateSwapPayload['direction']): bigint {
     const { taoRao, alphaRao, taoWeight } = pool;
     const [reserveIn, reserveOut, weightIn] =
