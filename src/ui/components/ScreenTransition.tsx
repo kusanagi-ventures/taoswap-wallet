@@ -10,9 +10,10 @@ export function ScreenTransition({ children }: { children: ComponentChildren }) 
     const [displayedChildren, setDisplayedChildren] = useState(children);
     const [animClass, setAnimClass] = useState('');
     const [animKey, setAnimKey] = useState(0);
+    // Read with the children it goes with: read in the effect, it can already be the next screen, drawn with these children.
+    const screen = currentScreen.value;
 
     useEffect(() => {
-        const screen = currentScreen.value;
         if (screen === displayedScreen) {
             setDisplayedChildren(children);
             return;
@@ -30,7 +31,7 @@ export function ScreenTransition({ children }: { children: ComponentChildren }) 
         setAnimKey((k) => k + 1);
         setDisplayedScreen(screen);
         setDisplayedChildren(children);
-    }, [currentScreen.value, children]);
+    }, [screen, children]);
 
     return (
         <div key={animKey} class={`screen ${animClass}`}>
