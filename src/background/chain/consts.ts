@@ -25,6 +25,9 @@ export const RPC_METHODS = {
     author_unwatchExtrinsic: 'author_unwatchExtrinsic',
 } as const;
 
+/** The account of 32 zero bytes, which nobody holds. */
+export const ZERO_ACCOUNT = '5C4hrfjw9DjXZTzV3MwzrrAr9P1MJhSrvWGWqi1eSuyUpnhM';
+
 /**
  * Transaction status kinds reported by author_submitAndWatchExtrinsic
  * (Substrate TransactionStatus JSON serialization).

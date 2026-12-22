@@ -181,7 +181,11 @@ finalization runs its last recheck inside the existing store queue.
 Versioned results carry their full SDK-encoded signed extrinsic; the engine never
 parses them as legacy 64/65-byte signatures. Fee/payment-info calls carry the actual
 signer's profile and use upstream SCALE-encoded zero proofs from the WASM wrapper,
-without deriving a key or producing a real signature. Same-signer MEV uses outer
+without deriving a key or producing a real signature. The node prices an order (stake,
+swap, short, long or fund share, alone, in a batch or through a proxy) on its twin
+(`src/background/chain/fee-twin.ts`): the same calls in as many bytes, without its
+accounts, subnets, amounts or limits. A fund's hotkey stays, since its declared weight
+reads it. An order added to the wallet needs its entry in `ORDERS`. Same-signer MEV uses outer
 nonce/generation `n/g` and inner `n+1/g+1`; fixed profiles retain generation zero.
 The pair shares one queue scope. Separate actual signers use independent authority and
 acquire their existing queues in canonical AccountId order, including preparation.
@@ -190,8 +194,8 @@ engine scope invalidates late continuations before secret loading/signing; an ex
 request cannot keep the queue reserved. A retry can reuse public authority checks,
 without retaining a derived key.
 
-MEV fee compensation quotes the canonical dummy inner extrinsic, its encrypted size,
-and the actual outer signer proof. It converges the compact-encoded compensation amount
+MEV fee compensation quotes the canonical dummy inner extrinsic, the ciphertext of as
+many zero bytes, and the actual outer signer proof. It converges the compact-encoded compensation amount
 before signing; no fixed ciphertext size or real pre-approval signature is used.
 
 Ciphertext retry checks its original genesis/RPC, nonce, live authority, runtime versions,

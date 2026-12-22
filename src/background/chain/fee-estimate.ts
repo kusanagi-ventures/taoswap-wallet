@@ -9,6 +9,7 @@ import { getPjsTxHelper } from '@polkadot-api/tx-utils';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { decodeAddress } from '@polkadot/util-crypto';
 import { CRYPTO_PROFILES, loadCryptoSdk } from '../../platform/subtensor-crypto';
+import { feeTwin } from './fee-twin';
 import type { ParsedMetadata } from './metadata';
 import type { PaymentInfo, SignerPayloadJSON } from './types';
 
@@ -105,13 +106,14 @@ export async function getPaymentInfo(
 }
 
 /**
- * Estimate the fee for a transaction described by its SignerPayloadJSON.
+ * Estimate the fee for a transaction described by its SignerPayloadJSON. The node prices an order on its twin
+ * (`feeTwin`), whether a site or the wallet asks: a request does not say if MEV Shield will carry it.
  */
 export async function getFeeEstimate(
     client: SubstrateClient,
     parsed: ParsedMetadata,
     payload: SignerPayloadJSON,
 ): Promise<bigint> {
-    const result = await queryPaymentInfo(client, parsed, payload);
+    const result = await queryPaymentInfo(client, parsed, feeTwin(parsed, payload));
     return BigInt(result.partialFee);
 }

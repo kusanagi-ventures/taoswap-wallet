@@ -365,7 +365,8 @@ export async function prepareEncryptedFeeQuote(
         });
         const innerPayload = { ...payload, authorizationProfile: options.authorizationProfile };
         const dummySigned = await buildFeeEstimateExtrinsic(parsed, innerPayload);
-        const dummyCipher = await encryptForMevShield(pkBytes, dummySigned);
+        // The wrapper pays for the size of its ciphertext alone.
+        const dummyCipher = await encryptForMevShield(pkBytes, new Uint8Array(dummySigned.length));
         const wrapperCall = chain.buildCall(PALLETS.MevShield, CALLS.MevShield.submit_encrypted, {
             ciphertext: dummyCipher,
         });

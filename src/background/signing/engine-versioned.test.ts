@@ -21,6 +21,7 @@ import { parseMetadataHex } from '../chain/metadata';
 import { buildCall, flattenBatch } from '../chain/call';
 import { decodeCallRecursive } from '../chain/call-decoder';
 import { buildFeeEstimateExtrinsic } from '../chain/fee-estimate';
+import { feeTwin } from '../chain/fee-twin';
 import type { ChainHandle, SignerPayloadJSON } from '../chain/types';
 import type { NetworkConfig, VaultAccount } from '../../shared/types';
 import { SOFTWARE_SIGNING_TIMEOUT_MS } from '../../shared/constants';
@@ -535,6 +536,16 @@ describe('controller MEV previews against final signed bytes', () => {
             expect(previewInner.payload.era).toBe('0xa300');
             const previewOuter = estimated.at(-2)!;
             expect(previewOuter.payload.nonce).toBe(separate ? '13' : '63');
+            const { ciphertext } = decodeCallRecursive(parsed, previewOuter.payload.method).args as {
+                ciphertext: Uint8Array;
+            };
+            expect(new Set(decrypt(ciphertext))).toEqual(new Set([0]));
+            const priced = await buildFeeEstimateExtrinsic(parsed, feeTwin(parsed, previewInner.payload));
+            expect(priced.length).toBe(previewInner.bytes.length);
+            for (const address of [target, owner.account.address, relay.account.address]) {
+                const secret = toHex(decodeAddress(address)).slice(2);
+                expect(toHex(priced), `${family}/${separate} ${address}`).not.toContain(secret);
+            }
             expect(previewOuter.payload.era).toBe('0x2200');
             const originalCall = chain.getSignerPayload.mock.calls[0][0];
             const original = decodeCallRecursive(parsed, toHex(originalCall));
