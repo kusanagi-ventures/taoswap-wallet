@@ -1314,7 +1314,8 @@ describe('Transfer Stake execution errors', () => {
                 else if (operation === 'unstake') await startUnstake(mockCtx, { ...base, netuid: 1 });
                 else await startSwapStake(mockCtx, { ...base, originNetuid: 1, destinationNetuid: 2 });
                 await vi.waitFor(() => expect(mockCtx.vault.touchActivity).toHaveBeenCalledTimes(1));
-                expect(invalidateStakePositions).not.toHaveBeenCalled();
+                // A sale and a swap read the stakes again before they are checked, and never once sent.
+                expect(invalidateStakePositions).toHaveBeenCalledTimes(operation === 'stake' ? 0 : 1);
                 expect(verifyInnerTransaction).not.toHaveBeenCalled();
                 expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
                     'op-123',

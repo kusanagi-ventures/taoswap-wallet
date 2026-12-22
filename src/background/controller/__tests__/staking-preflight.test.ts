@@ -16,6 +16,7 @@ const mockPositions: StakePositionEntry[] = [
 vi.mock('../../balance', () => ({
     fetchAlphaPrices: vi.fn().mockResolvedValue({}),
     fetchStakePositions: vi.fn(),
+    invalidateStakePositions: vi.fn(),
     fetchBalances: vi.fn().mockResolvedValue({}),
 }));
 
@@ -23,7 +24,7 @@ vi.mock('../../lock-state', () => ({
     fetchStakeAvailability: vi.fn(),
 }));
 
-import { fetchStakePositions } from '../../balance';
+import { fetchStakePositions, invalidateStakePositions } from '../../balance';
 import { fetchStakeAvailability } from '../../lock-state';
 
 vi.mock('../../chain', () => ({
@@ -266,6 +267,16 @@ describe('startUnstake pre-flight lock check', () => {
         await expect(sellOnly()).rejects.toThrow('Only 200.5 α is available for unstaking. 0.5 α is locked.');
     });
 
+    it('reads the stakes again, since an order may just have changed them', async () => {
+        // The first validator has just been emptied: the second now holds alone the 20 α that are locked.
+        vi.mocked(invalidateStakePositions).mockImplementationOnce(() => {
+            vi.mocked(fetchStakePositions).mockResolvedValue([mockPositions[1]]);
+        });
+        chainSays({ 1: [50, 20, 30] });
+        await expect(sellFrom(VALID_HOTKEY_2, 50, { unstakeAll: true })).rejects.toThrow('Only 30 α is available');
+        expect(invalidateStakePositions).toHaveBeenCalledExactlyOnceWith('5Test', 'wss://test.com');
+    });
+
     it('refuses an amount the stake no longer covers', async () => {
         chainSays({ 1: [80, 0, 80], 2: [199.999999999, 0, 199.999999999] });
         await expect(sellFrom(VALID_HOTKEY, 90)).rejects.toThrow('Only 80 α is available for unstaking.');
@@ -304,8 +315,7 @@ describe('startUnstake pre-flight lock check', () => {
         chainSays({ 1: [150, 100, 50] });
         const { startUnstake } = await import('../staking');
 
-        // Total on subnet 1: 150B, locked: 100B, available: 50B
-        // Batch total: 30B + 30B = 60B > available 50B
+        // The batch empties both validators, whatever its amounts: 150 α, of which 50 are available.
         await expect(
             startUnstake(mockCtx, {
                 fromAddress: '5Test',
@@ -321,6 +331,21 @@ describe('startUnstake pre-flight lock check', () => {
 });
 
 describe('startSwapStake pre-flight lock check', () => {
+    it('adds up the amounts of a batch, which the calls carry', async () => {
+        chainSays({ 1: [150, 100, 50] });
+        const { startSwapStake } = await import('../staking');
+        const swapEach = (amountRao: string) =>
+            startSwapStake(mockCtx, {
+                fromAddress: '5Test',
+                originNetuid: 1,
+                destinationNetuid: 3,
+                amountRao: '0',
+                batchEntries: [VALID_HOTKEY, VALID_HOTKEY_2].map((hotkey) => ({ hotkey, amountRao })),
+            });
+        expect((await swapEach('25000000000')).operationId).toBe('op1');
+        await expect(swapEach('30000000000')).rejects.toThrow('Only 50 α is available for unstaking. 100 α is locked.');
+    });
+
     it('blocks swap when amount exceeds available on source subnet', async () => {
         chainSays({ 2: [200, 190, 10] });
         const { startSwapStake } = await import('../staking');

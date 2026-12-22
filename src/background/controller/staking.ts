@@ -358,6 +358,8 @@ async function assertCanUnstake(
     },
 ): Promise<void> {
     const rpcEndpoint = ctx.vault.requireUnlockedState().settings.network.rpcEndpoint;
+    // The stakes read for the form are up to 30 s old, and an order may have changed them since.
+    invalidateStakePositions(params.fromAddress, rpcEndpoint);
     const positions = await fetchStakePositions(params.fromAddress, rpcEndpoint);
     if (!positions) throw new Error('Unable to verify stake availability. Try again.');
 
@@ -365,7 +367,7 @@ async function assertCanUnstake(
     const unit = isRoot ? ROOT_SUBNET.tokenSymbol : ALPHA_SYMBOL;
     const { total, locked, available } = await requireStakeAvailability(rpcEndpoint, params.fromAddress, params.netuid);
 
-    // The positions are up to 30 s old: emptied validators take all the chain counts now, less what the others keep.
+    // An emptied validator's stake is taken as it stands: all the chain counts now, less what the others keep.
     const requested = params.emptiedHotkeys
         ? positions
               .filter((p) => p.netuid === params.netuid && !params.emptiedHotkeys?.includes(p.hotkey))
