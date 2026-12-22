@@ -17,6 +17,7 @@ export const PALLETS = {
     Multisig: 'Multisig',
     MevShield: 'MevShield',
     Lending: 'Lending',
+    Swap: 'Swap',
     System: 'System',
     Timestamp: 'Timestamp',
     TransactionPayment: 'TransactionPayment',
@@ -98,7 +99,14 @@ export const STORAGE = {
         HolderPositions: 'HolderPositions',
         ShortRootCollateral: 'ShortRootCollateral',
     },
+    Swap: {
+        SwapBalancer: 'SwapBalancer',
+        FeeRate: 'FeeRate',
+        DefaultFeeRateStore: 'DefaultFeeRateStore',
+    },
     SubtensorModule: {
+        SubnetTAO: 'SubnetTAO',
+        SubnetAlphaIn: 'SubnetAlphaIn',
         SubtokenEnabled: 'SubtokenEnabled',
         TransferToggle: 'TransferToggle',
         IdentitiesV2: 'IdentitiesV2',
@@ -151,8 +159,6 @@ export const RUNTIME_API_METHODS = {
     },
     SwapRuntimeApi: {
         currentAlphaPriceAll: 'current_alpha_price_all',
-        simSwapTaoForAlpha: 'sim_swap_tao_for_alpha',
-        simSwapAlphaForTao: 'sim_swap_alpha_for_tao',
     },
     ProxyFilterRuntimeApi: {
         getProxyFilters: 'get_proxy_filters',

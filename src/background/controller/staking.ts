@@ -7,7 +7,7 @@ import { assertString } from '../../shared/guards';
 import type { NetworkConfig } from '../../shared/types';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
 import { RPC_METHODS } from '../chain/consts';
-import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from '../chain';
+import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE } from '../chain';
 import type { SignerAdapter } from '../signing';
 import { QrSignerAdapter } from '../signing';
 import {
@@ -60,6 +60,7 @@ import { normalizeStakingMevRelayFields } from '../../domain/relay-policy';
 import type { StakingRoute } from '../../shared/staking-transaction-routes';
 import { accountAddressesEqual } from '../../shared/identity';
 import { fetchLockForSubnet, fetchStakeAvailability } from '../lock-state';
+import { fetchPools, swapOutput } from '../swap-pools';
 import {
     EXTERNAL_RELAY,
     MIN_RELAY_BALANCE_RAO,
@@ -1659,25 +1660,13 @@ export async function getAlphaPrices(ctx: ControllerContext): Promise<GetAlphaPr
 export async function simulateSwap(ctx: ControllerContext, payload: SimulateSwapPayload): Promise<SimulateSwapResult> {
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
-    const rpcEndpoint = state.settings.network.rpcEndpoint;
-
-    const chain = await getChainHandle(rpcEndpoint);
-    const amountRao = BigInt(payload.amountRao);
-    const method =
-        payload.direction === 'tao_to_alpha'
-            ? RUNTIME_API_METHODS.SwapRuntimeApi.simSwapTaoForAlpha
-            : RUNTIME_API_METHODS.SwapRuntimeApi.simSwapAlphaForTao;
-
-    const result = (await chain.runtimeCall(RUNTIME_APIS.SwapRuntimeApi, method, [payload.netuid, amountRao])) as
-        { tao_amount: bigint; alpha_amount: bigint } | undefined;
-    if (!result) {
-        throw new Error('Swap simulation returned empty result. The subnet pool may have insufficient liquidity.');
-    }
-
-    return {
-        taoAmountRao: result.tao_amount.toString(),
-        alphaAmountRao: result.alpha_amount.toString(),
-    };
+    const { netuid, amountRao, direction } = payload;
+    const pool = (await fetchPools(state.settings.network.rpcEndpoint)).get(netuid);
+    if (!pool) throw new Error(`Subnet ${netuid} has no pool.`);
+    const output = swapOutput(pool, BigInt(amountRao), direction).toString();
+    return direction === 'tao_to_alpha'
+        ? { taoAmountRao: amountRao, alphaAmountRao: output }
+        : { taoAmountRao: output, alphaAmountRao: amountRao };
 }
 
 export async function checkSubtokenEnabled(
@@ -1687,11 +1676,8 @@ export async function checkSubtokenEnabled(
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
     try {
-        const chain = await getChainHandle(state.settings.network.rpcEndpoint);
-        const result = await chain.getStorage(PALLETS.SubtensorModule, STORAGE.SubtensorModule.SubtokenEnabled, [
-            payload.netuid,
-        ]);
-        return { enabled: result === true };
+        const pools = await fetchPools(state.settings.network.rpcEndpoint);
+        return { enabled: pools.get(payload.netuid)?.open === true };
     } catch (err) {
         debug('[staking]', 'SubtokenEnabled query failed', errDetail(err));
         return { enabled: false };
