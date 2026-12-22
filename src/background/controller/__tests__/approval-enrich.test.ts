@@ -57,7 +57,7 @@ vi.mock('../../approval-preflight', async (importOriginal) => {
 });
 
 vi.mock('../../lock-state', () => ({
-    fetchLockForSubnet: vi.fn(),
+    fetchStakeAvailability: vi.fn(),
 }));
 
 vi.mock('../../../shared/logger', () => ({
@@ -68,7 +68,7 @@ vi.mock('../../../shared/logger', () => ({
 import { decodeCallInfo } from '../extrinsic';
 import { getChainHandle } from '../../chain';
 import { preflightLockedProxyRelationships, preflightUnlockedProxyRelationships } from '../../approval-preflight';
-import { fetchLockForSubnet } from '../../lock-state';
+import { fetchStakeAvailability } from '../../lock-state';
 
 const ADDR_SIGNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ADDR_DELEGATE = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
@@ -362,29 +362,41 @@ describe('lock warning enrichment', () => {
         return record;
     }
 
+    const chainSays = (lockedRao: string, availableRao: string) =>
+        vi.mocked(fetchStakeAvailability).mockResolvedValue({
+            1: { totalRao: '10', lockedRao, availableRao },
+            2: { totalRao: '10', lockedRao: '0', availableRao: '10' },
+        });
+
     it('retries after a failed lock lookup instead of marking the warning as checked', async () => {
-        vi.mocked(fetchLockForSubnet).mockRejectedValue(new Error('RPC unavailable'));
+        vi.mocked(fetchStakeAvailability).mockRejectedValue(new Error('RPC unavailable'));
         const ctx = makeCtx(true);
         const record = makeUnstakeRecord();
 
         await enrichSignPayloadApprovalRecord(ctx, record);
         expect(record.lockWarning).toBeUndefined();
 
-        vi.mocked(fetchLockForSubnet).mockResolvedValue({ lockedMassRao: '10', perpetual: true } as never);
+        chainSays('10', '0');
         await enrichSignPayloadApprovalRecord(ctx, record);
 
-        expect(fetchLockForSubnet).toHaveBeenCalledTimes(2);
-        expect(record.lockWarning).toContain('permanently locked');
+        expect(record.lockWarning).toBe('None of the stake on this subnet can be unstaked now: it is locked.');
+        const { address } = (record.data as { request: { address: string } }).request;
+        expect(vi.mocked(fetchStakeAvailability).mock.calls).toEqual(
+            Array(2).fill([ctx.lastNetwork!.rpcEndpoint, address, { requireRuntime: true }]),
+        );
     });
 
-    it('records that an unstake carries no lock', async () => {
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(null as never);
-        const ctx = makeCtx(true);
+    it.each<[what: string, locked: string, available: string, warning: string | null]>([
+        ['part of the stake is locked', '4', '6', 'Part of the stake on this subnet is locked.'],
+        ['an unstake carries no lock', '0', '10', null],
+    ])('records that %s', async (_what, locked, available, warning) => {
+        chainSays(locked, available);
         const record = makeUnstakeRecord();
 
-        await enrichSignPayloadApprovalRecord(ctx, record);
+        await enrichSignPayloadApprovalRecord(makeCtx(true), record);
 
-        expect(record.lockWarning).toBeNull();
+        if (warning === null) expect(record.lockWarning).toBeNull();
+        else expect(record.lockWarning).toContain(warning);
     });
 });
 

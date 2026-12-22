@@ -1,6 +1,7 @@
 /**
  * Unit tests for lock-state module (src/background/__tests__/lock-state.test.ts).
  */
+import { encodeAddress } from '@polkadot/util-crypto';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { RUNTIME_APIS, RUNTIME_API_METHODS, PALLETS, STORAGE } from '../chain/pallets';
 
@@ -189,6 +190,19 @@ describe('fetchStakeAvailability', () => {
         const result = await fetchStakeAvailability('ws://test', COLDKEY_SA);
         expect(result[3]).toEqual({ totalRao: '800', lockedRao: '200', availableRao: '600' });
         expect(result[5]).toEqual({ totalRao: '1000', lockedRao: '0', availableRao: '1000' });
+    });
+
+    it('finds the account whatever the prefix its address is written with', async () => {
+        vi.doMock('../chain', () => ({
+            getChainHandle: vi
+                .fn()
+                .mockResolvedValue({ runtimeCall: vi.fn().mockResolvedValue(MOCK_PAPI_AVAILABILITY) }),
+        }));
+        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn() }));
+        const { fetchStakeAvailability } = await import('../lock-state');
+        const onPolkadot = encodeAddress(COLDKEY_SA, 0);
+        expect(onPolkadot).not.toBe(COLDKEY_SA);
+        expect((await fetchStakeAvailability('ws://test', onPolkadot))[3]?.availableRao).toBe('600');
     });
 
     it('calls runtimeCall with correct API, method, and args', async () => {

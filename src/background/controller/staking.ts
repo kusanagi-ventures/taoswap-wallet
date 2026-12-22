@@ -59,7 +59,7 @@ import { buildStakingExecutionModel, findStakingProxyRouteById } from '../../dom
 import { normalizeStakingMevRelayFields } from '../../domain/relay-policy';
 import type { StakingRoute } from '../../shared/staking-transaction-routes';
 import { accountAddressesEqual } from '../../shared/identity';
-import { fetchLockForSubnet, fetchStakeAvailability } from '../lock-state';
+import { fetchStakeAvailability } from '../lock-state';
 import { fetchPools, swapOutput } from '../swap-pools';
 import {
     EXTERNAL_RELAY,
@@ -323,6 +323,28 @@ function buildMaybeProxyBatchCallData(
     return innerCalls.length === 1 ? innerCalls[0] : chain.buildBatchAll(innerCalls);
 }
 
+/** What the chain lets leave `netuid`. Every subnet of the account is read: that one alone would tell the node of the order. */
+async function requireStakeAvailability(
+    rpcEndpoint: string,
+    address: string,
+    netuid: number,
+): Promise<{ total: bigint; locked: bigint; available: bigint }> {
+    let availability: Awaited<ReturnType<typeof fetchStakeAvailability>>;
+    try {
+        availability = await fetchStakeAvailability(rpcEndpoint, address, { requireRuntime: true });
+    } catch (error) {
+        debug('[staking]', 'stake availability check failed', errDetail(error));
+        throw new Error('Unable to verify stake availability. Try again.');
+    }
+    const subnet = availability[netuid];
+    if (!subnet) throw new Error('Unable to verify stake availability. Try again.');
+    return {
+        total: BigInt(subnet.totalRao),
+        locked: BigInt(subnet.lockedRao),
+        available: BigInt(subnet.availableRao),
+    };
+}
+
 async function assertCanUnstake(
     ctx: ControllerContext,
     params: {
@@ -331,44 +353,36 @@ async function assertCanUnstake(
         hotkey?: string;
         amountRao?: string;
         batchEntries?: BatchEntry[];
-        unstakeAllHotkey?: string;
+        /** The validators whose whole stake leaves, as it stands when the call runs. */
+        emptiedHotkeys?: string[];
     },
 ): Promise<void> {
     const rpcEndpoint = ctx.vault.requireUnlockedState().settings.network.rpcEndpoint;
     const positions = await fetchStakePositions(params.fromAddress, rpcEndpoint);
     if (!positions) throw new Error('Unable to verify stake availability. Try again.');
 
-    const unit = params.netuid === ROOT_SUBNET.netuid ? ROOT_SUBNET.tokenSymbol : ALPHA_SYMBOL;
+    const isRoot = params.netuid === ROOT_SUBNET.netuid;
+    const unit = isRoot ? ROOT_SUBNET.tokenSymbol : ALPHA_SYMBOL;
+    const { total, locked, available } = await requireStakeAvailability(rpcEndpoint, params.fromAddress, params.netuid);
 
-    const totalAlphaOnSubnet = positions
-        .filter((p) => p.netuid === params.netuid)
-        .reduce((sum, p) => sum + BigInt(p.alphaAmountRao), 0n);
-    const lock = await fetchLockForSubnet(rpcEndpoint, params.fromAddress, params.netuid);
-    const locked = lock ? BigInt(lock.lockedMassRao) : 0n;
-    const rawAvailable = totalAlphaOnSubnet - locked;
-    const available = rawAvailable > 0n ? rawAvailable : 0n;
-
-    if (rawAvailable < 0n) {
-        debug('[staking]', 'stake lock exceeds fetched stake positions', {
-            netuid: params.netuid,
-            totalAlphaOnSubnet: totalAlphaOnSubnet.toString(),
-            locked: locked.toString(),
-        });
-    }
-
-    const requested = params.batchEntries?.length
-        ? params.batchEntries.reduce((sum, entry) => sum + BigInt(entry.amountRao), 0n)
-        : params.unstakeAllHotkey
-          ? positions
-                .filter((p) => p.netuid === params.netuid && p.hotkey === params.unstakeAllHotkey)
-                .reduce((sum, p) => sum + BigInt(p.alphaAmountRao), 0n)
+    // The positions are up to 30 s old: emptied validators take all the chain counts now, less what the others keep.
+    const requested = params.emptiedHotkeys
+        ? positions
+              .filter((p) => p.netuid === params.netuid && !params.emptiedHotkeys?.includes(p.hotkey))
+              .reduce((rest, p) => rest - BigInt(p.alphaAmountRao), total)
+        : params.batchEntries?.length
+          ? params.batchEntries.reduce((sum, entry) => sum + BigInt(entry.amountRao), 0n)
           : BigInt(params.amountRao ?? '0');
 
     if (requested > available) {
-        if (lock?.perpetual) throw new Error('Stake is permanently locked and cannot be unstaked.');
-        throw new Error(
-            `Only ${raoToTaoString(available)} ${unit} is available for unstaking. ${raoToTaoString(locked)} ${unit} is locked.`,
-        );
+        const reasons = [`Only ${raoToTaoString(available)} ${unit} is available for unstaking.`];
+        if (locked > 0n) reasons.push(`${raoToTaoString(locked)} ${unit} is locked.`);
+        const held = total - locked - available;
+        if (held > 0n) {
+            const holder = isRoot ? 'backs an open short' : 'is held as miner collateral, or the subnet is closing';
+            reasons.push(`${raoToTaoString(held)} ${unit} ${holder}.`);
+        }
+        throw new Error(reasons.join(' '));
     }
 
     const hotkeyAmounts = new Map<string, bigint>();
@@ -376,7 +390,7 @@ async function assertCanUnstake(
         for (const entry of params.batchEntries) {
             hotkeyAmounts.set(entry.hotkey, (hotkeyAmounts.get(entry.hotkey) ?? 0n) + BigInt(entry.amountRao));
         }
-    } else if (params.hotkey && !params.unstakeAllHotkey) {
+    } else if (params.hotkey && !params.emptiedHotkeys) {
         hotkeyAmounts.set(params.hotkey, BigInt(params.amountRao ?? '0'));
     }
 
@@ -467,16 +481,7 @@ async function assertCanTransferStake(
         return;
     }
 
-    let availability: Awaited<ReturnType<typeof fetchStakeAvailability>>;
-    try {
-        availability = await fetchStakeAvailability(rpcEndpoint, params.fromAddress, { requireRuntime: true });
-    } catch (error) {
-        debug('[staking]', 'strict transfer availability check failed', errDetail(error));
-        throw new Error('Unable to verify stake availability. Try again.');
-    }
-    const originAvailability = availability[params.originNetuid];
-    if (!originAvailability) throw new Error('Unable to verify stake availability. Try again.');
-    const available = BigInt(originAvailability.availableRao);
+    const { available } = await requireStakeAvailability(rpcEndpoint, params.fromAddress, params.originNetuid);
     if (requested > available) {
         throw new Error(
             `Only ${raoToTaoString(available)} ${unit} is available for cross-subnet transfer. ` +
@@ -1198,7 +1203,11 @@ export async function startUnstake(ctx: ControllerContext, payload: StartUnstake
         hotkey: payload.hotkey,
         amountRao: payload.amountRao,
         batchEntries: payload.batchEntries,
-        unstakeAllHotkey: payload.unstakeAll ? payload.hotkey : undefined,
+        emptiedHotkeys: payload.batchEntries?.length
+            ? payload.batchEntries.map((entry) => entry.hotkey)
+            : payload.unstakeAll && payload.hotkey
+              ? [payload.hotkey]
+              : undefined,
     });
 
     let exec: StakingExecution;

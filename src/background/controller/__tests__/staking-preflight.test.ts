@@ -2,7 +2,7 @@
  * Pre-flight unstake validation tests for startUnstake and startSwapStake.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { StakePositionEntry, LockInfo } from '../../../shared/types';
+import type { StakePositionEntry } from '../../../shared/types';
 
 const VALID_HOTKEY = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
 const VALID_HOTKEY_2 = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
@@ -20,11 +20,11 @@ vi.mock('../../balance', () => ({
 }));
 
 vi.mock('../../lock-state', () => ({
-    fetchLockForSubnet: vi.fn(),
+    fetchStakeAvailability: vi.fn(),
 }));
 
 import { fetchStakePositions } from '../../balance';
-import { fetchLockForSubnet } from '../../lock-state';
+import { fetchStakeAvailability } from '../../lock-state';
 
 vi.mock('../../chain', () => ({
     getChainHandle: vi.fn().mockResolvedValue({
@@ -105,10 +105,28 @@ const mockCtx: any = {
     updateTxOperation: vi.fn().mockResolvedValue(undefined),
 };
 
+const ALPHA = 1_000_000_000;
+
+/** What the chain says of the account: on each subnet, the alpha staked, locked and free to leave. */
+function chainSays(rows: Record<number, [total: number, locked: number, available: number]>) {
+    vi.mocked(fetchStakeAvailability).mockResolvedValue(
+        Object.fromEntries(
+            Object.entries(rows).map(([netuid, [total, locked, available]]) => [
+                netuid,
+                {
+                    totalRao: String(total * ALPHA),
+                    lockedRao: String(locked * ALPHA),
+                    availableRao: String(available * ALPHA),
+                },
+            ]),
+        ),
+    );
+}
+
 beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(fetchStakePositions).mockResolvedValue(mockPositions);
-    vi.mocked(fetchLockForSubnet).mockResolvedValue(null);
+    chainSays({ 1: [150, 0, 150], 2: [200, 0, 200] });
     mockCtx.vault.requireUnlockedState.mockReturnValue({
         settings: { network: { rpcEndpoint: 'wss://test.com', name: 'test' } },
         accounts: [{ address: '5Test', label: 'Test', signer: { kind: 'software' } }],
@@ -128,8 +146,7 @@ describe('startUnstake pre-flight lock check', () => {
     });
 
     it('blocks unstake when amount exceeds available (total - locked)', async () => {
-        const lock: LockInfo = { lockedMassRao: '140000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+        chainSays({ 1: [150, 140, 10] });
         const { startUnstake } = await import('../staking');
 
         // Total on subnet 1: 150B rao, locked: 140B, available: 10B
@@ -143,9 +160,8 @@ describe('startUnstake pre-flight lock check', () => {
         ).rejects.toThrow('α is available for unstaking');
     });
 
-    it('clamps available stake to zero when lock exceeds fetched positions', async () => {
-        const lock: LockInfo = { lockedMassRao: '160000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+    it('lets nothing leave when the lock exceeds the stake', async () => {
+        chainSays({ 1: [150, 160, 0] });
         const { startUnstake } = await import('../staking');
 
         await expect(
@@ -160,8 +176,7 @@ describe('startUnstake pre-flight lock check', () => {
 
     it('sums positions across multiple hotkeys on the same subnet', async () => {
         // Subnet 1 has two hotkeys: 100B + 50B = 150B total
-        const lock: LockInfo = { lockedMassRao: '100000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+        chainSays({ 1: [150, 100, 50] });
         const { startUnstake } = await import('../staking');
 
         // Available = 150B - 100B = 50B, requesting 40B should pass
@@ -174,9 +189,8 @@ describe('startUnstake pre-flight lock check', () => {
         expect(result.operationId).toBe('op1');
     });
 
-    it('shows perpetual-specific error when lock is perpetual', async () => {
-        const lock: LockInfo = { lockedMassRao: '150000000000', conviction: '1', lastUpdate: 100, perpetual: true };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+    it('says that all of the stake is locked', async () => {
+        chainSays({ 1: [150, 150, 0] });
         const { startUnstake } = await import('../staking');
 
         await expect(
@@ -186,20 +200,90 @@ describe('startUnstake pre-flight lock check', () => {
                 netuid: 1,
                 amountRao: '1000000000',
             }),
-        ).rejects.toThrow('permanently locked');
+        ).rejects.toThrow('Only 0 α is available for unstaking. 150 α is locked.');
     });
 
-    it('does not error when lock is null', async () => {
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(null);
+    const alpha = (amount: number) => String(amount * ALPHA);
+    const sellFrom = async (hotkey: string, amount: number, more: { netuid?: number; unstakeAll?: boolean } = {}) => {
         const { startUnstake } = await import('../staking');
+        return startUnstake(mockCtx, { fromAddress: '5Test', hotkey, netuid: 1, amountRao: alpha(amount), ...more });
+    };
 
-        const result = await startUnstake(mockCtx, {
-            fromAddress: '5Test',
-            hotkey: VALID_HOTKEY,
-            netuid: 1,
-            amountRao: '10000000000',
-        });
-        expect(result.operationId).toBe('op1');
+    it('sells the alpha that stays free beside a long backed by locked alpha', async () => {
+        // 160 α are locked, 40 of which left the stake for the long: the coldkey lock alone would free nothing.
+        chainSays({ 1: [150, 120, 30] });
+        expect((await sellFrom(VALID_HOTKEY, 30)).operationId).toBe('op1');
+        await expect(sellFrom(VALID_HOTKEY, 31)).rejects.toThrow(
+            'Only 30 α is available for unstaking. 120 α is locked.',
+        );
+    });
+
+    it('says what holds the stake that no lock explains', async () => {
+        chainSays({ 1: [150, 40, 50] });
+        await expect(sellFrom(VALID_HOTKEY, 60)).rejects.toThrow(
+            'Only 50 α is available for unstaking. 40 α is locked. ' +
+                '60 α is held as miner collateral, or the subnet is closing.',
+        );
+        vi.mocked(fetchStakePositions).mockResolvedValue([
+            { netuid: 0, hotkey: VALID_HOTKEY, alphaAmount: 100, taoValue: 100, alphaAmountRao: '100000000000' },
+        ]);
+        chainSays({ 0: [100, 0, 50] });
+        await expect(sellFrom(VALID_HOTKEY, 60, { netuid: 0 })).rejects.toThrow(
+            'Only 50 τ is available for unstaking. 50 τ backs an open short.',
+        );
+    });
+
+    it('asks the node for the whole account, whether the sale is refused or not', async () => {
+        chainSays({ 1: [150, 140, 10], 2: [200, 0, 200] });
+        await sellFrom(VALID_HOTKEY, 10);
+        await expect(sellFrom(VALID_HOTKEY, 20)).rejects.toThrow('140 α is locked.');
+        expect(vi.mocked(fetchStakeAvailability).mock.calls).toEqual(
+            Array(2).fill(['wss://test.com', '5Test', { requireRuntime: true }]),
+        );
+    });
+
+    it('empties a validator when the others cover what is held back', async () => {
+        chainSays({ 1: [150, 100, 50] });
+        expect((await sellFrom(VALID_HOTKEY_2, 50, { unstakeAll: true })).operationId).toBe('op1');
+        await expect(sellFrom(VALID_HOTKEY, 100, { unstakeAll: true })).rejects.toThrow('Only 50 α is available');
+    });
+
+    it('measures a full sale by the stake the chain has now', async () => {
+        const batchEntries = mockPositions
+            .filter(({ netuid }) => netuid === 1)
+            .map(({ hotkey, alphaAmountRao }) => ({ hotkey, amountRao: alphaAmountRao }));
+        const { startUnstake } = await import('../staking');
+        const sellAll = () => startUnstake(mockCtx, { fromAddress: '5Test', netuid: 1, amountRao: '0', batchEntries });
+        const sellOnly = () => sellFrom(VALID_HOTKEY, 200, { netuid: 2, unstakeAll: true });
+
+        // Other people's trades round a stake by a rao.
+        chainSays({ 1: [149.999999999, 0, 149.999999999], 2: [199.999999999, 0, 199.999999999] });
+        expect((await sellAll()).operationId).toBe('op1');
+        expect((await sellOnly()).operationId).toBe('op1');
+        // Rewards have since covered a small lock, which the call would take with the rest.
+        chainSays({ 1: [151, 0.5, 150.5], 2: [201, 0.5, 200.5] });
+        await expect(sellAll()).rejects.toThrow('Only 150.5 α is available for unstaking. 0.5 α is locked.');
+        await expect(sellOnly()).rejects.toThrow('Only 200.5 α is available for unstaking. 0.5 α is locked.');
+    });
+
+    it('refuses an amount the stake no longer covers', async () => {
+        chainSays({ 1: [80, 0, 80], 2: [199.999999999, 0, 199.999999999] });
+        await expect(sellFrom(VALID_HOTKEY, 90)).rejects.toThrow('Only 80 α is available for unstaking.');
+        const { startSwapStake } = await import('../staking');
+        const swap = { fromAddress: '5Test', hotkey: VALID_HOTKEY, originNetuid: 2, destinationNetuid: 3 };
+        await expect(startSwapStake(mockCtx, { ...swap, amountRao: alpha(200) })).rejects.toThrow(
+            'Only 199.999999999 α is available for unstaking.',
+        );
+    });
+
+    it('sells nothing on a subnet where the chain knows of no stake', async () => {
+        chainSays({ 2: [200, 0, 200] });
+        await expect(sellFrom(VALID_HOTKEY, 10)).rejects.toThrow('Unable to verify stake availability. Try again.');
+    });
+
+    it('throws when the chain cannot say what may leave', async () => {
+        vi.mocked(fetchStakeAvailability).mockRejectedValue(new Error('RPC unavailable'));
+        await expect(sellFrom(VALID_HOTKEY, 10)).rejects.toThrow('Unable to verify stake availability. Try again.');
     });
 
     it('throws when positions cannot be fetched', async () => {
@@ -217,8 +301,7 @@ describe('startUnstake pre-flight lock check', () => {
     });
 
     it('handles batch unstake correctly', async () => {
-        const lock: LockInfo = { lockedMassRao: '100000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+        chainSays({ 1: [150, 100, 50] });
         const { startUnstake } = await import('../staking');
 
         // Total on subnet 1: 150B, locked: 100B, available: 50B
@@ -239,8 +322,7 @@ describe('startUnstake pre-flight lock check', () => {
 
 describe('startSwapStake pre-flight lock check', () => {
     it('blocks swap when amount exceeds available on source subnet', async () => {
-        const lock: LockInfo = { lockedMassRao: '190000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+        chainSays({ 2: [200, 190, 10] });
         const { startSwapStake } = await import('../staking');
 
         // Total on subnet 2: 200B, locked: 190B, available: 10B, requesting: 50B
@@ -256,8 +338,7 @@ describe('startSwapStake pre-flight lock check', () => {
     });
 
     it('allows swap when amount is within available', async () => {
-        const lock: LockInfo = { lockedMassRao: '100000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+        chainSays({ 2: [200, 100, 100] });
         const { startSwapStake } = await import('../staking');
 
         // Total on subnet 2: 200B, locked: 100B, available: 100B, requesting: 50B
@@ -323,6 +404,7 @@ describe('per-hotkey position cap', () => {
             ...mockPositions,
             { netuid: 2, hotkey: VALID_HOTKEY_2, alphaAmount: 100, taoValue: 100, alphaAmountRao: '100000000000' },
         ]);
+        chainSays({ 2: [300, 0, 300] });
         const { startSwapStake } = await import('../staking');
         await expect(
             startSwapStake(mockCtx, {
@@ -351,8 +433,7 @@ describe('per-hotkey position cap', () => {
     it('lock constraint takes precedence over position cap when lock is tighter', async () => {
         // Subnet 1: total=150B, lock=140B, available=10B. HotkeyA=100B.
         // Request 20B from HotkeyA. Lock constraint (10B available) fails first.
-        const lock: LockInfo = { lockedMassRao: '140000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+        chainSays({ 1: [150, 140, 10] });
         const { startUnstake } = await import('../staking');
         await expect(
             startUnstake(mockCtx, {
@@ -371,8 +452,7 @@ describe('error message unit label', () => {
             { netuid: 0, hotkey: VALID_HOTKEY, alphaAmount: 100, taoValue: 100, alphaAmountRao: '100000000000' },
         ];
         vi.mocked(fetchStakePositions).mockResolvedValue(rootPositions);
-        const lock: LockInfo = { lockedMassRao: '90000000000', conviction: '1', lastUpdate: 100, perpetual: false };
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(lock);
+        chainSays({ 0: [100, 90, 10] });
         const { startUnstake } = await import('../staking');
 
         // Total=100B, locked=90B, available=10B, requesting=20B

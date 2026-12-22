@@ -104,7 +104,7 @@ import {
 } from '../../shared/proxy-filter';
 import { getProxyFilterData } from '../proxy-filter';
 import { isVaultV7Enabled } from '../../shared/vault-settings';
-import { fetchLockForSubnet } from '../lock-state';
+import { fetchStakeAvailability } from '../lock-state';
 
 type ApprovalMap = Record<string, ApprovalRequestRecord>;
 
@@ -466,11 +466,13 @@ async function enrichLockWarning(record: ApprovalRequestRecord, rpcEndpoint: str
     if (netuid === undefined || !signingAddress) return true;
 
     try {
-        const lock = await fetchLockForSubnet(rpcEndpoint, signingAddress, netuid);
-        if (lock && BigInt(lock.lockedMassRao) > 0n) {
-            record.lockWarning = lock.perpetual
-                ? 'Stake on this subnet is permanently locked and cannot be unstaked.'
-                : 'Part of the stake on this subnet is locked. The unstake may fail if the amount exceeds the unlocked balance.';
+        const availability = await fetchStakeAvailability(rpcEndpoint, signingAddress, { requireRuntime: true });
+        const { lockedRao = '0', availableRao = '0' } = availability[netuid] ?? {};
+        if (BigInt(lockedRao) > 0n) {
+            record.lockWarning =
+                BigInt(availableRao) === 0n
+                    ? 'None of the stake on this subnet can be unstaked now: it is locked.'
+                    : 'Part of the stake on this subnet is locked. The unstake may fail if the amount exceeds the unlocked balance.';
         }
         return true;
     } catch (err) {

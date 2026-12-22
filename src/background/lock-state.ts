@@ -17,6 +17,7 @@ import { getChainHandle } from './chain';
 import { STORAGE_RATE_LIMIT_DETAIL } from './chain/errors';
 import { fetchStakePositions } from './balance';
 import { mapWithConcurrency } from './concurrency';
+import { accountAddressesEqual } from '../shared/identity';
 import { debug, errDetail } from '../shared/logger';
 import type { LockInfo, SubnetStakeAvailability } from '../shared/types';
 
@@ -59,8 +60,8 @@ async function withRateLimitRetry<T>(fn: () => Promise<T>, tag: string): Promise
 }
 
 /**
- * Fetches the lock state for a single (coldkey, netuid) pair.
- * Used by the staking approval flow and fetchLocksForPositions.
+ * Fetches the lock state for a single (coldkey, netuid) pair, its `lockedMassRao` counting the alpha a long holds off
+ * the stake. What may leave a subnet is `fetchStakeAvailability`'s to say.
  * Encoding/decoding via ChainHandle.runtimeCall (PAPI DynamicBuilder).
  */
 export async function fetchLockForSubnet(
@@ -145,7 +146,7 @@ export async function fetchStakeAvailability(
 
         if (!raw || raw.length === 0) return {};
 
-        const entry = raw.find(([addr]) => addr === coldkey);
+        const entry = raw.find(([addr]) => accountAddressesEqual(addr, coldkey));
         if (!entry) return {};
 
         const result: Record<number, SubnetStakeAvailability> = {};

@@ -11,7 +11,7 @@ import {
 } from '../staking';
 import { getProxyFilterData } from '../../proxy-filter';
 import { fetchStakePositions, invalidateStakePositions } from '../../balance';
-import { fetchLockForSubnet, fetchStakeAvailability } from '../../lock-state';
+import { fetchStakeAvailability } from '../../lock-state';
 import {
     prepareEncryptedFeeQuote,
     signAndSendExtrinsic,
@@ -173,9 +173,9 @@ vi.mock('../../balance', () => ({
 }));
 
 vi.mock('../../lock-state', () => ({
-    fetchLockForSubnet: vi.fn().mockResolvedValue(null),
     fetchStakeAvailability: vi.fn().mockResolvedValue({
         1: { totalRao: '1000000000000', lockedRao: '0', availableRao: '1000000000000' },
+        2: { totalRao: '1000000000000', lockedRao: '0', availableRao: '1000000000000' },
     }),
 }));
 
@@ -766,13 +766,6 @@ describe('startTransferStake', () => {
     });
 
     it('allows same-subnet transfer of locked alpha because the lock follows the stake', async () => {
-        vi.mocked(fetchLockForSubnet).mockResolvedValueOnce({
-            lockedMassRao: '900000000000',
-            conviction: '0',
-            lastUpdate: 1,
-            perpetual: false,
-        });
-
         const result = await startTransferStake(mockCtx, {
             fromAddress: '5Test',
             destinationColdkey: VALID_DESTINATION_COLDKEY,
@@ -784,6 +777,7 @@ describe('startTransferStake', () => {
         });
 
         expect(result.operationId).toBe('op-123');
+        expect(fetchStakeAvailability).not.toHaveBeenCalled();
     });
 
     it('uses coldkey-wide runtime availability for cross-subnet transfer', async () => {
@@ -953,7 +947,6 @@ describe('Transfer Stake execution errors', () => {
             relayResult: { success: true, submissionId: 'relay-submission', blockHash: '0xrelayblock' },
         });
         vi.mocked(verifyInnerTransaction).mockReset().mockResolvedValue({ found: true, success: true });
-        vi.mocked(fetchLockForSubnet).mockResolvedValue(null);
     });
 
     describe.each(routes)('$name', (route) => {
