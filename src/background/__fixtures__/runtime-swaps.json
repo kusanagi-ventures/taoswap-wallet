@@ -1,0 +1,385 @@
+{
+    "source": "SwapRuntimeApi sim_swap_tao_for_alpha and sim_swap_alpha_for_tao, on Finney for SN16, 64, 78, 104, 142 and on the testnet for the others",
+    "blocks": {
+        "finney": {
+            "specVersion": 601,
+            "block": 9779087,
+            "blockHash": "0xa678d332e6c4682f945df72ce0e881b13e789618ddc3a130c4332825f788df1b"
+        },
+        "testnet": {
+            "specVersion": 601,
+            "block": 8717439,
+            "blockHash": "0xd506ff364c452edaba863c37aa5e1236dfbe159e1f3cc52bc9d49f9070f7fc1b"
+        }
+    },
+    "pools": {
+        "16": {
+            "taoRao": "85136379443",
+            "alphaRao": "147564671700040",
+            "quote": "499999630151686148",
+            "feeRate": 33
+        },
+        "64": {
+            "taoRao": "179285217802693",
+            "alphaRao": "3246807295605428",
+            "quote": "499999994196435876",
+            "feeRate": 33
+        },
+        "78": {
+            "taoRao": "74735901074",
+            "alphaRao": "30670979915888",
+            "quote": "499999921869545918",
+            "feeRate": 33
+        },
+        "104": {
+            "taoRao": "5836638908672",
+            "alphaRao": "1482732412193674",
+            "quote": "499999990646864634",
+            "feeRate": 33
+        },
+        "142": {
+            "taoRao": "186089557517",
+            "alphaRao": "46323527216782",
+            "quote": "500000000000000000",
+            "feeRate": 33
+        },
+        "307": {
+            "taoRao": "2778669155999",
+            "alphaRao": "69379975",
+            "quote": "502059890915410199",
+            "feeRate": 33
+        },
+        "353": {
+            "taoRao": "4070313569972",
+            "alphaRao": "114709472",
+            "quote": "502266261836537348",
+            "feeRate": 33
+        }
+    },
+    "swaps": [
+        {
+            "netuid": 16,
+            "direction": "tao_to_alpha",
+            "amountRao": "20000000",
+            "outputRao": "34639840989"
+        },
+        {
+            "netuid": 16,
+            "direction": "tao_to_alpha",
+            "amountRao": "5432100000",
+            "outputRao": "8846405174058"
+        },
+        {
+            "netuid": 16,
+            "direction": "tao_to_alpha",
+            "amountRao": "12162339920",
+            "outputRao": "18437430751830"
+        },
+        {
+            "netuid": 16,
+            "direction": "tao_to_alpha",
+            "amountRao": "255409138329",
+            "outputRao": "110659490496608"
+        },
+        {
+            "netuid": 16,
+            "direction": "alpha_to_tao",
+            "amountRao": "20000000",
+            "outputRao": "11533"
+        },
+        {
+            "netuid": 16,
+            "direction": "alpha_to_tao",
+            "amountRao": "5432100000",
+            "outputRao": "3132322"
+        },
+        {
+            "netuid": 16,
+            "direction": "alpha_to_tao",
+            "amountRao": "21080667385720",
+            "outputRao": "10637372913"
+        },
+        {
+            "netuid": 16,
+            "direction": "alpha_to_tao",
+            "amountRao": "442694015100120",
+            "outputRao": "63844287032"
+        },
+        {
+            "netuid": 64,
+            "direction": "tao_to_alpha",
+            "amountRao": "20000000",
+            "outputRao": "362012231"
+        },
+        {
+            "netuid": 64,
+            "direction": "tao_to_alpha",
+            "amountRao": "5432100000",
+            "outputRao": "98321360983"
+        },
+        {
+            "netuid": 64,
+            "direction": "tao_to_alpha",
+            "amountRao": "25612173971813",
+            "outputRao": "405672072251928"
+        },
+        {
+            "netuid": 64,
+            "direction": "tao_to_alpha",
+            "amountRao": "537855653408079",
+            "outputRao": "2434798781810784"
+        },
+        {
+            "netuid": 64,
+            "direction": "alpha_to_tao",
+            "amountRao": "20000000",
+            "outputRao": "1103822"
+        },
+        {
+            "netuid": 64,
+            "direction": "alpha_to_tao",
+            "amountRao": "5432100000",
+            "outputRao": "299803202"
+        },
+        {
+            "netuid": 64,
+            "direction": "alpha_to_tao",
+            "amountRao": "463829613657918",
+            "outputRao": "22400777861086"
+        },
+        {
+            "netuid": 64,
+            "direction": "alpha_to_tao",
+            "amountRao": "9740421886816284",
+            "outputRao": "134446981150093"
+        },
+        {
+            "netuid": 78,
+            "direction": "tao_to_alpha",
+            "amountRao": "20000000",
+            "outputRao": "8201501470"
+        },
+        {
+            "netuid": 78,
+            "direction": "tao_to_alpha",
+            "amountRao": "5432100000",
+            "outputRao": "2077257316153"
+        },
+        {
+            "netuid": 78,
+            "direction": "tao_to_alpha",
+            "amountRao": "10676557296",
+            "outputRao": "3832182043064"
+        },
+        {
+            "netuid": 78,
+            "direction": "tao_to_alpha",
+            "amountRao": "224207703222",
+            "outputRao": "23000334713858"
+        },
+        {
+            "netuid": 78,
+            "direction": "alpha_to_tao",
+            "amountRao": "20000000",
+            "outputRao": "48709"
+        },
+        {
+            "netuid": 78,
+            "direction": "alpha_to_tao",
+            "amountRao": "5432100000",
+            "outputRao": "13227382"
+        },
+        {
+            "netuid": 78,
+            "direction": "alpha_to_tao",
+            "amountRao": "4381568559412",
+            "outputRao": "9337873983"
+        },
+        {
+            "netuid": 78,
+            "direction": "alpha_to_tao",
+            "amountRao": "92012939747664",
+            "outputRao": "56044875030"
+        },
+        {
+            "netuid": 104,
+            "direction": "tao_to_alpha",
+            "amountRao": "20000000",
+            "outputRao": "5078199109"
+        },
+        {
+            "netuid": 104,
+            "direction": "tao_to_alpha",
+            "amountRao": "5432100000",
+            "outputRao": "1377987094545"
+        },
+        {
+            "netuid": 104,
+            "direction": "tao_to_alpha",
+            "amountRao": "833805558381",
+            "outputRao": "185259877628200"
+        },
+        {
+            "netuid": 104,
+            "direction": "tao_to_alpha",
+            "amountRao": "17509916726016",
+            "outputRao": "1111909244553931"
+        },
+        {
+            "netuid": 104,
+            "direction": "alpha_to_tao",
+            "amountRao": "20000000",
+            "outputRao": "78688"
+        },
+        {
+            "netuid": 104,
+            "direction": "alpha_to_tao",
+            "amountRao": "5432100000",
+            "outputRao": "21372114"
+        },
+        {
+            "netuid": 104,
+            "direction": "alpha_to_tao",
+            "amountRao": "211818916027667",
+            "outputRao": "729258412858"
+        },
+        {
+            "netuid": 104,
+            "direction": "alpha_to_tao",
+            "amountRao": "4448197236581022",
+            "outputRao": "4376927981577"
+        },
+        {
+            "netuid": 142,
+            "direction": "tao_to_alpha",
+            "amountRao": "20000000",
+            "outputRao": "4975586041"
+        },
+        {
+            "netuid": 142,
+            "direction": "tao_to_alpha",
+            "amountRao": "5432100000",
+            "outputRao": "1313224404114"
+        },
+        {
+            "netuid": 142,
+            "direction": "tao_to_alpha",
+            "amountRao": "26584222502",
+            "outputRao": "5787889448638"
+        },
+        {
+            "netuid": 142,
+            "direction": "tao_to_alpha",
+            "amountRao": "558268672551",
+            "outputRao": "34738270115224"
+        },
+        {
+            "netuid": 142,
+            "direction": "alpha_to_tao",
+            "amountRao": "20000000",
+            "outputRao": "80302"
+        },
+        {
+            "netuid": 142,
+            "direction": "alpha_to_tao",
+            "amountRao": "5432100000",
+            "outputRao": "21808133"
+        },
+        {
+            "netuid": 142,
+            "direction": "alpha_to_tao",
+            "amountRao": "6617646745254",
+            "outputRao": "23250945063"
+        },
+        {
+            "netuid": 142,
+            "direction": "alpha_to_tao",
+            "amountRao": "138970581650346",
+            "outputRao": "139549591817"
+        },
+        {
+            "netuid": 16,
+            "direction": "tao_to_alpha",
+            "amountRao": "0",
+            "outputRao": "0"
+        },
+        {
+            "netuid": 16,
+            "direction": "tao_to_alpha",
+            "amountRao": "85221515822443",
+            "outputRao": "0"
+        },
+        {
+            "netuid": 353,
+            "direction": "tao_to_alpha",
+            "amountRao": "4070313569",
+            "outputRao": "115579"
+        },
+        {
+            "netuid": 353,
+            "direction": "tao_to_alpha",
+            "amountRao": "581473367138",
+            "outputRao": "14454290"
+        },
+        {
+            "netuid": 353,
+            "direction": "tao_to_alpha",
+            "amountRao": "4070313569972",
+            "outputRao": "57701136"
+        },
+        {
+            "netuid": 353,
+            "direction": "alpha_to_tao",
+            "amountRao": "114709",
+            "outputRao": "4027554187"
+        },
+        {
+            "netuid": 353,
+            "direction": "alpha_to_tao",
+            "amountRao": "16387067",
+            "outputRao": "504272521851"
+        },
+        {
+            "netuid": 353,
+            "direction": "alpha_to_tao",
+            "amountRao": "114709472",
+            "outputRao": "2021875775467"
+        },
+        {
+            "netuid": 307,
+            "direction": "tao_to_alpha",
+            "amountRao": "2778669155",
+            "outputRao": "69848"
+        },
+        {
+            "netuid": 307,
+            "direction": "tao_to_alpha",
+            "amountRao": "396952736571",
+            "outputRao": "8735680"
+        },
+        {
+            "netuid": 307,
+            "direction": "tao_to_alpha",
+            "amountRao": "2778669155999",
+            "outputRao": "34879602"
+        },
+        {
+            "netuid": 307,
+            "direction": "alpha_to_tao",
+            "amountRao": "69379",
+            "outputRao": "2751739750"
+        },
+        {
+            "netuid": 307,
+            "direction": "alpha_to_tao",
+            "amountRao": "9911425",
+            "outputRao": "344516176086"
+        },
+        {
+            "netuid": 307,
+            "direction": "alpha_to_tao",
+            "amountRao": "69379975",
+            "outputRao": "1381060815040"
+        }
+    ]
+}

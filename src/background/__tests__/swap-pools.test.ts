@@ -4,20 +4,24 @@ import { gunzipSync } from 'node:zlib';
 import { toHex } from '@polkadot-api/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SimulateSwapPayload } from '../../shared/messages';
-import recorded from '../__fixtures__/finney-swaps.json';
+import recorded from '../__fixtures__/runtime-swaps.json';
 import { parseMetadataHex } from '../chain/metadata';
 
 const RPC = 'wss://node';
 
 const mocks = vi.hoisted(() => ({
-    chain: { request: vi.fn(), batchGetStorage: vi.fn(), getStorage: vi.fn() },
-    subnets: vi.fn(),
+    chain: {
+        request: vi.fn(),
+        runtimeCall: vi.fn(),
+        batchGetStorage: vi.fn(),
+        buildStorageKey: vi.fn(),
+        getStorage: vi.fn(),
+    },
 }));
 vi.mock('../chain', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../chain')>()),
     getChainHandle: vi.fn(async () => mocks.chain),
 }));
-vi.mock('../subnet-metadata', () => ({ getSubnetMetadataAll: mocks.subnets }));
 
 import type { ControllerContext } from '../controller/context';
 import { checkSubtokenEnabled, simulateSwap } from '../controller/staking';
@@ -59,13 +63,16 @@ beforeEach(() => {
         FeeRate: (netuid) => (netuid === '104' ? pools[netuid].feeRate : undefined),
         SubtokenEnabled: (netuid) => netuid !== '142',
     };
-    mocks.subnets.mockResolvedValue([
-        { netuid: 0 },
-        ...Object.keys(pools).map((netuid) => ({ netuid: Number(netuid) })),
-    ]);
     mocks.chain.request.mockImplementation(async (...args: unknown[]) => {
         asked.push(args);
         return head;
+    });
+    mocks.chain.runtimeCall.mockImplementation(async (...args: [string, string, unknown[], string?]) => {
+        asked.push(args);
+        const [api, method] = args;
+        const codec = builder.buildRuntimeCall(api, method);
+        const prices = [0, ...Object.keys(pools)].map((netuid) => ({ netuid: Number(netuid), price: 1n }));
+        return codec.value.dec(codec.value.enc(prices));
     });
     mocks.chain.batchGetStorage.mockImplementation(async (...args: [string, string, number[][], string?]) => {
         asked.push(args);
@@ -80,6 +87,7 @@ beforeEach(() => {
         asked.push(args);
         return 33;
     });
+    mocks.chain.buildStorageKey.mockReturnValue('0x');
 });
 
 const quote = async (swap: Omit<SimulateSwapPayload, 'direction'> & { direction: string }) => {
@@ -106,6 +114,7 @@ describe('a quote', () => {
         const at = (entry: string, keys: string) => expect.stringContaining(`"${entry}",${keys},"the head"`);
         expect(buy).toEqual([
             '["chain_getBlockHash",[]]',
+            at('current_alpha_price_all', '[]'),
             at('SubnetTAO', every),
             at('SubnetAlphaIn', every),
             at('SwapBalancer', every),
@@ -115,19 +124,25 @@ describe('a quote', () => {
         ]);
     });
 
-    it('reads the pools once per block, and again after a failed read', async () => {
+    it('reads the pools once per block, however many ask', async () => {
         const buy = { netuid: 64, direction: 'tao_to_alpha', amountRao: '5432100000' };
-        mocks.chain.batchGetStorage.mockRejectedValueOnce(new Error('no answer'));
-        await expect(quote(buy)).rejects.toThrow('no answer');
-        asked = [];
-        const first = await quote(buy);
-        const reads = asked.length;
+        const reads = (await askedFor(() => quote(buy))).length;
         expect(reads).toBeGreaterThan(1);
+        expect(await askedFor(() => Promise.all([quote(buy), quote(buy)]))).toHaveLength(reads + 1);
         asked = [];
-        expect(await quote(buy)).toBe(first);
+        await quote(buy);
         expect(asked).toEqual([['chain_getBlockHash', []]]);
-        expect(await askedFor(() => quote(buy))).toHaveLength(reads);
     });
+
+    it.each(['runtimeCall', 'batchGetStorage', 'getStorage'] as const)(
+        'fails when %s does, and reads the pools again',
+        async (read) => {
+            const buy = { netuid: 64, direction: 'tao_to_alpha', amountRao: '5432100000' };
+            mocks.chain[read].mockRejectedValueOnce(new Error('no answer'));
+            await expect(quote(buy)).rejects.toThrow('no answer');
+            expect(await quote(buy)).toBeGreaterThan(0n);
+        },
+    );
 
     it('charges the fee of the subnet, else the default of the chain, else the one it had before 601', async () => {
         const buy = (netuid: number) => ({ netuid, direction: 'tao_to_alpha', amountRao: '65535000000' });
@@ -140,7 +155,10 @@ describe('a quote', () => {
         mocks.chain.getStorage.mockResolvedValue(655);
         expect([await quote(buy(104)), await quote(buy(64))]).toEqual([paid(104, 33), paid(64, 655)]);
         nextBlock();
-        mocks.chain.getStorage.mockRejectedValue(new Error('no such entry'));
+        // The recorded metadata is of runtime 600, which has no such entry.
+        mocks.chain.buildStorageKey.mockImplementation((pallet: string, entry: string) =>
+            builder.buildStorage(pallet, entry).keys.enc(),
+        );
         expect(await quote(buy(64))).toBe(paid(64, 33));
     });
 
@@ -151,6 +169,13 @@ describe('a quote', () => {
         expect(swapOutput(buy, 100_000_000_000n, 'tao_to_alpha')).toBe(133_974_596_215n);
         const sale = { ...pool, taoRao: 1_000_000_000_000n, alphaRao: 300_000_000_000n };
         expect(swapOutput(sale, 100_000_000_000n, 'alpha_to_tao')).toBe(437_500_000_000n);
+    });
+
+    it('is nothing from a side under the minimum the runtime swaps, nor for nothing', () => {
+        const pool = { taoRao: 1_000_000n, alphaRao: 10_000_000_000n, taoWeight: 0.5, feeRate: 33, open: true };
+        expect(swapOutput(pool, 1_000_000_000n, 'alpha_to_tao')).toBeGreaterThan(0n);
+        expect(swapOutput({ ...pool, taoRao: 999_999n }, 1_000_000_000n, 'alpha_to_tao')).toBe(0n);
+        expect(swapOutput({ ...pool, taoRao: 0n }, 0n, 'tao_to_alpha')).toBe(0n);
     });
 
     it('fails for a subnet the wallet does not know', async () => {
@@ -168,7 +193,6 @@ describe('checkSubtokenEnabled', () => {
 
     it('is closed when it cannot be read', async () => {
         mocks.chain.batchGetStorage.mockRejectedValue(new Error('no answer'));
-        mocks.chain.getStorage.mockRejectedValue(new Error('no answer'));
         expect(await checkSubtokenEnabled(ctx, { netuid: 64 })).toEqual({ enabled: false });
     });
 });

@@ -88,7 +88,7 @@ Permission mutations use a restrictive pending state before the encrypted-vault 
 
 `src/background/swap-pools.ts` computes what a stake, a sale or a swap returns, with the maths of the runtime's `sim_swap`. The node that would simulate it is the one MEV Shield hides an order from, so it is only asked for the pool of every subnet, at the head block and once per block. Whether trading is open on a subnet comes from the same read.
 
-`src/background/__fixtures__/finney-swaps.json` records what the runtime itself answered at one block; the tests hold the wallet to it, within one rao.
+`src/background/__fixtures__/runtime-swaps.json` records what the runtime itself answered, on Finney and on the testnet; the tests hold the wallet to it, within one rao.
 
 ## Alarms
 
