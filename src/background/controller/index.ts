@@ -464,9 +464,7 @@ export class WalletController {
                 });
             }
             await loadSelectedFiatCurrency();
-            await fetchTaoPrice().catch((err) => {
-                debug('[controller]', 'taoPrice warm-up failed', errDetail(err));
-            });
+            this.refreshTaoPrice();
             if (this.vault.unlockedState) {
                 void this.runChainSync().catch((err) => {
                     debug('[controller]', 'init chain sync failed', errDetail(err));
@@ -804,6 +802,18 @@ export class WalletController {
 
     broadcastState(): void {
         this.broadcaster.broadcast(() => this.getPopupState());
+    }
+
+    /** Never awaited: neither the popup nor a balance may wait for a price site that does not answer. */
+    refreshTaoPrice(): void {
+        const known = getCachedTaoPrice();
+        void fetchTaoPrice()
+            .then((price) => {
+                if (price !== known) this.broadcastState();
+            })
+            .catch((err) => {
+                debug('[controller]', 'TAO price refresh failed', errDetail(err));
+            });
     }
 
     /**
@@ -1322,23 +1332,22 @@ export class WalletController {
 
         const rpcEndpoint = vault.settings.network.rpcEndpoint;
 
-        const [balanceResult, stakeResult, lendingResult, priceResult] = await Promise.allSettled([
+        this.refreshTaoPrice();
+        const [balanceResult, stakeResult, lendingResult] = await Promise.allSettled([
             fetchBalance(address, rpcEndpoint),
             fetchStakedTao(address, rpcEndpoint),
             fetchLendingPositions([address], rpcEndpoint),
-            fetchTaoPrice(),
         ]);
 
         const unstakedTao = balanceResult.status === 'fulfilled' ? balanceResult.value : null;
         const stakedTao = stakeResult.status === 'fulfilled' ? stakeResult.value : null;
-        const taoPrice = priceResult.status === 'fulfilled' ? priceResult.value : null;
 
         return {
             address,
             unstakedTao,
             stakedTao,
             lending: lendingResult.status === 'fulfilled' ? lendingResult.value[address] : null,
-            taoPriceInFiat: taoPrice,
+            taoPriceInFiat: getCachedTaoPrice(),
             fiatCurrency: getSelectedFiatCurrency(),
             source: unstakedTao !== null || stakedTao !== null ? 'rpc' : null,
             fetchedAt: Date.now(),
@@ -1374,17 +1383,16 @@ export class WalletController {
             };
         }
 
-        const [balancesResult, stakedResult, lendingResult, priceResult] = await Promise.allSettled([
+        this.refreshTaoPrice();
+        const [balancesResult, stakedResult, lendingResult] = await Promise.allSettled([
             fetchBalances(addresses, rpcEndpoint),
             fetchStakedTaoBatch(addresses, rpcEndpoint),
             fetchLendingPositions(addresses, rpcEndpoint),
-            fetchTaoPrice(),
         ]);
 
         const balances = balancesResult.status === 'fulfilled' ? balancesResult.value : {};
         const staked = stakedResult.status === 'fulfilled' ? stakedResult.value : {};
         const lending = lendingResult.status === 'fulfilled' ? lendingResult.value : {};
-        const taoPrice = priceResult.status === 'fulfilled' ? priceResult.value : null;
 
         const accounts: PortfolioAccountEntry[] = addresses.map((addr) => ({
             address: addr,
@@ -1395,7 +1403,7 @@ export class WalletController {
 
         return {
             accounts,
-            taoPriceInFiat: taoPrice,
+            taoPriceInFiat: getCachedTaoPrice(),
             fiatCurrency: getSelectedFiatCurrency(),
             fetchedAt: Date.now(),
             ...(balancesResult.status === 'rejected' && stakedResult.status === 'rejected'
@@ -1411,18 +1419,16 @@ export class WalletController {
         assertColdkey(address);
         const rpcEndpoint = vault.settings.network.rpcEndpoint;
 
-        const [positionsResult, priceResult] = await Promise.allSettled([
-            fetchStakePositions(address, rpcEndpoint),
-            fetchTaoPrice(),
-        ]);
-
-        const positions = positionsResult.status === 'fulfilled' ? positionsResult.value : null;
-        const taoPrice = priceResult.status === 'fulfilled' ? priceResult.value : null;
+        this.refreshTaoPrice();
+        const positions = await fetchStakePositions(address, rpcEndpoint).catch((err) => {
+            debug('[controller]', 'stake positions failed', errDetail(err));
+            return null;
+        });
 
         return {
             address,
             positions: positions ?? [],
-            taoPriceInFiat: taoPrice,
+            taoPriceInFiat: getCachedTaoPrice(),
             fiatCurrency: getSelectedFiatCurrency(),
             fetchedAt: Date.now(),
             ...(positions === null ? { error: 'Failed to load stake positions.' } : {}),
@@ -2337,9 +2343,7 @@ export class WalletController {
         this.requireInitialized();
         const currency = (payload?.currency ?? DEFAULT_FIAT_CURRENCY).toLowerCase();
         await setSelectedFiatCurrency(currency);
-        fetchTaoPrice().catch((err) => {
-            debug('[controller]', 'fetchTaoPrice after currency change failed', errDetail(err));
-        });
+        this.refreshTaoPrice();
         return this.getPopupState();
     }
 

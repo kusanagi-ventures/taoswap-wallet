@@ -280,6 +280,11 @@ export const totalBalance = computed<number | null>(() => {
     return unstaked + staked + lendingInTotal(p.lending, p.stakedTao);
 });
 
+/** The price comes on its own: balances read before it take the one the state brings next. */
+export const taoPriceInFiat = computed<number | null>(
+    () => portfolio.value?.taoPriceInFiat ?? walletState.value.taoPriceInFiat,
+);
+
 export function updateState(state: PopupState): void {
     walletState.value = state;
 }

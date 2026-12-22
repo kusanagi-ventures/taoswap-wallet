@@ -82,7 +82,7 @@ Permission mutations use a restrictive pending state before the encrypted-vault 
 
 - `fetchBalances` - free, reserved, and staked balances per account via Substrate RPC
 - `fetchStakedTaoBatch` - staked TAO across subnets
-- `fetchTaoPrice` - spot TAO price via the CoinGecko HTTP API allowed in the manifest CSP
+- `fetchTaoPrice` - spot TAO price via the CoinGecko HTTP API allowed in the manifest CSP. Nothing waits for it: the popup and the balances open without it, and `refreshTaoPrice` sends the state again once it comes
 
 ## Swap quotes
 

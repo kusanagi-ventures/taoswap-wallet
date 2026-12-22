@@ -217,6 +217,7 @@ export function Stakes() {
     // Null until the backend has read the constant, and null means no dust rule: an unknown
     // minimum must never hide holdings.
     const minStakeRao = walletState.value.minStakeRao ?? null;
+    const taoPriceInFiat = result && (result.taoPriceInFiat ?? walletState.value.taoPriceInFiat);
     const entryIsDust = useCallback((entry: StakePositionEntry) => isDustPosition(entry, minStakeRao), [minStakeRao]);
     const hideEntry = useCallback(
         (entry: StakePositionEntry) => skipDust && entryIsDust(entry),
@@ -433,7 +434,7 @@ export function Stakes() {
                                     position={agg}
                                     balancesVisible={balancesVisible}
                                     mode={mode}
-                                    taoPriceInFiat={result!.taoPriceInFiat}
+                                    taoPriceInFiat={taoPriceInFiat}
                                     fiatCurrency={result!.fiatCurrency}
                                     onClick={() => setSelectedPosition(agg)}
                                 />
@@ -448,14 +449,10 @@ export function Stakes() {
                                         : maskedValue(balancesVisible, grandTotalTao, null, false, 'tao', '', true)}
                                 </span>
                             </div>
-                            {result!.taoPriceInFiat && balancesVisible && grandTotalTao !== null && (
+                            {taoPriceInFiat && balancesVisible && grandTotalTao !== null && (
                                 <div class="u-text-right">
                                     <span class="u-text-xs u-color-3 u-role-address">
-                                        {formatFiatWithSymbol(
-                                            grandTotalTao,
-                                            result!.taoPriceInFiat,
-                                            result!.fiatCurrency,
-                                        )}
+                                        {formatFiatWithSymbol(grandTotalTao, taoPriceInFiat, result!.fiatCurrency)}
                                     </span>
                                 </div>
                             )}
@@ -548,7 +545,7 @@ export function Stakes() {
                         visibleEntries={selectedEntries}
                         balancesVisible={balancesVisible}
                         mode={mode}
-                        taoPriceInFiat={result?.taoPriceInFiat ?? null}
+                        taoPriceInFiat={taoPriceInFiat}
                         fiatCurrency={result?.fiatCurrency ?? ''}
                         names={validatorNames}
                     />

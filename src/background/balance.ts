@@ -78,10 +78,22 @@ interface TaoPriceJsonBody {
     bittensor?: Record<string, number>;
 }
 
-/** Fiat price per TAO from CoinGecko in selected currency (cached in memory + session). */
-export async function fetchTaoPrice(): Promise<number | null> {
-    const currency = selectedFiatCurrency;
+const priceReads = new Map<string, Promise<number | null>>();
 
+/**
+ * Fiat price per TAO from CoinGecko in selected currency (cached in memory + session), read once for the callers of a same
+ * moment. It takes up to 8 s when the site is silent: what the user waits for calls `WalletController.refreshTaoPrice`.
+ */
+export function fetchTaoPrice(): Promise<number | null> {
+    const currency = selectedFiatCurrency;
+    const pending = priceReads.get(currency);
+    if (pending) return pending;
+    const read = readTaoPrice(currency).finally(() => priceReads.delete(currency));
+    priceReads.set(currency, read);
+    return read;
+}
+
+async function readTaoPrice(currency: string): Promise<number | null> {
     if (
         cachedTaoPrice &&
         cachedTaoPrice.currency === currency &&

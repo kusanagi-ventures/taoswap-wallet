@@ -8,7 +8,7 @@ import { SubnetIcon } from '../../components/SubnetIcon';
 import { ListRow } from '../../components/SurfaceButton';
 import { sendMessage } from '../../lib/api';
 import { maskedValue } from '../../lib/balance-display';
-import { displayCurrency, portfolio, showBalances, walletState } from '../../lib/store';
+import { displayCurrency, portfolio, showBalances, taoPriceInFiat, walletState } from '../../lib/store';
 
 const NO_SUBNETS: ReadonlyMap<number, SubnetMeta> = new Map();
 
@@ -59,7 +59,7 @@ export function LendingPositionsSheet({
                                         : maskedValue(
                                               showBalances.value,
                                               taoValue,
-                                              portfolio.value?.taoPriceInFiat ?? null,
+                                              taoPriceInFiat.value,
                                               false,
                                               displayCurrency.value,
                                               portfolio.value?.fiatCurrency ?? walletState.value.fiatCurrency,

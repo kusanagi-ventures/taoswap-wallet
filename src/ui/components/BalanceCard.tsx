@@ -6,6 +6,7 @@ import {
     portfolioLoading,
     totalBalance,
     displayCurrency,
+    taoPriceInFiat,
     toggleDisplayCurrency,
     walletState,
 } from '../lib/store';
@@ -24,7 +25,7 @@ export function BalanceCard({ address, showBalances }: BalanceCardProps) {
     const loading = portfolioLoading.value;
     const total = totalBalance.value;
     const mode = displayCurrency.value;
-    const price = p?.taoPriceInFiat ?? null;
+    const price = taoPriceInFiat.value;
     const fiatCurrency = p?.fiatCurrency ?? walletState.value.fiatCurrency;
     const suffix = mode === 'tao' ? 'TAO' : fiatCurrency.toUpperCase();
     const rateTooltip =

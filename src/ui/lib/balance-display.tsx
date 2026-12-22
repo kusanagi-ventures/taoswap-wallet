@@ -18,6 +18,8 @@ export function maskedValue(
     if (!show) return '••••';
     if (loading) return <BalanceSpinner />;
     if (mode === 'fiat') {
+        // Without a price the value is unknown, not zero.
+        if (taoValue && price == null) return '—';
         if (withSymbol) {
             return formatFiatWithSymbol(taoValue, price, fiatCurrency) ?? formatFiatWithSymbolZero(fiatCurrency);
         }

@@ -141,7 +141,6 @@ import { normalizeOrigin } from '../shared/utils';
 import { catchDebug, debug, errDetail, isVerbose } from '../shared/logger';
 import { getLedgerErrorCode, getLedgerErrorOpId, isLedgerRetryableCode } from '../shared/ledger-errors';
 import { WalletController } from './controller';
-import { fetchTaoPrice } from './balance';
 import * as discoverOps from './controller/discover';
 import { getSubnetDetail } from './subnet-detail';
 import { isSubnetPricePeriod } from '../shared/subnet-discover';
@@ -440,10 +439,7 @@ const POPUP_ROUTES: Partial<Record<PopupAction, PopupRouteHandler>> = {
     get_state: async () => {
         if (Date.now() - lastPriceFetchAt > 50_000) {
             lastPriceFetchAt = Date.now();
-            await fetchTaoPrice().catch((err) => {
-                debug('[bg]', 'warm-up tao price fetch failed', errDetail(err));
-                return null;
-            });
+            controller.refreshTaoPrice();
         }
         await controller.ensureProxyFilterData().catch((err) => {
             debug('[bg]', 'warm-up proxy filter failed', errDetail(err));

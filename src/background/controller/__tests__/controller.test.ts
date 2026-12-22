@@ -35,6 +35,7 @@ import {
 } from '../../../platform/storage';
 import { closeApprovalWindow, focusApprovalWindow, openApprovalWindow } from '../../../platform/windows';
 import { closeConnection, wsRpcCall } from '../../rpc';
+import { fetchTaoPrice } from '../../balance';
 import * as settingsOps from '../settings';
 import * as walletOps from '../wallet';
 import { LEDGER_ERROR } from '../../../shared/ledger-errors';
@@ -627,6 +628,17 @@ describe('WalletController init single-flight', () => {
         expect(getSessionStorageValue).toHaveBeenCalledWith(SESSION_KEYS.deferredMultisigCallData);
         expect(removeLocalStorageValue).toHaveBeenCalledTimes(2);
         expect(removeLocalStorageValue).not.toHaveBeenCalledWith(DEV_ACCOUNTS_STORAGE_KEY);
+    });
+
+    it('starts without waiting for the price of a site that does not answer', async () => {
+        localStore[STORAGE_KEYS.encryptedVault] = DUMMY_ENCRYPTED_VAULT;
+        vi.mocked(fetchTaoPrice).mockReturnValueOnce(new Promise(() => {}));
+        const controller = new WalletController();
+
+        await controller.init();
+
+        expect(fetchTaoPrice).toHaveBeenCalled();
+        expect(controller.getPopupState().taoPriceInFiat).toBeNull();
     });
 
     it('allows re-running init after a failed attempt', async () => {

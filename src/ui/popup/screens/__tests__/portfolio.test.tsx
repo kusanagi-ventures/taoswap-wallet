@@ -5,7 +5,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initLanguage } from '../../../../i18n';
 import { signal } from '@preact/signals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { KIND, type PopupState, type VaultAccountPublicInfo, type PortfolioAggregate } from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_BLOCK_TIME_SECONDS, FINNEY_GENESIS_HASH } from '../../../../shared/constants';
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
@@ -205,6 +205,21 @@ describe('Portfolio — zero balance filter', () => {
         const badges = screen.getAllByTestId('badge');
         const zeroBadge = badges.find((b) => b.textContent === '1');
         expect(zeroBadge).toBeDefined();
+    });
+});
+
+describe('Portfolio — a price that comes after the balances', () => {
+    it('shows the total in fiat once the state brings the price', async () => {
+        const before = walletStateSig.value;
+        walletStateSig.value = { ...before, taoPriceInFiat: null };
+        sendMessageMock.mockResolvedValue({ ...MOCK_AGGREGATE, taoPriceInFiat: null });
+        const { container } = render(<Portfolio />);
+        await waitFor(() => screen.getByText('Alice'));
+        expect(container.textContent).not.toContain('6,200');
+
+        walletStateSig.value = { ...walletStateSig.value, taoPriceInFiat: 400 };
+        await waitFor(() => expect(container.textContent).toContain('6,200'));
+        walletStateSig.value = before;
     });
 });
 

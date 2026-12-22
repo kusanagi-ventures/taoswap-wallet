@@ -28,6 +28,7 @@ import {
     portfolio,
     portfolioLoading,
     displayCurrency,
+    taoPriceInFiat,
 } from '../../lib/store';
 import { push } from '../../lib/navigate';
 import { openStakingEntry } from '../../lib/staking-navigation';
@@ -315,7 +316,7 @@ export function Home() {
                         {maskedValue(
                             balancesVisible,
                             portfolio.value?.unstakedTao,
-                            portfolio.value?.taoPriceInFiat ?? null,
+                            taoPriceInFiat.value,
                             portfolioLoading.value,
                             displayCurrency.value,
                             portfolio.value?.fiatCurrency ?? state.fiatCurrency,
@@ -333,7 +334,7 @@ export function Home() {
                         {maskedValue(
                             balancesVisible,
                             portfolio.value?.stakedTao,
-                            portfolio.value?.taoPriceInFiat ?? null,
+                            taoPriceInFiat.value,
                             portfolioLoading.value,
                             displayCurrency.value,
                             portfolio.value?.fiatCurrency ?? state.fiatCurrency,
@@ -354,7 +355,7 @@ export function Home() {
                                 : maskedValue(
                                       balancesVisible,
                                       lendingTao,
-                                      portfolio.value?.taoPriceInFiat ?? null,
+                                      taoPriceInFiat.value,
                                       portfolioLoading.value,
                                       displayCurrency.value,
                                       portfolio.value?.fiatCurrency ?? state.fiatCurrency,

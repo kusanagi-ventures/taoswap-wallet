@@ -137,6 +137,25 @@ describe('balance helpers', () => {
             expect(getSelectedFiatCurrency()).toBe('usd');
         });
 
+        it('shares one request between the callers of a same moment, and none across currencies', async () => {
+            const answers: Array<(body: unknown) => void> = [];
+            fetchMock.mockImplementation(
+                () => new Promise((resolve) => answers.push((body) => resolve(jsonResponse(body)))),
+            );
+            const { fetchTaoPrice, setSelectedFiatCurrency } = await import('../balance');
+
+            const inUsd = [fetchTaoPrice(), fetchTaoPrice()];
+            await vi.waitFor(() => expect(answers).toHaveLength(1));
+            await setSelectedFiatCurrency('eur');
+            const inEur = fetchTaoPrice();
+            await vi.waitFor(() => expect(answers).toHaveLength(2));
+            answers[0]({ bittensor: { usd: 300 } });
+            answers[1]({ bittensor: { eur: 280 } });
+
+            expect(await Promise.all(inUsd)).toEqual([300, 300]);
+            expect(await inEur).toBe(280);
+        });
+
         it('ignores session cache for different currency', async () => {
             sessionStore[SESSION_KEYS.taoPrice] = { price: 42, currency: 'eur', fetchedAt: Date.now() };
             fetchMock.mockResolvedValueOnce(jsonResponse({ bittensor: { usd: 10 } }));

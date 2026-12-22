@@ -104,7 +104,7 @@ export function Portfolio() {
         });
     }, [visibleAccounts, entryMap, showZero]);
 
-    const taoPriceInFiat = data?.taoPriceInFiat ?? null;
+    const taoPriceInFiat = data && (data.taoPriceInFiat ?? state.taoPriceInFiat);
     const fiatCurrency = data?.fiatCurrency ?? DEFAULT_FIAT_CURRENCY;
 
     const totals = useMemo(() => {

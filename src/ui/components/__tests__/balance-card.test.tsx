@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { BalanceCard } from '../BalanceCard';
-import { portfolio, portfolioLoading, displayCurrency } from '../../lib/store';
+import { portfolio, portfolioLoading, displayCurrency, walletState } from '../../lib/store';
 import type { PortfolioSummary } from '../../../shared/types';
 import { TOUR_TARGETS } from '../../tour/tourTargets';
 
@@ -30,6 +30,22 @@ afterEach(() => {
     cleanup();
     portfolio.value = null;
     displayCurrency.value = 'tao';
+});
+
+describe('BalanceCard — a price that comes after the balances', () => {
+    it('shows the balance in fiat once the state brings the price', async () => {
+        const before = walletState.value;
+        displayCurrency.value = 'fiat';
+        setPortfolio(null);
+        const { container } = render(<BalanceCard address={ADDR} showBalances />);
+        expect(container.querySelector('.balance-hero-value')?.textContent).toBe('— USD');
+
+        walletState.value = { ...before, taoPriceInFiat: 250, fiatCurrency: 'usd' };
+        await vi.waitFor(() =>
+            expect(container.querySelector('.balance-hero-value')?.textContent).toBe('2,500.00 USD'),
+        );
+        walletState.value = before;
+    });
 });
 
 describe('BalanceCard — rate tooltip', () => {

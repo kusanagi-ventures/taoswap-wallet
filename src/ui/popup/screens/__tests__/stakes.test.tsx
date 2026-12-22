@@ -53,11 +53,13 @@ const walletStateSig = signal<{
     isLocked: boolean;
     /** The chain's InitialMinStake, as the backend reads it from runtime metadata. */
     minStakeRao: string | null;
+    taoPriceInFiat: number | null;
 }>({
     accounts: [ACCOUNT],
     hasVault: true,
     isLocked: false,
     minStakeRao: '2000000',
+    taoPriceInFiat: null,
 });
 const selectAccountMock = vi.fn();
 
@@ -314,6 +316,20 @@ describe('Stakes — rendering', () => {
             expect(screen.getByLabelText('Pretrain SN5')).toBeDefined();
             expect(screen.getByLabelText('Cortex SN18')).toBeDefined();
         });
+    });
+
+    it('shows the total in fiat once the state brings a price that comes after the stakes', async () => {
+        const before = walletStateSig.value;
+        walletStateSig.value = { ...before, taoPriceInFiat: null };
+        const priced = MOCK_RESULT.positions.filter(({ taoValue }) => taoValue !== null);
+        mockAllMessages({ ...MOCK_RESULT, positions: priced, taoPriceInFiat: null });
+        const { container } = render(<Stakes />);
+        await vi.waitFor(() => expect(screen.getByLabelText('Pretrain SN5')).toBeDefined());
+        expect(container.textContent).not.toContain('24,200');
+
+        walletStateSig.value = { ...before, taoPriceInFiat: 400 };
+        await vi.waitFor(() => expect(container.textContent).toContain('24,200'));
+        walletStateSig.value = before;
     });
 
     it('sorts positions by netuid ascending', async () => {

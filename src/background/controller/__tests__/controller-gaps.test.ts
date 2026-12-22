@@ -24,7 +24,15 @@ import { APPROVAL_ERROR_MESSAGES } from '../../../shared/tx-messages';
 import { WalletController } from '..';
 import { createVaultWithLedgerAccount, allowOriginForAccountIds, unlockVault } from '../../../domain/vault';
 import { deriveAddressFromSecret, previewGeneratedAccount } from '../../../domain/accounts';
-import { fetchBalance, fetchBalances, fetchStakedTao, fetchStakedTaoBatch, fetchTaoPrice } from '../../balance';
+import {
+    fetchBalance,
+    fetchBalances,
+    fetchStakedTao,
+    fetchStakedTaoBatch,
+    fetchStakePositions,
+    fetchTaoPrice,
+    getCachedTaoPrice,
+} from '../../balance';
 import { getFinalizedBlockHeader } from '../../rpc';
 import type { PendingMultisigOp } from '../../../shared/types';
 import { focusApprovalWindow, openApprovalWindow } from '../../../platform/windows';
@@ -261,8 +269,9 @@ vi.mock('../../balance', () => ({
     fetchBalances: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, 10_500_000_000n]))),
     fetchStakedTao: vi.fn(async () => 3.25),
     fetchStakedTaoBatch: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, 3.25]))),
+    fetchStakePositions: vi.fn(async () => []),
     fetchTaoPrice: vi.fn(async () => 455.1),
-    getCachedTaoPrice: vi.fn(() => null),
+    getCachedTaoPrice: vi.fn(() => 455.1),
     getSelectedFiatCurrency: vi.fn(() => 'usd'),
     assertColdkey: vi.fn(),
 }));
@@ -620,6 +629,40 @@ describe('WalletController method gaps', () => {
         expect(portfolio.lending).toEqual([SHORT]);
         expect(portfolio.taoPriceInFiat).toBe(455.1);
         expect(portfolio.fiatCurrency).toBe('usd');
+    });
+
+    it('gives the balances without the price of a site that does not answer', async () => {
+        const controller = setupInitializedController();
+        controller.vault.unlockedState = makeUnlockedState([makeAccount('acct_1', CONNECT_ACCOUNT_ADDRESS)]);
+        vi.mocked(fetchTaoPrice).mockReturnValue(new Promise(() => {}));
+        vi.mocked(getCachedTaoPrice).mockReturnValue(null);
+        vi.mocked(fetchStakePositions).mockResolvedValue([]);
+        const address = CONNECT_ACCOUNT_ADDRESS;
+        try {
+            const answers = await Promise.all([
+                controller.getPortfolio({ address }),
+                controller.getPortfolioAggregate({ addresses: [address] }),
+                controller.getStakePositions({ address }),
+            ]);
+            for (const answer of answers) expect(answer).toMatchObject({ taoPriceInFiat: null, fiatCurrency: 'usd' });
+            expect(answers[0]).toMatchObject({ unstakedTao: 10.5, stakedTao: 3.25 });
+        } finally {
+            vi.mocked(fetchTaoPrice).mockImplementation(async () => 455.1);
+            vi.mocked(getCachedTaoPrice).mockImplementation(() => 455.1);
+        }
+    });
+
+    it('sends the price to the popup when it comes, and only when it changed', async () => {
+        const controller = setupInitializedController();
+        const broadcast = vi.spyOn(controller, 'broadcastState').mockImplementation(() => undefined);
+
+        controller.refreshTaoPrice();
+        await Promise.resolve();
+        expect(broadcast).not.toHaveBeenCalled();
+
+        vi.mocked(getCachedTaoPrice).mockReturnValueOnce(null);
+        controller.refreshTaoPrice();
+        await vi.waitFor(() => expect(broadcast).toHaveBeenCalledTimes(1));
     });
 
     it('getPortfolio throws when wallet is locked', async () => {

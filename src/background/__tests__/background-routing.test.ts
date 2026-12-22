@@ -83,6 +83,7 @@ const controllerMock = {
         method: 'transferKeepAlive',
         args: [{ name: 'dest', value: '5abc' }],
     })),
+    refreshTaoPrice: vi.fn(),
     handleAutoLockAlarm: vi.fn(async () => undefined),
     handlePendingReconcileAlarm: vi.fn(async () => undefined),
     handleApprovalWindowClosed: vi.fn(async () => undefined),
@@ -110,10 +111,6 @@ vi.mock('../polyfills', () => ({}));
 vi.mock('../../platform/alarms', () => ({
     clearAlarm: vi.fn(async () => undefined),
     scheduleAlarm: vi.fn(async () => undefined),
-}));
-
-vi.mock('../balance', () => ({
-    fetchTaoPrice: vi.fn(async () => null),
 }));
 
 vi.mock('../../platform/browser', () => ({
@@ -304,6 +301,7 @@ describe('background routing and sender/message validation', () => {
             { id: 'ext-id', url: 'chrome-extension://ext-id//ui/popup/index.html' },
         );
 
+        expect(controllerMock.refreshTaoPrice).toHaveBeenCalledTimes(1);
         expect(controllerMock.ensureProxyFilterData).toHaveBeenCalled();
         expect(controllerMock.getPopupState).toHaveBeenCalled();
         expect(res).toMatchObject({ ok: true });

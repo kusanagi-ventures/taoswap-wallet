@@ -89,6 +89,7 @@ vi.mock('../../../lib/store', () => ({
     portfolio: portfolioSig,
     portfolioLoading: portfolioLoadingSig,
     displayCurrency: signal('tao'),
+    taoPriceInFiat: signal(null),
     showThemeShortcut: showThemeShortcutSig,
     showViewModeShortcut: showViewModeShortcutSig,
     stakingEntryIntentPrefill: stakingEntryIntentPrefillSig,
