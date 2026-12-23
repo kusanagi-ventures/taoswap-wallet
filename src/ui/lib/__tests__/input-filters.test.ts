@@ -183,3 +183,39 @@ describe('bounded decimal input stress', () => {
         expect(taoStringToRao(input.value)).toBe(12345678901234567890999999999n);
     });
 });
+
+describe('a figure typed with a comma or pasted with an exponent', () => {
+    const typed = (value: string, filter: (e: Event, setter: (v: string) => void) => void) => {
+        const setter = vi.fn();
+        const { event, input } = makeEvent(value);
+        filter(event, setter);
+        expect(input.value).toBe(setter.mock.calls[0][0]);
+        return input.value;
+    };
+
+    it.each([
+        ['1,5', '1.5'],
+        ['1,', '1.'],
+        ['0,000000001', '0.000000001'],
+        ['1.5', '1.5'],
+        [' 12 345,6 ', '12345.6'],
+        ['1.234.567', '1.234567'],
+        ['1e-7', '0.0000001'],
+        ['2.5E-3', '0.0025'],
+        ['1.5e3', '1500'],
+        ['.5e1', '5'],
+        ['0e5', '0'],
+        ['12 TAO', '12'],
+        ['', ''],
+    ])('reads the amount %j as %j', (value, read) => {
+        expect(typed(value, (e, setter) => filterDecimalInput(e, setter, TAO_DECIMALS))).toBe(read);
+    });
+
+    it.each([
+        ['0,1', '0.1'],
+        ['0,55', '0.55'],
+        ['1e-1', '0.1'],
+    ])('reads the slippage %j as %j', (value, read) => {
+        expect(typed(value, filterSlippageInput)).toBe(read);
+    });
+});

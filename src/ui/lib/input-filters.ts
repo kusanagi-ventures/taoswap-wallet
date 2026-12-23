@@ -21,9 +21,22 @@ export function safeTaoStringToRao(input: string): bigint {
     }
 }
 
+/** A figure as digits and one point: a comma is a point, and an exponent is spelled out, for without its letter 1e-7 is 17. */
+function plainDecimal(raw: string): string {
+    const text = raw.trim().replace(/,/g, '.');
+    const [, whole = '', fraction = '', exponent] = /^(\d*)\.?(\d*)e([+-]?\d{1,2})$/i.exec(text) ?? [];
+    if (exponent !== undefined && whole + fraction) {
+        const zeros = '0'.repeat(99);
+        const digits = zeros + whole + fraction + zeros;
+        const point = zeros.length + whole.length + Number(exponent);
+        return `${digits.slice(0, point)}.${digits.slice(point)}`.replace(/^0+(?=\d)/, '').replace(/\.?0+$/, '');
+    }
+    const [first, ...rest] = text.replace(/[^0-9.]/g, '').split('.');
+    return rest.length > 0 ? `${first}.${rest.join('')}` : first;
+}
+
 export function filterDecimalInput(e: Event, setter: (v: string) => void, maxDecimals?: number): void {
-    const raw = (e.target as HTMLInputElement).value;
-    let filtered = raw.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+    let filtered = plainDecimal((e.target as HTMLInputElement).value);
     const dotIdx = filtered.indexOf('.');
     if (maxDecimals !== undefined && dotIdx >= 0) filtered = filtered.slice(0, dotIdx + 1 + maxDecimals);
     (e.target as HTMLInputElement).value = filtered;
@@ -46,7 +59,7 @@ export function filterIndexListInput(e: Event, setter: (v: string) => void): voi
 
 export function filterSlippageInput(e: Event, setter: (v: string) => void): void {
     const input = e.target as HTMLInputElement;
-    let val = input.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+    let val = plainDecimal(input.value);
     const dotIdx = val.indexOf('.');
     if (dotIdx >= 0) val = val.slice(0, dotIdx + 3);
     val = val.replace(/^0+(?=\d)/, '');
