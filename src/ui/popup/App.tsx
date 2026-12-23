@@ -1,17 +1,19 @@
 /**
  * Root React tree for the popup.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { currentScreen, isRootScreen, replace, replaceStack, type ScreenName } from '../lib/navigate';
 import { walletState, updateState } from '../lib/store';
 import { sendMessage } from '../lib/api';
 import { consumePendingReturnRoute, subscribeToPendingReturnRoute } from './lib/pendingReturnRoute';
 import { EXTERNAL_ROUTE_GUARD_BYPASS_SCREENS, resolveExternalRouteStack } from './lib/externalRouteStack';
+import { clearOnboarding } from './lib/onboardingFlow';
 import { debug, errDetail, isVerboseLoggingEnabled, setVerbose } from '../../shared/logger';
 import {
     endpointRequiresDevMode,
     getNetworkDisplayName,
     DEFAULT_NETWORK,
+    STATE_OPEN_RETRY_MS,
     STATE_POLL_FALLBACK_MS,
 } from '../../shared/constants';
 import { subscribeToStateUpdates } from '../lib/state-subscription';
@@ -192,7 +194,9 @@ export function App() {
     useKonamiCode(() => setMatrixRain(true));
 
     useEffect(() => {
-        (async () => {
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        let closed = false;
+        const open = async () => {
             try {
                 const s = await sendMessage('get_state');
                 updateState(s);
@@ -216,9 +220,15 @@ export function App() {
                 }
             } catch (err) {
                 debug('[App]', 'initial get_state or screen routing failed', errDetail(err));
-                replace('welcome');
+                // Never Welcome on a failure: it offers a new wallet to someone whose own did not answer.
+                if (!closed) retry = setTimeout(() => void open(), STATE_OPEN_RETRY_MS);
             }
-        })();
+        };
+        void open();
+        return () => {
+            closed = true;
+            clearTimeout(retry);
+        };
     }, []);
 
     useEffect(
@@ -237,7 +247,12 @@ export function App() {
         [],
     );
 
+    const wasUnlocked = useRef(false);
     useEffect(() => {
+        // A wallet that locks leaves every screen: restoring a backup or creating an account keeps a secret typed.
+        const locks = wasUnlocked.current && state.hasVault && state.isLocked;
+        wasUnlocked.current = state.hasVault && !state.isLocked;
+        if (locks) clearOnboarding();
         if (screen === 'loading') return;
         if (!state.hasVault && !ONBOARDING_SCREENS.includes(screen)) {
             replace('welcome');
@@ -245,7 +260,7 @@ export function App() {
             state.hasVault &&
             state.isLocked &&
             screen !== LOCKED_SCREEN &&
-            !ONBOARDING_SCREENS.includes(screen)
+            (locks || !ONBOARDING_SCREENS.includes(screen))
         ) {
             replace('unlock');
         }

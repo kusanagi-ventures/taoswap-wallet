@@ -267,12 +267,31 @@ export class PermissionCoordinator {
         }
     }
 
+    /** Writes the first wallet. Refused once one exists, whose keys this one would erase. */
+    async createWalletVault(
+        candidate: EncryptedVault,
+        plaintext: VaultPlaintext,
+        session: VaultUnlockSession,
+    ): Promise<void> {
+        await this.writeWalletVault(candidate, plaintext, session, true);
+    }
+
     async replaceWalletVault(
         candidate: EncryptedVault,
         plaintext: VaultPlaintext,
         session: VaultUnlockSession,
     ): Promise<void> {
+        await this.writeWalletVault(candidate, plaintext, session, false);
+    }
+
+    private async writeWalletVault(
+        candidate: EncryptedVault,
+        plaintext: VaultPlaintext,
+        session: VaultUnlockSession,
+        first: boolean,
+    ): Promise<void> {
         await this.vault.runExclusiveVaultOperation(async () => {
+            if (first && this.vault.encryptedVault) throw new Error('Wallet already exists. Unlock it instead.');
             await this.reconcileInsideQueue();
             await this.vault.validateVaultCandidate(plaintext);
             const snapshot = this.permissionState.getSnapshot();

@@ -833,6 +833,24 @@ describe('PermissionCoordinator commit protocol', () => {
         expect(harness.vault.manager.encryptedVault).toEqual(BASE_ENCRYPTED);
     });
 
+    it('writes a first wallet once: of two windows that create at the same time, the second is refused', async () => {
+        const harness = await createHarness();
+        const session = harness.vault.manager.requireUnlockSession();
+        harness.vault.manager.encryptedVault = null;
+        harness.vault.manager.unlockedState = null;
+
+        const create = (encrypted: typeof TARGET_ENCRYPTED) =>
+            harness.coordinator.createWalletVault(encrypted, harness.source, session);
+        const [first, second] = await Promise.allSettled([create(TARGET_ENCRYPTED), create(BASE_ENCRYPTED)]);
+
+        expect(first.status).toBe('fulfilled');
+        expect(second).toMatchObject({
+            status: 'rejected',
+            reason: { message: expect.stringMatching(/already exists/) },
+        });
+        expect(harness.vault.manager.encryptedVault).toEqual(TARGET_ENCRYPTED);
+    });
+
     it('rejects an invalid replacement before establishing a permission barrier', async () => {
         const harness = await createHarness();
         harness.vault.failValidation = true;

@@ -68,7 +68,7 @@ export async function createWalletWithQrSignerAccount(
     });
 
     const session = await createUnlockSession(password, created.encryptedVault);
-    await requirePermissionCoordinator(ctx).replaceWalletVault(created.encryptedVault, created.vault, session);
+    await requirePermissionCoordinator(ctx).createWalletVault(created.encryptedVault, created.vault, session);
     await finalizeWalletReplacementAfterCommit(ctx);
     return ctx.getPopupState();
 }

@@ -88,7 +88,7 @@ export function RestoreBackup() {
         setStage('validating');
         try {
             const vault = validateEncryptedVault(backup.vault);
-            await decryptVault(vault, backupPassword);
+            await decryptVault(vault, backupPassword.trim());
         } catch (err) {
             debug('[RestoreBackup]', 'decrypt vault / verify backup password failed', errDetail(err));
             setError(resolveUiErrorMessage(err));

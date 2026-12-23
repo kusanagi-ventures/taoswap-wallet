@@ -23,6 +23,7 @@ import { WalletController } from '..';
 import { createUnlockSession, encryptVault, serializeUnlockSession } from '../../../domain/crypto';
 import {
     canOriginAccessAddress,
+    allowOriginForAccountIds,
     getAllowedAccountIdsForOrigin,
     isOriginAllowed,
     revokeOrigin,
@@ -853,6 +854,56 @@ describe('WalletController approval lifecycle', () => {
         expect(result).toEqual({ status: 'approved', result: true });
         expect(mutate).toHaveBeenCalledTimes(1);
         expect(controller.vault.unlockedState.permissions).toEqual({});
+    });
+
+    it('removes both accounts when a site disconnects them one after the other without waiting', async () => {
+        const controller = new WalletController();
+        (controller as unknown as { initialized: boolean }).initialized = true;
+        controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
+        const origin = 'https://dapp.example';
+        const [first, second, third] = [5, 6, 7].map((fill) => encodeAddress(new Uint8Array(32).fill(fill), 42));
+        const state = {
+            ...makeUnlockedState(),
+            accounts: [first, second, third].map((address, index) => ({
+                id: `account-${index + 1}`,
+                label: 'Account',
+                address,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                signer: { kind: KIND.software },
+            })),
+            permissions: {
+                [origin]: {
+                    origin,
+                    accountIds: ['account-1', 'account-2', 'account-3'],
+                    updatedAt: '2026-01-01T00:00:00.000Z',
+                },
+            },
+        } satisfies VaultUnlockedState;
+        controller.vault.unlockedState = state;
+        vi.mocked(isOriginAllowed).mockReturnValue(true);
+        vi.mocked(getAllowedAccountIdsForOrigin).mockImplementation((vault) => vault.permissions[origin].accountIds);
+        vi.mocked(allowOriginForAccountIds).mockImplementation((vault, _origin, accountIds) => ({
+            ...vault,
+            permissions: { [origin]: { ...vault.permissions[origin], accountIds } },
+        }));
+        let queue = Promise.resolve();
+        vi.spyOn(controller.permissionCoordinator, 'mutate').mockImplementation((patch) => {
+            const turn = queue.then(async () => {
+                await new Promise((resolve) => setTimeout(resolve));
+                const live = controller.vault.unlockedState!;
+                const { patched, result } = await patch({ ...live, networkData: {} } as unknown as VaultPlaintext);
+                controller.vault.unlockedState = { ...live, permissions: patched.permissions };
+                return result;
+            });
+            queue = turn.then(() => undefined);
+            return turn;
+        });
+        const disconnect = (address: string) =>
+            controller.pageRpc({ origin, method: 'wallet_disconnectAccounts', params: { addresses: [address] } });
+
+        await Promise.all([disconnect(first), disconnect(second)]);
+
+        expect(controller.vault.unlockedState.permissions[origin].accountIds).toEqual(['account-3']);
     });
 
     it('rejects disconnect when two wallet rows have the same logical AccountId', async () => {

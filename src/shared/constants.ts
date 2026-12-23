@@ -562,6 +562,8 @@ export const STATE_PORT_NAME = 'tao-wallet-state';
 
 /** Fallback poll interval (ms) for popup get_state when port push is active. */
 export const STATE_POLL_FALLBACK_MS = 30_000;
+/** Delay (ms) before the popup asks again for a state that failed to load. */
+export const STATE_OPEN_RETRY_MS = 1_000;
 
 /** Delay (ms) before reconnecting the state subscription port after disconnect. */
 export const STATE_PORT_RECONNECT_MS = 2_000;

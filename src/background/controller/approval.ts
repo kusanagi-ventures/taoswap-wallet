@@ -2156,11 +2156,9 @@ export async function pageRpc(ctx: ApprovalControllerContext, envelope: PageRpcE
                 ? Boolean((envelope.params as { forceReauth?: unknown }).forceReauth)
                 : false;
 
-        const state = ctx.vault.unlockedState;
         const effectiveAccounts = ctx.permissionState.getEffectiveAccounts(origin);
 
         if (!forceReauth && effectiveAccounts && effectiveAccounts.length > 0) {
-            if (state) await ctx.vault.touchActivity();
             return {
                 status: 'approved',
                 result: effectiveAccounts,
@@ -2216,7 +2214,6 @@ export async function pageRpc(ctx: ApprovalControllerContext, envelope: PageRpcE
             };
         }
 
-        await ctx.vault.touchActivity();
         return {
             status: 'approved',
             result: effectiveAccounts,
@@ -2392,25 +2389,22 @@ export async function pageRpc(ctx: ApprovalControllerContext, envelope: PageRpcE
             return { status: 'approved', result: true };
         }
 
-        const currentIds = getAllowedAccountIdsForOrigin(state, origin);
-        const accountsById = new Map(state.accounts.map((a) => [a.id, a]));
-        const remainingIds = currentIds.filter((id) => {
-            const acc = accountsById.get(id);
-            const accountId = acc ? canonicalizeAccountAddress(acc.address) : null;
-            return accountId !== null && !addressesToRemove.has(accountId);
+        // Subtracted from what the vault holds at its turn: two calls at once must not restore each other's account.
+        await ctx.permissionCoordinator.mutate((vault) => {
+            const currentIds = getAllowedAccountIdsForOrigin(vault, origin);
+            const accountsById = new Map(vault.accounts.map((a) => [a.id, a]));
+            const remainingIds = currentIds.filter((id) => {
+                const acc = accountsById.get(id);
+                const accountId = acc ? canonicalizeAccountAddress(acc.address) : null;
+                return accountId !== null && !addressesToRemove.has(accountId);
+            });
+            if (remainingIds.length === currentIds.length) return { patched: vault, result: undefined };
+            const patched =
+                remainingIds.length === 0
+                    ? revokeOrigin(vault, origin)
+                    : allowOriginForAccountIds(vault, origin, remainingIds);
+            return { patched, result: undefined };
         });
-
-        if (remainingIds.length === 0) {
-            await ctx.permissionCoordinator.mutate((vault) => {
-                const patched = revokeOrigin(vault, origin);
-                return { patched, result: undefined };
-            });
-        } else if (remainingIds.length < currentIds.length) {
-            await ctx.permissionCoordinator.mutate((vault) => {
-                const patched = allowOriginForAccountIds(vault, origin, remainingIds);
-                return { patched, result: undefined };
-            });
-        }
 
         return { status: 'approved', result: true };
     }

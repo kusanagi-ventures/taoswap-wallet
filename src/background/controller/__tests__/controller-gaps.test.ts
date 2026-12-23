@@ -36,7 +36,7 @@ import {
 import { getFinalizedBlockHeader } from '../../rpc';
 import type { PendingMultisigOp } from '../../../shared/types';
 import { focusApprovalWindow, openApprovalWindow } from '../../../platform/windows';
-import { decryptVault } from '../../../domain/crypto';
+import { createUnlockSession, decryptVault, encryptVault } from '../../../domain/crypto';
 import { setSessionStorageValue, setSessionStorageValues } from '../../../platform/storage';
 import { showNotification } from '../../../platform/notifications';
 import { queryChainProxies } from '../../proxy-chain';
@@ -454,6 +454,23 @@ describe('WalletController method gaps', () => {
         expect(state.isLocked).toBe(false);
     });
 
+    it('opens the session of a restored wallet with the password that encrypts it, spaces around it left out', async () => {
+        const controller = setupInitializedController();
+        await controller.restoreBackup({
+            password: 'StrongPass123',
+            newPassword: 'NewStrong456! ',
+            backup: {
+                format: 'taoapp-wallet-backup',
+                version: 1,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                accountCount: 1,
+                vault: DUMMY_ENCRYPTED_VAULT,
+            },
+        });
+        expect(vi.mocked(encryptVault).mock.lastCall![1]).toBe('NewStrong456!');
+        expect(vi.mocked(createUnlockSession).mock.lastCall![0]).toBe('NewStrong456!');
+    });
+
     it('keeps restoreBackup successful when lockout cleanup fails after the vault commit', async () => {
         const controller = setupInitializedController();
         vi.spyOn(controller.vault, 'persistLockout').mockRejectedValueOnce(new Error('lockout storage failed'));
@@ -790,7 +807,10 @@ describe('WalletController method gaps', () => {
         );
     });
 
-    it('wallet_enable returns silent approved result for unlocked authorized origin', async () => {
+    it.each([
+        ['wallet_enable', { appName: 'Dapp' }],
+        ['wallet_getAccounts', undefined],
+    ] as const)('%s answers an authorized origin and leaves the auto-lock timer alone', async (method, params) => {
         const controller = setupInitializedController();
         controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
         controller.vault.unlockedState = makeUnlockedState([makeAccount('acct_1', '5Main')]);
@@ -799,15 +819,11 @@ describe('WalletController method gaps', () => {
         ]);
         const touchSpy = vi.spyOn(controller.vault, 'touchActivity').mockResolvedValue(undefined);
 
-        const result = await controller.pageRpc({
-            origin: 'https://dapp.example',
-            method: 'wallet_enable',
-            params: { appName: 'Dapp' },
-        });
+        const result = await controller.pageRpc({ origin: 'https://dapp.example', method, params });
 
         expect(result.status).toBe('approved');
         expect(openApprovalWindow).not.toHaveBeenCalled();
-        expect(touchSpy).toHaveBeenCalled();
+        expect(touchSpy).not.toHaveBeenCalled();
     });
 
     it('wallet_enable reuses pending connect request for same origin', async () => {

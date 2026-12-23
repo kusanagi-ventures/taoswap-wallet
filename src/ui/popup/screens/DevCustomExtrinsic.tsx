@@ -333,6 +333,7 @@ export function DevCustomExtrinsic() {
                         setDecodedCall(null);
                     }}
                     placeholder={t('devExtrinsic.callDataPlaceholder')}
+                    disabled={loading}
                     error={hexError ?? undefined}
                     rows={4}
                     autoSize={false}

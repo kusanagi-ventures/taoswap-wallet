@@ -36,6 +36,7 @@ import {
     createUnlockSession,
     upgradeSessionIterations,
     assertNewPassword,
+    type VaultUnlockSession,
 } from '../../domain/crypto';
 import { removeLocalStorageValue, setSessionStorageValue, setSessionStorageValues } from '../../platform/storage';
 import { debug, errDetail } from '../../shared/logger';
@@ -145,7 +146,7 @@ export async function createWallet(
     if (payload.mode === 'generate') {
         const created = await createVaultWithGeneratedAccount(password, label, cryptoType, { deriveProfileAddress });
         const session = await createUnlockSession(password, created.encryptedVault);
-        await ctx.permissionCoordinator.replaceWalletVault(created.encryptedVault, created.vault, session);
+        await ctx.permissionCoordinator.createWalletVault(created.encryptedVault, created.vault, session);
         await finalizeWalletReplacementAfterCommit(ctx);
         return { mnemonic: created.mnemonic };
     }
@@ -157,7 +158,7 @@ export async function createWallet(
         deriveProfileAddress,
     });
     const session = await createUnlockSession(password, imported.encryptedVault);
-    await ctx.permissionCoordinator.replaceWalletVault(imported.encryptedVault, imported.vault, session);
+    await ctx.permissionCoordinator.createWalletVault(imported.encryptedVault, imported.vault, session);
     await finalizeWalletReplacementAfterCommit(ctx);
     return {};
 }
@@ -437,27 +438,19 @@ export async function restoreBackup(ctx: WalletControllerContext, payload: Resto
     );
 
     let reEncrypted: EncryptedVault;
-    const savedSession = !payload.newPassword ? ctx.vault.unlockSession : null;
-
+    let nextSession: VaultUnlockSession;
     if (payload.newPassword) {
         const newPassword = assertString(payload.newPassword, 'New password');
         assertNewPassword(newPassword);
         reEncrypted = await encryptVault(decryptedVault, newPassword);
+        nextSession = await createUnlockSession(newPassword, reEncrypted);
     } else {
-        if (!savedSession) {
+        const currentSession = ctx.vault.unlockSession;
+        if (!currentSession) {
             throw new Error('Wallet must be unlocked to keep current password.');
         }
-        reEncrypted = await encryptVaultWithSession(decryptedVault, savedSession);
-    }
-
-    let nextSession;
-    if (payload.newPassword) {
-        nextSession = await createUnlockSession(payload.newPassword, reEncrypted);
-    } else {
-        nextSession = savedSession;
-    }
-    if (!nextSession) {
-        throw new Error('Wallet must be unlocked to keep current password.');
+        reEncrypted = await encryptVaultWithSession(decryptedVault, currentSession);
+        nextSession = currentSession;
     }
     await ctx.permissionCoordinator.replaceWalletVault(reEncrypted, decryptedVault, nextSession);
     await finalizeWalletReplacementAfterCommit(ctx);

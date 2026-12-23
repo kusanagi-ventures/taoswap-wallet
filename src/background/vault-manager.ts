@@ -928,7 +928,8 @@ export class VaultManager {
             await this.validateVaultRecovery(vault);
             this.unlockSession = session;
             this.buildUnlockedMemory(vault);
-            await this.touchActivity();
+            // A restarted worker is not activity: the lock stays where the last one set it.
+            await scheduleAlarm(AUTO_LOCK_ALARM_NAME, (persisted.expiresAt - Date.now()) / 60_000);
         } catch (err) {
             debug('[vault-manager]', 'restore unlock session from persistence failed', errDetail(err));
             await this.clearUnlockSession();

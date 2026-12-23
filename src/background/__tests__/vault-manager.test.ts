@@ -223,6 +223,27 @@ describe('VaultManager', () => {
         expect(scheduleAlarm).toHaveBeenCalled();
     });
 
+    it('a worker that restarts keeps the lock where the last activity set it', async () => {
+        localStore[STORAGE_KEYS.encryptedVault] = encryptedVaultFixture;
+        const expiresAt = Date.now() + 4 * 60_000;
+        sessionStore[SESSION_KEYS.unlockSession] = {
+            key: 'a2V5',
+            salt: 'c2FsdA==',
+            iterations: 600_000,
+            expiresAt,
+        };
+
+        const manager = new VaultManager();
+        await manager.initFromStorage();
+
+        expect(manager.unlockedState).not.toBeNull();
+        expect(sessionStore[SESSION_KEYS.unlockSession]).toMatchObject({ expiresAt });
+        const [name, minutes] = vi.mocked(scheduleAlarm).mock.lastCall!;
+        expect(name).toBe(AUTO_LOCK_ALARM_NAME);
+        expect(minutes).toBeGreaterThan(3.9);
+        expect(minutes).toBeLessThanOrEqual(4);
+    });
+
     it('restoreUnlockSession clears expired persisted session', async () => {
         localStore[STORAGE_KEYS.encryptedVault] = encryptedVaultFixture;
         sessionStore[SESSION_KEYS.unlockSession] = {

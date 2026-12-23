@@ -520,6 +520,25 @@ describe('WalletController.createWallet (generate)', () => {
     });
 });
 
+describe('WalletController.createWallet over a wallet', () => {
+    it.each([
+        { mode: 'generate', password: 'StrongPass1!' },
+        { mode: 'import', password: 'StrongPass1!', mnemonic: 'test seed phrase words' },
+    ] as const)('refuses to $mode a second one, whose keys would replace the first', async (payload) => {
+        const vault = makePlainVault([makeAccount('acc_2', '5Second')]);
+        const second = { ...DUMMY_ENCRYPTED_VAULT, data: 'second' };
+        createVaultWithGeneratedAccountMock.mockResolvedValue({ encryptedVault: second, vault, mnemonic: 'words' });
+        createVaultWithImportedAccountMock.mockResolvedValue({ encryptedVault: second, vault });
+        const controller = new WalletController();
+        await controller.init();
+        controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
+
+        await expect(controller.createWallet(payload)).rejects.toThrow('Wallet already exists');
+
+        expect(controller.vault.encryptedVault).toBe(DUMMY_ENCRYPTED_VAULT);
+    });
+});
+
 describe('WalletController.createWallet (import)', () => {
     it('creates a vault from imported mnemonic', async () => {
         const account = makeAccount('acc_1', '5ImpAddr', 'Imported');
