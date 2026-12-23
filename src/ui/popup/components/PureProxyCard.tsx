@@ -134,6 +134,8 @@ export function PureProxyCard(props: PureProxyCardProps) {
     const meta = getPureProxyMeta(pureAccount, walletState.value?.pureProxyMetas ?? []);
     const hasMeta = Boolean(meta);
 
+    const holdsTao = BigInt(props.balanceRao ?? 0) > 0n;
+
     const buildRemoveDescription = (): string => {
         const parts: string[] = [];
         if (verifyState === 'verified') {
@@ -141,13 +143,12 @@ export function PureProxyCard(props: PureProxyCardProps) {
         } else if (verifyState === 'not_owned') {
             parts.push(`This proxy is not owned by this multisig on-chain.`);
         }
-        if (props.balanceRao !== undefined && props.balanceRao !== null) {
-            const bal = BigInt(props.balanceRao);
-            if (bal > 0n) {
-                parts.push(
-                    `It currently holds ${raoToTaoString(bal)} TAO. Removing from chain will return funds to the multisig.`,
-                );
-            }
+        if (holdsTao) {
+            parts.push(
+                i18n.t('accounts:pureProxy.details.destroyHasFundsDescription', {
+                    amount: raoToTaoString(BigInt(props.balanceRao!)),
+                }),
+            );
         }
         if (props.hasPendingOps) {
             parts.push(`This proxy has active pending operations. Remove is unavailable until they are resolved.`);
@@ -298,6 +299,7 @@ export function PureProxyCard(props: PureProxyCardProps) {
                     ...(hasMeta &&
                     verifyState !== 'not_owned' &&
                     !props.hasPendingOps &&
+                    !holdsTao &&
                     relationship.proxyType === WALLET_MANAGED_PURE_PROXY_TYPE
                         ? [
                               {

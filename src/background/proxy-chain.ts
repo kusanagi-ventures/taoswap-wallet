@@ -26,6 +26,7 @@ import {
     CONSTANTS,
     RPC_METHODS,
 } from './chain';
+import { RUNTIME_APIS, RUNTIME_API_METHODS } from './chain/pallets';
 
 interface ChainHandleLike {
     buildCall(pallet: string, method: string, args: unknown): Uint8Array;
@@ -165,6 +166,33 @@ export function assertPureCreationQuote(actual: PureProxyCreationQuote, expected
         throw Object.assign(new Error('Pure Proxy costs changed.'), {
             i18nKey: 'accounts:pureProxy.create.termsChanged',
         });
+}
+
+/**
+ * Refuses to destroy a pure proxy that still holds something: `kill_pure` drops the only key to the account and moves
+ * nothing out of it.
+ */
+export async function assertPureProxyEmpty(chain: ChainHandle, pureAddress: string): Promise<void> {
+    const [account, stakes, lending] = await Promise.all([
+        chain.getStorage(PALLETS.System, STORAGE.System.Account, [pureAddress]) as Promise<
+            { data: { free: bigint; reserved: bigint } } | undefined
+        >,
+        chain.runtimeCall(
+            RUNTIME_APIS.StakeInfoRuntimeApi,
+            RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeInfoForColdkeys,
+            [[pureAddress]],
+        ) as Promise<Array<[string, Array<{ stake: bigint }>]> | undefined>,
+        chain.getPalletIndex(PALLETS.Lending) < 0
+            ? undefined
+            : (chain.getStorage(PALLETS.Lending, STORAGE.Lending.HolderPositions, [pureAddress]) as Promise<
+                  unknown[] | undefined
+              >),
+    ]);
+    const holds =
+        (account !== undefined && account.data.free + account.data.reserved > 0n) ||
+        (stakes ?? []).some(([, positions]) => positions.some(({ stake }) => stake > 0n)) ||
+        (lending ?? []).length > 0;
+    if (holds) throw new Error('accounts:pureProxy.details.destroyHasFundsTitle');
 }
 
 /** Build kill_pure call data via ChainHandle. */

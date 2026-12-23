@@ -31,6 +31,7 @@ import {
     estimateBatchRevokeProxyFee as estimateBatchRevokeProxyFeeRpc,
     estimateCreatePureProxyFee,
     assertPureCreationQuote,
+    assertPureProxyEmpty,
     estimateAddPureProxyTypeFee,
     estimateRevokePureProxyTypesFee,
     estimateKillPureProxyFee,
@@ -903,6 +904,8 @@ export async function killPureProxyOnChain(
 
     const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);
     const network = state.settings.network;
+    const chain = await getChainHandle(network.rpcEndpoint);
+    if (!payload.abandonFunds) await assertPureProxyEmpty(chain, pureProxyAddress);
 
     const operation = await ctx.createTxOperation({
         kind: 'transfer',
@@ -916,7 +919,6 @@ export async function killPureProxyOnChain(
     let capturedCallHash = '';
     let capturedCallDataHex = '';
 
-    const chain = await getChainHandle(network.rpcEndpoint);
     const killCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.kill_pure, {
         spawner: { Id: meta.spawner },
         proxy_type: meta.proxyType,

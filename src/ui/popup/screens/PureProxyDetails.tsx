@@ -17,7 +17,7 @@ import {
 } from '../../lib/store';
 import { truncateMiddle } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
-import { POST_EXECUTE_SYNC_DELAY_MS, FINNEY_GENESIS_HASH } from '../../../shared/constants';
+import { POST_EXECUTE_SYNC_DELAY_MS, FINNEY_GENESIS_HASH, RAO_PER_TAO } from '../../../shared/constants';
 import { openTaoswapPortfolio } from '../../lib/external-links';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import {
@@ -52,6 +52,7 @@ import {
 } from '../../../shared/types';
 import type { PopupState } from '../../../shared/types';
 import { raoToTaoString } from '../../../shared/utils';
+import { resolveUiErrorMessage } from '../../lib/error-message';
 import { AccountMetricRow } from '../../components/AccountMetricRow';
 import { formatBalanceMetricFromRao } from '../../lib/account-metric-display';
 import { FeeBreakdown } from '../../components/FeeBreakdown';
@@ -87,6 +88,8 @@ export function PureProxyDetails() {
     const [resultTxHash, setResultTxHash] = useState('');
     const [resultBlockHash, setResultBlockHash] = useState<string | undefined>(undefined);
     const [pureBalanceRao, setPureBalanceRao] = useState<string | null>(null);
+    const [pureStakedTao, setPureStakedTao] = useState(0);
+    const abandonFundsRef = useRef(false);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [showRevokeSheet, setShowRevokeSheet] = useState(false);
     const [revokePassword, setRevokePassword] = useState('');
@@ -273,12 +276,7 @@ export function PureProxyDetails() {
         if (pureBalanceRao === null) return;
         destroyOnOpenConsumed.current = true;
         destroyPureProxyOnOpen.value = false;
-        const bal = BigInt(pureBalanceRao);
-        if (bal > 0n) {
-            setShowBalanceDestroyAlert(true);
-        } else {
-            setShowDestroySheet(true);
-        }
+        openDestroyFlow();
     }, [pureBalanceRao]);
 
     useEffect(() => {
@@ -287,10 +285,15 @@ export function PureProxyDetails() {
             return;
         }
         let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [pureProxyAccount.address] })
-            .then((result) => {
+        const addresses = [pureProxyAccount.address];
+        void Promise.all([
+            sendMessage('get_account_balances', { addresses }),
+            sendMessage('get_portfolio_aggregate', { addresses }).catch(() => null),
+        ])
+            .then(([result, portfolio]) => {
                 if (cancelled) return;
                 const raw = result[pureProxyAccount.address];
+                setPureStakedTao(portfolio?.accounts?.[0]?.staked ?? 0);
                 setPureBalanceRao(raw === null || raw === undefined ? '0' : raw);
             })
             .catch(
@@ -490,11 +493,13 @@ export function PureProxyDetails() {
         push('send');
     };
 
-    const openDestroyFlow = () => {
-        const balance = pureBalanceRao ? BigInt(pureBalanceRao) : 0n;
-        if (balance > 0n) setShowBalanceDestroyAlert(true);
+    const pureHeldRao = BigInt(pureBalanceRao ?? 0) + BigInt(Math.round(pureStakedTao * RAO_PER_TAO));
+
+    function openDestroyFlow() {
+        abandonFundsRef.current = false;
+        if (pureHeldRao > 0n) setShowBalanceDestroyAlert(true);
         else setShowDestroySheet(true);
-    };
+    }
 
     const startDestroy = async (auth?: AuthResult) => {
         if (!detailId || !anyControllerAccount) return;
@@ -523,6 +528,7 @@ export function PureProxyDetails() {
                         creationExtrinsicIndex: meta.creationExtrinsicIndex,
                     },
                     viaPureProxy: detailId,
+                    abandonFunds: abandonFundsRef.current,
                     ...(needsPasswordForMultisig
                         ? { password: auth?.password, passkeyPrfOutput: auth?.passkeyPrfOutput }
                         : {}),
@@ -531,6 +537,7 @@ export function PureProxyDetails() {
             } else {
                 const result = await sendMessage('kill_pure_proxy_onchain', {
                     pureProxyAddress: detailId,
+                    abandonFunds: abandonFundsRef.current,
                     ...(needsPassword
                         ? {
                               password: (auth?.password ?? destroyPassword) || undefined,
@@ -547,7 +554,7 @@ export function PureProxyDetails() {
             setSubmittingInSheet(false);
             setLoading(false);
             if (!code) {
-                setOperationError((err as Error).message);
+                setOperationError(resolveUiErrorMessage(err));
                 setStage('result');
             }
         }
@@ -1133,7 +1140,7 @@ export function PureProxyDetails() {
                 tone="warning"
                 title={t('pureProxy.details.destroyHasFundsTitle')}
                 description={t('pureProxy.details.destroyHasFundsDescription', {
-                    amount: pureBalanceRao ? raoToTaoString(BigInt(pureBalanceRao)) : '0',
+                    amount: raoToTaoString(pureHeldRao),
                 })}
                 actions={[
                     {
@@ -1149,6 +1156,7 @@ export function PureProxyDetails() {
                         label: t('pureProxy.details.destroyAnyway'),
                         variant: 'danger' as const,
                         onClick: () => {
+                            abandonFundsRef.current = true;
                             setShowBalanceDestroyAlert(false);
                             setShowDestroySheet(true);
                         },

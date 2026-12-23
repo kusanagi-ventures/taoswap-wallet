@@ -78,6 +78,7 @@ import {
     parsePureCreatedEvent,
     estimateCreatePureProxyFee,
     assertPureCreationQuote,
+    assertPureProxyEmpty,
     estimateControlTransferFee,
     queryChainProxies,
     getAnnouncementDepositInfo,
@@ -635,6 +636,9 @@ export async function startMultisigOperation(
                 r.realAddress === payload.params?.pureAddress,
         );
         if (!pureRel) throw new Error('Pure Proxy not controlled by this multisig.');
+        if (!payload.abandonFunds) {
+            await assertPureProxyEmpty(await getChainHandle(state.settings.network.rpcEndpoint), pureRel.realAddress);
+        }
     }
 
     let viaPureProxyConfig: { address: string; proxyType: string; delay: number } | null = null;
