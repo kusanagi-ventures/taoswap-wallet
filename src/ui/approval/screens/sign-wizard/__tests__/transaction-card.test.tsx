@@ -142,6 +142,48 @@ describe('TransactionCard staking details', () => {
     });
 });
 
+describe('TransactionCard amounts', () => {
+    it.each([
+        ['removeStakeFullLimit', '0', 'All'],
+        ['removeStake', '0', '0Alpha'],
+        ['addStake', '0', '0TAO'],
+        ['removeStakeLimit', '1000000000', '1Alpha'],
+    ])('%s of %s rao: %s', (callName, amountRao, shown) => {
+        const amountTao = String(Number(amountRao) / 1e9);
+        const { container } = render(
+            <TransactionCard
+                description={stakingDescription({ callName, amountRao, amountTao })}
+                signingAddress={SIGNER_ADDRESS}
+                accounts={accounts}
+                isRaw={false}
+            />,
+        );
+        expect(container.querySelector('.sign-amount-card__figure')?.textContent).toBe(shown);
+    });
+});
+
+describe('TransactionCard through a proxy', () => {
+    const paid = { recipientAddress: DESTINATION_HOTKEY_ADDRESS, amountTao: '1', amountRao: '1000000000' };
+    it.each([
+        ['a payment', { ...stakingDescription(), staking: null, transfer: paid }],
+        ['a stake', stakingDescription()],
+        ['a batch', { ...stakingDescription(), staking: null, batchLabel: 'Batch all' }],
+        ['another call', { ...stakingDescription(), staking: null }],
+    ])('names the account %s moves the funds of, then the signer', (_, description) => {
+        render(
+            <TransactionCard
+                description={{ ...description, realAddress: HOTKEY_ADDRESS }}
+                signingAddress={SIGNER_ADDRESS}
+                accounts={accounts}
+                isRaw={false}
+            />,
+        );
+        const row = (label: string) => screen.getByText(label).parentElement!.textContent;
+        expect(row('From')).toContain('Validator A');
+        expect(row('Signing as')).toContain('Signer');
+    });
+});
+
 describe('TransactionCard transfer details', () => {
     it('renders amount, sender, recipient, and decoded call as separate review cards', () => {
         const description: TransactionDescription = {
@@ -291,19 +333,26 @@ describe('TransactionCard lending', () => {
 });
 
 describe('TransactionCard batch', () => {
-    const first: TransactionDescription = {
-        transfer: { recipientAddress: HOTKEY_ADDRESS, amountTao: '0.001', amountRao: '1000000' },
+    const batch: TransactionDescription = {
+        transfer: null,
         staking: null,
         lending: [],
         mevShield: false,
         batchLabel: 'Batch all',
     };
-    const transfer = (value: string) => ({
+    const first: TransactionDescription = {
+        ...batch,
+        transfer: { recipientAddress: HOTKEY_ADDRESS, amountTao: '0.001', amountRao: '1000000' },
+    };
+    const transfer = (value: string, dest = HOTKEY_ADDRESS, method = 'transferKeepAlive') => ({
         section: 'balances',
-        method: 'transferKeepAlive',
-        args: [{ name: 'value', value }],
+        method,
+        args: [
+            { name: 'dest', value: dest },
+            { name: 'value', value },
+        ],
     });
-    const draw = (description: TransactionDescription, props: { compact?: boolean } = {}) =>
+    const draw = (description: TransactionDescription, props: Partial<Parameters<typeof TransactionCard>[0]> = {}) =>
         render(
             <TransactionCard
                 description={description}
@@ -317,12 +366,27 @@ describe('TransactionCard batch', () => {
     const answer = (...innerCalls: DecodedCallInfo[]) =>
         sendMessageMock.mockResolvedValue({ section: 'utility', method: 'batchAll', args: [], innerCalls });
 
-    it.each([false, true])('lists every call under the one it describes (last step: %s)', async (compact) => {
-        answer(transfer('1000000'), transfer('1000000000000'));
-        draw(first, { compact });
-        expect(await screen.findByText('1000 TAO')).toBeTruthy();
-        // The compact card writes its own amount as the list does.
-        expect(screen.getAllByText('0.001 TAO')).toHaveLength(compact ? 2 : 1);
+    it.each([false, true])(
+        'gives every payment its amount and recipient, none ahead (last step: %s)',
+        async (compact) => {
+            answer(transfer('1000000'), transfer('9000000000', DESTINATION_HOTKEY_ADDRESS, 'transferAllowDeath'));
+            const { container } = draw(batch, { compact });
+            expect(await screen.findByText('9 TAO')).toBeTruthy();
+            const rows = [...container.querySelectorAll('.inner-calls-preview-row')].map((row) => row.textContent);
+            expect(rows).toEqual(['Transfer TAO0.001 TAO5DZmXqC4...6dfYsFqp', 'Transfer TAO9 TAO5FHwAwGu...2AvabuPV']);
+            expect(container.textContent).not.toContain('You send');
+        },
+    );
+
+    it('gives the arguments of a call it has no card for', async () => {
+        const args = [{ name: 'delegate', value: DESTINATION_HOTKEY_ADDRESS }];
+        sendMessageMock.mockResolvedValue({ section: 'proxy', method: 'addProxy', args });
+        const { container } = draw(
+            { ...batch, batchLabel: null },
+            { decodedCall: { palletName: 'proxy', callName: 'addProxy' }, methodHex: '0x1001' },
+        );
+        expect(await screen.findByText('Delegate')).toBeTruthy();
+        expect(container.textContent).toContain('Validator B');
     });
 
     it('gives each lending call its own card and warning, wherever it sits', async () => {

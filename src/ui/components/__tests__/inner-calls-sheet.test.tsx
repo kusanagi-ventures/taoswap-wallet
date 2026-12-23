@@ -83,7 +83,7 @@ describe('InnerCallsSheet', () => {
 
         const details = container.querySelectorAll('.inner-calls-preview-row__detail');
         expect(details[0].textContent).toBe('2 TAO');
-        expect(details[1].textContent).toBe('1 TAO');
+        expect(details[1].textContent).toBe('1 TAO5xyz');
     });
 
     it('opens bottom sheet on hint click', () => {

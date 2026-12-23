@@ -524,12 +524,15 @@ export interface DecodedLendingInfo {
 
 /** Pre-computed transaction description attached to approval records. */
 export interface TransactionDescription {
+    /** The payment or the stake the signature covers, null when it covers more than one call. */
     transfer: DecodedTransferInfo | null;
     staking: DecodedStakingInfo | null;
-    /** Every lending call the signature covers, where the other fields describe its first call alone. */
+    /** Every lending call the signature covers, wherever it sits. */
     lending: DecodedLendingInfo[];
     mevShield: boolean;
     batchLabel: string | null;
+    /** The account a proxy acts for: what the call moves is that account's, not the signer's. */
+    realAddress?: string;
 }
 
 /** Persisted pending approval shown in UI and approval window. */

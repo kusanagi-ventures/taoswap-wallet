@@ -6,6 +6,7 @@ import { ChevronRightIcon } from './icons';
 import { useTranslation } from '../../i18n/useTranslation';
 import { collectPreviewCalls } from '../../shared/call-labels';
 import type { DecodedCallInfo } from '../../shared/messages';
+import { truncateMiddle } from '../../shared/utils';
 
 interface InnerCallsSheetProps {
     root: DecodedCallInfo;
@@ -44,7 +45,10 @@ export function InnerCallsSheet({ root, count, previewLimit }: InnerCallsSheetPr
                         onClick={() => setOpen(true)}
                     >
                         <span class="inner-calls-preview-row__label">{p.label}</span>
-                        {p.detail && <span class="inner-calls-preview-row__detail">{p.detail}</span>}
+                        <span class="inner-calls-preview-row__detail">
+                            {p.detail && <span>{p.detail}</span>}
+                            {p.party && <span>{truncateMiddle(p.party, 8, 8)}</span>}
+                        </span>
                     </button>
                 ))}
             </div>

@@ -173,8 +173,8 @@ export const RUNTIME_API_METHODS = {
     },
 } as const;
 
-/** Maximum recursion depth when decoding nested calls (batch, proxy, multisig). */
-export const MAX_DECODE_DEPTH = 4;
+/** As deep as the runtime decodes a call (`MAX_EXTRINSIC_DEPTH`): one nested deeper cannot execute, a shallower one must show. */
+export const MAX_DECODE_DEPTH = 256;
 
 export const CONSTANTS = {
     HashedAccounts: {

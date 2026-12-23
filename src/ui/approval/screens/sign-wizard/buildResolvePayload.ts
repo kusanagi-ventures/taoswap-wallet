@@ -60,10 +60,9 @@ export function buildResolvePayload(
             proxyType: selections.selectedRealDelegate.proxyType,
             delay: selections.selectedRealDelegate.delay,
         };
+        result.delegateAddress = selections.selectedRealDelegate.delegateAddress;
         if (selections.selectedMultisigDelegateSignatory) {
             result.signatoryAddress = selections.selectedMultisigDelegateSignatory.address;
-        } else {
-            result.delegateAddress = selections.selectedRealDelegate.delegateAddress;
         }
     } else if (
         (proxyPlan.kind === 'delegate_for_reals' || proxyPlan.kind === 'regular_proxy_options') &&

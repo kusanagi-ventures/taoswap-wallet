@@ -5521,6 +5521,9 @@ button.stake-form-account-picker {
     font-weight: var(--role-medium-weight);
 }
 .inner-calls-preview-row__detail {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     color: var(--text-3);
     font-family: var(--role-address-face);
     font-weight: var(--role-address-weight);

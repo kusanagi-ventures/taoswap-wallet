@@ -89,11 +89,13 @@ function callLabelOf(decodedCall: TransactionCardProps['decodedCall']): string |
 }
 
 /**
- * The card of a batch describes its first call: every lending call has its own under it, then all of them are listed.
+ * What a signature covers: a card for a payment, a stake and each lending call, and for anything else, or for more than
+ * one call, the list of all it holds.
  */
 export function TransactionCard(props: TransactionCardProps) {
     const { description, signingAddress, accounts, methodHex, compact, decodedCall, onShowDetails } = props;
-    const { lending, batchLabel } = description;
+    const { transfer, staking, lending, mevShield, batchLabel } = description;
+    const described = transfer || staking || mevShield || lending.length > 0;
 
     if (lending.length === 1 && !batchLabel) {
         const callLabel = callLabelOf(decodedCall);
@@ -115,7 +117,9 @@ export function TransactionCard(props: TransactionCardProps) {
             {lending.map((entry, index) => (
                 <LendingCard key={index} lending={entry} accounts={accounts} compact={compact} />
             ))}
-            {batchLabel && methodHex && <InnerCallsList methodHex={methodHex} />}
+            {(batchLabel || (decodedCall && !described)) && methodHex && (
+                <InnerCallsList methodHex={methodHex} accounts={accounts} />
+            )}
         </>
     );
 }
@@ -131,8 +135,21 @@ function CallCard({
     onShowDetails,
 }: TransactionCardProps) {
     const { t } = useTranslation('approval');
-    const { transfer, staking, mevShield, batchLabel } = description;
+    const { transfer, staking, mevShield, batchLabel, realAddress } = description;
     const decodedCallLabel = callLabelOf(decodedCall);
+    /** Whose funds the call moves, and who signs for them when a proxy does. */
+    const from = (first?: boolean) =>
+        [
+            { label: t('sign.from'), address: realAddress ?? signingAddress },
+            ...(realAddress ? [{ label: t('sign.roleLabelSigningAs'), address: signingAddress }] : []),
+        ].map(({ label, address }, index) => (
+            <div key={label} class={`sign-card-row${first && index === 0 ? ' sign-card-row--first' : ''}`}>
+                <span class="sign-row-label">{label}</span>
+                <div class="sign-party-value">
+                    <AccountInfoCard address={address} accounts={accounts} showCopy />
+                </div>
+            </div>
+        ));
 
     if (transfer) {
         if (!compact) {
@@ -147,12 +164,7 @@ function CallCard({
                     </div>
                     <div class="sign-card">
                         <div class="sign-party-rows">
-                            <div class="sign-card-row sign-card-row--first">
-                                <span class="sign-row-label">{t('sign.from')}</span>
-                                <div class="sign-party-value">
-                                    <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                                </div>
-                            </div>
+                            {from(true)}
                             <div class="sign-card-row">
                                 <span class="sign-row-label">{t('sign.to')}</span>
                                 <div class="sign-party-value">
@@ -176,24 +188,6 @@ function CallCard({
                         {transfer.amountTao} {t('sign.unitTao')}
                     </span>
                 </div>
-                {!compact && (
-                    <>
-                        <div class="sign-party-rows">
-                            <div class="sign-card-row sign-card-row--first">
-                                <span class="sign-row-label">{t('sign.from')}</span>
-                                <div class="sign-party-value">
-                                    <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                                </div>
-                            </div>
-                            <div class="sign-card-row">
-                                <span class="sign-row-label">{t('sign.to')}</span>
-                                <div class="sign-party-value">
-                                    <AccountInfoCard address={transfer.recipientAddress} accounts={accounts} showCopy />
-                                </div>
-                            </div>
-                        </div>
-                    </>
-                )}
             </div>
         );
     }
@@ -201,13 +195,10 @@ function CallCard({
     if (staking) {
         const unit =
             TAO_INPUT_METHODS.has(staking.callName) || staking.netuid === 0 ? t('sign.unitTao') : t('sign.unitAlpha');
-        const amountRao = /^\d+$/.test(staking.amountRao) ? BigInt(staking.amountRao) : null;
-        const amountDisplay =
-            amountRao === null
-                ? t('sign.amountUnavailable')
-                : amountRao > 0n
-                  ? `${staking.amountTao} ${unit}`
-                  : t('sign.amountAll');
+        const known = /^\d+$/.test(staking.amountRao);
+        const sellsAll = staking.callName === 'removeStakeFullLimit';
+        const amount = sellsAll ? t('sign.amountAll') : known ? staking.amountTao : t('sign.amountUnavailable');
+        const amountUnit = sellsAll || !known ? null : unit;
         const details = (
             <div class="sign-card">
                 <div class="u-flex u-items-center u-justify-between">
@@ -215,14 +206,9 @@ function CallCard({
                         <span class="sign-txn-label">{t('sign.transactionLabel')}</span>
                         <Badge variant={operationVariant(staking.label)}>{staking.label}</Badge>
                     </span>
-                    <span class="sign-call-amount">{amountDisplay}</span>
+                    <span class="sign-call-amount">{amountUnit ? `${amount} ${amountUnit}` : amount}</span>
                 </div>
-                {!compact && (
-                    <div class="sign-card-row">
-                        <span class="sign-row-label">{t('sign.from')}</span>
-                        <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                    </div>
-                )}
+                {!compact && from()}
                 <div class="sign-card-row">
                     <span class="sign-row-label">{t('sign.txRowHotkey')}</span>
                     <Badge variant="accent">
@@ -267,14 +253,8 @@ function CallCard({
                 <div class="sign-amount-card">
                     <span class="sign-amount-card__label">{staking.label}</span>
                     <span class="sign-amount-card__figure">
-                        <strong>
-                            {amountRao === null
-                                ? t('sign.amountUnavailable')
-                                : amountRao > 0n
-                                  ? staking.amountTao
-                                  : t('sign.amountAll')}
-                        </strong>
-                        {amountRao !== null && amountRao > 0n && <span>{unit}</span>}
+                        <strong>{amount}</strong>
+                        {amountUnit && <span>{amountUnit}</span>}
                     </span>
                 </div>
                 {details}
@@ -311,12 +291,7 @@ function CallCard({
                         </Tooltip>
                     </span>
                 </div>
-                {!compact && (
-                    <div class="sign-card-row">
-                        <span class="sign-row-label">{t('sign.from')}</span>
-                        <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                    </div>
-                )}
+                {!compact && from()}
             </div>
         );
     }
@@ -330,12 +305,7 @@ function CallCard({
                         <Badge variant={operationVariant(batchLabel)}>{batchLabel}</Badge>
                     </span>
                 </div>
-                {!compact && (
-                    <div class="sign-card-row">
-                        <span class="sign-row-label">{t('sign.from')}</span>
-                        <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                    </div>
-                )}
+                {!compact && from()}
             </div>
         );
     }
@@ -349,12 +319,7 @@ function CallCard({
                 </span>
                 <span class="sign-call-label">{callLabel}</span>
             </div>
-            {!compact && (
-                <div class="sign-card-row">
-                    <span class="sign-row-label">{t('sign.from')}</span>
-                    <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                </div>
-            )}
+            {!compact && from()}
         </div>
     );
 }

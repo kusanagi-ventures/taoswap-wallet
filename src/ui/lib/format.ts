@@ -255,7 +255,6 @@ export function formatCallArgs(
     accounts?: ReadonlyArray<{ address: string; label: string }>,
     callContext?: CallContext,
 ): FormattedArg[] {
-    const unit = callContext ? resolveAmountUnit(callContext.section, callContext.method, args) : 'TAO';
     const result: FormattedArg[] = [];
     for (const arg of args) {
         if (arg.value.length > MAX_ARG_VALUE_LENGTH) continue;
@@ -277,6 +276,9 @@ export function formatCallArgs(
                 : truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail);
             result.push({ label, value: displayValue, rawValue: arg.value, kind: 'address' });
         } else if (callContext?.section !== LENDING_SECTION && isRaoField(arg.name) && /^\d+$/.test(arg.value)) {
+            const unit = callContext
+                ? resolveAmountUnit(callContext.section, callContext.method, args, arg.name)
+                : 'TAO';
             try {
                 result.push({
                     label,

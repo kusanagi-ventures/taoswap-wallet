@@ -98,7 +98,6 @@ export function CallSummary({
                 <div class="call-summary__inner-calls">
                     {innerCalls.map((inner, i) => {
                         const preview = summarizeCall(inner);
-                        const innerLabel = preview?.label ?? `${inner.section}.${inner.method}`;
                         return (
                             <button
                                 key={i}
@@ -109,9 +108,9 @@ export function CallSummary({
                                 onClick={() => onSelectInnerCall?.(inner)}
                                 disabled={!onSelectInnerCall}
                             >
-                                <span class="u-text-sm">{innerLabel}</span>
+                                <span class="u-text-sm">{preview.label}</span>
                                 <span class="inner-call-row__right">
-                                    {preview?.detail && <span class="inner-call-row__detail">{preview.detail}</span>}
+                                    {preview.detail && <span class="inner-call-row__detail">{preview.detail}</span>}
                                     {onSelectInnerCall && <ChevronRightIcon size={14} color="var(--text-3)" />}
                                 </span>
                             </button>

@@ -2,11 +2,11 @@ import { raoToTaoString } from './utils';
 import { ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from './constants';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from './lending';
 import type { DecodedCallInfo } from './messages';
-import { debug, errDetail } from './logger';
 
 export const CALL_LABELS: Record<string, string> = {
     'balances.transfer': 'Transfer TAO',
     'balances.transferkeepalive': 'Transfer TAO',
+    'balances.transferallowdeath': 'Transfer TAO',
     'balances.transferall': 'Transfer all TAO',
     'subtensormodule.setweights': 'Set weights',
     'subtensormodule.addstake': 'Stake',
@@ -20,6 +20,8 @@ export const CALL_LABELS: Record<string, string> = {
     'subtensormodule.transferstake': 'Transfer stake',
     'subtensormodule.swapstake': 'Swap stake',
     'subtensormodule.addstakelimit': 'Stake (limit)',
+    'subtensormodule.addstakeandlock': 'Stake and lock',
+    'subtensormodule.movestakelimit': 'Move stake (limit)',
     'subtensormodule.removestakelimit': 'Unstake (limit)',
     'subtensormodule.swapstakelimit': 'Swap stake (limit)',
     'subtensormodule.recyclealpha': 'Recycle alpha',
@@ -35,6 +37,7 @@ export const CALL_LABELS: Record<string, string> = {
     'utility.batch': 'Batch',
     'utility.batchall': 'Batch all',
     'utility.forcebatch': 'Force batch',
+    'utility.ifelse': 'Either of two calls',
     'multisig.asmultithreshold1': 'Multisig execute',
     'multisig.asmulti': 'Multisig approve',
     'multisig.approveasmulti': 'Multisig approve',
@@ -90,6 +93,9 @@ export const RAO_FIELD_NAMES = new Set([
     'limit_price',
     'origin_amount',
     'destination_amount',
+    'alpha',
+    'min_locked',
+    'min_tao_out',
 ]);
 
 function toSnakeCase(name: string): string {
@@ -114,6 +120,9 @@ const ADDRESS_FIELD_NAMES = new Set([
     'real',
     'origin_hotkey',
     'destination_hotkey',
+    'destination_coldkey',
+    'new_coldkey',
+    'new_hotkey',
 ]);
 
 export function isAddressField(name: string): boolean {
@@ -133,6 +142,7 @@ const ARG_LABELS: Record<string, string> = {
     destination_hotkey: 'To hotkey',
     origin_netuid: 'From subnet',
     destination_netuid: 'To subnet',
+    destination_coldkey: 'To coldkey',
     delegate: 'Delegate',
     proxy_type: 'Proxy type',
     delay: 'Delay',
@@ -160,6 +170,9 @@ export const STAKING_SWAP_METHODS: ReadonlySet<string> = new Set(['swapStake', '
 export const STAKING_MOVE_METHODS: ReadonlySet<string> = new Set(['moveStake']);
 export const STAKING_TRANSFER_METHODS: ReadonlySet<string> = new Set(['transferStake']);
 
+/** Paid or received in TAO whatever the call. `limit_price` is the most a registration may cost. */
+const TAO_FIELDS: ReadonlySet<string> = new Set(['amount_staked', 'min_tao_out', 'limit_price']);
+
 /** High-level intent of a decoded Subtensor staking call, used to drive review headings. */
 export type StakingOperationKind = 'stake' | 'unstake' | 'swap' | 'move' | 'transfer' | 'other';
 
@@ -177,20 +190,34 @@ export function classifyStakingCall(callName: string | null | undefined): Stakin
     return 'other';
 }
 
-/**
- * Determines whether a decoded call's amount fields represent TAO or Alpha.
- * Root subnet (netuid 0) always uses TAO; TAO-input staking methods use TAO;
- * all other subtensorModule methods use Alpha; non-subtensor pallets use TAO.
- */
+const ALPHA = 'Alpha';
+const ORIGIN_NETUID_FIELDS = ['netuid', 'origin_netuid'];
+
+/** The unit of the amount `name` carries: TAO out of the staking pallet and on root, a price for a limit. */
 export function resolveAmountUnit(
     section: string,
     method: string,
     args: ReadonlyArray<{ name: string; value: string }>,
+    name: string,
 ): string {
-    if (section !== SUBTENSOR_MODULE_PALLET) return ROOT_SUBNET.tokenName;
-    const netuidArg = args.find((a) => toSnakeCase(a.name) === 'netuid');
-    if (netuidArg && netuidArg.value === '0') return ROOT_SUBNET.tokenName;
-    return TAO_INPUT_METHODS.has(method) ? ROOT_SUBNET.tokenName : 'Alpha';
+    const { tokenName } = ROOT_SUBNET;
+    if (section !== SUBTENSOR_MODULE_PALLET) return tokenName;
+    const staked = (fields: string[]) => {
+        const netuid = args.find((arg) => fields.includes(toSnakeCase(arg.name)))?.value;
+        return netuid === String(ROOT_SUBNET.netuid) ? tokenName : ALPHA;
+    };
+    const field = toSnakeCase(name);
+    if (field === 'limit_price' && method !== 'registerLimit') {
+        const received = args.some((arg) => toSnakeCase(arg.name) === 'destination_netuid')
+            ? staked(['destination_netuid'])
+            : tokenName;
+        return `${received}/${staked(ORIGIN_NETUID_FIELDS)}`;
+    }
+    if (TAO_FIELDS.has(field) || (field === 'amount' && (TAO_INPUT_METHODS.has(method) || method === 'mintGamma'))) {
+        return tokenName;
+    }
+    if (field === 'amount' && method.endsWith('Gamma')) return 'Gamma';
+    return staked(ORIGIN_NETUID_FIELDS);
 }
 
 /* ── Call summary for preview ── */
@@ -198,48 +225,49 @@ export function resolveAmountUnit(
 export interface CallPreview {
     label: string;
     detail: string | null;
+    /** Who the call pays, acts for, empowers or stakes with. */
+    party: string | null;
 }
 
-/** The one amount a preview shows: of a lending call its collateral, the others being a debt and bounds. */
+/** The first of these a call names is the one to check before signing it. */
+const PARTY_FIELDS = ['dest', 'destination_coldkey', 'new_coldkey', 'real', 'delegate', 'new_hotkey', 'hotkey'];
+
+/** The one amount a preview shows: never a price, and of a lending call its collateral, the others being a debt and bounds. */
 function previewedAmount({ section, method, args }: DecodedCallInfo): { value: string; unit: string } | null {
     for (const { name, value } of args) {
         const lending = lendingAmountName(section, name);
         if (lending?.startsWith('collateral')) return { value, unit: LENDING_AMOUNTS[lending].unit };
-        if (section !== LENDING_SECTION && isRaoField(name))
-            return { value, unit: resolveAmountUnit(section, method, args) };
+        if (section === LENDING_SECTION || !isRaoField(name) || toSnakeCase(name) === 'limit_price') continue;
+        return { value, unit: resolveAmountUnit(section, method, args, name) };
     }
     return null;
 }
 
-export function summarizeCall(call: DecodedCallInfo): CallPreview | null {
-    const label = getHumanLabel(call.section, call.method);
-    if (!label) return null;
+/** A call in a line; one without a label goes by its own name rather than unseen. */
+export function summarizeCall(call: DecodedCallInfo): CallPreview {
+    const label = getHumanLabel(call.section, call.method) ?? `${call.section}.${call.method}`;
+    const party =
+        PARTY_FIELDS.map((field) => call.args.find(({ name }) => toSnakeCase(name) === field)?.value).find(Boolean) ??
+        null;
 
     const innerCalls = call.innerCalls ?? [];
     if (call.section === 'utility' && BATCH_METHOD_NAMES.has(call.method) && innerCalls.length > 0) {
-        return { label, detail: `${innerCalls.length} call${innerCalls.length === 1 ? '' : 's'}` };
+        return { label, detail: `${innerCalls.length} call${innerCalls.length === 1 ? '' : 's'}`, party };
     }
 
     const amount = previewedAmount(call);
-    if (amount && /^\d+$/.test(amount.value)) {
-        try {
-            return { label, detail: `${raoToTaoString(BigInt(amount.value))} ${amount.unit}` };
-        } catch (err) {
-            debug('[call-labels]', 'format call preview amount failed', errDetail(err));
-            return { label, detail: null };
-        }
-    }
-
-    return { label, detail: null };
+    const detail =
+        amount && /^\d+$/.test(amount.value) ? `${raoToTaoString(BigInt(amount.value))} ${amount.unit}` : null;
+    return { label, detail, party };
 }
 
-/** The calls nested in `root`, depth first; one without a label goes by its own name rather than unseen. */
+/** The calls nested in `root`, depth first. */
 export function collectPreviewCalls(root: DecodedCallInfo, limit = 3): CallPreview[] {
     const results: CallPreview[] = [];
     function walk(calls: DecodedCallInfo[]) {
         for (const call of calls) {
             if (results.length >= limit) return;
-            results.push(summarizeCall(call) ?? { label: `${call.section}.${call.method}`, detail: null });
+            results.push(summarizeCall(call));
             if (call.innerCalls) walk(call.innerCalls);
         }
     }

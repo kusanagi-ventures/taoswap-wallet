@@ -612,7 +612,7 @@ export interface SignPayloadExecution {
  * Resolves signer, proxy wrapper, and multisig wrapper for approval / signing.
  * @param userProxyFor — from UI when delegate/pure proxy is selected.
  * @param userSignatory — from UI when a specific multisig signatory is selected.
- * @param userDelegateAddress — from UI when a delegate is chosen for 'real_with_delegates' plan.
+ * @param userDelegateAddress — from UI when a delegate, multisig or not, is chosen for 'real_with_delegates' plan.
  */
 export function resolveSignPayloadExecution(
     signingAddress: string,
@@ -691,29 +691,31 @@ export function resolveSignPayloadExecution(
     const executeViaDelegate = getExecuteViaDelegateGroup(plan);
 
     if (plan.kind === 'real_with_delegates' || plan.kind === 'regular_proxy_options') {
+        if (userProxyFor && userSignatory) {
+            // One account may sit in several of the multisigs: the delegate says which one it signs for.
+            const chosen = executeViaDelegate.multisigDelegates.filter(
+                (d) =>
+                    d.eligibleSignatories.some((s) => s.address === userSignatory) &&
+                    (!userDelegateAddress || accountAddressesEqual(d.multisigAddress, userDelegateAddress)),
+            );
+            if (chosen.length !== 1) throw new Error(SIGNER_MISSING_ERRORS.multisigSignatoryMissing);
+            return {
+                effectiveSignerAddress: userSignatory,
+                effectiveProxyFor: userProxyFor,
+                effectiveMultisigFor: {
+                    multisigAddress: chosen[0].multisigAddress,
+                    threshold: chosen[0].threshold,
+                    allSignatories: chosen[0].allSignatoryAddresses,
+                    signatoryAddress: userSignatory,
+                },
+            };
+        }
         if (userProxyFor && userDelegateAddress) {
             return {
                 effectiveSignerAddress: userDelegateAddress,
                 effectiveProxyFor: userProxyFor,
                 effectiveMultisigFor: undefined,
             };
-        }
-        if (userProxyFor && userSignatory && executeViaDelegate.multisigDelegates.length > 0) {
-            const md = executeViaDelegate.multisigDelegates.find((d) =>
-                d.eligibleSignatories.some((s) => s.address === userSignatory),
-            );
-            if (md) {
-                return {
-                    effectiveSignerAddress: userSignatory,
-                    effectiveProxyFor: userProxyFor,
-                    effectiveMultisigFor: {
-                        multisigAddress: md.multisigAddress,
-                        threshold: md.threshold,
-                        allSignatories: md.allSignatoryAddresses,
-                        signatoryAddress: userSignatory,
-                    },
-                };
-            }
         }
         if (plan.kind === 'real_with_delegates') {
             return {

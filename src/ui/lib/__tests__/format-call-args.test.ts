@@ -3,44 +3,32 @@ import { formatCallArgs, MAX_ARG_VALUE_LENGTH } from '../format';
 import { resolveAmountUnit } from '../../../shared/call-labels';
 
 describe('resolveAmountUnit', () => {
-    it('returns TAO for non-subtensorModule pallet', () => {
-        expect(resolveAmountUnit('balances', 'transferKeepAlive', [])).toBe('TAO');
-    });
-
-    it('returns TAO for addStake (TAO-input method)', () => {
-        expect(resolveAmountUnit('subtensorModule', 'addStake', [{ name: 'netuid', value: '18' }])).toBe('TAO');
-    });
-
-    it('returns TAO for addStakeBurn (TAO-input method)', () => {
-        expect(resolveAmountUnit('subtensorModule', 'addStakeBurn', [{ name: 'netuid', value: '5' }])).toBe('TAO');
-    });
-
-    it('returns TAO for addStakeLimit (TAO-input method)', () => {
-        expect(resolveAmountUnit('subtensorModule', 'addStakeLimit', [{ name: 'netuid', value: '1' }])).toBe('TAO');
-    });
-
-    it('returns Alpha for removeStake on non-root subnet', () => {
-        expect(resolveAmountUnit('subtensorModule', 'removeStake', [{ name: 'netuid', value: '18' }])).toBe('Alpha');
-    });
-
-    it('returns Alpha for swapStake on non-root subnet', () => {
-        expect(resolveAmountUnit('subtensorModule', 'swapStake', [{ name: 'netuid', value: '7' }])).toBe('Alpha');
-    });
-
-    it('returns Alpha for recycleAlpha', () => {
-        expect(resolveAmountUnit('subtensorModule', 'recycleAlpha', [{ name: 'netuid', value: '3' }])).toBe('Alpha');
-    });
-
-    it('returns TAO for removeStake on root subnet (netuid 0)', () => {
-        expect(resolveAmountUnit('subtensorModule', 'removeStake', [{ name: 'netuid', value: '0' }])).toBe('TAO');
-    });
-
-    it('returns Alpha for subtensorModule method without netuid arg', () => {
-        expect(resolveAmountUnit('subtensorModule', 'removeStake', [])).toBe('Alpha');
-    });
-
-    it('handles camelCase netuid arg name', () => {
-        expect(resolveAmountUnit('subtensorModule', 'removeStake', [{ name: 'netuid', value: '0' }])).toBe('TAO');
+    const on = (netuid: string) => [{ name: 'netuid', value: netuid }];
+    const between = (from: string, to: string) => [
+        { name: 'originNetuid', value: from },
+        { name: 'destinationNetuid', value: to },
+    ];
+    it.each([
+        ['balances', 'transferKeepAlive', [], 'value', 'TAO'],
+        ['subtensorModule', 'addStake', on('18'), 'amountStaked', 'TAO'],
+        ['subtensorModule', 'addStakeAndLock', on('7'), 'amountStaked', 'TAO'],
+        ['subtensorModule', 'addStakeBurn', on('5'), 'amount', 'TAO'],
+        ['subtensorModule', 'removeStake', on('18'), 'amountUnstaked', 'Alpha'],
+        ['subtensorModule', 'removeStake', on('0'), 'amountUnstaked', 'TAO'],
+        ['subtensorModule', 'removeStake', [], 'amountUnstaked', 'Alpha'],
+        ['subtensorModule', 'recycleAlpha', on('3'), 'amount', 'Alpha'],
+        ['subtensorModule', 'swapStake', between('7', '0'), 'alphaAmount', 'Alpha'],
+        ['subtensorModule', 'swapStake', between('0', '7'), 'alphaAmount', 'TAO'],
+        ['subtensorModule', 'transferGamma', on('7'), 'amount', 'Gamma'],
+        ['subtensorModule', 'mintGamma', on('7'), 'amount', 'TAO'],
+        ['subtensorModule', 'addStakeLimit', on('1'), 'limitPrice', 'TAO/Alpha'],
+        ['subtensorModule', 'removeStakeFullLimit', on('1'), 'limitPrice', 'TAO/Alpha'],
+        ['subtensorModule', 'swapStakeLimit', between('7', '9'), 'limitPrice', 'Alpha/Alpha'],
+        ['subtensorModule', 'swapStakeLimit', between('0', '9'), 'limitPrice', 'Alpha/TAO'],
+        ['subtensorModule', 'swapStakeLimit', between('7', '0'), 'limitPrice', 'TAO/Alpha'],
+        ['subtensorModule', 'registerLimit', on('7'), 'limitPrice', 'TAO'],
+    ] as const)('%s.%s %j: %s in %s', (section, method, args, name, unit) => {
+        expect(resolveAmountUnit(section, method, args, name)).toBe(unit);
     });
 });
 
@@ -92,7 +80,7 @@ describe('formatCallArgs', () => {
     it('shows Alpha for removeStake with callContext', () => {
         const result = formatCallArgs(
             [
-                { name: 'amountStaked', value: '1000000000' },
+                { name: 'amountUnstaked', value: '1000000000' },
                 { name: 'netuid', value: '18' },
             ],
             undefined,

@@ -831,6 +831,46 @@ describe('resolveSignPayloadExecution -- real_with_delegates', () => {
         expect(exec.effectiveMultisigFor!.signatoryAddress).toBe(ADDR_DELEGATE);
     });
 
+    it.each([false, true])(
+        'signs for the multisig chosen among two that share a signatory (reversed: %s)',
+        (reversed) => {
+            const real = { ...delegateAcc(), id: 'real1', address: ADDR_REAL };
+            const other = multisigAcc();
+            const quick = {
+                ...other,
+                id: 'ms2',
+                address: ADDR_PURE,
+                signer: { ...other.signer, threshold: 1 },
+            } as VaultAccountPublicInfo;
+            const relationships = [ADDR_PURE, ADDR_MULTISIG].map((delegateAddress) =>
+                proxyRel({ id: delegateAddress, realAddress: ADDR_REAL, delegateAddress, proxyType: 'Any', delay: 0 }),
+            );
+            if (reversed) relationships.reverse();
+            const resolve = (delegate?: string, signatory = ADDR_DELEGATE) =>
+                resolveSignPayloadExecution(
+                    ADDR_REAL,
+                    [real, multisigAcc(), quick, delegateAcc(), signatory2Acc()],
+                    '0x0400',
+                    { realAddress: ADDR_REAL, proxyType: 'Any', delay: 0 },
+                    relationships,
+                    signatory,
+                    delegate,
+                );
+            for (const [address, threshold] of [
+                [ADDR_MULTISIG, 2],
+                [ADDR_PURE, 1],
+            ] as const) {
+                expect(resolve(address)).toMatchObject({
+                    effectiveSignerAddress: ADDR_DELEGATE,
+                    effectiveMultisigFor: { multisigAddress: address, threshold, signatoryAddress: ADDR_DELEGATE },
+                });
+            }
+            // Nothing says which of the two: neither signs.
+            expect(() => resolve()).toThrow();
+            expect(() => resolve(ADDR_MULTISIG, ADDR_REAL)).toThrow();
+        },
+    );
+
     it('uses regular delegate path when userProxyFor + userDelegateAddress (no userSignatory)', () => {
         const realAcc: VaultAccountPublicInfo = {
             id: 'real1',

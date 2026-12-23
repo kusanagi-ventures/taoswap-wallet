@@ -351,8 +351,8 @@ describe('buildResolvePayload', () => {
             requestId: 'req11',
             proxyFor: { realAddress: '5real', proxyType: 'Any', delay: 0 },
             signatoryAddress: '5sig',
+            delegateAddress: '5ms',
         });
-        expect(result.delegateAddress).toBeUndefined();
     });
 
     it('real_with_delegates + regular delegate: sets delegateAddress, no signatoryAddress', () => {

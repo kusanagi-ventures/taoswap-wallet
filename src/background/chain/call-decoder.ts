@@ -107,6 +107,9 @@ function extractInnerCalls(
     if (palletName === PALLETS.Utility && ['dispatch_as', 'as_derivative', 'with_weight'].includes(methodName)) {
         return singleInnerCall(args.call, depth, maxDepth);
     }
+    if (palletName === PALLETS.Utility && methodName === 'if_else') {
+        return [...singleInnerCall(args.main, depth, maxDepth), ...singleInnerCall(args.fallback, depth, maxDepth)];
+    }
     if (isProxyWrapperCall(palletName, methodName)) {
         return singleInnerCall(args.call, depth, maxDepth);
     }

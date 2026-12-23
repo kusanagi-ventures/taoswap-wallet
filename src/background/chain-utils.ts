@@ -450,7 +450,7 @@ export function isBatchCall(methodHex: string): boolean {
     }
 }
 
-/** First inner call hex from `utility.batch*` so decoders can run on it. */
+/** The call of a `utility.batch*` that holds only one: of several, none may speak for the others. */
 export function tryUnwrapBatchCall(methodHex: string): string | null {
     try {
         const bytes = hexToBytes(methodHex);
@@ -459,7 +459,7 @@ export function tryUnwrapBatchCall(methodHex: string): string | null {
         if (!BATCH_CALL_INDICES.has(bytes[1])) return null;
 
         const [vecLen, lenSz] = decodeScaleCompact(bytes, 2);
-        if (vecLen < 1n) return null;
+        if (vecLen !== 1n) return null;
 
         const innerStart = 2 + lenSz;
         if (innerStart >= bytes.length) return null;
@@ -595,8 +595,9 @@ function buildTransactionDescriptionInner(
         const innerCallHex = tryUnwrapBatchCall(methodHex);
         if (innerCallHex) {
             const inner = buildTransactionDescriptionInner(innerCallHex, source, depth + 1);
+            // The runtime only shields a call signed directly or through one proxy, never one inside a batch.
             if (hasUsefulTransactionDescription(inner)) {
-                return { ...inner, batchLabel: inner.batchLabel ?? batchLabel };
+                return { ...inner, mevShield: false, batchLabel: inner.batchLabel ?? batchLabel };
             }
         }
         return emptyTransactionDescription(batchLabel);
@@ -604,7 +605,11 @@ function buildTransactionDescriptionInner(
 
     const proxyWrapper = proxyPalletIndex >= 0 ? decodeProxyProxyCall(methodHex, proxyPalletIndex) : null;
     if (proxyWrapper) {
-        return buildTransactionDescriptionInner(proxyWrapper.innerCallHex, source, depth + 1);
+        const inner = buildTransactionDescriptionInner(proxyWrapper.innerCallHex, source, depth + 1);
+        return {
+            ...inner,
+            realAddress: inner.realAddress ?? encodeAddress(proxyWrapper.realAddress, BITTENSOR_SS58_PREFIX),
+        };
     }
 
     return describeDirectTransactionCall(methodHex);

@@ -68,7 +68,7 @@ const MOCK_INNER_CALLS: DecodedCallInfo[] = [
 describe('InnerCallsList', () => {
     it('shows loading state initially', () => {
         sendMessageMock.mockReturnValue(new Promise(() => {}));
-        render(<InnerCallsList methodHex="0x0b0204aabb" />);
+        render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
         expect(screen.getByText(/Loading calls/)).toBeTruthy();
     });
 
@@ -80,7 +80,7 @@ describe('InnerCallsList', () => {
             innerCalls: MOCK_INNER_CALLS,
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
 
         await waitFor(() => {
             expect(screen.getByText('This call contains nested extrinsics')).toBeTruthy();
@@ -96,7 +96,10 @@ describe('InnerCallsList', () => {
         const transfer = (value: string) => ({
             section: 'balances',
             method: 'transferKeepAlive',
-            args: [{ name: 'value', value }],
+            args: [
+                { name: 'dest', value: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' },
+                { name: 'value', value },
+            ],
         });
         sendMessageMock.mockResolvedValue({
             section: 'utility',
@@ -109,16 +112,16 @@ describe('InnerCallsList', () => {
             ],
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
 
         await waitFor(() => screen.getByText('900 TAO'));
         const rows = [...container.querySelectorAll('.inner-calls-preview-row')].map((row) => row.textContent);
         expect(rows).toEqual([
-            'Transfer TAO0.001 TAO',
-            'Transfer TAO0.002 TAO',
-            'Transfer TAO0.003 TAO',
+            'Transfer TAO0.001 TAO5FHneW46...jJM694ty',
+            'Transfer TAO0.002 TAO5FHneW46...jJM694ty',
+            'Transfer TAO0.003 TAO5FHneW46...jJM694ty',
             'evm.withdraw',
-            'Transfer TAO900 TAO',
+            'Transfer TAO900 TAO5FHneW46...jJM694ty',
         ]);
     });
 
@@ -130,7 +133,7 @@ describe('InnerCallsList', () => {
             innerCalls: MOCK_INNER_CALLS,
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
 
         await waitFor(() => screen.getByText('This call contains nested extrinsics'));
 
@@ -143,11 +146,26 @@ describe('InnerCallsList', () => {
     it('shows error when decode fails', async () => {
         sendMessageMock.mockRejectedValue(new Error('RPC down'));
 
-        render(<InnerCallsList methodHex="0x0b0204aabb" />);
+        render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
 
         await waitFor(() => {
             expect(screen.getByText(/Unable to decode/)).toBeTruthy();
         });
+    });
+
+    it('gives the arguments of a call that holds no other', async () => {
+        sendMessageMock.mockResolvedValue({
+            section: 'proxy',
+            method: 'addProxy',
+            args: [
+                { name: 'delegate', value: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' },
+                { name: 'proxyType', value: 'Any' },
+            ],
+        });
+        const { container } = render(<InnerCallsList methodHex="0x1001" accounts={[]} />);
+        await waitFor(() => screen.getByText('Delegate'));
+        expect(container.textContent).toContain('5FHneW46');
+        expect(container.textContent).toContain('Proxy typeAny');
     });
 
     it('renders nothing when no inner calls', async () => {
@@ -157,7 +175,7 @@ describe('InnerCallsList', () => {
             args: [],
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" />);
+        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
 
         await waitFor(() => {
             expect(container.querySelector('.inner-calls-hint')).toBeNull();

@@ -111,7 +111,6 @@ describe('lending calls of a transaction', () => {
             batch(transfer, proxied(lending('open_short', SHORT)), batch(lending('close_long', { netuid: 14 }))),
         );
         expect(description.batchLabel).toBe('Batch all');
-        expect(description.transfer?.recipientAddress).toBe(BOB);
         expect(description.lending.map(({ callName, realAddress }) => [callName, realAddress])).toEqual([
             ['openShort', BOB],
             ['closeLong', undefined],
@@ -154,5 +153,47 @@ describe('lending calls of a transaction', () => {
         const changed: RawDecodedCall = { palletName: 'Lending', methodName, args };
         const later = { ...chain, decodeCallRecursive: () => changed };
         expect(buildTransactionDescription('0x2300', later).lending).toEqual([]);
+    });
+});
+
+describe('payments of a transaction', () => {
+    const allowDeath = call('Balances', 'transfer_allow_death', { dest: { type: 'Id', value: HOTKEY }, value: 9n });
+    const shielded = call('MevShield', 'submit_encrypted', { ciphertext: new Uint8Array(4) });
+    const PAID = { recipientAddress: BOB, amountRao: '900000000000' };
+
+    it('lets no payment of a batch speak for the others', () => {
+        expect(describeCall(batch(transfer, allowDeath))).toMatchObject({ transfer: null, batchLabel: 'Batch all' });
+        expect(describeCall(batch(transfer))).toMatchObject({ transfer: PAID, batchLabel: 'Batch all' });
+        expect(describeCall(batch(batch(transfer, allowDeath)))).toMatchObject({ transfer: null });
+        expect(describeCall(proxied(batch(transfer, allowDeath)))).toMatchObject({ transfer: null });
+    });
+
+    it('says whose funds a proxy moves', () => {
+        const by = (address: string) => ({ type: 'Id', value: address });
+        expect(describeCall(transfer).realAddress).toBeUndefined();
+        expect(describeCall(proxied(transfer))).toMatchObject({ transfer: PAID, realAddress: BOB });
+        expect(describeCall(batch(proxied(transfer, by(HOTKEY))))).toMatchObject({ realAddress: HOTKEY });
+        expect(describeCall(proxied(proxied(transfer, by(HOTKEY)))).realAddress).toBe(HOTKEY);
+        expect(describeCall(proxied(allowDeath, by(HOTKEY))).realAddress).toBe(HOTKEY);
+    });
+
+    it('calls shielded only what the runtime takes out of a block', () => {
+        expect(describeCall(shielded).mevShield).toBe(true);
+        expect(describeCall(proxied(shielded)).mevShield).toBe(true);
+        expect(describeCall(batch(shielded)).mevShield).toBe(false);
+        expect(describeCall(batch(shielded, transfer)).mevShield).toBe(false);
+    });
+
+    it('decodes every nested call, however deep and on both sides of a choice', () => {
+        const names = (decoded: RawDecodedCall): string[] => [
+            decoded.methodName,
+            ...(decoded.innerCalls ?? []).flatMap(names),
+        ];
+        const decode = ({ type, value }: Call) =>
+            names(chain.decodeCallRecursive(toHex(buildCall(runtime, type, value.type, value.value))));
+        const deep = Array.from({ length: 9 }).reduce<Call>((inner) => batch(inner), transfer);
+        expect(decode(deep)).toEqual([...Array(9).fill('batch_all'), 'transfer_keep_alive']);
+        const either = call('Utility', 'if_else', { main: transfer, fallback: allowDeath });
+        expect(decode(either)).toEqual(['if_else', 'transfer_keep_alive', 'transfer_allow_death']);
     });
 });

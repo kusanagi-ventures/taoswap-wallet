@@ -120,7 +120,7 @@ describe('summarizeCall', () => {
                 { name: 'amountStaked', value: '1000000000' },
             ],
         };
-        expect(summarizeCall(call)).toEqual({ label: 'Stake', detail: '1 TAO' });
+        expect(summarizeCall(call)).toEqual({ label: 'Stake', detail: '1 TAO', party: '5abc' });
     });
 
     it('returns label with Alpha for unstake on non-root subnet', () => {
@@ -133,7 +133,7 @@ describe('summarizeCall', () => {
                 { name: 'amountUnstaked', value: '500000000' },
             ],
         };
-        expect(summarizeCall(call)).toEqual({ label: 'Unstake', detail: '0.5 Alpha' });
+        expect(summarizeCall(call)).toEqual({ label: 'Unstake', detail: '0.5 Alpha', party: '5abc' });
     });
 
     it('returns batch label with count (plural)', () => {
@@ -147,7 +147,7 @@ describe('summarizeCall', () => {
                 { section: 'subtensorModule', method: 'addStake', args: [] },
             ],
         };
-        expect(summarizeCall(call)).toEqual({ label: 'Batch all', detail: '3 calls' });
+        expect(summarizeCall(call)).toEqual({ label: 'Batch all', detail: '3 calls', party: null });
     });
 
     it('returns batch label with singular for 1 call', () => {
@@ -157,7 +157,7 @@ describe('summarizeCall', () => {
             args: [],
             innerCalls: [{ section: 'subtensorModule', method: 'addStake', args: [] }],
         };
-        expect(summarizeCall(call)).toEqual({ label: 'Batch all', detail: '1 call' });
+        expect(summarizeCall(call)).toEqual({ label: 'Batch all', detail: '1 call', party: null });
     });
 
     it('returns just label for proxy without amount', () => {
@@ -166,16 +166,40 @@ describe('summarizeCall', () => {
             method: 'proxy',
             args: [{ name: 'real', value: '5abc' }],
         };
-        expect(summarizeCall(call)).toEqual({ label: 'Proxy call', detail: null });
+        expect(summarizeCall(call)).toEqual({ label: 'Proxy call', detail: null, party: '5abc' });
     });
 
-    it('returns null for unknown call', () => {
-        const call: DecodedCallInfo = {
-            section: 'unknown',
-            method: 'doSomething',
-            args: [],
-        };
-        expect(summarizeCall(call)).toBeNull();
+    it('says what it can of a call without a label', () => {
+        const args = [
+            { name: 'hotkey', value: '5hot' },
+            { name: 'destinationColdkey', value: '5cold' },
+            { name: 'alphaAmount', value: '3000000000' },
+        ];
+        expect(summarizeCall({ section: 'subtensorModule', method: 'transferStakeAndHotkey', args })).toEqual({
+            label: 'subtensorModule.transferStakeAndHotkey',
+            detail: '3 Alpha',
+            party: '5cold',
+        });
+    });
+
+    it.each(['transferKeepAlive', 'transferAllowDeath'])(
+        'gives the amount and the recipient of balances.%s',
+        (method) => {
+            const args = [
+                { name: 'dest', value: '5abc' },
+                { name: 'value', value: '9000000000' },
+            ];
+            const paid = { label: 'Transfer TAO', detail: '9 TAO', party: '5abc' };
+            expect(summarizeCall({ section: 'balances', method, args })).toEqual(paid);
+        },
+    );
+
+    it('never takes a price for an amount', () => {
+        const args = [
+            { name: 'netuid', value: '7' },
+            { name: 'limitPrice', value: '50000000' },
+        ];
+        expect(summarizeCall({ section: 'subtensorModule', method: 'removeStakeFullLimit', args }).detail).toBeNull();
     });
 
     it('returns just label when amount is non-numeric', () => {
@@ -184,7 +208,7 @@ describe('summarizeCall', () => {
             method: 'addStake',
             args: [{ name: 'amountStaked', value: 'not-a-number' }],
         };
-        expect(summarizeCall(call)).toEqual({ label: 'Stake', detail: null });
+        expect(summarizeCall(call)).toEqual({ label: 'Stake', detail: null, party: null });
     });
 });
 
@@ -196,7 +220,7 @@ describe('summarizeCall on lending calls', () => {
             '5000000000',
             'collateral',
             '64192931325',
-            { label: 'Open short', detail: '64.192931325 TAO' },
+            { label: 'Open short', detail: '64.192931325 TAO', party: null },
         ],
         [
             'openBuyLong',
@@ -204,7 +228,7 @@ describe('summarizeCall on lending calls', () => {
             '1000000000',
             'collateralAlpha',
             '551594100000',
-            { label: 'Open long', detail: '551.5941 Alpha' },
+            { label: 'Open long', detail: '551.5941 Alpha', party: null },
         ],
     ])('previews %s by its collateral', (method, debt, owed, name, value, preview) => {
         const args = [
@@ -223,6 +247,7 @@ describe('summarizeCall on lending calls', () => {
         expect(summarizeCall({ section: 'lending', method: 'closeShort', args })).toEqual({
             label: 'Close short',
             detail: null,
+            party: null,
         });
     });
 
@@ -252,9 +277,9 @@ describe('collectPreviewCalls', () => {
         };
         const result = collectPreviewCalls(root);
         expect(result).toHaveLength(3);
-        expect(result[0]).toEqual({ label: 'Stake', detail: '1 TAO' });
-        expect(result[1]).toEqual({ label: 'Transfer TAO', detail: '2 TAO' });
-        expect(result[2]).toEqual({ label: 'Unstake', detail: null });
+        expect(result[0]).toEqual({ label: 'Stake', detail: '1 TAO', party: null });
+        expect(result[1]).toEqual({ label: 'Transfer TAO', detail: '2 TAO', party: null });
+        expect(result[2]).toEqual({ label: 'Unstake', detail: null, party: null });
     });
 
     it('traverses nested structure in DFS order', () => {
@@ -274,9 +299,9 @@ describe('collectPreviewCalls', () => {
         };
         const result = collectPreviewCalls(root);
         expect(result).toEqual([
-            { label: 'Proxy call', detail: null },
-            { label: 'Stake', detail: null },
-            { label: 'Transfer TAO', detail: null },
+            { label: 'Proxy call', detail: null, party: '5abc' },
+            { label: 'Stake', detail: null, party: null },
+            { label: 'Transfer TAO', detail: null, party: null },
         ]);
     });
 
@@ -291,8 +316,8 @@ describe('collectPreviewCalls', () => {
             ],
         };
         expect(collectPreviewCalls(root)).toEqual([
-            { label: 'evm.withdraw', detail: null },
-            { label: 'Transfer all TAO', detail: null },
+            { label: 'evm.withdraw', detail: null, party: null },
+            { label: 'Transfer all TAO', detail: null, party: null },
         ]);
     });
 
