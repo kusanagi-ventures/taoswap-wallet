@@ -100,6 +100,32 @@ describe('buildBatchSwapStakeCallData', () => {
         expect(chain.buildBatchAll).toHaveBeenCalledWith([singleCallBytes, singleCallBytes]);
     });
 
+    /** `get_max_amount_move`: out of root, the limit is origin price over destination price, 1 over the ceiling it reads back. */
+    const ceilingRead = (limit: bigint) => (1_000_000_000n * 1_000_000_000n) / limit;
+
+    it.each([
+        ['a ceiling of 0.0105 TAO per alpha', '10500000'],
+        ['a ceiling of 0.125 TAO per alpha', '125000000'],
+        ['a ceiling of 1.7 TAO per alpha', '1700000001'],
+    ])('signs %s as the runtime reads it, out of root', (_, ceiling) => {
+        const chain = makeChain();
+        buildBatchSwapStakeCallData(chain, [entries[0]], ROOT_SUBNET.netuid, 64, ceiling, false);
+        const signed = BigInt(chain.buildCall.mock.calls[0][2][4]);
+        const read = ceilingRead(signed);
+        expect(read >= BigInt(ceiling)).toBe(true);
+        expect(read - BigInt(ceiling)).toBeLessThanOrEqual(BigInt(ceiling) / 1_000_000n);
+    });
+
+    it.each([
+        ['into root', 64, ROOT_SUBNET.netuid, '10500000', '10500000'],
+        ['between two subnets', 64, 51, '548693140', '548693140'],
+        ['out of root without a limit', ROOT_SUBNET.netuid, 64, '0', '0'],
+    ])('signs the limit as given %s', (_, origin, destination, limit, signed) => {
+        const chain = makeChain();
+        buildBatchSwapStakeCallData(chain, [entries[0]], origin, destination, limit, false);
+        expect(String(chain.buildCall.mock.calls[0][2][4])).toBe(signed);
+    });
+
     it('returns single callData for 1 entry', () => {
         const chain = makeChain();
         const result = buildBatchSwapStakeCallData(chain, [entries[0]], 1, 2, '500000000', true);

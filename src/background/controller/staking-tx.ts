@@ -30,6 +30,7 @@ export interface StakingAnnouncementCallData {
 export const SWAP_SAME_SUBNET_SAME_HOTKEY_ERROR = 'Cannot swap stake within the same subnet and validator.';
 
 const DEFAULT_LIMIT_PRICE = '0';
+const RAO_SQUARED = 1_000_000_000n * 1_000_000_000n;
 
 export function buildStakeCallData(
     chain: ChainHandle,
@@ -87,6 +88,15 @@ export function buildUnstakeCallData(
     ]);
 }
 
+/** The runtime holds a swap to origin price over destination price: out of root, whose price is 1, a ceiling on the price of
+ *  alpha goes in as its inverse. */
+function swapLimitPrice(originNetuid: number, destinationNetuid: number, limitPrice: string): string {
+    const limit = BigInt(limitPrice || DEFAULT_LIMIT_PRICE);
+    const buysOutOfRoot = originNetuid === ROOT_SUBNET.netuid && destinationNetuid !== ROOT_SUBNET.netuid;
+    return (buysOutOfRoot && limit > 0n ? RAO_SQUARED / limit : limit).toString();
+}
+
+/** `limitPrice` is in rao of TAO per alpha when root is one of the two, else in alpha bought per alpha sold times 1e9. */
 export function buildSwapStakeCallData(
     chain: ChainHandle,
     hotkey: string,
@@ -101,7 +111,7 @@ export function buildSwapStakeCallData(
         originNetuid,
         destinationNetuid,
         amountRao,
-        limitPrice || DEFAULT_LIMIT_PRICE,
+        swapLimitPrice(originNetuid, destinationNetuid, limitPrice),
         allowPartial,
     ]);
 }
