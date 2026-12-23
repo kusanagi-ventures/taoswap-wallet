@@ -1,6 +1,7 @@
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
-import { UNKNOWN_CALL_DESCRIPTION } from '../../../../shared/constants';
-import { TAO_INPUT_METHODS } from '../../../../shared/call-labels';
+import { SDK_U64_MAX, UNKNOWN_CALL_DESCRIPTION } from '../../../../shared/constants';
+import { formatStakingLimit } from '../../../lib/format';
+import { STAKING_REMOVAL_METHODS, TAO_INPUT_METHODS } from '../../../../shared/call-labels';
 import { Badge, Tooltip } from '../../../components/ui';
 import { HelpCircleIcon, ChevronRightIcon } from '../../../components/icons';
 import { useTranslation } from '../../../../i18n/useTranslation';
@@ -22,7 +23,7 @@ const OPERATION_BADGE_VARIANT: Record<string, BadgeVariant> = {
     'Stake (Limit)': 'success',
     Unstake: 'warning',
     'Unstake (Limit)': 'warning',
-    'Unstake All (Limit)': 'warning',
+    'Unstake All': 'warning',
     'Move Stake': 'accent',
     'Swap Stake': 'accent',
     'Swap Stake (Limit)': 'accent',
@@ -207,7 +208,10 @@ function CallCard({
         const unit =
             TAO_INPUT_METHODS.has(staking.callName) || staking.netuid === 0 ? t('sign.unitTao') : t('sign.unitAlpha');
         const known = /^\d+$/.test(staking.amountRao);
-        const sellsAll = staking.callName === 'removeStakeFullLimit';
+        // The chain caps a sale at what is held, so the largest amount is the whole position.
+        const sellsAll =
+            staking.callName === 'removeStakeFullLimit' ||
+            (STAKING_REMOVAL_METHODS.has(staking.callName) && staking.amountRao === SDK_U64_MAX.toString());
         const amount = sellsAll ? t('sign.amountAll') : known ? staking.amountTao : t('sign.amountUnavailable');
         const amountUnit = sellsAll || !known ? null : unit;
         const details = (
@@ -251,6 +255,12 @@ function CallCard({
                     <div class="sign-card-row">
                         <span class="sign-row-label">{t('sign.toColdkey')}</span>
                         <AccountInfoCard address={staking.destinationColdkeyAddress} accounts={accounts} showCopy />
+                    </div>
+                )}
+                {staking.limitPriceRao !== undefined && (
+                    <div class="sign-card-row-text u-flex u-items-center u-justify-between">
+                        <span>{t('staking:details.limitPrice')}</span>
+                        <span class="u-color-1">{formatStakingLimit(staking)}</span>
                     </div>
                 )}
                 {!compact && decodedCallLabel && (

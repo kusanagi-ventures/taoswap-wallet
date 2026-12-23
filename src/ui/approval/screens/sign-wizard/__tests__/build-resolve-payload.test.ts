@@ -59,6 +59,7 @@ describe('buildResolvePayload', () => {
         expect(result).toEqual({
             requestId: 'req3',
             proxyFor: { realAddress: '5pure', proxyType: 'Staking', delay: 5 },
+            delegateAddress: '5ctrl',
         });
     });
 
@@ -75,6 +76,7 @@ describe('buildResolvePayload', () => {
         expect(result).toEqual({
             requestId: 'req4',
             proxyFor: { realAddress: '5pure', proxyType: 'Any', delay: 0 },
+            delegateAddress: '5ctrl',
         });
     });
 

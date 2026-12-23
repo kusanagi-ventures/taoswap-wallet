@@ -509,6 +509,8 @@ export interface DecodedStakingInfo {
     destinationHotkeyAddress?: string;
     destinationNetuid?: number;
     destinationColdkeyAddress?: string;
+    /** Absent for a call that takes no limit, null for one that takes it and leaves it out. */
+    limitPriceRao?: string | null;
 }
 
 /** Decoded lending call fields pre-computed by the background for UI consumption. */

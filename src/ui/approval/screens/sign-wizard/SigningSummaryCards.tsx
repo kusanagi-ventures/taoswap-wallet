@@ -132,11 +132,12 @@ export function SigningSummaryCards({
             }
         }
     } else if (proxyPlan.kind === 'pure_via_multisig') {
+        const { proxyType, delay } = selections.selectedPureProxy?.proxyFor ?? proxyPlan.proxyFor;
         cards.push({
             role: t('sign.roleLabelMakeTxnAs'),
             roleTooltip: t('sign.roleTipMakeTxnAs'),
             address: proxyPlan.pureProxyAddress,
-            proxyBadge: { proxyType: proxyPlan.proxyFor.proxyType, delay: proxyPlan.proxyFor.delay },
+            proxyBadge: { proxyType, delay },
         });
         cards.push({
             role: t('sign.roleLabelExecuteVia'),

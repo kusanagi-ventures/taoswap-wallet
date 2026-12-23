@@ -912,6 +912,8 @@ export interface StartMultisigOperationPayload {
     params: MultisigOperationParams;
     /** Proxy address (pure or regular) on whose behalf the operation is executed. */
     viaPureProxy?: string;
+    /** For a pure proxy destroyed: the signer was told what it still holds, and gives it up. */
+    abandonFunds?: boolean;
     password?: string;
     passkeyPrfOutput?: string;
 }
@@ -1131,6 +1133,8 @@ export interface EstimateSignRequestFeePayload {
     callDataHex: string;
     proxyFor?: { realAddress: string; proxyType: string; delay: number };
     multisigFor?: import('../domain/proxy-signing-plan').MultisigForPayload;
+    /** Who announces for a delayed proxy, when another account pays the fee. */
+    delegateAddress?: string;
 }
 
 /** Input for `add_proxy_relationship` (popup action / controller). */
@@ -1247,6 +1251,8 @@ export interface TransferPureProxyOwnershipPayload {
 
 export interface KillPureProxyPayload {
     pureProxyAddress: string;
+    /** The signer was told what the account still holds, and gives it up. */
+    abandonFunds?: boolean;
     password?: string;
     passkeyPrfOutput?: string;
 }

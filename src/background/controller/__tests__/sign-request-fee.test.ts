@@ -25,6 +25,7 @@ vi.mock('../../multisig-service', async (original) => ({
 }));
 
 const { estimateSignRequestFee } = await import('../extrinsic');
+const { getMultisigDepositInfo } = await import('../../multisig-service');
 const ctx = {
     requireInitialized: vi.fn(),
     vault: {
@@ -68,6 +69,18 @@ describe('what a request of a site sets aside', () => {
         expect(announcementDepositRao).toBe('104000000');
         expect(chain.getStorage.mock.calls[0][2]).toEqual(['5Multisig']);
         expect((await estimate({ proxyFor: proxyFor(0) })).announcementDepositRao).toBeUndefined();
+    });
+
+    it('reads the announcements of the delegate, not of the account that pays the fee', async () => {
+        await estimate({ proxyFor: proxyFor(10), delegateAddress: '5Controller' });
+        expect(chain.getStorage.mock.calls[0][2]).toEqual(['5Controller']);
+    });
+
+    it('gives no cost at all when a deposit cannot be read, rather than one without it', async () => {
+        chain.getStorage.mockRejectedValue(new Error('node away'));
+        await expect(estimate({ proxyFor: proxyFor(10) })).rejects.toThrow('Failed to estimate fee');
+        vi.mocked(getMultisigDepositInfo).mockRejectedValueOnce(new Error('node away'));
+        await expect(estimate({ multisigFor: multisigFor(2) })).rejects.toThrow('Failed to estimate fee');
     });
 
     it('leaves the announcement of a multisig that waits for others to its last signature', async () => {

@@ -69,6 +69,8 @@ function makePureAccount(): VaultAccountPublicInfo {
 
 const emptyRels: ProxyRelationship[] = [];
 
+const ROUTE_GONE = APPROVAL_ERROR_MESSAGES.regularProxyRelationshipUnavailable;
+
 describe('buildProxySigningPlan', () => {
     it('returns direct when method is empty', () => {
         const plan = buildProxySigningPlan(ADDR_DELEGATE, [], '', emptyRels, false);
@@ -138,6 +140,30 @@ describe('resolveSignPayloadExecution', () => {
         const exec = resolveSignPayloadExecution(ADDR_PURE, [delegateAcc()], '0x0400', undefined, [rel]);
         expect(exec.effectiveSignerAddress).toBe(ADDR_DELEGATE);
         expect(exec.effectiveProxyFor?.proxyType).toBe('Any');
+    });
+
+    it('signs for a pure proxy with the controller that was reviewed, or not at all', () => {
+        const choice = { realAddress: ADDR_PURE, proxyType: 'Any', delay: 0 };
+        const resolve = (controller: string) =>
+            resolveSignPayloadExecution(
+                ADDR_PURE,
+                [delegateAcc(), { ...delegateAcc(), id: 'd2', address: ADDR_REAL }],
+                '0x0400',
+                choice,
+                [
+                    pureRel({
+                        id: 'pure1',
+                        realAddress: ADDR_PURE,
+                        delegateAddress: controller,
+                        proxyType: 'Any',
+                        delay: 0,
+                    }),
+                ],
+                undefined,
+                ADDR_DELEGATE,
+            );
+        expect(resolve(ADDR_DELEGATE).effectiveSignerAddress).toBe(ADDR_DELEGATE);
+        expect(() => resolve(ADDR_REAL)).toThrow(ROUTE_GONE);
     });
 
     it('throws for pure_incomplete', () => {
@@ -718,8 +744,6 @@ describe('buildProxySigningPlan -- regular_proxy_options (execute via delegate)'
         }
     });
 });
-
-const ROUTE_GONE = APPROVAL_ERROR_MESSAGES.regularProxyRelationshipUnavailable;
 
 describe('resolveSignPayloadExecution -- real_with_delegates', () => {
     it('signs directly when userProxyFor is undefined (checkbox off)', () => {

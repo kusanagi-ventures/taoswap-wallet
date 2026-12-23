@@ -876,12 +876,13 @@ export async function estimateSignRequestFee(
             ).toString();
         } else if (payload.proxyFor && payload.proxyFor.delay > 0) {
             // A multisig that waits for others announces, and pays for it, with their last signature.
-            const delegate = payload.multisigFor?.multisigAddress ?? fromAddress;
+            const delegate = payload.multisigFor?.multisigAddress ?? payload.delegateAddress ?? fromAddress;
             const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [])) as string;
             announcementDepositRao = (await prepareAnnouncementReserve(chain, delegate, blockHash, false)).toString();
         }
     } catch (err) {
         debug('[extrinsic]', 'deposit info for sign-request fee failed', errDetail(err));
+        throw new Error('Failed to estimate fee for this transaction.');
     }
 
     return { estimatedFeeRao, multisigDepositRao, announcementDepositRao };

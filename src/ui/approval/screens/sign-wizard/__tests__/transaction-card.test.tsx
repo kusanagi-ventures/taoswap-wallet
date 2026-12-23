@@ -142,6 +142,7 @@ describe('TransactionCard amounts', () => {
         ['removeStake', '0', '0Alpha'],
         ['addStake', '0', '0TAO'],
         ['removeStakeLimit', '1000000000', '1Alpha'],
+        ['removeStakeLimit', '18446744073709551615', 'All'],
     ])('%s of %s rao: %s', (callName, amountRao, shown) => {
         const amountTao = String(Number(amountRao) / 1e9);
         const { container } = render(
@@ -153,6 +154,42 @@ describe('TransactionCard amounts', () => {
             />,
         );
         expect(container.querySelector('.sign-amount-card__figure')?.textContent).toBe(shown);
+    });
+});
+
+describe('TransactionCard limit', () => {
+    const limitOf = (staking: Partial<NonNullable<TransactionDescription['staking']>>) => {
+        render(
+            <TransactionCard
+                description={stakingDescription(staking)}
+                signingAddress={SIGNER_ADDRESS}
+                accounts={accounts}
+                isRaw={false}
+                compact
+            />,
+        );
+        return screen.queryByText('Limit Price')?.parentElement!.textContent;
+    };
+
+    it.each([
+        ['a buy', { limitPriceRao: '12345678' }, 'Limit Price0.012345678 TAO/Alpha'],
+        ['a sale', { callName: 'removeStakeLimit', limitPriceRao: '500000000' }, 'Limit Price0.5 TAO/Alpha'],
+        [
+            'a swap',
+            { callName: 'swapStakeLimit', destinationNetuid: 19, limitPriceRao: '1500000000' },
+            'Limit Price1.5 Alpha/Alpha',
+        ],
+        [
+            'a swap to root',
+            { callName: 'swapStakeLimit', destinationNetuid: 0, limitPriceRao: '1' },
+            'Limit Price0.000000001 TAO/Alpha',
+        ],
+        ['a whole sale without one', { callName: 'removeStakeFullLimit', limitPriceRao: null }, 'Limit PriceNo limit'],
+        ['a sale at any price', { callName: 'removeStakeLimit', limitPriceRao: '0' }, 'Limit PriceNo limit'],
+        ['a buy at any price', { limitPriceRao: '18446744073709551615' }, 'Limit PriceNo limit'],
+        ['a call that takes none', { callName: 'addStake' }, undefined],
+    ])('of %s', (_, staking, shown) => {
+        expect(limitOf(staking)).toBe(shown);
     });
 });
 

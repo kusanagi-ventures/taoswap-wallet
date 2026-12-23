@@ -28,6 +28,7 @@ import type { DetailRowData } from '../../components/OperationDetailsSheet';
 import { WizardStep } from './sign-wizard/types';
 import { useWizardNavigation } from './sign-wizard/useWizardNavigation';
 import { useSigningSelections } from './sign-wizard/useSigningSelections';
+import { buildResolvePayload } from './sign-wizard/buildResolvePayload';
 import { useFeeEstimation } from './sign-wizard/useFeeEstimation';
 import { WizardStepper } from './sign-wizard/WizardStepper';
 import { StepReview } from './sign-wizard/StepReview';
@@ -122,6 +123,9 @@ export function SignRequest({
           )
         : undefined;
 
+    // The site numbered the call for the account it asked for: another signer takes its own number when it signs.
+    const route = buildResolvePayload(request.id, proxyPlan, sel.selections);
+    const ownNonce = !route.signatoryAddress && !route.delegateAddress;
     const detailsRows = useMemo<DetailRowData[]>(() => {
         if (isRaw) return [];
         const req = (request.data as SignPayloadRequestData).request;
@@ -129,11 +133,11 @@ export function SignRequest({
         const feeDisplay =
             fee.estimatedFee != null
                 ? `${raoToTaoString(BigInt(fee.estimatedFee))} ${t('sign.detailsUnitTao')}`
-                : t('sign.detailsEstimating');
+                : t(fee.feeUnavailable ? 'sign.feeUnavailable' : 'sign.detailsEstimating');
         return [
             { label: t('sign.detailsEstimatedFee'), value: feeDisplay },
             { label: t('sign.detailsNetwork'), value: networkName },
-            { label: t('sign.detailsNonce'), value: hexToDecimal(req.nonce) },
+            ...(ownNonce ? [{ label: t('sign.detailsNonce'), value: hexToDecimal(req.nonce) }] : []),
             { label: t('sign.detailsLifetime'), value: decodeEra(req.era) },
             {
                 label: t('sign.detailsTip'),
@@ -141,7 +145,7 @@ export function SignRequest({
                 danger: tipRao > 0n,
             },
         ];
-    }, [isRaw, request, fee.estimatedFee, networkName, t]);
+    }, [isRaw, request, fee.estimatedFee, fee.feeUnavailable, ownNonce, networkName, t]);
 
     const detailsJson = useMemo<Record<string, unknown>>(() => {
         const data = isRaw
@@ -277,6 +281,7 @@ export function SignRequest({
                     estimatedFee={fee.estimatedFee}
                     multisigDepositRao={fee.multisigDepositRao}
                     announcementDepositRao={fee.announcementDepositRao}
+                    feeUnavailable={fee.feeUnavailable}
                     feeTooltipText={fee.feeTooltipText}
                     description={description}
                     signatoryBalanceRao={signatoryBalanceRao}

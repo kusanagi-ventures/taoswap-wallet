@@ -167,6 +167,28 @@ describe('ApprovalApp expiry vs terminal status precedence', () => {
         }
     });
 
+    it('stops asking for a request once it has expired', async () => {
+        const request = {
+            ...buildRequest('pending', Date.now() + 5_000),
+            kind: APPROVAL_KIND.sign_payload,
+            proxyPlan: { kind: 'direct', feePayerAddress: '5Direct' },
+            data: { request: { address: '5Direct', method: '0x0600' } },
+        } as unknown as ApprovalRequestRecord;
+        primeMessages(request);
+        const getRequestCalls = () => sendMessageMock.mock.calls.filter((call) => call[0] === 'get_request').length;
+
+        vi.useFakeTimers();
+        try {
+            render(<ApprovalApp />);
+            await vi.advanceTimersByTimeAsync(6_000);
+            const before = getRequestCalls();
+            await vi.advanceTimersByTimeAsync(APPROVAL_PROXY_PLAN_POLL_MS * 3);
+            expect(getRequestCalls()).toBe(before);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('polls a pending sign request once per block', async () => {
         const request = {
             ...buildRequest('pending', Date.now() + 600_000),

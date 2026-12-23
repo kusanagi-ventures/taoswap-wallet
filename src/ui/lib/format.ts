@@ -10,9 +10,11 @@ import {
     humanizeArgName,
     lendingAmountName,
     resolveAmountUnit,
+    TAO_INPUT_METHODS,
 } from '../../shared/call-labels';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from '../../shared/lending';
-import { RAO_PER_TAO } from '../../shared/constants';
+import { RAO_PER_TAO, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
+import type { DecodedStakingInfo } from '../../shared/types';
 import { debug, errDetail } from '../../shared/logger';
 import { i18n } from '../../i18n/index';
 
@@ -248,6 +250,18 @@ export function formatLendingAmount(
         amount: unlimited ? i18n.t('approval:sign.lendingNoLimit') : raoToTaoString(rao),
         unit: unlimited ? '' : unit,
     };
+}
+
+/** The worst price a staking call accepts, in the unit it is quoted in, or that it accepts any. */
+export function formatStakingLimit({ callName, netuid, destinationNetuid, limitPriceRao }: DecodedStakingInfo): string {
+    const rao = limitPriceRao == null ? null : BigInt(limitPriceRao);
+    const acceptsAny = rao === null || (TAO_INPUT_METHODS.has(callName) ? rao >= TAO_SUPPLY_RAO : rao === 0n);
+    if (acceptsAny) return i18n.t('approval:sign.lendingNoLimit');
+    const args = [
+        { name: 'netuid', value: String(netuid) },
+        ...(destinationNetuid === undefined ? [] : [{ name: 'destination_netuid', value: String(destinationNetuid) }]),
+    ];
+    return `${raoToTaoString(rao)} ${resolveAmountUnit(SUBTENSOR_MODULE_PALLET, callName, args, 'limit_price')}`;
 }
 
 export function formatCallArgs(

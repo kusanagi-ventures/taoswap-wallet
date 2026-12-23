@@ -1240,6 +1240,34 @@ describe('SignRequest — multisig', () => {
         );
     });
 
+    it('leaves out the nonce of the site when another account signs, and says when no cost can be read', async () => {
+        sendMessageMock.mockImplementation((action: string) =>
+            action === 'estimate_sign_request_fee' ? Promise.reject(new Error('node away')) : new Promise(() => {}),
+        );
+        render(
+            <SignRequest
+                request={makeMultisigRequest(msAccounts as VaultAccountPublicInfo[], [])}
+                accounts={msAccounts as any}
+                proxyRelationships={[]}
+                autoLockMinutes={10}
+                isLocked={false}
+                networkName="Latent"
+                blockTimeSeconds={12}
+                genesisHash="0xabc"
+                rpcEndpoint="ws://127.0.0.1:9944"
+                onDone={onDoneMock}
+            />,
+        );
+        await navigateToConfirm();
+        await flushMicrotasks();
+        expect(screen.getAllByText('Unable to estimate fee').length).toBeGreaterThan(0);
+
+        fireEvent.click(screen.getByRole('button', { name: /details/i }));
+        await flushMicrotasks();
+        expect(screen.getByText('Lifetime')).toBeTruthy();
+        expect(screen.queryByText('Nonce')).toBeNull();
+    });
+
     it('sends multisigFor in fee estimation', async () => {
         render(
             <SignRequest
@@ -1386,6 +1414,8 @@ describe('SignRequest — multisig', () => {
         expect(payload.proxyFor).toEqual({ realAddress: ADDR_MS, proxyType: 'Any', delay: 0 });
         expect(payload.delegateAddress).toBe(ADDR_SIG1);
         expect(payload.signatoryAddress).toBeUndefined();
+        // The delegate executes at once: no other signatory is waited for.
+        expect(onDoneMock).toHaveBeenCalledTimes(1);
     });
 
     it('dims signatory picker and adds a11y attrs when delegate is enabled', async () => {

@@ -27,8 +27,10 @@ export function buildResolvePayload(
 
     if (proxyPlan.kind === KIND.pure) {
         result.proxyFor = selections.selectedPureProxy?.proxyFor ?? proxyPlan.proxyFor;
+        result.delegateAddress = proxyPlan.controllerAddress;
     } else if (proxyPlan.kind === 'pure_via_multisig') {
         result.proxyFor = selections.selectedPureProxy?.proxyFor ?? proxyPlan.proxyFor;
+        result.delegateAddress = proxyPlan.multisigAddress;
         result.signatoryAddress = selections.selectedSignatory?.address ?? proxyPlan.signatoryAddress;
     } else if (proxyPlan.kind === KIND.multisig) {
         if (selections.multisigSigningMode === 'delegate' && selections.selectedMultisigDelegate) {

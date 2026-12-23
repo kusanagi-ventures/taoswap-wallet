@@ -612,7 +612,8 @@ export interface SignPayloadExecution {
  * Resolves signer, proxy wrapper, and multisig wrapper for approval / signing.
  * @param userProxyFor — from UI when delegate/pure proxy is selected.
  * @param userSignatory — from UI when a specific multisig signatory is selected.
- * @param userDelegateAddress — from UI when a delegate, multisig or not, is chosen for 'real_with_delegates' plan.
+ * @param userDelegateAddress — from UI, the delegate chosen for 'real_with_delegates', multisig or not, or the
+ *   controller shown for a pure proxy.
  */
 export function resolveSignPayloadExecution(
     signingAddress: string,
@@ -634,6 +635,16 @@ export function resolveSignPayloadExecution(
         isAlreadyProxyCall ?? false,
         proxyCapabilityCheck,
     );
+
+    const controller =
+        plan.kind === KIND.pure
+            ? plan.controllerAddress
+            : plan.kind === 'pure_via_multisig'
+              ? plan.multisigAddress
+              : undefined;
+    if (controller && userDelegateAddress && !accountAddressesEqual(controller, userDelegateAddress)) {
+        throw new Error(APPROVAL_ERROR_MESSAGES.regularProxyRelationshipUnavailable);
+    }
 
     if (plan.kind === KIND.pure) {
         const effectiveProxyFor = userProxyFor ?? plan.proxyFor;

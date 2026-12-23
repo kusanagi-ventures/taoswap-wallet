@@ -11,7 +11,7 @@ import { requestPortfolioRefresh } from '../../../lib/store';
 import { Button, Checkbox } from '../../../components/ui';
 import { UnlockIcon, LedgerIcon, VaultIcon } from '../../../components/icons';
 import { AuthConfirm, type AuthResult } from '../../../components/AuthConfirm';
-import { FeeBreakdown, InfoLabel } from '../../../components/FeeBreakdown';
+import { FeeBreakdown, InfoLabel, type FeeLineItem } from '../../../components/FeeBreakdown';
 import { DeviceErrorSheet } from '../../../components/DeviceErrorSheet';
 import { TxProgressInline } from '../../../components/TxProgressInline';
 import { QrSigningFlow } from '../../../components/QrSigningFlow';
@@ -99,6 +99,7 @@ interface StepConfirmProps {
     estimatedFee: string | null;
     multisigDepositRao: string | null;
     announcementDepositRao: string | null;
+    feeUnavailable: boolean;
     feeTooltipText: string;
     description: TransactionDescription;
     signatoryBalanceRao: string | null;
@@ -131,6 +132,7 @@ export function StepConfirm({
     estimatedFee,
     multisigDepositRao,
     announcementDepositRao,
+    feeUnavailable,
     feeTooltipText,
     description,
     signatoryBalanceRao,
@@ -216,6 +218,7 @@ export function StepConfirm({
                 const messages: string[] = [];
                 const isMultisigPending =
                     ((proxyPlan?.kind === KIND.multisig || proxyPlan?.kind === 'pure_via_multisig') &&
+                        selections.multisigSigningMode !== 'delegate' &&
                         proxyPlan.threshold > 1) ||
                     ((proxyPlan?.kind === 'real_with_delegates' || proxyPlan?.kind === 'regular_proxy_options') &&
                         selections.selectedMultisigDelegateEntry != null &&
@@ -285,7 +288,10 @@ export function StepConfirm({
         proxyPlan?.kind === 'multisig_incomplete';
 
     // Fee breakdown items (fix UX-3, UX-4, UX-9)
-    const feeItems = [];
+    const feeItems: FeeLineItem[] = [];
+    if (feeUnavailable) {
+        feeItems.push({ label: t('sign.feeUnavailable'), tone: 'warning', type: 'info' });
+    }
     if (estimatedFee) {
         feeItems.push({
             label: <InfoLabel text={t('sign.estimatedFee')} tooltip={feeTooltipText} />,
@@ -400,7 +406,7 @@ export function StepConfirm({
                     {request.lockWarning && <WarningCallout messages={[request.lockWarning]} />}
 
                     {!isRaw && (feeItems.length > 0 || estimatedFee === null) ? (
-                        <FeeBreakdown items={feeItems} loading={estimatedFee === null} />
+                        <FeeBreakdown items={feeItems} loading={estimatedFee === null && !feeUnavailable} />
                     ) : null}
 
                     {needsPassword && (

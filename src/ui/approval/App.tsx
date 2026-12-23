@@ -119,7 +119,7 @@ export function ApprovalApp() {
         // Poll for as long as the request is undecided. A signing plan is not a final answer: the
         // controller can rotate on chain, and the account that unblocks it can be imported while
         // this window is open, so a plan computed once would leave the window showing a stale one.
-        if (request.kind !== APPROVAL_KIND.sign_payload || request.status !== 'pending') {
+        if (request.kind !== APPROVAL_KIND.sign_payload || request.status !== 'pending' || expired) {
             return;
         }
 
@@ -147,7 +147,7 @@ export function ApprovalApp() {
         }, pollIntervalMs);
 
         return () => clearInterval(timer);
-    }, [requestId, request?.id, request?.kind, request?.status, popupState?.blockTimeSeconds]);
+    }, [requestId, request?.id, request?.kind, request?.status, expired, popupState?.blockTimeSeconds]);
 
     useEffect(() => {
         if (!popupState) {

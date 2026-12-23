@@ -88,4 +88,32 @@ describe('SigningSummaryCards', () => {
         expect(surfaces[1]?.textContent).toContain('Signatory account');
         expect(container.querySelectorAll('.card-role-label')).toHaveLength(2);
     });
+
+    it('names the grant that was chosen for a pure proxy a multisig controls, not the first one', () => {
+        const grant = (proxyType: string, delay: number) => ({ realAddress: ACCOUNT_A, proxyType, delay });
+        const plan: ProxySigningPlan = {
+            kind: 'pure_via_multisig',
+            feePayerAddress: ACCOUNT_B,
+            pureProxyAddress: ACCOUNT_A,
+            proxyFor: grant('Any', 0),
+            multisigAddress: ACCOUNT_A,
+            signatoryAddress: ACCOUNT_B,
+            threshold: 2,
+            allSignatories: [ACCOUNT_B],
+            eligibleSignatories: [],
+            eligiblePureProxies: [],
+        };
+        const { container } = render(
+            <SigningSummaryCards
+                proxyPlan={plan}
+                selections={{ ...EMPTY_SELECTIONS, selectedPureProxy: { proxyFor: grant('Staking', 7) } as any }}
+                accounts={ACCOUNTS}
+                signingAddress={ACCOUNT_A}
+                signatoryBalanceRao={null}
+                controllerBalanceRao={null}
+            />,
+        );
+        expect(container.textContent).toContain('Staking');
+        expect(container.textContent).not.toContain('Any');
+    });
 });

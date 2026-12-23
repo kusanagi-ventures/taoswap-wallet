@@ -178,10 +178,16 @@ export interface DecodedStakingCall {
     destinationHotkey?: Uint8Array;
     destinationNetuid?: number;
     destinationColdkey?: Uint8Array;
+    /** Absent for a call that takes no limit, null for one that takes it and leaves it out. */
+    limitPriceRao?: bigint | null;
 }
 
 function readU16LE(bytes: Uint8Array, off: number): number {
     return bytes[off] | (bytes[off + 1] << 8);
+}
+
+function readOptionU64LE(bytes: Uint8Array, off: number): bigint | null {
+    return bytes[off] === 1 ? readU64LE(bytes, off + 1) : null;
 }
 
 function twox128(input: string): Uint8Array {
@@ -320,6 +326,7 @@ export function decodeStakingCall(methodHex: string): DecodedStakingCall | null 
                 hotkey: bytes.slice(2, 34),
                 netuid: readU16LE(bytes, 34),
                 amountRao: readU64LE(bytes, 36),
+                limitPriceRao: readU64LE(bytes, 44),
             };
         }
 
@@ -333,6 +340,7 @@ export function decodeStakingCall(methodHex: string): DecodedStakingCall | null 
                 netuid: readU16LE(bytes, 34),
                 destinationNetuid: readU16LE(bytes, 36),
                 amountRao: readU64LE(bytes, 38),
+                limitPriceRao: readU64LE(bytes, 46),
             };
         }
 
@@ -356,6 +364,7 @@ export function decodeStakingCall(methodHex: string): DecodedStakingCall | null 
                 hotkey: bytes.slice(2, 34),
                 netuid: readU16LE(bytes, 34),
                 amountRao: 0n,
+                limitPriceRao: readOptionU64LE(bytes, 36),
             };
         }
 
@@ -367,6 +376,7 @@ export function decodeStakingCall(methodHex: string): DecodedStakingCall | null 
                 hotkey: bytes.slice(2, 34),
                 netuid: readU16LE(bytes, 34),
                 amountRao: readU64LE(bytes, 36),
+                limitPriceRao: readOptionU64LE(bytes, 44),
             };
         }
 
@@ -501,7 +511,7 @@ const STAKING_LABELS: Record<StakingCallName, string> = {
     addStakeBurn: 'Stake (Burn)',
     addStakeLimit: 'Stake (Limit)',
     removeStakeLimit: 'Unstake (Limit)',
-    removeStakeFullLimit: 'Unstake All (Limit)',
+    removeStakeFullLimit: 'Unstake All',
     moveStake: 'Move Stake',
     swapStake: 'Swap Stake',
     swapStakeLimit: 'Swap Stake (Limit)',
@@ -546,6 +556,9 @@ function describeDirectTransactionCall(methodHex: string): TransactionDescriptio
                 hotkeyAddress,
                 netuid: decodedStaking.netuid,
             };
+            if (decodedStaking.limitPriceRao !== undefined) {
+                info.limitPriceRao = decodedStaking.limitPriceRao?.toString() ?? null;
+            }
             if (decodedStaking.destinationHotkey) {
                 info.destinationHotkeyAddress = encodeAddress(decodedStaking.destinationHotkey, BITTENSOR_SS58_PREFIX);
             }

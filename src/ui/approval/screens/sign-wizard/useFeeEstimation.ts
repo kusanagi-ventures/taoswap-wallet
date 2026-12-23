@@ -3,8 +3,16 @@ import { KIND } from '../../../../shared/types';
 import type { ProxySigningPlan, ProxyForPayload, MultisigForPayload } from '../../../../domain/proxy-signing-plan';
 import { i18n } from '../../../../i18n/index';
 import { sendMessage } from '../../../lib/api';
-import { catchDebug } from '../../../../shared/logger';
+import { debug, errDetail } from '../../../../shared/logger';
 import type { WizardSelections } from './types';
+
+interface Costs {
+    estimatedFee: string | null;
+    multisigDepositRao: string | null;
+    announcementDepositRao: string | null;
+}
+
+const NO_COSTS: Costs = { estimatedFee: null, multisigDepositRao: null, announcementDepositRao: null };
 
 export function useFeeEstimation(
     isRaw: boolean,
@@ -151,9 +159,10 @@ export function useFeeEstimation(
         selectedMultisigDelegateSignatory,
     ]);
 
-    const [estimatedFee, setEstimatedFee] = useState<string | null>(null);
-    const [multisigDepositRao, setMultisigDepositRao] = useState<string | null>(null);
-    const [announcementDepositRao, setAnnouncementDepositRao] = useState<string | null>(null);
+    const delegateAddress = proxyPlan?.kind === KIND.pure ? proxyPlan.controllerAddress : undefined;
+
+    const [costs, setCosts] = useState(NO_COSTS);
+    const [feeUnavailable, setFeeUnavailable] = useState(false);
 
     // The numbers already on screen stay there while a new estimate is on its way: the window polls
     // for as long as the request lives, and blanking the fee on every pass would make it flicker.
@@ -166,18 +175,27 @@ export function useFeeEstimation(
             callDataHex: methodHex,
             proxyFor: effectiveProxyForFee,
             multisigFor: multisigForFee,
+            delegateAddress,
         })
             .then((r) => {
                 if (superseded) return;
-                setEstimatedFee(r.estimatedFeeRao);
-                setMultisigDepositRao(r.multisigDepositRao ?? null);
-                setAnnouncementDepositRao(r.announcementDepositRao ?? null);
+                setCosts({
+                    estimatedFee: r.estimatedFeeRao,
+                    multisigDepositRao: r.multisigDepositRao ?? null,
+                    announcementDepositRao: r.announcementDepositRao ?? null,
+                });
+                setFeeUnavailable(false);
             })
-            .catch(catchDebug('[FeeEstimation]', 'estimate_sign_request_fee failed'));
+            .catch((err) => {
+                debug('[FeeEstimation]', 'estimate_sign_request_fee failed', errDetail(err));
+                if (superseded) return;
+                setCosts(NO_COSTS);
+                setFeeUnavailable(true);
+            });
         return () => {
             superseded = true;
         };
-    }, [isRaw, methodHex, feeFromAddress, effectiveProxyForFee, multisigForFee]);
+    }, [isRaw, methodHex, feeFromAddress, effectiveProxyForFee, multisigForFee, delegateAddress]);
 
     const feeTooltipText = useMemo(() => {
         const t = (key: string) => i18n.t(`approval:sign.${key}`);
@@ -216,10 +234,5 @@ export function useFeeEstimation(
         delegateForRealEnabled,
     ]);
 
-    return {
-        estimatedFee,
-        multisigDepositRao,
-        announcementDepositRao,
-        feeTooltipText,
-    };
+    return { ...costs, feeUnavailable, feeTooltipText };
 }

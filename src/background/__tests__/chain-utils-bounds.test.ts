@@ -260,6 +260,18 @@ describe('decodeStakingCall', () => {
         expect(r!.amountRao).toBe(500_000_000n);
     });
 
+    it.each([
+        ['add_stake_limit', ADD_STAKE_LIMIT_HEX, 500_000_000n],
+        ['remove_stake_limit', REMOVE_STAKE_LIMIT_HEX, 300_000_000n],
+        ['swap_stake_limit', SWAP_STAKE_LIMIT_HEX, 400_000_000n],
+        ['remove_stake_full_limit', REMOVE_STAKE_FULL_LIMIT_HEX, 200_000_000n],
+        ['remove_stake_full_limit without one', `${REMOVE_STAKE_FULL_LIMIT_HEX.slice(0, 74)}00`, null],
+        ['add_stake_burn without one', ADD_STAKE_BURN_HEX, null],
+        ['add_stake, which takes none', ADD_STAKE_HEX, undefined],
+    ] as const)('reads the limit of %s', (_, hex, limitPriceRao) => {
+        expect(decodeStakingCall(hex)!.limitPriceRao).toBe(limitPriceRao);
+    });
+
     it('decodes swap_stake_limit (subnet 1 -> 18)', () => {
         const r = decodeStakingCall(SWAP_STAKE_LIMIT_HEX);
         expect(r).not.toBeNull();
