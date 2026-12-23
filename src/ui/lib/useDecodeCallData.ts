@@ -7,6 +7,7 @@ export interface DecodeResult {
     data: DecodedCallInfo | null;
     loading: boolean;
     error: string | null;
+    retry: () => void;
 }
 
 /**
@@ -17,6 +18,7 @@ export function useDecodeCallData(hex: string | null, errorMessage: string): Dec
     const [data, setData] = useState<DecodedCallInfo | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         if (!hex) {
@@ -46,7 +48,7 @@ export function useDecodeCallData(hex: string | null, errorMessage: string): Dec
         return () => {
             stale = true;
         };
-    }, [hex, errorMessage]);
+    }, [hex, errorMessage, attempt]);
 
-    return { data, loading, error };
+    return { data, loading, error, retry: () => setAttempt((count) => count + 1) };
 }

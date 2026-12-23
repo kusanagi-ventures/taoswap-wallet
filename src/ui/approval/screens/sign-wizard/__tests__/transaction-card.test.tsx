@@ -357,7 +357,7 @@ describe('TransactionCard batch', () => {
                 signingAddress={SIGNER_ADDRESS}
                 accounts={accounts}
                 isRaw={false}
-                calls={{ data, loading: false, error: null }}
+                calls={{ data, loading: false, error: null, retry: () => {} }}
                 {...props}
             />,
         );

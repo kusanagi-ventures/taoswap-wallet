@@ -190,30 +190,27 @@ describe('SignRequest password confirmation', () => {
         const request = makeSignPayloadRequest('software');
         request.decodedCall = { palletName: 'utility', callName: 'batchAll' };
         request.description = { transfer: null, staking: null, lending: [], mevShield: false, batchLabel };
-        const draw = () =>
-            render(
-                <SignRequest
-                    request={request}
-                    accounts={[]}
-                    proxyRelationships={[]}
-                    autoLockMinutes={15}
-                    isLocked={false}
-                    networkName="Test"
-                    blockTimeSeconds={12}
-                    genesisHash="0xabcd"
-                    rpcEndpoint="wss://test"
-                    onDone={onDoneMock}
-                />,
-            );
-        draw();
+        render(
+            <SignRequest
+                request={request}
+                accounts={[]}
+                proxyRelationships={[]}
+                autoLockMinutes={15}
+                isLocked={false}
+                networkName="Test"
+                blockTimeSeconds={12}
+                genesisHash="0xabcd"
+                rpcEndpoint="wss://test"
+                onDone={onDoneMock}
+            />,
+        );
         await navigateToConfirm();
         expect(screen.queryByTestId('password-input')?.closest('[hidden]')).not.toBeNull();
         reads[0].reject(new Error('worker gone'));
         expect(await screen.findByText('Unable to decode batched calls.')).toBeTruthy();
         expect(screen.queryByTestId('password-input')?.closest('[hidden]')).not.toBeNull();
-        cleanup();
 
-        draw();
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
         const args = [
             { name: 'dest', value: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' },
             { name: 'value', value: '9000000000' },
