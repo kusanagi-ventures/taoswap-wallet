@@ -192,7 +192,7 @@ export function StakingSlippageControl({ setting, onSlippageChange, descriptor }
                         inputMode="decimal"
                         onInput={(e: Event) => {
                             filterDecimalInput(e, (val) => {
-                                const parsed = parseFloat(val);
+                                const parsed = Number(val);
                                 if (isNaN(parsed) || parsed <= 0) return;
                                 if (isCommittableLimitRate(parsed, currentRate, direction)) {
                                     onSlippageChange({ mode: 'price', limitPriceRao: rateToLimitPriceRao(parsed) });

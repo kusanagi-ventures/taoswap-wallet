@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { taoStringToRao } from '../../../shared/utils';
-import { filterDecimalInput, filterSlippageInput, isCommittableSlippageInput } from '../input-filters';
+import {
+    filterDecimalInput,
+    filterSlippageInput,
+    isCommittableSlippageInput,
+    safeTaoStringToRao,
+} from '../input-filters';
 import {
     DEFAULT_SLIPPAGE_PERCENT,
     MAX_SLIPPAGE_PERCENT,
@@ -213,8 +218,43 @@ describe('a figure typed with a comma or pasted with an exponent', () => {
         ['0e5', '0'],
         ['12 TAO', '12'],
         ['', ''],
+        ['1,234.56 TAO', '1234.56'],
+        ['1,000.5 τ', '1000.5'],
+        ['1.234,56 τ', '1234.56'],
+        ['$1,234,567', '1234567'],
+        ['5EUR', '5'],
+        ['1e-7 TAO', '0.0000001'],
+        ['1,234.5e3', '1234500'],
+        ['1e-007', '0.0000001'],
+        ['1.000000e+00', '1'],
+        ['1e-100', '0.000000000'],
+        ['1e99', `1${'0'.repeat(99)}`],
+        ['1e400', `1${'0'.repeat(99)}`],
+        ['12a5', '125'],
     ])('reads the amount %j as %j', (value, read) => {
         expect(typed(value, (e, setter) => filterDecimalInput(e, setter, TAO_DECIMALS))).toBe(read);
+    });
+
+    it.each([
+        ['1e-7', ['1', '1e', '1e-', '0.0000001']],
+        ['1e-07', ['1', '1e', '1e-', '1e-0', '0.0000001']],
+        ['1.5E3', ['1', '1.', '1.5', '1.5e', '1500']],
+        ['1,5', ['1', '1.', '1.5']],
+        ['e5', ['', '5']],
+    ])('reads %j typed key by key, an exponent once it has its digit', (keys, shown) => {
+        const read = [...keys].reduce<string[]>(
+            (seen, key) => [
+                ...seen,
+                typed((seen.at(-1) ?? '') + key, (e, setter) => filterDecimalInput(e, setter, TAO_DECIMALS)),
+            ],
+            [],
+        );
+        expect(read).toEqual(shown);
+    });
+
+    it('takes no amount from an exponent still being typed', () => {
+        expect(safeTaoStringToRao('1e-')).toBe(0n);
+        expect(isCommittableSlippageInput('1e')).toBe(false);
     });
 
     it.each([

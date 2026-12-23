@@ -220,12 +220,12 @@ describe('SendTao — amount input validation', () => {
         expect(input.value).toBe('.5');
     });
 
-    it('strips special characters like +, -, e', () => {
+    it('drops a sign and spells an exponent out', () => {
         render(<SendTao />);
         const input = screen.getByPlaceholderText('0.00') as HTMLInputElement;
 
         fireEvent.input(input, { target: { value: '-1.5e3' } });
-        expect(input.value).toBe('1.53');
+        expect(input.value).toBe('1500');
     });
 });
 
