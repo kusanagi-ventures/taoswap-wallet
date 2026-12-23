@@ -546,6 +546,46 @@ describe('LockAction — Lock More orchestration and warnings', () => {
         },
     );
 
+    it('waits for the locks before it takes one for the first, and reads them again after a failure', async () => {
+        mockLockMode({ availableRao: '2500000000', locks: [makeLock(NETUID, HOTKEY, true)] });
+        const answers = sendMessageMock.getMockImplementation()!;
+        let failure!: (reason: Error) => void;
+        sendMessageMock.mockImplementation((action: string, ...rest: unknown[]) =>
+            action === 'get_locks_with_hotkeys'
+                ? new Promise((_, reject) => {
+                      failure = reject;
+                  })
+                : answers(action, ...rest),
+        );
+        const { container, getByText, findByText } = render(<LockAction />);
+        await waitFor(() => expect(container.querySelector('input[name="amount"]')).toBeTruthy());
+        await act(async () => {
+            fireEvent.input(container.querySelector('input[name="amount"]')!, { target: { value: '1' } });
+        });
+        const isWaiting = () => (getByText('Continue') as HTMLButtonElement).disabled;
+        expect(isWaiting()).toBe(true);
+
+        await act(async () => failure(new Error('rpc down')));
+        await findByText('Failed to load locks');
+        expect(isWaiting()).toBe(true);
+
+        sendMessageMock.mockImplementation(answers);
+        await act(async () => {
+            fireEvent.click(getByText('Try again'));
+        });
+        await findByText('Lock remains at full strength indefinitely.');
+        expect(isWaiting()).toBe(false);
+        await act(async () => {
+            fireEvent.click(getByText('Continue'));
+        });
+        await waitFor(() =>
+            expect(sendMessageMock).toHaveBeenCalledWith(
+                'estimate_lock_stake_fee',
+                expect.objectContaining({ hotkey: HOTKEY, moveExistingLock: false, setPerpetual: undefined }),
+            ),
+        );
+    });
+
     it('estimates a plain top-up (no move, no mode call) when nothing else changes', async () => {
         mockLockMode({ availableRao: '2500000000', locks: [makeLock(NETUID, HOTKEY, false)] });
         const { container, getByText } = render(<LockAction />);

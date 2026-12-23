@@ -261,15 +261,8 @@ export async function fetchLocksWithHotkeys(
 
         const result: Array<{ netuid: number; lock: LockInfo }> = [];
         for (const s of settled) {
-            if (s.status === 'rejected') {
-                const detail = errDetail(s.reason);
-                if (typeof detail === 'string' && detail.includes(STORAGE_RATE_LIMIT_DETAIL)) {
-                    // Propagate rate-limit errors to trigger withRateLimitRetry.
-                    throw s.reason;
-                }
-                debug('[lock-state]', 'fetch lock for subnet failed', errDetail(s.reason));
-                continue;
-            }
+            // One left out would read as no lock at all.
+            if (s.status === 'rejected') throw s.reason;
             const { netuid, rawLock } = s.value;
             if (!rawLock || (rawLock.locked_mass === 0n && rawLock.conviction === 0n && rawLock.last_update === 0n)) {
                 continue;

@@ -21,6 +21,7 @@ import { OperationResultScreen } from '../../components/OperationResultScreen';
 import { OperationDetailsSheet } from '../../components/OperationDetailsSheet';
 import { InfoCircleIcon } from '../../components/icons';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
+import { AlertSheet } from '../../components/AlertSheet';
 import { BottomSheet } from '../../components/BottomSheet';
 import { DeviceErrorSheet } from '../../components/DeviceErrorSheet';
 import { TxProgressInline } from '../../components/TxProgressInline';
@@ -210,7 +211,10 @@ function LockWizard({
     const [feeEstimated, setFeeEstimated] = useState(false);
     const [positions, setPositions] = useState<StakePositionEntry[]>([]);
     const [availability, setAvailability] = useState<Record<number, SubnetStakeAvailability> | null>(null);
-    const [locks, setLocks] = useState<Array<{ netuid: number; lock: LockInfo }>>([]);
+    /** Null until they are read: a lock nobody could read is not a first one. */
+    const [locks, setLocks] = useState<Array<{ netuid: number; lock: LockInfo }> | null>(null);
+    const [locksFailed, setLocksFailed] = useState(false);
+    const [locksAttempt, setLocksAttempt] = useState(0);
     const [subnetMeta, setSubnetMeta] = useState<SubnetMeta[]>([]);
     const [toggleLockAmountRao, setToggleLockAmountRao] = useState<string | null>(null);
     const [toggleLockConviction, setToggleLockConviction] = useState<string | null>(null);
@@ -379,18 +383,20 @@ function LockWizard({
     useEffect(() => {
         if (mode !== 'lock') return;
         let cancelled = false;
+        setLocks(null);
+        setLocksFailed(false);
         void sendMessage('get_locks_with_hotkeys', { address: senderAccount.address })
             .then((result) => {
                 if (!cancelled) setLocks(result);
             })
             .catch((err) => {
                 debug('[lock-action]', 'fetch locks failed', errDetail(err));
-                if (!cancelled) setLocks([]);
+                if (!cancelled) setLocksFailed(true);
             });
         return () => {
             cancelled = true;
         };
-    }, [mode, senderAccount.address]);
+    }, [mode, senderAccount.address, locksAttempt]);
 
     const metaMap = useMemo(() => {
         const m = new Map<number, SubnetMeta>();
@@ -471,7 +477,7 @@ function LockWizard({
     // remain editable: changing the hotkey relocates the lock (move_lock) and
     // changing the mode toggles it (set_perpetual_lock), composed as one batch.
     const existingLock = useMemo(
-        () => (netuid === null ? undefined : locks.find((l) => l.netuid === netuid)),
+        () => (netuid === null ? undefined : locks?.find((l) => l.netuid === netuid)),
         [locks, netuid],
     );
 
@@ -1267,12 +1273,28 @@ function LockWizard({
                 <Button
                     variant="primary"
                     fullWidth
-                    disabled={!netuid || !hotkeyValid || BigInt(amountRao) <= 0n || insufficientAmount}
+                    disabled={!netuid || !hotkeyValid || BigInt(amountRao) <= 0n || insufficientAmount || !locks}
                     onClick={handleContinue}
                 >
                     {i18n.t('lock:continueBtn')}
                 </Button>
             </div>
+
+            <AlertSheet
+                open={locksFailed}
+                onClose={() => pop()}
+                tone="warning"
+                title={i18n.t('lock:lockedStake.fetchErrorTitle')}
+                description={i18n.t('lock:lockedStake.networkError')}
+                actions={[
+                    {
+                        label: i18n.t('lock:lockedStake.retry'),
+                        variant: 'primary',
+                        onClick: () => setLocksAttempt((attempt) => attempt + 1),
+                    },
+                    { label: i18n.t('common:back'), variant: 'secondary', onClick: () => pop() },
+                ]}
+            />
 
             {accounts.length > 1 && (
                 <BottomSheet

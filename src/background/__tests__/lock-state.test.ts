@@ -447,16 +447,19 @@ describe('fetchLocksWithHotkeys', () => {
         expect(chain.runtimeCall).not.toHaveBeenCalled();
     });
 
-    it('leaves out a lock the runtime no longer counts, and one it fails to read', async () => {
-        const told: Record<number, () => Promise<unknown>> = {
-            1: async () => undefined,
-            51: async () => {
-                throw new Error('Connection lost');
-            },
-            64: async () => MOCK_RAW_LOCK,
-        };
-        chainHolding({ locks: { 1: HOTKEY, 51: HOTKEY, 64: HOTKEY_2 }, readLock: (netuid) => told[netuid]() });
+    it('leaves out a lock the runtime no longer counts', async () => {
+        const readLock = async (netuid: number) => (netuid === 1 ? undefined : MOCK_RAW_LOCK);
+        chainHolding({ locks: { 1: HOTKEY, 64: HOTKEY_2 }, readLock });
         expect((await read()).map(({ netuid }) => netuid)).toEqual([64]);
+    });
+
+    it('fails with a lock it cannot read, rather than leave it out', async () => {
+        const readLock = async (netuid: number) => {
+            if (netuid === 51) throw new Error('Connection lost');
+            return MOCK_RAW_LOCK;
+        };
+        chainHolding({ locks: { 51: HOTKEY, 64: HOTKEY_2 }, readLock });
+        await expect(read()).rejects.toThrow('Connection lost');
     });
 
     it.each([
