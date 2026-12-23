@@ -2623,6 +2623,34 @@ describe('approveRequest — delayed proxy announcement wrapped in a multisig', 
             expect(result.error).toMatch(/password is required/i);
         });
 
+        it('signs a message of a locked Ledger account with no node to ask', async () => {
+            const controller = makeLockedDeviceController([LEDGER_PUBLIC_ACCOUNT]);
+            const now = Date.now();
+            (controller as any).approvalRequests = {
+                req_raw: {
+                    id: 'req_raw',
+                    kind: 'sign_raw',
+                    origin: 'https://dapp.example',
+                    status: 'pending',
+                    approvalWindowId: null,
+                    createdAt: now,
+                    updatedAt: now,
+                    expiresAt: now + 60_000,
+                    logicalAccountId: ADDRESS_A,
+                    data: {
+                        verificationContext: DEFAULT_NETWORK,
+                        request: { address: ADDRESS_A, data: '0x1234', type: 'bytes' },
+                        signerKind: KIND.ledger,
+                    },
+                },
+            };
+            vi.mocked(getChainHandle).mockRejectedValue(new Error('RPC unreachable'));
+
+            const result = await controller.approveRequest({ requestId: 'req_raw' });
+
+            expect(result).toMatchObject({ status: 'approved' });
+        });
+
         it('resolves a Ledger device signer for a raw signing request', () => {
             const rawRequest = {
                 id: 'req_raw',

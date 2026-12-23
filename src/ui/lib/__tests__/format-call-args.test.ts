@@ -162,6 +162,9 @@ describe('formatCallArgs', () => {
         expect(only('removeStakeLimit', 'limitPrice', '0')).toBe('No limit');
         expect(only('addStakeLimit', 'limitPrice', all)).toBe('No limit');
         expect(only('swapStakeLimit', 'limitPrice', '0')).toBe('No limit');
+        expect(only('removeStakeFullLimit', 'limitPrice', '')).toBe('No limit');
+        expect(only('addStakeAndLock', 'limitPrice', '')).toBe('No limit');
+        expect(only('removeStake', 'amountUnstaked', '')).toBe('');
         // The chain caps no move at what is held, and a registration's limit is the most it may cost.
         expect(only('moveStake', 'alphaAmount', all)).toMatch(/^18/);
         expect(only('registerLimit', 'limitPrice', '0')).toMatch(/^0 /);

@@ -1338,7 +1338,9 @@ export async function approveRequest(
                   ctx.vault.ledgerMetadataCache,
                   ctx.vault.qrSignerMetadataCache,
                   ctx.lastNetwork.genesisHash,
-                  await resolveApprovalProxyCapabilityChecker(ctx, request, ctx.lastNetwork.rpcEndpoint),
+                  request.kind === APPROVAL_KIND.sign_raw
+                      ? undefined
+                      : await resolveApprovalProxyCapabilityChecker(ctx, request, ctx.lastNetwork.rpcEndpoint),
               );
         if (lockedDeviceSigner?.kind === KIND.ledger) {
             const accountsForLedger = ctx.vault.getAccountsPublicMetadataForUi();

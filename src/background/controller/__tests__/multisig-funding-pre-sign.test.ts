@@ -508,14 +508,45 @@ describe('multisig funding pre-sign enforcement', () => {
             password: 'StrongPass123!',
         };
 
-        it.each(['proposal', 'final approval'])('signs no %s', async (step) => {
+        const PURE = `0x${'88'.repeat(32)}`;
+        const destruction = {
+            ...proposal,
+            operationType: 'kill_pure_proxy' as const,
+            params: {
+                pureAddress: PURE,
+                spawner: MULTISIG,
+                proxyType: 'Any',
+                spawnerIndex: 0,
+                creationHeight: 5,
+                creationExtrinsicIndex: 1,
+            },
+        };
+
+        function makeOwnerContext() {
+            const made = makeContext('software');
+            made.state.proxyRelationships.push({
+                id: 'pure-1',
+                kind: KIND.pure_proxy,
+                delegateAddress: MULTISIG,
+                realAddress: PURE,
+                proxyType: 'Any',
+                delay: 0,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                realPaysFee: false,
+            });
+            return made;
+        }
+
+        it.each(['proposal', 'destruction', 'final approval'])('signs no %s', async (step) => {
             const { approveMultisigOperation, startMultisigOperation } = await import('../multisig');
             getChainHandleMock.mockResolvedValue(makeChain({ free: 500n, reserved: 0n, frozen: 0n }));
             assertNothingLostMock.mockRejectedValue(new Error('has funds'));
-            const { ctx } = makeContext('software');
+            const { ctx } = makeOwnerContext();
 
             const signing =
-                step === 'proposal' ? startMultisigOperation(ctx, proposal) : approveMultisigOperation(ctx, approval);
+                step === 'final approval'
+                    ? approveMultisigOperation(ctx, approval)
+                    : startMultisigOperation(ctx, step === 'proposal' ? proposal : destruction);
             await expect(signing).rejects.toThrow('has funds');
             expect(ctx.createTxOperation).not.toHaveBeenCalled();
             expect(signAndSendExtrinsicMock).not.toHaveBeenCalled();
@@ -525,14 +556,14 @@ describe('multisig funding pre-sign enforcement', () => {
             const { approveMultisigOperation, startMultisigOperation } = await import('../multisig');
             getChainHandleMock.mockResolvedValue(makeChain({ free: 500n, reserved: 0n, frozen: 0n }));
             assertNothingLostMock.mockResolvedValue(undefined);
-            const { ctx } = makeContext('software');
+            const { ctx } = makeOwnerContext();
 
             await startMultisigOperation(ctx, { ...proposal, givenUp });
+            await startMultisigOperation(ctx, { ...destruction, givenUp });
             await approveMultisigOperation(ctx, { ...approval, givenUp });
-            expect(assertNothingLostMock.mock.calls).toEqual([
-                ['ws://127.0.0.1:9944', FINAL_CALL_HEX, givenUp],
-                ['ws://127.0.0.1:9944', FINAL_CALL_HEX, givenUp],
-            ]);
+            expect(assertNothingLostMock.mock.calls).toEqual(
+                Array(3).fill(['ws://127.0.0.1:9944', FINAL_CALL_HEX, givenUp]),
+            );
         });
     });
 

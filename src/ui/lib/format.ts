@@ -287,9 +287,11 @@ export function formatStakingLimit({ callName, netuid, destinationNetuid, limitP
 
 /** A staking call's whole position or absent limit in words, null for a figure that reads as it is. */
 function stakingExtreme({ section, method }: CallContext, name: string, value: string): string | null {
-    if (section !== SUBTENSOR_MODULE_PALLET || classifyStakingCall(method) === 'other') return null;
-    if (/^limit_?price$/i.test(name))
-        return acceptsAnyPrice(method, BigInt(value)) ? i18n.t('approval:sign.anyPrice') : null;
+    if (section !== SUBTENSOR_MODULE_PALLET) return null;
+    const isLimit = /^limit_?price$/i.test(name);
+    if (isLimit && value === '') return i18n.t('approval:sign.anyPrice');
+    if (classifyStakingCall(method) === 'other') return null;
+    if (isLimit) return acceptsAnyPrice(method, BigInt(value)) ? i18n.t('approval:sign.anyPrice') : null;
     return sellsWholePosition(method, value) ? i18n.t('approval:sign.amountAll') : null;
 }
 
@@ -313,21 +315,21 @@ export function formatCallArgs(
             continue;
         }
         const label = humanizeArgName(arg.name);
+        const isRao = callContext?.section !== LENDING_SECTION && isRaoField(arg.name) && /^\d*$/.test(arg.value);
+        const inWords = isRao && callContext ? stakingExtreme(callContext, arg.name, arg.value) : null;
         if (isAddressField(arg.name)) {
             const displayValue = accounts
                 ? resolveAddressLabel(arg.value, accounts)
                 : truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail);
             result.push({ label, value: displayValue, rawValue: arg.value, kind: 'address' });
-        } else if (callContext?.section !== LENDING_SECTION && isRaoField(arg.name) && /^\d+$/.test(arg.value)) {
+        } else if (isRao && (inWords || arg.value)) {
             const unit = callContext
                 ? resolveAmountUnit(callContext.section, callContext.method, args, arg.name)
                 : 'TAO';
             try {
                 result.push({
                     label,
-                    value:
-                        (callContext && stakingExtreme(callContext, arg.name, arg.value)) ??
-                        `${raoToTaoString(BigInt(arg.value))} ${unit}`,
+                    value: inWords ?? `${raoToTaoString(BigInt(arg.value))} ${unit}`,
                     rawValue: arg.value,
                     kind: 'amount',
                 });
