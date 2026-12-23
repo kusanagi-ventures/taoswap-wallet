@@ -3,7 +3,7 @@ import type { DecodedCallInfo } from '../../shared/messages';
 import { sendMessage } from './api';
 import { catchDebug } from '../../shared/logger';
 
-interface DecodeResult {
+export interface DecodeResult {
     data: DecodedCallInfo | null;
     loading: boolean;
     error: string | null;

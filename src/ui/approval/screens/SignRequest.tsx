@@ -33,6 +33,7 @@ import { WizardStepper } from './sign-wizard/WizardStepper';
 import { StepReview } from './sign-wizard/StepReview';
 import { StepMethod } from './sign-wizard/StepMethod';
 import { StepConfirm } from './sign-wizard/StepConfirm';
+import { listsCalls } from './sign-wizard/TransactionCard';
 import { RequestOrigin } from '../components/RequestOrigin';
 
 interface SignRequestProps {
@@ -91,22 +92,25 @@ export function SignRequest({
     const fee = useFeeEstimation(isRaw, methodHex, proxyPlan, sel.selections, signingAddress);
 
     // 6. Navigation
-    const nav = useWizardNavigation(proxyPlan, isRaw, sel.eligiblePureProxies, request.callDecodeStatus);
+    const { t } = useTranslation('approval');
+    const [showDetailsSheet, setShowDetailsSheet] = useState(false);
+    const listed = !isRaw && listsCalls(description, request.decodedCall);
+    const calls = useDecodeCallData(listed || showDetailsSheet ? methodHex || null : null, t('sign.innerCallsError'));
+    // A request told by its calls alone is approved once they are on screen, never before.
+    const callsUnread = listed && !calls.data;
+    const nav = useWizardNavigation(
+        proxyPlan,
+        isRaw,
+        sel.eligiblePureProxies,
+        callsUnread ? undefined : request.callDecodeStatus,
+    );
 
     const effectiveIsDevice = sel.effectiveIsDevice ?? isDeviceAccount;
     const ledgerErrorClassification = sel.ledgerErrorClassification ?? isLedgerAccount;
 
     // 7. Origin bar state + details sheet
     const [messageSetupOpen, setMessageSetupOpen] = useState(false);
-    const [showDetailsSheet, setShowDetailsSheet] = useState(false);
     const kindLabel = APPROVAL_KIND_LABEL[request.kind] ?? request.kind;
-    const { t } = useTranslation('approval');
-
-    const {
-        data: decodedCall,
-        loading: decodedCallLoading,
-        error: decodedCallError,
-    } = useDecodeCallData(showDetailsSheet ? methodHex || null : null, t('sign.detailsSheetDecodeError'));
 
     // Synchronous operation label from the persisted request, so the details
     // sheet header stays populated while `CallSummary` decodes or on decode error.
@@ -210,7 +214,7 @@ export function SignRequest({
                         isBlocked={nav.isBlocked}
                         isPlanPending={nav.isPlanPending}
                         hasSignAsStep={nav.hasSignAsStep}
-                        methodHex={methodHex}
+                        calls={calls}
                         showHeading
                         onNext={nav.goNext}
                         onReject={handleReject}
@@ -263,7 +267,7 @@ export function SignRequest({
                     selections={sel.selections}
                     isRaw={isRaw}
                     rawData={rawData}
-                    methodHex={methodHex}
+                    calls={calls}
                     effectiveIsDevice={effectiveIsDevice}
                     ledgerErrorClassification={ledgerErrorClassification}
                     userProxyFor={sel.userProxyFor}
@@ -296,7 +300,7 @@ export function SignRequest({
                                 rawData={rawData}
                                 isBlocked={nav.isBlocked}
                                 hasSignAsStep={nav.hasSignAsStep}
-                                methodHex={methodHex}
+                                calls={calls}
                                 hideFooter
                                 showHeading
                                 onNext={nav.goNext}
@@ -316,9 +320,9 @@ export function SignRequest({
                 jsonData={detailsJson}
                 operationLabel={operationLabel}
                 mevShield={description.mevShield}
-                decodedCall={decodedCall}
-                decodedCallLoading={decodedCallLoading}
-                decodedCallError={decodedCallError}
+                decodedCall={calls.data}
+                decodedCallLoading={calls.loading}
+                decodedCallError={calls.error && t('sign.detailsSheetDecodeError')}
                 callDataHex={methodHex || null}
             />
         </div>

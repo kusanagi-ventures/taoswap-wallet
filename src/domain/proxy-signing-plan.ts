@@ -5,7 +5,7 @@
 import type { ProxyRelationship, VaultAccount, VaultAccountPublicInfo } from '../shared/types';
 import { isMultisig, isPureProxy, KIND } from '../shared/types';
 import type { TranslatableString } from '../shared/translatable';
-import { WALLET_MANAGED_PURE_PROXY_TYPE } from './proxy';
+import { normalizeProxyTypeName, WALLET_MANAGED_PURE_PROXY_TYPE } from './proxy';
 import { hasCapability } from './capabilities';
 import { accountAddressesEqual, findAccountByAddress } from '../shared/identity';
 import { APPROVAL_ERROR_MESSAGES } from '../shared/tx-messages';
@@ -688,17 +688,28 @@ export function resolveSignPayloadExecution(
         throw new Error(SIGNER_MISSING_ERRORS.multisigSignatoryMissing);
     }
 
-    const executeViaDelegate = getExecuteViaDelegateGroup(plan);
+    const actsForAnother = userProxyFor && !accountAddressesEqual(userProxyFor.realAddress, signingAddress);
+    if (!userSignatory && !userDelegateAddress && !actsForAnother) {
+        return {
+            effectiveSignerAddress: signingAddress,
+            effectiveProxyFor: undefined,
+            effectiveMultisigFor: undefined,
+        };
+    }
 
-    if (plan.kind === 'real_with_delegates' || plan.kind === 'regular_proxy_options') {
-        if (userProxyFor && userSignatory) {
-            // One account may sit in several of the multisigs: the delegate says which one it signs for.
-            const chosen = executeViaDelegate.multisigDelegates.filter(
-                (d) =>
-                    d.eligibleSignatories.some((s) => s.address === userSignatory) &&
-                    (!userDelegateAddress || accountAddressesEqual(d.multisigAddress, userDelegateAddress)),
-            );
-            if (chosen.length !== 1) throw new Error(SIGNER_MISSING_ERRORS.multisigSignatoryMissing);
+    // A route was chosen: it signs, or nothing does. The account never signs in its place.
+    const { allDelegates, multisigDelegates } = getExecuteViaDelegateGroup(plan);
+    if (userProxyFor && userSignatory) {
+        // An account may sit in several of the multisigs, and a multisig hold several grants.
+        const chosen = multisigDelegates.filter(
+            ({ multisigAddress, eligibleSignatories, proxyRelationship }) =>
+                eligibleSignatories.some((s) => s.address === userSignatory) &&
+                (!userDelegateAddress || accountAddressesEqual(multisigAddress, userDelegateAddress)) &&
+                normalizeProxyTypeName(proxyRelationship.proxyType) ===
+                    normalizeProxyTypeName(userProxyFor.proxyType) &&
+                proxyRelationship.delay === userProxyFor.delay,
+        );
+        if (chosen.length === 1) {
             return {
                 effectiveSignerAddress: userSignatory,
                 effectiveProxyFor: userProxyFor,
@@ -710,53 +721,20 @@ export function resolveSignPayloadExecution(
                 },
             };
         }
-        if (userProxyFor && userDelegateAddress) {
+    } else if (userProxyFor && userDelegateAddress) {
+        if (allDelegates.some((d) => accountAddressesEqual(d.relationship.delegateAddress, userDelegateAddress))) {
             return {
                 effectiveSignerAddress: userDelegateAddress,
                 effectiveProxyFor: userProxyFor,
                 effectiveMultisigFor: undefined,
             };
         }
-        if (plan.kind === 'real_with_delegates') {
-            return {
-                effectiveSignerAddress: signingAddress,
-                effectiveProxyFor: undefined,
-                effectiveMultisigFor: undefined,
-            };
-        }
-        if (userProxyFor && accountAddressesEqual(userProxyFor.realAddress, signingAddress)) {
-            return {
-                effectiveSignerAddress: signingAddress,
-                effectiveProxyFor: undefined,
-                effectiveMultisigFor: undefined,
-            };
-        }
-    }
-
-    if (plan.kind === 'delegate_for_reals' || plan.kind === 'regular_proxy_options') {
-        if (userProxyFor && !accountAddressesEqual(userProxyFor.realAddress, signingAddress)) {
-            return {
-                effectiveSignerAddress: signingAddress,
-                effectiveProxyFor: userProxyFor,
-                effectiveMultisigFor: undefined,
-            };
-        }
-        if (plan.kind === 'delegate_for_reals') {
-            return {
-                effectiveSignerAddress: signingAddress,
-                effectiveProxyFor: undefined,
-                effectiveMultisigFor: undefined,
-            };
-        }
-    }
-
-    if (plan.kind === 'regular_proxy_options') {
+    } else if (actsForAnother && (plan.kind === 'delegate_for_reals' || plan.kind === 'regular_proxy_options')) {
         return {
             effectiveSignerAddress: signingAddress,
-            effectiveProxyFor: undefined,
+            effectiveProxyFor: userProxyFor,
             effectiveMultisigFor: undefined,
         };
     }
-
-    return { effectiveSignerAddress: signingAddress, effectiveProxyFor: undefined, effectiveMultisigFor: undefined };
+    throw new Error(APPROVAL_ERROR_MESSAGES.regularProxyRelationshipUnavailable);
 }

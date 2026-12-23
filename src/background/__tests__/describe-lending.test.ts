@@ -49,6 +49,29 @@ const describeCall = ({ type, value }: Call) =>
 
 beforeAll(() => initChainUtilsFromMetadata(chain));
 
+describe('whose funds a call moves', () => {
+    const ALICE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+    const id = (value: string) => ({ type: 'Id', value });
+    const announced = (inner: Call, delegate: unknown = id(ALICE)) =>
+        call('Proxy', 'proxy_announced', { delegate, real: id(BOB), force_proxy_type: undefined, call: inner });
+
+    it.each([undefined, { type: 'Staking', value: undefined }])(
+        'names the account behind an announced proxy (forced: %o)',
+        (force) => {
+            const execution = announced(transfer);
+            (execution.value.value as { force_proxy_type: unknown }).force_proxy_type = force;
+            expect(describeCall(execution)).toMatchObject({ transfer: { recipientAddress: BOB }, realAddress: BOB });
+            expect(describeCall(proxied(announced(transfer), id(HOTKEY)))).toMatchObject({ realAddress: BOB });
+        },
+    );
+
+    it('names a batch and its payer however deep the proxies', () => {
+        let nested = batch(lending('open_short', SHORT), transfer);
+        for (const real of [BOB, HOTKEY, HOTKEY, HOTKEY, HOTKEY, HOTKEY]) nested = proxied(nested, id(real));
+        expect(describeCall(nested)).toMatchObject({ batchLabel: 'Batch all', realAddress: BOB });
+    });
+});
+
 describe('lending calls of a transaction', () => {
     it.each([
         ['open_short', SHORT, { callName: 'openShort', amounts: SHORT_AMOUNTS }],

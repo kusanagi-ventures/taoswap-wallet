@@ -1,6 +1,7 @@
 /**
  * Unit tests for proxy-signing-plan.
  */
+import { APPROVAL_ERROR_MESSAGES } from '../../shared/tx-messages';
 import { describe, expect, it } from 'vitest';
 import {
     buildProxySigningPlan,
@@ -718,6 +719,8 @@ describe('buildProxySigningPlan -- regular_proxy_options (execute via delegate)'
     });
 });
 
+const ROUTE_GONE = APPROVAL_ERROR_MESSAGES.regularProxyRelationshipUnavailable;
+
 describe('resolveSignPayloadExecution -- real_with_delegates', () => {
     it('signs directly when userProxyFor is undefined (checkbox off)', () => {
         const realAcc: VaultAccountPublicInfo = {
@@ -870,6 +873,57 @@ describe('resolveSignPayloadExecution -- real_with_delegates', () => {
             expect(() => resolve(ADDR_MULTISIG, ADDR_REAL)).toThrow();
         },
     );
+
+    it('signs for a multisig that holds two grants, by the one chosen', () => {
+        const real = { ...delegateAcc(), id: 'real1', address: ADDR_REAL };
+        const grants = ['Any', 'Staking'].map((proxyType) =>
+            proxyRel({ id: proxyType, realAddress: ADDR_REAL, delegateAddress: ADDR_MULTISIG, proxyType, delay: 0 }),
+        );
+        const chosen = { realAddress: ADDR_REAL, proxyType: 'Staking', delay: 0 };
+        const resolve = (proxyFor: typeof chosen) =>
+            resolveSignPayloadExecution(
+                ADDR_REAL,
+                [real, multisigAcc(), delegateAcc(), signatory2Acc()],
+                '0x0400',
+                proxyFor,
+                grants,
+                ADDR_DELEGATE,
+                ADDR_MULTISIG,
+            );
+        expect(resolve(chosen)).toMatchObject({
+            effectiveProxyFor: chosen,
+            effectiveMultisigFor: { multisigAddress: ADDR_MULTISIG },
+        });
+        expect(() => resolve({ ...chosen, delay: 5 })).toThrow(ROUTE_GONE);
+    });
+
+    it.each([
+        ['a multisig delegate', ADDR_REAL, ADDR_REAL, ADDR_DELEGATE, ADDR_MULTISIG],
+        ['a delegate', ADDR_REAL, ADDR_REAL, undefined, ADDR_DELEGATE],
+        ['an account it acts for', ADDR_DELEGATE, ADDR_REAL, undefined, undefined],
+    ])('never signs in the place of %s that is gone', (_route, signing, realAddress, signatory, delegate) => {
+        const real = { ...delegateAcc(), id: 'real1', address: ADDR_REAL };
+        const other = proxyRel({
+            id: 'other',
+            realAddress: ADDR_SIGNATORY_2,
+            delegateAddress: signing,
+            proxyType: 'Any',
+            delay: 0,
+        });
+        for (const relationships of [[], signing === ADDR_REAL ? [other] : []]) {
+            expect(() =>
+                resolveSignPayloadExecution(
+                    signing,
+                    [real, multisigAcc(), delegateAcc(), signatory2Acc()],
+                    '0x0400',
+                    { realAddress, proxyType: 'Any', delay: 0 },
+                    relationships,
+                    signatory,
+                    delegate,
+                ),
+            ).toThrow(ROUTE_GONE);
+        }
+    });
 
     it('uses regular delegate path when userProxyFor + userDelegateAddress (no userSignatory)', () => {
         const realAcc: VaultAccountPublicInfo = {

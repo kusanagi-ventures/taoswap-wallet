@@ -178,6 +178,53 @@ describe('SignRequest password confirmation', () => {
     });
 
     it.each([
+        ['a batch', { batchLabel: 'Batch all' }],
+        ['a call without a card', { batchLabel: null }],
+    ])('approves %s only once its calls are on screen', async (_name, { batchLabel }) => {
+        const reads: Array<{ resolve: (value: unknown) => void; reject: (error: Error) => void }> = [];
+        sendMessageMock.mockImplementation((action: string) =>
+            action === 'decode_call_data'
+                ? new Promise((resolve, reject) => reads.push({ resolve, reject }))
+                : Promise.resolve(action === 'estimate_sign_request_fee' ? { estimatedFeeRao: '1' } : {}),
+        );
+        const request = makeSignPayloadRequest('software');
+        request.decodedCall = { palletName: 'utility', callName: 'batchAll' };
+        request.description = { transfer: null, staking: null, lending: [], mevShield: false, batchLabel };
+        const draw = () =>
+            render(
+                <SignRequest
+                    request={request}
+                    accounts={[]}
+                    proxyRelationships={[]}
+                    autoLockMinutes={15}
+                    isLocked={false}
+                    networkName="Test"
+                    blockTimeSeconds={12}
+                    genesisHash="0xabcd"
+                    rpcEndpoint="wss://test"
+                    onDone={onDoneMock}
+                />,
+            );
+        draw();
+        await navigateToConfirm();
+        expect(screen.queryByTestId('password-input')?.closest('[hidden]')).not.toBeNull();
+        reads[0].reject(new Error('worker gone'));
+        expect(await screen.findByText('Unable to decode batched calls.')).toBeTruthy();
+        expect(screen.queryByTestId('password-input')?.closest('[hidden]')).not.toBeNull();
+        cleanup();
+
+        draw();
+        const args = [
+            { name: 'dest', value: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' },
+            { name: 'value', value: '9000000000' },
+        ];
+        const payment = { section: 'balances', method: 'transferKeepAlive', args };
+        reads[1].resolve({ section: 'utility', method: 'batchAll', args: [], innerCalls: [payment] });
+        expect(await screen.findByText('9 TAO')).toBeTruthy();
+        expect(screen.getByTestId('password-input').closest('[hidden]')).toBeNull();
+    });
+
+    it.each([
         [0, '0.0001'],
         [1_000_000_000, '1.0001'],
     ])('counts a tip of %s rao in what the signature costs', async (tip, total) => {

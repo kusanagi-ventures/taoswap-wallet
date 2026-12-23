@@ -38,6 +38,7 @@ vi.mock('../../../../shared/logger', () => ({
 }));
 
 import { InnerCallsList } from '../InnerCallsList';
+import { useDecodeCallData } from '../../../../lib/useDecodeCallData';
 import type { DecodedCallInfo } from '../../../../../shared/messages';
 
 afterEach(() => {
@@ -65,10 +66,14 @@ const MOCK_INNER_CALLS: DecodedCallInfo[] = [
     },
 ];
 
+function Read({ hex = '0x0b0204aabb' }: { hex?: string }) {
+    return <InnerCallsList calls={useDecodeCallData(hex, 'Unable to decode batched calls.')} accounts={[]} />;
+}
+
 describe('InnerCallsList', () => {
     it('shows loading state initially', () => {
         sendMessageMock.mockReturnValue(new Promise(() => {}));
-        render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
+        render(<Read />);
         expect(screen.getByText(/Loading calls/)).toBeTruthy();
     });
 
@@ -80,7 +85,7 @@ describe('InnerCallsList', () => {
             innerCalls: MOCK_INNER_CALLS,
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
+        const { container } = render(<Read />);
 
         await waitFor(() => {
             expect(screen.getByText('This call contains nested extrinsics')).toBeTruthy();
@@ -112,7 +117,7 @@ describe('InnerCallsList', () => {
             ],
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
+        const { container } = render(<Read />);
 
         await waitFor(() => screen.getByText('900 TAO'));
         const rows = [...container.querySelectorAll('.inner-calls-preview-row')].map((row) => row.textContent);
@@ -133,7 +138,7 @@ describe('InnerCallsList', () => {
             innerCalls: MOCK_INNER_CALLS,
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
+        const { container } = render(<Read />);
 
         await waitFor(() => screen.getByText('This call contains nested extrinsics'));
 
@@ -146,7 +151,7 @@ describe('InnerCallsList', () => {
     it('shows error when decode fails', async () => {
         sendMessageMock.mockRejectedValue(new Error('RPC down'));
 
-        render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
+        render(<Read />);
 
         await waitFor(() => {
             expect(screen.getByText(/Unable to decode/)).toBeTruthy();
@@ -162,7 +167,7 @@ describe('InnerCallsList', () => {
                 { name: 'proxyType', value: 'Any' },
             ],
         });
-        const { container } = render(<InnerCallsList methodHex="0x1001" accounts={[]} />);
+        const { container } = render(<Read hex="0x1001" />);
         await waitFor(() => screen.getByText('Delegate'));
         expect(container.textContent).toContain('5FHneW46');
         expect(container.textContent).toContain('Proxy typeAny');
@@ -175,7 +180,7 @@ describe('InnerCallsList', () => {
             args: [],
         });
 
-        const { container } = render(<InnerCallsList methodHex="0x0b0204aabb" accounts={[]} />);
+        const { container } = render(<Read />);
 
         await waitFor(() => {
             expect(container.querySelector('.inner-calls-hint')).toBeNull();

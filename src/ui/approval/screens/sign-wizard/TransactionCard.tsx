@@ -9,7 +9,9 @@ import type { TransactionDescription } from './types';
 import { AccountInfoCard } from './AccountInfoCard';
 import { InnerCallsList } from './InnerCallsList';
 import { LendingCard } from './LendingCard';
-import { hidesCharacters, messageText } from '../../../../shared/codec';
+import { u8aToHex } from '@polkadot/util';
+import type { DecodeResult } from '../../../lib/useDecodeCallData';
+import { hidesCharacters, messageBytes, messageText } from '../../../../shared/codec';
 
 type BadgeVariant = 'danger' | 'success' | 'warning' | 'accent' | 'default';
 
@@ -71,15 +73,18 @@ function CallLabelRow({ label, onShowDetails }: { label: string; onShowDetails?:
     );
 }
 
+type DecodedCallName = { palletName: string; callName: string | null };
+
 interface TransactionCardProps {
     description: TransactionDescription;
     signingAddress: string;
     accounts: VaultAccountPublicInfo[];
     isRaw: boolean;
     rawData?: string;
-    methodHex?: string;
+    /** The calls to list, read from the request, when `listsCalls` asks for them. */
+    calls?: DecodeResult;
     compact?: boolean;
-    decodedCall?: { palletName: string; callName: string | null } | null;
+    decodedCall?: DecodedCallName | null;
     onShowDetails?: () => void;
 }
 
@@ -88,14 +93,22 @@ function callLabelOf(decodedCall: TransactionCardProps['decodedCall']): string |
     return decodedCall ? `${decodedCall.palletName}${decodedCall.callName ? `.${decodedCall.callName}` : ''}` : null;
 }
 
+/** Whether a request says what it does only by the calls it lists: a batch, or a call without a card. */
+export function listsCalls(
+    { transfer, staking, lending, mevShield, batchLabel }: TransactionDescription,
+    decodedCall?: DecodedCallName | null,
+): boolean {
+    const described = transfer || staking || mevShield || lending.length > 0;
+    return Boolean(batchLabel || (decodedCall && !described));
+}
+
 /**
  * What a signature covers: a card for a payment, a stake and each lending call, and for anything else, or for more than
  * one call, the list of all it holds.
  */
 export function TransactionCard(props: TransactionCardProps) {
-    const { description, signingAddress, accounts, methodHex, compact, decodedCall, onShowDetails } = props;
-    const { transfer, staking, lending, mevShield, batchLabel } = description;
-    const described = transfer || staking || mevShield || lending.length > 0;
+    const { description, signingAddress, accounts, calls, compact, decodedCall, onShowDetails } = props;
+    const { lending, batchLabel } = description;
 
     if (lending.length === 1 && !batchLabel) {
         const callLabel = callLabelOf(decodedCall);
@@ -117,9 +130,7 @@ export function TransactionCard(props: TransactionCardProps) {
             {lending.map((entry, index) => (
                 <LendingCard key={index} lending={entry} accounts={accounts} compact={compact} />
             ))}
-            {(batchLabel || (decodedCall && !described)) && methodHex && (
-                <InnerCallsList methodHex={methodHex} accounts={accounts} />
-            )}
+            {calls && listsCalls(description, decodedCall) && <InnerCallsList calls={calls} accounts={accounts} />}
         </>
     );
 }
@@ -264,12 +275,13 @@ function CallCard({
 
     if (isRaw) {
         const text = messageText(rawData ?? '');
+        const hex = rawData ? u8aToHex(messageBytes(rawData)) : '—';
         return (
             <>
                 <div class="raw-message-block">
                     <div class="section-label">{t('sign.rawMessage')}</div>
-                    <pre class="raw-message-content">{text ?? (rawData || '—')}</pre>
-                    {text && hidesCharacters(text) && <pre class="raw-message-content">{rawData}</pre>}
+                    <pre class="raw-message-content">{text ?? hex}</pre>
+                    {text && hidesCharacters(text) && <pre class="raw-message-content">{hex}</pre>}
                 </div>
                 <WarningCallout messages={[t('sign.signingArbitraryData')]} />
             </>

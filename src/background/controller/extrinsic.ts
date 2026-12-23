@@ -874,8 +874,8 @@ export async function estimateSignRequestFee(
                 depositInfo.depositFactor,
                 payload.multisigFor.threshold,
             ).toString();
-        }
-        if (payload.proxyFor && payload.proxyFor.delay > 0) {
+        } else if (payload.proxyFor && payload.proxyFor.delay > 0) {
+            // A multisig that waits for others announces, and pays for it, with their last signature.
             const delegate = payload.multisigFor?.multisigAddress ?? fromAddress;
             const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [])) as string;
             announcementDepositRao = (await prepareAnnouncementReserve(chain, delegate, blockHash, false)).toString();

@@ -1,13 +1,13 @@
-import { useDecodeCallData } from '../../../lib/useDecodeCallData';
+import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import { CallSummary } from '../../../components/CallSummary';
 import { InnerCallsSheet } from '../../../components/InnerCallsSheet';
 import { useTranslation } from '../../../../i18n/useTranslation';
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
 
 /** Every call a signature covers, or the arguments of a lone one: none is left for the signer to look for. */
-export function InnerCallsList({ methodHex, accounts }: { methodHex: string; accounts: VaultAccountPublicInfo[] }) {
+export function InnerCallsList({ calls, accounts }: { calls: DecodeResult; accounts: VaultAccountPublicInfo[] }) {
     const { t } = useTranslation('approval');
-    const { data, loading, error } = useDecodeCallData(methodHex, t('sign.innerCallsError'));
+    const { data, loading, error } = calls;
 
     const innerCalls = data?.innerCalls ?? [];
 

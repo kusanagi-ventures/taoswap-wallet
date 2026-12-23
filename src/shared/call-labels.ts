@@ -230,7 +230,16 @@ export interface CallPreview {
 }
 
 /** The first of these a call names is the one to check before signing it. */
-const PARTY_FIELDS = ['dest', 'destination_coldkey', 'new_coldkey', 'real', 'delegate', 'new_hotkey', 'hotkey'];
+const PARTY_FIELDS = [
+    'dest',
+    'destination_coldkey',
+    'new_coldkey',
+    'real',
+    'delegate',
+    'new_hotkey',
+    'destination_hotkey',
+    'hotkey',
+];
 
 /** The one amount a preview shows: never a price, and of a lending call its collateral, the others being a debt and bounds. */
 function previewedAmount({ section, method, args }: DecodedCallInfo): { value: string; unit: string } | null {

@@ -24,6 +24,7 @@ import {
     BUTTON_LABEL_SIGN_LEDGER,
     BUTTON_LABEL_CONFIRM_VAULT,
 } from '../../../../shared/tx-messages';
+import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import type { TransactionDescription, WizardSelections } from './types';
 import { buildResolvePayload } from './buildResolvePayload';
 import { TransactionCard } from './TransactionCard';
@@ -87,7 +88,7 @@ interface StepConfirmProps {
     selections: WizardSelections;
     isRaw: boolean;
     rawData?: string;
-    methodHex: string;
+    calls?: DecodeResult;
     effectiveIsDevice: boolean;
     /** Ledger-only: used for `setDeviceError` code classification. */
     ledgerErrorClassification: boolean;
@@ -119,7 +120,7 @@ export function StepConfirm({
     selections,
     isRaw,
     rawData,
-    methodHex,
+    calls,
     effectiveIsDevice,
     ledgerErrorClassification,
     userProxyFor,
@@ -374,7 +375,7 @@ export function StepConfirm({
                             accounts={accounts}
                             isRaw={isRaw}
                             rawData={rawData}
-                            methodHex={methodHex}
+                            calls={calls}
                             compact
                             decodedCall={request.decodedCall}
                         />

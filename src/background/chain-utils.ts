@@ -15,7 +15,7 @@ import type {
 import { debug, errDetail } from '../shared/logger';
 import { raoToTaoString } from '../shared/utils';
 import type { ChainHandle, RawDecodedCall } from './chain';
-import { CALLS, PALLETS } from './chain/pallets';
+import { CALLS, MAX_DECODE_DEPTH, PALLETS } from './chain/pallets';
 
 /* ── Metadata-driven pallet indices ─────────────────────────────────
  *
@@ -510,8 +510,6 @@ const STAKING_LABELS: Record<StakingCallName, string> = {
     burnAlpha: 'Burn Alpha',
 };
 
-const MAX_TRANSACTION_DESCRIPTION_UNWRAP_DEPTH = 4;
-
 function emptyTransactionDescription(batchLabel: string | null = null): TransactionDescription {
     return { transfer: null, staking: null, lending: [], mevShield: false, batchLabel };
 }
@@ -584,7 +582,7 @@ function buildTransactionDescriptionInner(
     source: ChainHandle,
     depth: number,
 ): TransactionDescription {
-    if (depth > MAX_TRANSACTION_DESCRIPTION_UNWRAP_DEPTH) return emptyTransactionDescription();
+    if (depth > MAX_DECODE_DEPTH) return emptyTransactionDescription();
 
     if (isMevShieldCall(methodHex)) {
         return { ...emptyTransactionDescription(), mevShield: true };
@@ -603,7 +601,7 @@ function buildTransactionDescriptionInner(
         return emptyTransactionDescription(batchLabel);
     }
 
-    const proxyWrapper = proxyPalletIndex >= 0 ? decodeProxyProxyCall(methodHex, proxyPalletIndex) : null;
+    const proxyWrapper = proxyPalletIndex >= 0 ? decodeProxyWrapper(methodHex, proxyPalletIndex) : null;
     if (proxyWrapper) {
         const inner = buildTransactionDescriptionInner(proxyWrapper.innerCallHex, source, depth + 1);
         return {
@@ -674,6 +672,18 @@ export function decodeProxyProxyCall(methodHex: string, palletIndex: number): De
         debug('[chain-utils]', 'decode proxy.proxy call failed', errDetail(err));
         return null;
     }
+}
+
+/** `proxy_announced` in hex after `0x` and the pallet: its index, then its delegate as a `MultiAddress::Id`. */
+const PROXY_ANNOUNCED = { prefix: '0900', realAt: 4 + 4 + 64 } as const;
+
+/** `proxy.proxy`, or `proxy.proxy_announced`, which reads the same once past its delegate. */
+function decodeProxyWrapper(methodHex: string, palletIndex: number): DecodedProxyWrapper | null {
+    const announced = methodHex.startsWith(PROXY_ANNOUNCED.prefix, 4);
+    return decodeProxyProxyCall(
+        announced ? `${methodHex.slice(0, 4)}00${methodHex.slice(PROXY_ANNOUNCED.realAt)}` : methodHex,
+        palletIndex,
+    );
 }
 
 /**

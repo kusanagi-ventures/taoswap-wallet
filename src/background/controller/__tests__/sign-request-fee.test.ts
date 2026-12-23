@@ -64,8 +64,14 @@ describe('what a request of a site sets aside', () => {
     });
 
     it('reads the announcements of the multisig when it is the delegate', async () => {
-        await estimate({ proxyFor: proxyFor(10), multisigFor: multisigFor(2) });
+        const { announcementDepositRao } = await estimate({ proxyFor: proxyFor(10), multisigFor: multisigFor(1) });
+        expect(announcementDepositRao).toBe('104000000');
         expect(chain.getStorage.mock.calls[0][2]).toEqual(['5Multisig']);
         expect((await estimate({ proxyFor: proxyFor(0) })).announcementDepositRao).toBeUndefined();
+    });
+
+    it('leaves the announcement of a multisig that waits for others to its last signature', async () => {
+        const cost = await estimate({ proxyFor: proxyFor(10), multisigFor: multisigFor(2) });
+        expect(cost).toMatchObject({ multisigDepositRao: '196000000', announcementDepositRao: undefined });
     });
 });

@@ -12,6 +12,7 @@ import { WarningCallout } from '../../../components/WarningCallout';
 import { MissingSignersCallout } from './MissingSignersCallout';
 import { i18n } from '../../../../i18n/index';
 import { useTranslation } from '../../../../i18n/useTranslation';
+import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import type { TransactionDescription } from './types';
 import { TransactionCard } from './TransactionCard';
 import { AccountInfoCard } from './AccountInfoCard';
@@ -31,7 +32,7 @@ interface StepReviewProps {
     isBlocked: boolean;
     isPlanPending?: boolean;
     hasSignAsStep: boolean;
-    methodHex: string;
+    calls?: DecodeResult;
     hideFooter?: boolean;
     showHeading?: boolean;
     onNext: () => void;
@@ -74,7 +75,7 @@ export function StepReview({
     isBlocked,
     isPlanPending,
     hasSignAsStep,
-    methodHex,
+    calls,
     hideFooter,
     showHeading,
     onNext,
@@ -113,7 +114,7 @@ export function StepReview({
                         accounts={accounts}
                         isRaw={isRaw}
                         rawData={rawData}
-                        methodHex={methodHex}
+                        calls={calls}
                         decodedCall={request.decodedCall}
                         onShowDetails={onShowDetails}
                     />

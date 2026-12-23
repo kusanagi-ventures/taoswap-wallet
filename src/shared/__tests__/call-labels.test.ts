@@ -110,6 +110,20 @@ describe('formatCallLabel', () => {
 });
 
 describe('summarizeCall', () => {
+    it('names the validator a move goes to', () => {
+        const args = [
+            { name: 'origin_hotkey', value: '5Origin' },
+            { name: 'destination_hotkey', value: '5Destination' },
+            { name: 'origin_netuid', value: '1' },
+            { name: 'destination_netuid', value: '2' },
+            { name: 'alpha_amount', value: '1000000000' },
+        ];
+        expect(summarizeCall({ section: 'subtensorModule', method: 'moveStake', args })).toMatchObject({
+            party: '5Destination',
+            detail: '1 Alpha',
+        });
+    });
+
     it('returns label with amount for stake', () => {
         const call: DecodedCallInfo = {
             section: 'subtensorModule',
