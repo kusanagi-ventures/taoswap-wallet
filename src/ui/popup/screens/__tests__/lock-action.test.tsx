@@ -72,7 +72,9 @@ vi.mock('../../../lib/store', () => ({
     lockPerpetualPrefill: lockPerpetualPrefillSig,
 }));
 
-vi.mock('../../../domain/capabilities', () => ({ hasCapability: () => true }));
+vi.mock('../../../domain/capabilities', () => ({
+    hasCapability: (account: VaultAccountPublicInfo) => account.signer.kind !== KIND.watch_only,
+}));
 
 vi.mock('../../../lib/useTxOperationStatus', () => ({ useTxOperationStatus: () => ({ status: txStatusSig.value }) }));
 vi.mock('../../../lib/useDeviceError', () => ({
@@ -305,6 +307,47 @@ function mockLockMode(opts: {
     });
 }
 
+describe('LockAction — whose lock it is', () => {
+    const WATCHED: VaultAccountPublicInfo = {
+        ...ACCOUNT,
+        id: 'acct_watched',
+        label: 'Watched',
+        address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
+        signer: { kind: KIND.watch_only },
+    };
+
+    beforeEach(() => {
+        activeAccountSig.value = WATCHED;
+        walletStateSig.value = { accounts: [WATCHED, ACCOUNT], network: { ...DEFAULT_NETWORK } };
+    });
+
+    it.each(['move', 'toggle-perpetual', 'lock'] as const)(
+        "never offers another account to %s a watched account's lock",
+        async (mode) => {
+            mockLockMode({ availableRao: '2500000000', locks: [makeLock(NETUID, HOTKEY, false)] });
+            lockActionModeSig.value = mode;
+            lockPerpetualPrefillSig.value = false;
+            const { container } = render(<LockAction />);
+            await act(async () => {});
+            expect(container.textContent).toBe('');
+            expect(popMock).toHaveBeenCalledTimes(1);
+            expect(sendMessageMock).not.toHaveBeenCalled();
+        },
+    );
+
+    it('offers an account that signs for a first lock', async () => {
+        mockLockMode({ availableRao: '2500000000' });
+        lockActionModeSig.value = 'lock';
+        lockNetuidPrefillSig.value = null;
+        lockHotkeyPrefillSig.value = null;
+        render(<LockAction />);
+        await waitFor(() =>
+            expect(sendMessageMock).toHaveBeenCalledWith('get_locks_with_hotkeys', { address: ACCOUNT.address }),
+        );
+        expect(popMock).not.toHaveBeenCalled();
+    });
+});
+
 describe('LockAction — lock mode balance and validation', () => {
     beforeEach(() => {
         lockActionModeSig.value = 'lock';
@@ -475,6 +518,33 @@ describe('LockAction — Lock More orchestration and warnings', () => {
             ),
         );
     });
+
+    it.each([
+        ['Decaying', false],
+        ['Perpetual', true],
+    ])(
+        'says the mode of a first lock, %s, whatever policy the chain kept from a former one',
+        async (label, perpetual) => {
+            mockLockMode({ availableRao: '2500000000', locks: [] });
+            const { container, getByText } = render(<LockAction />);
+            await waitFor(() => expect(container.querySelector('input[name="amount"]')).toBeTruthy());
+            await act(async () => {
+                fireEvent.click(getByText(label));
+            });
+            await act(async () => {
+                fireEvent.input(container.querySelector('input[name="amount"]')!, { target: { value: '1' } });
+            });
+            await act(async () => {
+                fireEvent.click(getByText('Continue'));
+            });
+            await waitFor(() =>
+                expect(sendMessageMock).toHaveBeenCalledWith(
+                    'estimate_lock_stake_fee',
+                    expect.objectContaining({ hotkey: HOTKEY, moveExistingLock: false, setPerpetual: perpetual }),
+                ),
+            );
+        },
+    );
 
     it('estimates a plain top-up (no move, no mode call) when nothing else changes', async () => {
         mockLockMode({ availableRao: '2500000000', locks: [makeLock(NETUID, HOTKEY, false)] });

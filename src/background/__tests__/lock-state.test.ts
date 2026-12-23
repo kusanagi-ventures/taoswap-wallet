@@ -1,8 +1,12 @@
 /**
  * Unit tests for lock-state module (src/background/__tests__/lock-state.test.ts).
  */
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { toHex } from '@polkadot-api/utils';
 import { encodeAddress } from '@polkadot/util-crypto';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { parseMetadataHex } from '../chain/metadata';
 import { RUNTIME_APIS, RUNTIME_API_METHODS, PALLETS, STORAGE } from '../chain/pallets';
 
 // ── fetchLockForSubnet ──
@@ -331,228 +335,153 @@ const COLDKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const HOTKEY = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 const HOTKEY_2 = '5CiPPseXPECbkjWCa6MnjNokrgYjMqmKndv2rSnekmSK2DjL';
 
-function makePosition(netuid: number, hotkey: string) {
-    return { netuid, hotkey, alphaAmount: 1.0, taoValue: 1.0, alphaAmountRao: '1000000000' };
+const { builder } = parseMetadataHex(
+    toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-600.scale.gz', import.meta.url)))),
+);
+const RATE_LIMIT = new Error('Storage work rate limit exceeded');
+
+/** A node that holds `locks` by subnet, `longs` whose locked alpha sits beside the stake, and the `perpetual` policies. */
+function chainHolding({
+    locks = {},
+    longs = {},
+    perpetual = [],
+    lending = true,
+    readLock = async () => MOCK_RAW_LOCK as unknown,
+}: {
+    locks?: Record<number, string>;
+    longs?: Record<number, string>;
+    perpetual?: number[];
+    lending?: boolean;
+    readLock?: (netuid: number) => Promise<unknown>;
+}) {
+    const key = (entry: string, args: unknown[]) =>
+        builder.buildStorage(PALLETS.SubtensorModule, entry).keys.enc(...args);
+    const chain = {
+        getPalletIndex: vi.fn((pallet: string) => (pallet === PALLETS.Lending && !lending ? -1 : 0)),
+        buildStorageKey: vi.fn((_: string, entry: string, args: unknown[]) => key(entry, args)),
+        getRawStorageKeys: vi.fn(async (prefix: string) =>
+            Object.entries(locks)
+                .map(([netuid, hotkey]) => key('Lock', [COLDKEY, Number(netuid), hotkey]))
+                .filter((full) => full.startsWith(prefix)),
+        ),
+        getStorage: vi.fn(async () => [
+            [{ type: 'Short' }, 9],
+            ...Object.keys(longs).map((netuid) => [{ type: 'BuyLong' }, Number(netuid)]),
+        ]),
+        batchGetStorage: vi.fn(async (_: string, entry: string, keys: unknown[][]) =>
+            keys.map((args) =>
+                entry === STORAGE.Lending.BuyLongLockedCollateral
+                    ? longs[args[0] as number] && [longs[args[0] as number], MOCK_RAW_LOCK]
+                    : perpetual.includes(args[1] as number)
+                      ? false
+                      : undefined,
+            ),
+        ),
+        runtimeCall: vi.fn(async (_: string, __: string, [, netuid]: [string, number]) => readLock(netuid)),
+    };
+    vi.doMock('../chain', () => ({ getChainHandle: vi.fn().mockResolvedValue(chain) }));
+    return chain;
 }
 
 describe('fetchLocksWithHotkeys', () => {
+    const read = async () => (await import('../lock-state')).fetchLocksWithHotkeys('ws://test', COLDKEY);
+
     beforeEach(() => {
         vi.resetModules();
-    });
-
-    it('returns empty array when fetchStakePositions returns null', async () => {
-        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn().mockResolvedValue(null) }));
-        vi.doMock('../chain', () => ({ getChainHandle: vi.fn() }));
-        const { fetchLocksWithHotkeys } = await import('../lock-state');
-        expect(await fetchLocksWithHotkeys('ws://test', COLDKEY)).toEqual([]);
-    });
-
-    it('returns empty array when fetchStakePositions returns empty', async () => {
-        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn().mockResolvedValue([]) }));
-        vi.doMock('../chain', () => ({ getChainHandle: vi.fn() }));
-        const { fetchLocksWithHotkeys } = await import('../lock-state');
-        expect(await fetchLocksWithHotkeys('ws://test', COLDKEY)).toEqual([]);
-    });
-
-    it('uses batchGetStorage for DecayingLock + runtimeCall per netuid (no state_getKeys)', async () => {
-        // batchGetStorage returns [false] for netuid 1: stored false (0x00) = perpetual
-        const mockBatchGetStorage = vi.fn().mockResolvedValue([false]);
-        const mockRuntimeCall = vi.fn().mockResolvedValue(MOCK_RAW_LOCK);
-
         vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([makePosition(1, HOTKEY)]),
+            fetchStakePositions: vi.fn(async () => [1, 64].map((netuid) => ({ netuid, hotkey: HOTKEY }))),
         }));
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                batchGetStorage: mockBatchGetStorage,
-                runtimeCall: mockRuntimeCall,
-            }),
-        }));
+    });
 
-        const { fetchLocksWithHotkeys } = await import('../lock-state');
-        const result = await fetchLocksWithHotkeys('ws://test', COLDKEY);
+    it('names the validator the chain keeps the lock under, whoever holds the first position', async () => {
+        chainHolding({ locks: { 64: HOTKEY_2, 1: HOTKEY }, perpetual: [64] });
+        expect(await read()).toEqual([
+            {
+                netuid: 1,
+                lock: { lockedMassRao: '1000', conviction: '500', lastUpdate: 42, perpetual: false, hotkey: HOTKEY },
+            },
+            {
+                netuid: 64,
+                lock: { lockedMassRao: '1000', conviction: '500', lastUpdate: 42, perpetual: true, hotkey: HOTKEY_2 },
+            },
+        ]);
+    });
 
-        expect(result).toHaveLength(1);
-        expect(result[0].netuid).toBe(1);
-        expect(result[0].lock.lockedMassRao).toBe('1000');
-        expect(result[0].lock.conviction).toBe('500');
-        expect(result[0].lock.lastUpdate).toBe(42);
-        expect(result[0].lock.perpetual).toBe(true); // false stored = perpetual
-        expect(result[0].lock.hotkey).toBe(HOTKEY);
+    it('lists a lock that is wholly behind a long', async () => {
+        chainHolding({ locks: { 1: HOTKEY }, longs: { 51: HOTKEY_2, 1: HOTKEY } });
+        expect((await read()).map(({ netuid, lock }) => [netuid, lock.hotkey])).toEqual([
+            [1, HOTKEY],
+            [51, HOTKEY_2],
+        ]);
+    });
 
-        // 1 batchGetStorage (DecayingLock batch) + 1 runtimeCall (get_coldkey_lock)
-        expect(mockBatchGetStorage).toHaveBeenCalledTimes(1);
-        expect(mockBatchGetStorage).toHaveBeenCalledWith(
-            PALLETS.SubtensorModule,
-            STORAGE.SubtensorModule.DecayingLock,
-            [[COLDKEY, 1]],
-        );
-        expect(mockRuntimeCall).toHaveBeenCalledTimes(1);
-        expect(mockRuntimeCall).toHaveBeenCalledWith(
-            RUNTIME_APIS.StakeInfoRuntimeApi,
-            RUNTIME_API_METHODS.StakeInfoRuntimeApi.getColdkeyLock,
+    it('reads the locks of a chain without lending', async () => {
+        const chain = chainHolding({ locks: { 1: HOTKEY_2 }, lending: false });
+        expect((await read()).map(({ lock }) => lock.hotkey)).toEqual([HOTKEY_2]);
+        expect(chain.getStorage).not.toHaveBeenCalled();
+    });
+
+    it('asks for the keys once, the policies once and each lock once', async () => {
+        const chain = chainHolding({ locks: { 1: HOTKEY, 64: HOTKEY_2 } });
+        await read();
+        expect(chain.getRawStorageKeys).toHaveBeenCalledTimes(1);
+        expect(chain.batchGetStorage.mock.calls).toEqual([
+            [
+                PALLETS.SubtensorModule,
+                STORAGE.SubtensorModule.DecayingLock,
+                [
+                    [COLDKEY, 1],
+                    [COLDKEY, 64],
+                ],
+            ],
+        ]);
+        expect(chain.runtimeCall.mock.calls.map(([, , args]) => args)).toEqual([
             [COLDKEY, 1],
-        );
+            [COLDKEY, 64],
+        ]);
     });
 
-    it('resolves hotkey from positions by netuid (not from storage key)', async () => {
-        // batchGetStorage returns [undefined]: key absent = decaying
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([makePosition(5, HOTKEY_2)]),
-        }));
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                batchGetStorage: vi.fn().mockResolvedValue([undefined]),
-                runtimeCall: vi.fn().mockResolvedValue(MOCK_RAW_LOCK),
-            }),
-        }));
+    it('reads nothing more without a lock', async () => {
+        const chain = chainHolding({});
+        expect(await read()).toEqual([]);
+        expect(chain.runtimeCall).not.toHaveBeenCalled();
+    });
 
+    it('leaves out a lock the runtime no longer counts, and one it fails to read', async () => {
+        const told: Record<number, () => Promise<unknown>> = {
+            1: async () => undefined,
+            51: async () => {
+                throw new Error('Connection lost');
+            },
+            64: async () => MOCK_RAW_LOCK,
+        };
+        chainHolding({ locks: { 1: HOTKEY, 51: HOTKEY, 64: HOTKEY_2 }, readLock: (netuid) => told[netuid]() });
+        expect((await read()).map(({ netuid }) => netuid)).toEqual([64]);
+    });
+
+    it.each([
+        ['tries again after a rate limit', 1],
+        ['gives up after the last retry', Infinity],
+    ])('%s', async (_, refusals) => {
+        let refused = 0;
+        chainHolding({
+            locks: { 1: HOTKEY },
+            readLock: async () => {
+                if (refused++ < refusals) throw RATE_LIMIT;
+                return MOCK_RAW_LOCK;
+            },
+        });
         const { fetchLocksWithHotkeys } = await import('../lock-state');
-        const result = await fetchLocksWithHotkeys('ws://test', COLDKEY);
-
-        expect(result).toHaveLength(1);
-        expect(result[0].lock.hotkey).toBe(HOTKEY_2);
-        // perpetual=false: DecayingLock absent = decaying
-        expect(result[0].lock.perpetual).toBe(false);
-    });
-
-    it('deduplicates netuids — only 1 runtimeCall per unique netuid', async () => {
-        const mockRuntimeCall = vi
-            .fn()
-            .mockResolvedValueOnce(MOCK_RAW_LOCK) // netuid 1: valid
-            .mockResolvedValueOnce(undefined); // netuid 2: None
-
-        // batchGetStorage returns [undefined, undefined] for both netuids
-        const mockBatchGetStorage = vi.fn().mockResolvedValue([undefined, undefined]);
-
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([
-                makePosition(1, HOTKEY),
-                makePosition(1, HOTKEY_2), // duplicate netuid 1
-                makePosition(2, HOTKEY),
-            ]),
-        }));
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                batchGetStorage: mockBatchGetStorage,
-                runtimeCall: mockRuntimeCall,
-            }),
-        }));
-
-        const { fetchLocksWithHotkeys } = await import('../lock-state');
-        const result = await fetchLocksWithHotkeys('ws://test', COLDKEY);
-
-        // netuid 1 has a lock; netuid 2 returns None
-        expect(result).toHaveLength(1);
-        expect(result[0].netuid).toBe(1);
-        // 1 batchGetStorage + 2 runtimeCalls (deduped: not 3)
-        expect(mockBatchGetStorage).toHaveBeenCalledTimes(1);
-        expect(mockRuntimeCall).toHaveBeenCalledTimes(2);
-    });
-
-    it('skips subnet when runtimeCall returns None (undefined)', async () => {
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([makePosition(1, HOTKEY)]),
-        }));
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                batchGetStorage: vi.fn().mockResolvedValue([undefined]),
-                runtimeCall: vi.fn().mockResolvedValue(undefined),
-            }),
-        }));
-
-        const { fetchLocksWithHotkeys } = await import('../lock-state');
-        expect(await fetchLocksWithHotkeys('ws://test', COLDKEY)).toEqual([]);
-    });
-
-    it('propagates rate-limit error from runtimeCall to trigger retry', async () => {
-        const rateLimitErr = new Error('Storage work rate limit exceeded');
-
-        const mockBatchGetStorage = vi
-            .fn()
-            .mockResolvedValueOnce([undefined]) // First attempt: DecayingLock OK
-            .mockResolvedValueOnce([undefined]); // Second attempt (retry): DecayingLock OK
-
-        const mockRuntimeCall = vi
-            .fn()
-            .mockRejectedValueOnce(rateLimitErr) // First attempt: rate-limit
-            .mockResolvedValueOnce(MOCK_RAW_LOCK); // Second attempt (retry): success
-
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([makePosition(1, HOTKEY)]),
-        }));
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                batchGetStorage: mockBatchGetStorage,
-                runtimeCall: mockRuntimeCall,
-            }),
-        }));
-
         vi.useFakeTimers();
         try {
-            const { fetchLocksWithHotkeys } = await import('../lock-state');
-            const promise = fetchLocksWithHotkeys('ws://test', COLDKEY);
-            const assertion = promise.then((r) => {
-                expect(r).toHaveLength(1);
-                expect(r[0].lock.lockedMassRao).toBe('1000');
-            });
+            const told = fetchLocksWithHotkeys('ws://test', COLDKEY).then(
+                (locks) => locks.length,
+                (err: Error) => err.message,
+            );
             await vi.runAllTimersAsync();
-            await assertion;
-            // 2 batchGetStorage (once per attempt) + 2 runtimeCall (reject then resolve)
-            expect(mockBatchGetStorage).toHaveBeenCalledTimes(2);
-            expect(mockRuntimeCall).toHaveBeenCalledTimes(2);
+            expect(await told).toBe(refusals === 1 ? 1 : RATE_LIMIT.message);
         } finally {
             vi.useRealTimers();
         }
-    });
-
-    it('throws after all retries are exhausted (persistent rate limit)', async () => {
-        const rateLimitErr = new Error('Storage work rate limit exceeded');
-
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([makePosition(1, HOTKEY)]),
-        }));
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                batchGetStorage: vi.fn().mockResolvedValue([undefined]),
-                runtimeCall: vi.fn().mockRejectedValue(rateLimitErr),
-            }),
-        }));
-
-        vi.useFakeTimers();
-        try {
-            const { fetchLocksWithHotkeys } = await import('../lock-state');
-            const promise = fetchLocksWithHotkeys('ws://test', COLDKEY);
-            const assertion = expect(promise).rejects.toThrow('Storage work rate limit exceeded');
-            await vi.runAllTimersAsync();
-            await assertion;
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
-    it('skips subnet on non-rate-limit RPC error (other netuids succeed)', async () => {
-        const mockRuntimeCall = vi
-            .fn()
-            .mockRejectedValueOnce(new Error('Connection lost')) // netuid 1: transient error
-            .mockResolvedValueOnce(MOCK_RAW_LOCK); // netuid 2: success
-
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([makePosition(1, HOTKEY), makePosition(2, HOTKEY_2)]),
-        }));
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                batchGetStorage: vi.fn().mockResolvedValue([undefined, undefined]),
-                runtimeCall: mockRuntimeCall,
-            }),
-        }));
-
-        const { fetchLocksWithHotkeys } = await import('../lock-state');
-        const result = await fetchLocksWithHotkeys('ws://test', COLDKEY);
-
-        // netuid 1 skipped (transient error); netuid 2 returned
-        expect(result).toHaveLength(1);
-        expect(result[0].netuid).toBe(2);
-        expect(result[0].lock.hotkey).toBe(HOTKEY_2);
     });
 });

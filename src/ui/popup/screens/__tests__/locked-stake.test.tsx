@@ -46,8 +46,12 @@ vi.mock('../../../components/AccountSummaryCard', () => ({
     AccountSummaryCard: () => <div data-testid="account-summary-card" />,
 }));
 vi.mock('../../../components/BottomSheet', () => ({
-    BottomSheet: ({ children, open }: any) =>
-        open ? <div data-testid="bottom-sheet">{children}</div> : <div data-testid="bottom-sheet" />,
+    BottomSheet: ({ children, footer, open }: any) => (
+        <div data-testid="bottom-sheet">
+            {open && children}
+            {open && footer}
+        </div>
+    ),
 }));
 vi.mock('../../../components/SubnetIcon', () => ({ SubnetIcon: () => <span data-testid="subnet-icon" /> }));
 vi.mock('../../../components/ui', () => ({
@@ -118,6 +122,45 @@ describe('LockedStake — Lock Stake CTA placement', () => {
         await waitFor(() => expect(getByText('No active locks')).toBeTruthy());
         expect(container.querySelector('.screen-footer')).toBeTruthy();
         expect(getByText('Lock Stake')).toBeTruthy();
+    });
+});
+
+describe('LockedStake — whose locks they are', () => {
+    const OTHER: VaultAccountPublicInfo = { ...ACCOUNT, id: 'acct_other', label: 'Other', address: HK };
+
+    it("keeps an account's locks when a former account's arrive after them", async () => {
+        const answers: Record<string, (locks: unknown[]) => void> = {};
+        sendMessageMock.mockImplementation((action: string, payload: { address: string }) => {
+            if (action === 'get_locks_with_hotkeys')
+                return new Promise((resolve) => {
+                    answers[payload.address] = resolve;
+                });
+            return Promise.resolve(action === 'get_subnet_metadata' ? [] : { unlockRate: 0 });
+        });
+        const { findByText, queryByText } = render(<LockedStake />);
+        await act(async () => {
+            activeAccountSig.value = OTHER;
+        });
+        await act(async () => answers[OTHER.address]([{ ...ROW_LOCK, netuid: 64 }]));
+        await findByText('Subnet 64');
+        await act(async () => {
+            answers[ACCOUNT.address]([ROW_LOCK]);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(queryByText('Subnet 1')).toBeNull();
+        expect(queryByText('Subnet 64')).not.toBeNull();
+    });
+
+    it.each([
+        ['an account that signs', KIND.software, false],
+        ['a watched account', KIND.watch_only, true],
+    ])('offers to act on the lock of %s', async (_, kind, disabled) => {
+        mockMessages([ROW_LOCK]);
+        activeAccountSig.value = { ...ACCOUNT, signer: { kind } } as VaultAccountPublicInfo;
+        const { findByText, getByText } = render(<LockedStake />);
+        fireEvent.click(await findByText('Subnet 1'));
+        for (const action of ['Lock More', 'Move Lock', 'Switch to Perpetual'])
+            expect((getByText(action) as HTMLButtonElement).disabled).toBe(disabled);
     });
 });
 

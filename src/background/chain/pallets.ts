@@ -98,6 +98,7 @@ export const STORAGE = {
     Lending: {
         HolderPositions: 'HolderPositions',
         ShortRootCollateral: 'ShortRootCollateral',
+        BuyLongLockedCollateral: 'BuyLongLockedCollateral',
     },
     Swap: {
         SwapBalancer: 'SwapBalancer',
@@ -112,6 +113,7 @@ export const STORAGE = {
         IdentitiesV2: 'IdentitiesV2',
         SubnetExcessTao: 'SubnetExcessTao',
         Owner: 'Owner',
+        Lock: 'Lock',
         DecayingLock: 'DecayingLock',
         MinerCollateral: 'MinerCollateral',
         ColdkeyMinerCollateral: 'ColdkeyMinerCollateral',

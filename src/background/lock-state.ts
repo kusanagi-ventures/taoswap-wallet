@@ -1,22 +1,17 @@
 /**
  * Service worker module: stake lock state queries.
  *
- * fetchLocksWithHotkeys RPC strategy (per coldkey):
- *   Call 0: fetchStakePositions (30 s in-memory cache) — resolves unique netuids.
- *           Eliminates state_getKeys trie-scan: the primary rate-limit trigger.
- *   Call 1: chain.batchGetStorage — batch-reads all DecayingLock[coldkey][netuid] in one call.
- *   Calls 2..N+1: chain.runtimeCall get_coldkey_lock — one per unique netuid, concurrency=3.
- *           Runtime API does iter_prefix internally — hotkey is NOT required.
- *           Returns conviction rolled-forward to the current block.
- *
  * All key construction and value encoding/decoding delegated to PAPI via
  * ChainHandle (getStorage, batchGetStorage, runtimeCall).
  */
+import { fromHex } from '@polkadot-api/utils';
+import { encodeAddress } from '@polkadot/util-crypto';
 import { PALLETS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from './chain/pallets';
-import { getChainHandle } from './chain';
+import { type ChainHandle, getChainHandle } from './chain';
 import { STORAGE_RATE_LIMIT_DETAIL } from './chain/errors';
 import { fetchStakePositions } from './balance';
 import { mapWithConcurrency } from './concurrency';
+import { BITTENSOR_SS58_PREFIX } from '../shared/constants';
 import { accountAddressesEqual } from '../shared/identity';
 import { debug, errDetail } from '../shared/logger';
 import type { LockInfo, SubnetStakeAvailability } from '../shared/types';
@@ -195,55 +190,67 @@ export async function fetchUnlockRate(rpcEndpoint: string): Promise<number> {
     return rate !== undefined ? Number(rate) : 0;
 }
 
-/**
- * Fetches all locks for a coldkey with resolved hotkeys.
- *
- * RPC calls:
- *   1 × state_queryStorageAt  — batch-reads DecayingLock[coldkey][netuid] for all unique netuids.
- *   N × chain.runtimeCall     — get_coldkey_lock(coldkey, netuid) per unique netuid (concurrency=3).
- *                               Runtime API uses iter_prefix internally — hotkey is NOT required.
- *                               Returns conviction rolled-forward to the current block.
- *
- * Hotkey is resolved from fetchStakePositions (display only, not used for key construction).
- * Wrapped in withRateLimitRetry as a safety net for transient concurrent-load spikes.
- */
+/** The most keys a node lists at once, over the one lock a coldkey may keep on each subnet. */
+const LOCK_KEYS_PAGE = 1000;
+
+/** The subnets where a coldkey keeps a lock, each with the hotkey it is under: the validator that conviction counts for. */
+async function fetchLockHotkeys(chain: ChainHandle, coldkey: string): Promise<Map<number, string>> {
+    const prefix = chain.buildStorageKey(PALLETS.SubtensorModule, STORAGE.SubtensorModule.Lock, [coldkey]);
+    const [keys, behindLongs] = await Promise.all([
+        chain.getRawStorageKeys(prefix, LOCK_KEYS_PAGE),
+        fetchLocksBehindLongs(chain, coldkey),
+    ]);
+    const own = keys.map((key): [number, string] => {
+        // After the coldkey: the subnet, two bytes with the low one first, then the hotkey behind its 16-byte hash.
+        const rest = fromHex(`0x${key.slice(prefix.length)}`);
+        return [rest[0] | (rest[1] << 8), encodeAddress(rest.slice(18), BITTENSOR_SS58_PREFIX)];
+    });
+    return new Map([...behindLongs, ...own].sort(([a], [b]) => a - b));
+}
+
+/** The locks a long took as collateral, which the chain keeps beside the stake. */
+async function fetchLocksBehindLongs(chain: ChainHandle, coldkey: string): Promise<Array<[number, string]>> {
+    if (chain.getPalletIndex(PALLETS.Lending) < 0) return [];
+    const { HolderPositions, BuyLongLockedCollateral } = STORAGE.Lending;
+    const held = (await chain.getStorage(PALLETS.Lending, HolderPositions, [coldkey])) as
+        Array<[{ type: string }, number]> | undefined;
+    const netuids = (held ?? []).filter(([side]) => side.type === 'BuyLong').map(([, netuid]) => netuid);
+    if (netuids.length === 0) return [];
+    const locked = (await chain.batchGetStorage(
+        PALLETS.Lending,
+        BuyLongLockedCollateral,
+        netuids.map((netuid) => [netuid, coldkey]),
+    )) as Array<[string, RawLockState] | undefined>;
+    return netuids.flatMap((netuid, i) => (locked[i] ? [[netuid, locked[i][0]] as [number, string]] : []));
+}
+
+/** Every lock of a coldkey, its conviction rolled forward to the current block. */
 export async function fetchLocksWithHotkeys(
     rpcEndpoint: string,
     coldkey: string,
 ): Promise<Array<{ netuid: number; lock: LockInfo }>> {
-    const positions = await fetchStakePositions(coldkey, rpcEndpoint);
-    if (!positions || positions.length === 0) return [];
-
-    const uniqueNetuids = [...new Set(positions.map((p) => p.netuid))];
-
-    // First hotkey per netuid from positions — for display only, not for key construction.
-    const hotkeyByNetuid = new Map<number, string>();
-    for (const p of positions) {
-        if (!hotkeyByNetuid.has(p.netuid)) {
-            hotkeyByNetuid.set(p.netuid, p.hotkey);
-        }
-    }
-
     return withRateLimitRetry(async () => {
         const chain = await getChainHandle(rpcEndpoint);
+        const hotkeys = await fetchLockHotkeys(chain, coldkey);
+        const netuids = [...hotkeys.keys()];
+        if (netuids.length === 0) return [];
 
-        // Batch-read all DecayingLock[coldkey][netuid] in ONE state_queryStorageAt call via PAPI.
         const decayValues = await chain.batchGetStorage(
             PALLETS.SubtensorModule,
             STORAGE.SubtensorModule.DecayingLock,
-            uniqueNetuids.map((n) => [coldkey, n]),
+            netuids.map((n) => [coldkey, n]),
         );
 
         // DecayingLock stores bool: false (0x00) = perpetual, true (0x01) = decaying.
         // Absent key (undefined) is treated as decaying.
         const decayMap = new Map<number, boolean>();
-        uniqueNetuids.forEach((netuid, i) => {
+        netuids.forEach((netuid, i) => {
             const v = decayValues[i];
             decayMap.set(netuid, typeof v === 'boolean' ? !v : false);
         });
 
         // Fetch get_coldkey_lock for each unique netuid via PAPI runtimeCall (concurrency=LOCK_FETCH_CONCURRENCY).
-        const settled = await mapWithConcurrency(uniqueNetuids, LOCK_FETCH_CONCURRENCY, async (netuid) => {
+        const settled = await mapWithConcurrency(netuids, LOCK_FETCH_CONCURRENCY, async (netuid) => {
             const rawLock = (await chain.runtimeCall(
                 RUNTIME_APIS.StakeInfoRuntimeApi,
                 RUNTIME_API_METHODS.StakeInfoRuntimeApi.getColdkeyLock,
@@ -274,7 +281,7 @@ export async function fetchLocksWithHotkeys(
                     conviction: rawLock.conviction.toString(),
                     lastUpdate: Number(rawLock.last_update),
                     perpetual: decayMap.get(netuid) ?? false,
-                    hotkey: hotkeyByNetuid.get(netuid),
+                    hotkey: hotkeys.get(netuid),
                 },
             });
         }

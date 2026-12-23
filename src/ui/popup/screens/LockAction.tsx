@@ -137,8 +137,17 @@ export function LockAction() {
     const prefillHotkey = lockHotkeyPrefill.value;
     const prefillPerpetual = lockPerpetualPrefill.value;
 
+    const eligibleAccounts = useMemo(
+        () => (ws ? ws.accounts.filter((a) => hasCapability(a, 'can_sign')) : []),
+        [ws?.accounts],
+    );
+    // A lock is its account's alone: only a first lock may be signed by another one, which the form then names.
+    const initialSender =
+        eligibleAccounts.find((a) => a.address === account?.address) ??
+        (mode === 'lock' && prefillNetuid === null ? (eligibleAccounts[0] ?? account) : null);
+
     useEffect(() => {
-        if (!account) pop();
+        if (!initialSender) pop();
         return () => {
             lockActionMode.value = null;
             lockNetuidPrefill.value = null;
@@ -147,14 +156,7 @@ export function LockAction() {
         };
     }, []);
 
-    const eligibleAccounts = useMemo(
-        () => (ws ? ws.accounts.filter((a) => hasCapability(a, 'can_sign')) : []),
-        [ws?.accounts],
-    );
-
-    if (!account || !ws) return null;
-
-    const initialSender = eligibleAccounts.find((a) => a.address === account.address) ?? eligibleAccounts[0] ?? account;
+    if (!initialSender || !ws) return null;
 
     return (
         <LockWizard
@@ -549,10 +551,8 @@ function LockWizard({
     const lockHotkeyChanged = !!existingLock?.lock.hotkey && hotkeyValid && hotkey.trim() !== existingLock.lock.hotkey;
     const lockModeChanged = existingLock ? perpetual !== existingLock.lock.perpetual : perpetual;
     const moveExistingLockArg = lockHotkeyChanged;
-    const setPerpetualArg = useMemo<boolean | undefined>(() => {
-        if (existingLock) return perpetual !== existingLock.lock.perpetual ? perpetual : undefined;
-        return perpetual ? true : undefined;
-    }, [existingLock, perpetual]);
+    // A first lock says its mode: the chain applies the one it kept from a former lock on this subnet otherwise.
+    const setPerpetualArg = existingLock && perpetual === existingLock.lock.perpetual ? undefined : perpetual;
 
     // The pair of hotkeys whose owners determine whether conviction resets:
     // lock-more relocates existing→new; move relocates from→destination.

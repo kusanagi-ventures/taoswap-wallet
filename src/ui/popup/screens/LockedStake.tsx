@@ -21,6 +21,7 @@ import { LockIcon, ChevronRightIcon } from '../../components/icons';
 import { pop, push } from '../../lib/navigate';
 import { maskedValue } from '../../lib/balance-display';
 import { truncateMiddle, formatTao } from '../../lib/format';
+import { hasCapability } from '../../../domain/capabilities';
 import { formatConviction, estimateDecayDays } from '../../../shared/lock-helpers';
 import { RAO_PER_TAO } from '../../../shared/constants';
 import type { LockInfo, SubnetMeta, SubnetStakeAvailability } from '../../../shared/types';
@@ -41,6 +42,7 @@ export function LockedStake() {
     const account = activeAccount.value;
     const balancesVisible = showBalances.value;
     const accountAddress = account?.address ?? null;
+    const canSign = account !== null && hasCapability(account, 'can_sign');
 
     const [locks, setLocks] = useState<LockRow[]>([]);
     const [loading, setLoading] = useState(true);
@@ -78,6 +80,8 @@ export function LockedStake() {
                 sendMessage('get_unlock_rate', {}),
             ]);
 
+            // Another account was chosen meanwhile: these are not its locks.
+            if (prevAddressRef.current !== accountAddress) return;
             if (locksSettled.status === 'rejected') throw locksSettled.reason;
 
             if (metaSettled.status === 'rejected')
@@ -108,6 +112,7 @@ export function LockedStake() {
             if (hotkeys.length > 0) {
                 try {
                     const names = await sendMessage('get_validator_names', { hotkeys });
+                    if (prevAddressRef.current !== accountAddress) return;
                     setValidatorNames(names);
                 } catch (err) {
                     debug('[locked-stake]', 'validator name resolution failed', errDetail(err));
@@ -126,8 +131,10 @@ export function LockedStake() {
             debug('[locked-stake]', 'fetch locks failed', errDetail(err));
             setFetchError(t('lockedStake.networkError'));
         } finally {
-            setLoading(false);
-            initialLoadDone.current = true;
+            if (prevAddressRef.current === accountAddress) {
+                setLoading(false);
+                initialLoadDone.current = true;
+            }
         }
     }, [accountAddress]);
 
@@ -238,11 +245,14 @@ export function LockedStake() {
                 footer={
                     selected && (
                         <div class="u-flex-col u-gap-2">
-                            <div class="u-text-sm u-color-3 u-text-center">{t('lockedStake.sheetCta')}</div>
+                            <div class="u-text-sm u-color-3 u-text-center">
+                                {canSign ? t('lockedStake.sheetCta') : t('common:execution.watchOnlyCannotSign')}
+                            </div>
                             <div class="u-flex u-items-center u-gap-2">
                                 <Button
                                     variant="secondary"
                                     fullWidth
+                                    disabled={!canSign}
                                     onClick={() => {
                                         const row = selected;
                                         setSelected(null);
@@ -254,6 +264,7 @@ export function LockedStake() {
                                 <Button
                                     variant="secondary"
                                     fullWidth
+                                    disabled={!canSign}
                                     onClick={() => {
                                         const row = selected;
                                         setSelected(null);
@@ -266,6 +277,7 @@ export function LockedStake() {
                             <Button
                                 variant="secondary"
                                 fullWidth
+                                disabled={!canSign}
                                 onClick={() => {
                                     const row = selected;
                                     setSelected(null);
