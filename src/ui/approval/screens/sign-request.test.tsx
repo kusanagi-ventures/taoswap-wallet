@@ -177,6 +177,35 @@ describe('SignRequest password confirmation', () => {
         expect(screen.getByText('Skip verification for the next 15 min')).toBeTruthy();
     });
 
+    it.each([
+        [0, '0.0001'],
+        [1_000_000_000, '1.0001'],
+    ])('counts a tip of %s rao in what the signature costs', async (tip, total) => {
+        sendMessageMock.mockImplementation((type: string) =>
+            Promise.resolve(type === 'estimate_sign_request_fee' ? { estimatedFeeRao: '100000' } : {}),
+        );
+        const request = makeSignPayloadRequest('software');
+        (request.data as SignPayloadRequestData).request.tip = tip;
+        const { container } = render(
+            <SignRequest
+                request={request}
+                accounts={[]}
+                proxyRelationships={[]}
+                autoLockMinutes={15}
+                isLocked={false}
+                networkName="Test"
+                blockTimeSeconds={12}
+                genesisHash="0xabcd"
+                rpcEndpoint="wss://test"
+                onDone={onDoneMock}
+            />,
+        );
+        await vi.waitFor(() => expect(container.querySelector('.fee-summary')?.textContent).toContain('0.0001'));
+        const cost = container.querySelector('.fee-summary')!.textContent!;
+        expect(cost.includes('Tip')).toBe(tip > 0);
+        expect(cost).toContain(total);
+    });
+
     it('requires password and sends rememberPassword flag on approve', async () => {
         sendMessageMock.mockResolvedValue({ status: 'approved' });
         render(

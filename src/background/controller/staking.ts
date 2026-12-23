@@ -6,7 +6,6 @@ import type { WrapperRetryData, ControllerContext } from './context';
 import { assertString } from '../../shared/guards';
 import type { NetworkConfig } from '../../shared/types';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
-import { RPC_METHODS } from '../chain/consts';
 import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE } from '../chain';
 import type { SignerAdapter } from '../signing';
 import { QrSignerAdapter } from '../signing';
@@ -17,6 +16,7 @@ import {
     signEncryptAndSubmitViaRelay,
     signAndSubmitWrapperOnly,
 } from '../signing/engine-papi';
+import { assertInnerExecutable } from '../signing/inner-order';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { buildProgressCallback } from './tx-ops';
 import type { TxProgressRoute } from './tx-ops';
@@ -1531,26 +1531,7 @@ export async function retryWrapperSigning(
     }
     await data.recheckInner?.();
     const chain = await getChainHandle(rpcEndpoint);
-    const assertOriginalPayload = async () => {
-        const source = data.sourcePayload;
-        if (!source) throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
-        const [version, header, checkpoint] = await Promise.all([
-            chain.request(RPC_METHODS.state_getRuntimeVersion, []) as Promise<{
-                specVersion: number;
-                transactionVersion: number;
-            }>,
-            chain.request(RPC_METHODS.chain_getHeader, []) as Promise<{ number: string }>,
-            chain.request(RPC_METHODS.chain_getBlockHash, [source.blockNumber]),
-        ]);
-        if (
-            BigInt(version.specVersion) !== BigInt(source.specVersion) ||
-            BigInt(version.transactionVersion) !== BigInt(source.transactionVersion) ||
-            checkpoint !== source.blockHash ||
-            BigInt(header.number) < BigInt(source.blockNumber) ||
-            BigInt(header.number) >= BigInt(source.blockNumber) + BigInt(INNER_ERA_PERIOD)
-        )
-            throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
-    };
+    const assertOriginalPayload = () => assertInnerExecutable(chain, data.sourcePayload);
     await assertOriginalPayload();
     const currentNonce = await chain.getNonce(data.wrapperAddress);
     const sameSigner = accountAddressesEqual(data.wrapperAddress, data.fromAddress);

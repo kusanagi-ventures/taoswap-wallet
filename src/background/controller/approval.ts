@@ -128,7 +128,7 @@ async function maybeInjectVaultV7MetadataHash(
     adapter: SignerAdapter,
     rpcEndpoint: string,
 ): Promise<SignPayloadRequest> {
-    if (adapter.signerKind !== 'qr_signer') return request;
+    if (adapter.signerKind !== 'qr_signer' || !request.withSignedTransaction) return request;
     if (!(await isVaultV7Enabled())) return request;
     const metadataHash = await getOrComputeMetadataHash(rpcEndpoint);
     return { ...request, mode: 1, metadataHash };
@@ -723,7 +723,8 @@ async function ensureUnlocked(ctx: ApprovalControllerContext, password?: string)
     await ctx.unlock({ password });
 }
 
-async function runApprovalSigningWithOperation(
+/** @internal Exported for tests */
+export async function runApprovalSigningWithOperation(
     ctx: ApprovalControllerContext,
     requestId: string,
     adapter: SignerAdapter,
@@ -731,6 +732,8 @@ async function runApprovalSigningWithOperation(
 ): Promise<ApprovalRequestRecord> {
     const signerKind = adapter.signerKind;
     const operation = await ctx.ensureRequestTxOperation(requestId, signerKind);
+    // Another approval may have started while this one was stored: each shows its own code.
+    if (signerKind === KIND.qr_signer) ctx.registerQrSigningSession?.(operation.operationId, adapter);
 
     try {
         const approved = await sign();

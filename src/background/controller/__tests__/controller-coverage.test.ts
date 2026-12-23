@@ -2695,6 +2695,33 @@ describe('approveRequest — delayed proxy announcement wrapped in a multisig', 
             },
         );
 
+        it('shows each approval its own code when two start together', async () => {
+            const { runApprovalSigningWithOperation } = await import('../approval');
+            const sessions = new Map<string, unknown>();
+            const ctx = {
+                ensureRequestTxOperation: async (requestId: string) => {
+                    await Promise.resolve();
+                    return { operationId: requestId };
+                },
+                registerQrSigningSession: (id: string, adapter: unknown) => sessions.set(id, adapter),
+                updateTxOperation: vi.fn(),
+            } as never;
+            const adapters = ['first', 'second', 'third'].map((name) => ({
+                name,
+                signerKind: name === 'third' ? 'software' : 'qr_signer',
+            }));
+            const approved = async () => ({ status: 'approved' }) as never;
+            await Promise.all(
+                adapters.map((adapter) =>
+                    runApprovalSigningWithOperation(ctx, adapter.name, adapter as never, approved),
+                ),
+            );
+            expect([...sessions]).toEqual([
+                ['first', adapters[0]],
+                ['second', adapters[1]],
+            ]);
+        });
+
         it('returns null for a raw signing request from a software account', () => {
             const rawRequest = {
                 id: 'req_raw',

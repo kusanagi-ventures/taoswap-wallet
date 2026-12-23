@@ -21,6 +21,7 @@ import {
     WRAPPER_ERA_PERIOD,
     MEV_FEE_QUOTE_MAX_ITERATIONS,
 } from '../../shared/constants';
+import { isDeviceSigner } from '../../shared/types';
 import { DEFAULT_ERA_PERIOD, MEV_INNER_NONCE_OFFSET } from '../chain/consts';
 import { PALLETS, CALLS } from '../chain/pallets';
 import { withTimeout } from '../utils';
@@ -29,6 +30,7 @@ import { submitViaRelay, type RelaySubmissionResult } from '../relay-client';
 import { resolveMevWrapperPaymentAddress } from '../../domain/relay-policy';
 import type { SignerAdapter, TxLifecycleEvent } from './types';
 import { verifyDispatchOutcome } from './dispatch';
+import { assertInnerExecutable } from './inner-order';
 import type { SignPayloadResult } from './types';
 import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
@@ -79,7 +81,7 @@ async function assembleResult(chain: ChainHandle, payload: SignerPayloadJSON, re
         };
     }
     const sig = parseMultiSignature(result.signature);
-    return chain.assembleSignedExtrinsic(payload, sig.bytes, undefined, sig.signingType);
+    return chain.assembleSignedExtrinsic({ ...payload, ...result.signedMode }, sig.bytes, undefined, sig.signingType);
 }
 
 // Every submitting route builds a mortal payload with the explicit period below.
@@ -539,6 +541,10 @@ export async function signAndSubmitEncrypted(
         if (options.waitForRelayReady) await options.waitForRelayReady;
 
         await chain.ensureAlive();
+        const takesTime = [adapter, wrapperSignerAdapter].some(({ signerKind: kind }) =>
+            isDeviceSigner({ signer: { kind } }),
+        );
+        if (takesTime) await assertInnerExecutable(chain, innerPayload);
 
         const wrapperCallData = chain.buildCall(PALLETS.MevShield, CALLS.MevShield.submit_encrypted, {
             ciphertext: fromHexToU8a(ciphertextHex),
@@ -562,6 +568,7 @@ export async function signAndSubmitEncrypted(
 
         const wrapperAssembled = await assembleResult(chain, wrapperPayload, wrapperResult);
 
+        if (takesTime) await assertInnerExecutable(chain, innerPayload);
         await adapter.recheck?.();
         await wrapperSignerAdapter.recheck?.();
         await onPhaseChange?.({

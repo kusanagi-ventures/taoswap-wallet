@@ -315,8 +315,8 @@ describe('QrSignerAdapter', () => {
             computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
 
             const adapter = new QrSignerAdapter('sr25519');
-            const request = { ...BASE_REQUEST, mode: 0 };
-            void adapter.signPayload(request, NETWORK);
+            const request = { ...BASE_REQUEST, mode: 0, withSignedTransaction: true };
+            const signing = adapter.signPayload(request, NETWORK);
             await adapter.payloadReady;
 
             const originalPayload = adapter.pendingUosPayload!;
@@ -327,6 +327,8 @@ describe('QrSignerAdapter', () => {
             expect(computeMetadataHashMock).toHaveBeenCalled();
 
             adapter.submitSignature('0xsig');
+            const signedMode = { mode: 1, metadataHash: '0x' + 'ab'.repeat(32) };
+            expect((await signing).signedMode).toEqual(signedMode);
         });
 
         it('regenerates from mode=1 to mode=0', async () => {
@@ -337,8 +339,13 @@ describe('QrSignerAdapter', () => {
             computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
 
             const adapter = new QrSignerAdapter('sr25519');
-            const request = { ...BASE_REQUEST, mode: 1, metadataHash: '0x' + 'ff'.repeat(32) };
-            void adapter.signPayload(request, NETWORK);
+            const request = {
+                ...BASE_REQUEST,
+                mode: 1,
+                metadataHash: '0x' + 'ff'.repeat(32),
+                withSignedTransaction: true,
+            };
+            const signing = adapter.signPayload(request, NETWORK);
             await adapter.payloadReady;
 
             expect(adapter.pendingUosPayload![2]).toBe(CMD_SIGN_TX_WITH_PROOF);
@@ -349,6 +356,17 @@ describe('QrSignerAdapter', () => {
             expect(getOrComputeMerkleizedFacadeMock).not.toHaveBeenCalled();
 
             adapter.submitSignature('0xsig');
+            expect((await signing).signedMode).toEqual({ mode: 0, metadataHash: undefined });
+        });
+
+        it('keeps the mode of a site that takes the signature alone', async () => {
+            const adapter = new QrSignerAdapter('sr25519');
+            const signing = adapter.signPayload({ ...BASE_REQUEST, mode: 0 }, NETWORK);
+            await adapter.payloadReady;
+            const asked = adapter.pendingUosPayload;
+            expect(await adapter.regeneratePayload(true)).toBe(asked);
+            adapter.submitSignature('0xsig');
+            expect(await signing).toEqual({ signature: '0xsig', signedTransaction: undefined });
         });
 
         it('throws when no active signing session', async () => {

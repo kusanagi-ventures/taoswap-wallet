@@ -362,6 +362,32 @@ describe('waitAndVerifyInnerTransaction', () => {
         expect(result.error).toContain('Failed to subscribe');
     });
 
+    it.each(['goes silent', 'fails'])('leaves the outcome unknown when the subscription %s', async (how) => {
+        vi.useFakeTimers();
+        try {
+            const chain = makeChain();
+            const unsub = vi.fn();
+            let fail!: (error: Error) => void;
+            chain.subscribe.mockImplementation((_method: string, _params: unknown[], _cb: unknown, onError: never) => {
+                fail = onError;
+                return Promise.resolve(unsub);
+            });
+            const waiting = waitAndVerifyInnerTransaction(chain, INNER_TX_HASH, 3);
+            await vi.advanceTimersByTimeAsync(0);
+            if (how === 'fails') fail(new Error('closed'));
+            else await vi.advanceTimersByTimeAsync(60_000);
+            expect(await waiting).toEqual({
+                found: false,
+                success: false,
+                error: 'accounts:messageAuthority.verificationUnknown',
+            });
+            expect(unsub).toHaveBeenCalledTimes(1);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('skips non-object subscription ID callbacks', async () => {
         const chain = makeChain({
             extrinsics: [EXT_HEX_MATCH],

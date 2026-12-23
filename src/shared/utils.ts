@@ -155,11 +155,13 @@ export function hexToDecimal(value: string | number): string {
     return String(value);
 }
 
-/** True if the Substrate era encoding represents an immortal (non-expiring) transaction. */
+/**
+ * True if the Substrate era encoding represents an immortal (non-expiring) transaction. The runtime and every signer read
+ * one off a first byte of zero, whatever follows it.
+ */
 export function isImmortalEra(era: string): boolean {
-    if (!era || era === '0x00') return true;
     const raw = era.startsWith('0x') ? era.slice(2) : era;
-    return raw.length < 4;
+    return raw.length < 4 || raw.startsWith('00');
 }
 
 /** ISO 4217 currency code → English display name via Intl API. */

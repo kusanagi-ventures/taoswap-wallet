@@ -245,10 +245,13 @@ function createChainHandle(
             };
         },
 
-        async subscribe(method: string, params: unknown[], callback: (data: unknown) => void): Promise<() => void> {
-            const client = await connection();
-            const unsub = subscribeImpl(client, method, params, callback);
-            return unsub;
+        async subscribe(
+            method: string,
+            params: unknown[],
+            callback: (data: unknown) => void,
+            onError?: (error: unknown) => void,
+        ): Promise<() => void> {
+            return subscribeImpl(await connection(), method, params, callback, onError);
         },
 
         async getBlockEvents(blockHash: string): Promise<InclusionEvent[]> {

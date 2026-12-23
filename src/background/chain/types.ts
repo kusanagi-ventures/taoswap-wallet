@@ -163,7 +163,12 @@ export interface ChainHandle {
     ): Promise<InclusionResult>;
 
     /** Generic WS subscription. Returns unsubscribe function. */
-    subscribe(method: string, params: unknown[], callback: (data: unknown) => void): Promise<() => void>;
+    subscribe(
+        method: string,
+        params: unknown[],
+        callback: (data: unknown) => void,
+        onError?: (error: unknown) => void,
+    ): Promise<() => void>;
 
     /**
      * Encode a storage key using the PAPI DynamicBuilder.

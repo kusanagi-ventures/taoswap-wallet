@@ -56,7 +56,10 @@ export interface TxSubmitResult {
     }>;
 }
 
-export type SignPayloadResult = PayloadSignResult;
+export type SignPayloadResult = PayloadSignResult & {
+    /** The metadata mode a device signed, once switched from the one asked: the signature only holds for it. */
+    signedMode?: { mode?: number; metadataHash?: string | null };
+};
 export type AdapterRawResult = string | MessageSignResult;
 
 export interface SignerAdapter {

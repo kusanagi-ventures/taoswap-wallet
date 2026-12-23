@@ -451,6 +451,26 @@ describe('TransactionCard raw message', () => {
         expect(screen.getByText('Sign in to taostats.io')).toBeTruthy();
     });
 
+    it.each([
+        ['0x20412020', ' A  ', true],
+        ['0x41e280ae42', 'A\u202eB', true],
+        ['0x41200a42', 'A \nB', false],
+        ['0x3130x', '0x3130x', false],
+        ['Sign in', 'Sign in', false],
+    ])('shows %s as it is signed, and its bytes when some do not show', (rawData, text, bytes) => {
+        const { container } = render(
+            <TransactionCard
+                description={emptyDescription}
+                signingAddress={SIGNER_ADDRESS}
+                accounts={accounts}
+                isRaw
+                rawData={rawData}
+            />,
+        );
+        const shown = [...container.querySelectorAll('.raw-message-content')].map((el) => el.textContent);
+        expect(shown).toEqual(bytes ? [text, rawData] : [text]);
+    });
+
     it('falls back to hex for non-text payloads', () => {
         render(
             <TransactionCard

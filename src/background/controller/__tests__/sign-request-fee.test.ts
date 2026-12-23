@@ -1,0 +1,71 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ControllerContext } from '../context';
+
+const CONSTANTS: Record<string, bigint> = {
+    'Proxy.AnnouncementDepositBase': 36_000_000n,
+    'Proxy.AnnouncementDepositFactor': 68_000_000n,
+};
+const chain = {
+    getSignerPayload: vi.fn(async () => ({ payload: { address: '5A' } })),
+    getFeeEstimate: vi.fn(async () => 100_000n),
+    getConstant: vi.fn((pallet: string, name: string) => CONSTANTS[`${pallet}.${name}`]),
+    getStorage: vi.fn(),
+    request: vi.fn(async () => '0xhead'),
+};
+vi.mock('../../../platform/browser', () => ({ webext: {} }));
+vi.mock('../../chain', () => ({ getChainHandle: vi.fn(async () => chain) }));
+vi.mock('../../rpc', () => ({ wsRpcCall: vi.fn(), closeConnection: vi.fn() }));
+vi.mock('../../signing/engine-papi', () => ({ signAndSendExtrinsic: vi.fn() }));
+vi.mock('../../proxy-chain', () => ({ wrapCallForProxyOrAnnounce: vi.fn(async () => ({ wrappedHex: '0x1006' })) }));
+vi.mock('../../multisig-service', async (original) => ({
+    ...(await original<typeof import('../../multisig-service')>()),
+    buildAsMultiExtrinsic: vi.fn(() => new Uint8Array([13, 1])),
+    getMultisigDepositInfo: vi.fn(async () => ({ depositBase: 132_000_000n, depositFactor: 32_000_000n })),
+}));
+
+const { estimateSignRequestFee } = await import('../extrinsic');
+const ctx = {
+    requireInitialized: vi.fn(),
+    vault: {
+        unlockedState: { settings: { network: { rpcEndpoint: 'wss://test' } }, accounts: [] },
+        accountsPublicCache: [],
+    },
+    lastNetwork: { rpcEndpoint: 'wss://test' },
+} as unknown as ControllerContext;
+const multisigFor = (threshold: number) => ({
+    multisigAddress: '5Multisig',
+    threshold,
+    allSignatories: ['5A', '5B'],
+    signatoryAddress: '5A',
+});
+const proxyFor = (delay: number) => ({ realAddress: '5Real', proxyType: 'Any', delay });
+const estimate = (more: object) =>
+    estimateSignRequestFee(ctx, { fromAddress: '5A', callDataHex: '0x0500', ...more } as never);
+
+describe('what a request of a site sets aside', () => {
+    beforeEach(() => {
+        chain.getStorage.mockReset().mockResolvedValue(null);
+    });
+
+    it('counts the deposit of a multisig that waits for others, none when one signature is enough', async () => {
+        expect((await estimate({ multisigFor: multisigFor(2) })).multisigDepositRao).toBe('196000000');
+        expect((await estimate({ multisigFor: multisigFor(1) })).multisigDepositRao).toBeUndefined();
+    });
+
+    it.each([
+        ['the first announcement', null, '104000000'],
+        ['one more', [[{}], 104_000_000n], '68000000'],
+        ['the third', [[{}, {}], 172_000_000n], '68000000'],
+    ])('counts what %s adds to the deposit of the delegate', async (_, held, added) => {
+        chain.getStorage.mockResolvedValue(held);
+        expect((await estimate({ proxyFor: proxyFor(10) })).announcementDepositRao).toBe(added);
+        expect(chain.getStorage.mock.calls[0][2]).toEqual(['5A']);
+    });
+
+    it('reads the announcements of the multisig when it is the delegate', async () => {
+        await estimate({ proxyFor: proxyFor(10), multisigFor: multisigFor(2) });
+        expect(chain.getStorage.mock.calls[0][2]).toEqual(['5Multisig']);
+        expect((await estimate({ proxyFor: proxyFor(0) })).announcementDepositRao).toBeUndefined();
+    });
+});

@@ -87,6 +87,9 @@ export const MEV_FEE_QUOTE_MAX_ITERATIONS = 8;
 /** Number of blocks to scan when verifying inner MEV Shield transaction inclusion. */
 export const INNER_TX_SCAN_BLOCKS = 3;
 
+/** How long to wait for those blocks: past it, a node that stopped answering leaves the outcome unknown. */
+export const INNER_TX_WAIT_MS = 60_000;
+
 /** Delay before closing the popup after handing off to the side panel, so the panel can open first. */
 export const SIDEPANEL_HANDOFF_CLOSE_MS = 80;
 export const POPUP_UI_PATH = 'ui/popup/index.html';
@@ -181,6 +184,8 @@ export const MULTISIG_SETUP_QR_VERSION = 1;
 
 export const INNER_ERA_PERIOD = 16;
 export const WRAPPER_ERA_PERIOD = 8;
+/** The block that takes the wrapper, then the one that opens it: the inner order must outlive both. */
+export const MEV_EXECUTION_BLOCKS = 2;
 
 export const SIGN_RATE_LIMIT_MAX_REQUESTS = 10;
 export const SIGN_RATE_LIMIT_WINDOW_MS = 60_000;

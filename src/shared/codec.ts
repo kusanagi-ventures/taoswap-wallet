@@ -1,4 +1,6 @@
+import { hexToU8a, stringToU8a } from '@polkadot/util';
 import { debug, errDetail } from './logger';
+import { isHexString } from './utils';
 
 /**
  * Convert a byte-like value (Uint8Array, number[], PAPI byte-object {0:b, 1:b, ...},
@@ -139,4 +141,24 @@ export function decodeCompactU8Array(arr: unknown): string {
         debug('[codec]', 'decodeCompactU8Array decode failed', errDetail(err));
         return '';
     }
+}
+
+/** The bytes a message stands for: those its hex spells, or its own characters. */
+export function messageBytes(data: string): Uint8Array {
+    return isHexString(data) ? hexToU8a(data) : stringToU8a(data);
+}
+
+/** The text of a message, to the last space, or null when its bytes are not one a screen can show. */
+export function messageText(data: string): string | null {
+    try {
+        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(messageBytes(data));
+        return text && !/[^\P{Cc}\n\r\t]/u.test(text) ? text : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Whether a text hides some of its characters: spaces around it, or marks that turn its reading order. */
+export function hidesCharacters(text: string): boolean {
+    return text !== text.trim() || /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(text);
 }

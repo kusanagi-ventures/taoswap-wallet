@@ -13,7 +13,7 @@ import { RPC_METHODS } from './chain';
 import { debug, errDetail } from '../shared/logger';
 import { verifyDispatchOutcome } from './signing/dispatch';
 import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
-import { INNER_TX_SCAN_BLOCKS } from '../shared/constants';
+import { INNER_TX_SCAN_BLOCKS, INNER_TX_WAIT_MS } from '../shared/constants';
 
 export interface InnerTxVerifyResult {
     /** Evidence scoped to the exact included extrinsic; not persisted as a second history. */
@@ -148,34 +148,42 @@ export async function waitAndVerifyInnerTransaction(
         const finish = (result: InnerTxVerifyResult) => {
             if (resolved) return;
             resolved = true;
+            clearTimeout(deadline);
             if (unsubscribe) {
                 unsubscribe();
                 unsubscribe = null;
             }
             resolve(result);
         };
+        const giveUp = (reason: unknown) => {
+            debug('[mev-verify]', 'no more new heads', errDetail(reason));
+            finish({ found: false, success: false, error: 'accounts:messageAuthority.verificationUnknown' });
+        };
+        const deadline = setTimeout(giveUp, INNER_TX_WAIT_MS, 'timeout');
+
+        const onHead = async (data: unknown) => {
+            if (resolved) return;
+            if (typeof data !== 'object' || data === null) return;
+            const hdr = data as { number: string };
+            blocksChecked++;
+            try {
+                const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [hdr.number])) as string;
+                const result = await verifyInnerTransaction(chain, blockHash, innerTxHash);
+                if (result.found) {
+                    finish(result);
+                    return;
+                }
+            } catch (err) {
+                debug('[mev-verify]', 'waitAndVerify block check error', errDetail(err));
+            }
+
+            if (blocksChecked >= maxBlocks) {
+                finish({ found: false, success: false, error: `Inner tx not found after ${maxBlocks} blocks` });
+            }
+        };
 
         void chain
-            .subscribe(RPC_METHODS.chain_subscribeNewHeads, [], async (data) => {
-                if (resolved) return;
-                if (typeof data !== 'object' || data === null) return;
-                const hdr = data as { number: string };
-                blocksChecked++;
-                try {
-                    const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [hdr.number])) as string;
-                    const result = await verifyInnerTransaction(chain, blockHash, innerTxHash);
-                    if (result.found) {
-                        finish(result);
-                        return;
-                    }
-                } catch (err) {
-                    debug('[mev-verify]', 'waitAndVerify block check error', errDetail(err));
-                }
-
-                if (blocksChecked >= maxBlocks) {
-                    finish({ found: false, success: false, error: `Inner tx not found after ${maxBlocks} blocks` });
-                }
-            })
+            .subscribe(RPC_METHODS.chain_subscribeNewHeads, [], onHead, giveUp)
             .then((unsub) => {
                 if (resolved) {
                     unsub();

@@ -9,7 +9,7 @@ import type { TransactionDescription } from './types';
 import { AccountInfoCard } from './AccountInfoCard';
 import { InnerCallsList } from './InnerCallsList';
 import { LendingCard } from './LendingCard';
-import { decodeHex } from '../../../../shared/codec';
+import { hidesCharacters, messageText } from '../../../../shared/codec';
 
 type BadgeVariant = 'danger' | 'success' | 'warning' | 'accent' | 'default';
 
@@ -263,16 +263,13 @@ function CallCard({
     }
 
     if (isRaw) {
-        const decoded = decodeHex(rawData);
-        const isReadable =
-            decoded.length > 0 &&
-            !decoded.includes('\uFFFD') &&
-            [...decoded].every((char) => char === '\n' || char === '\r' || char === '\t' || char >= ' ');
+        const text = messageText(rawData ?? '');
         return (
             <>
                 <div class="raw-message-block">
                     <div class="section-label">{t('sign.rawMessage')}</div>
-                    <pre class="raw-message-content">{isReadable ? decoded : rawData || '—'}</pre>
+                    <pre class="raw-message-content">{text ?? (rawData || '—')}</pre>
+                    {text && hidesCharacters(text) && <pre class="raw-message-content">{rawData}</pre>}
                 </div>
                 <WarningCallout messages={[t('sign.signingArbitraryData')]} />
             </>

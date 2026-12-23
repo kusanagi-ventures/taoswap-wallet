@@ -29,7 +29,7 @@ import { toLedgerUserError } from '../../shared/ledger-errors';
 import { buildProgressCallback } from './tx-ops';
 import { APPROVAL_ERROR_MESSAGES, buildTxMessages, TRANSFER_ANNOUNCED_MESSAGE } from '../../shared/tx-messages';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
-import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce, getAnnouncementDepositInfo } from '../proxy-chain';
+import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce } from '../proxy-chain';
 import type { AnnounceMetadata } from '../proxy-chain';
 import { addPendingAnnouncement, assertNoDuplicateAnnouncement } from '../../domain/vault';
 import { createId, nowIso } from '../../shared/utils';
@@ -867,7 +867,7 @@ export async function estimateSignRequestFee(
     let multisigDepositRao: string | undefined;
     let announcementDepositRao: string | undefined;
     try {
-        if (payload.multisigFor) {
+        if (payload.multisigFor && payload.multisigFor.threshold > 1) {
             const depositInfo = await getMultisigDepositInfo(rpcEndpoint);
             multisigDepositRao = calculateMultisigDeposit(
                 depositInfo.depositBase,
@@ -876,8 +876,9 @@ export async function estimateSignRequestFee(
             ).toString();
         }
         if (payload.proxyFor && payload.proxyFor.delay > 0) {
-            const annInfo = await getAnnouncementDepositInfo(rpcEndpoint);
-            announcementDepositRao = (annInfo.depositBase + annInfo.depositFactor).toString();
+            const delegate = payload.multisigFor?.multisigAddress ?? fromAddress;
+            const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [])) as string;
+            announcementDepositRao = (await prepareAnnouncementReserve(chain, delegate, blockHash, false)).toString();
         }
     } catch (err) {
         debug('[extrinsic]', 'deposit info for sign-request fee failed', errDetail(err));

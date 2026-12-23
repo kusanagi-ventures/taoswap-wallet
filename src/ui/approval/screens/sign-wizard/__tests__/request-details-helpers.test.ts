@@ -70,7 +70,9 @@ describe('decodeEra', () => {
         expect(decodeEra('0xd501')).toBe('Mortal (64 blocks)');
     });
 
-    it('decodes minimal mortal era as 2 blocks', () => {
-        expect(decodeEra('0x0000')).toBe('Mortal (2 blocks)');
+    it('reads a first byte of zero as the runtime does, whatever follows it', () => {
+        expect(decodeEra('0x0000')).toBe('Immortal');
+        expect(decodeEra('0x0010')).toBe('Immortal');
+        expect(decodeEra('0x0500')).toBe('Mortal (64 blocks)');
     });
 });

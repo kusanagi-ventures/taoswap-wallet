@@ -250,6 +250,37 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         },
     );
 
+    it.each([
+        ['in time', [23, 23], 1, 2],
+        ['too late for the order inside', [24, 24], 0, 1],
+        ['too late once the wrapper is signed', [23, 24], 0, 2],
+    ])('a device that signs %s: no fee for an order that would not execute', async (_, heads, sent, signatures) => {
+        const owner = await signer('sr25519-hashed');
+        const { chain } = harness(owner.account.address);
+        const asked = [...heads];
+        Object.assign(chain, {
+            request: async (method: string) => {
+                if (method === 'state_getRuntimeVersion') return { specVersion: 487, transactionVersion: 1 };
+                if (method === 'chain_getHeader') return { number: `0x${(asked.shift() ?? 0).toString(16)}` };
+                return method === 'chain_getBlockHash' ? `0x${'21'.repeat(32)}` : 'finalized';
+            },
+        });
+        const signPayload = vi.fn(owner.adapter.signPayload.bind(owner.adapter));
+        const device: SignerAdapter = {
+            signerKind: 'qr_signer',
+            isHardware: false,
+            signingTimeoutMs: owner.adapter.signingTimeoutMs,
+            signRaw: vi.fn(),
+            signPayload,
+        };
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+        const sending = signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, device, network, {});
+        if (sent) await sending;
+        else await expect(sending).rejects.toThrow('tx:error.wrapperRetrySessionExpired');
+        expect(signPayload).toHaveBeenCalledTimes(signatures);
+        expect(chain.submitAndWatch).toHaveBeenCalledTimes(sent);
+    });
+
     it.each(profiles)('%s uses outer n/g and inner n+1/g+1 (fixed g=0)', async (profile) => {
         const owner = await signer(profile);
         const { chain, signed } = harness(owner.account.address);

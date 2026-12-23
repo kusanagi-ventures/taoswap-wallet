@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ApprovalRequestRecord, VaultAccountPublicInfo } from '../../../../shared/types';
+import type { ApprovalRequestRecord, SignPayloadRequestData, VaultAccountPublicInfo } from '../../../../shared/types';
 import { KIND, isTerminalTxOperationPhase } from '../../../../shared/types';
 import type { ProxySigningPlan, ProxyForPayload } from '../../../../domain/proxy-signing-plan';
 import { isRecoverableSignerMissingError } from '../../../../domain/proxy-signing-plan';
@@ -289,6 +289,15 @@ export function StepConfirm({
         feeItems.push({
             label: <InfoLabel text={t('sign.estimatedFee')} tooltip={feeTooltipText} />,
             amountRao: estimatedFee,
+            type: 'fee' as const,
+        });
+    }
+    const tipRao = isRaw ? 0n : BigInt((request.data as SignPayloadRequestData).request.tip ?? 0);
+    if (tipRao > 0n) {
+        feeItems.push({
+            label: t('sign.detailsTip'),
+            amountRao: tipRao.toString(),
+            tone: 'danger' as const,
             type: 'fee' as const,
         });
     }

@@ -29,7 +29,8 @@ import type {
 } from '../shared/types';
 import { CRYPTO_TYPE, getCryptoType, KIND, resolveSignerKind } from '../shared/types';
 import { hasCapability, type CapabilityContext } from './capabilities';
-import { createId, isHexSeed, isHexSr25519SecretKey, isHexString, nowIso } from '../shared/utils';
+import { messageBytes } from '../shared/codec';
+import { createId, isHexSeed, isHexSr25519SecretKey, nowIso } from '../shared/utils';
 import { getCryptoScheme } from './crypto-schemes';
 
 import { isCryptoProfile, isPostQuantumProfile, type Recovery } from './subtensor-crypto/types';
@@ -283,8 +284,7 @@ export function buildSigningKey(account: VaultAccount): AccountSigningKey {
  * wrap toggled, so signatures over wrapped bytes always validate.
  */
 export function signableMessageBytes(data: string): Uint8Array {
-    const raw = isHexString(data) ? hexToU8a(data) : stringToU8a(data);
-    return u8aWrapBytes(raw);
+    return u8aWrapBytes(messageBytes(data));
 }
 
 export async function signRawWithKey(key: AccountSigningKey, request: SignRawRequest): Promise<string> {

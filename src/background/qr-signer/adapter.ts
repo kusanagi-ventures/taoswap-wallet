@@ -155,7 +155,8 @@ export class QrSignerAdapter implements SignerAdapter {
         }
 
         this.cleanup();
-        return { signature, signedTransaction };
+        const { mode, metadataHash } = activeRequest;
+        return { signature, signedTransaction, ...(mode !== request.mode && { signedMode: { mode, metadataHash } }) };
     }
 
     async regeneratePayload(isV7: boolean): Promise<Uint8Array> {
@@ -163,6 +164,8 @@ export class QrSignerAdapter implements SignerAdapter {
         // does not depend on the v7 toggle, so return it unchanged.
         if (!this.signRequest && this.pendingUosPayload) return this.pendingUosPayload;
         if (!this.signRequest || !this.signNetwork) throw new Error('No active signing session');
+        // A site that takes the signature alone puts it on the transaction it asked for, in the mode it asked for.
+        if (!this.signRequest.withSignedTransaction && this.pendingUosPayload) return this.pendingUosPayload;
 
         if (isV7 && this.signRequest.mode !== 1) {
             try {

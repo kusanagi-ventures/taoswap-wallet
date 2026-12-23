@@ -8,7 +8,7 @@ import type { SubstrateClient } from '@polkadot-api/substrate-client';
 
 /**
  * Create a generic JSON-RPC subscription.
- * Returns an unsubscribe function.
+ * Returns an unsubscribe function, which also ends the subscription on the node.
  *
  * Uses the lower-level _request API which supports subscription-style
  * RPC methods. The onSuccess callback receives the initial subscription
@@ -19,23 +19,34 @@ export function subscribe(
     method: string,
     params: unknown[],
     callback: (data: unknown) => void,
+    onError: (error: unknown) => void = () => {},
 ): () => void {
-    let followUnsub: (() => void) | null = null;
+    let end: (() => void) | null = null;
+    let ended = false;
 
     const requestUnsub = client._request(method, params as any[], {
         onSuccess: (subscriptionId: unknown, followSubscription) => {
             callback(subscriptionId);
 
-            followUnsub = followSubscription(String(subscriptionId), {
+            const unfollow = followSubscription(String(subscriptionId), {
                 next: (data: unknown) => callback(data),
-                error: () => {},
+                error: onError,
             });
+            end = () => {
+                unfollow();
+                client._request(method.replace('_subscribe', '_unsubscribe'), [subscriptionId], {
+                    onSuccess: () => {},
+                    onError: () => {},
+                });
+            };
+            if (ended) end();
         },
-        onError: () => {},
+        onError,
     });
 
     return () => {
-        followUnsub?.();
-        requestUnsub();
+        ended = true;
+        if (end) end();
+        else requestUnsub();
     };
 }

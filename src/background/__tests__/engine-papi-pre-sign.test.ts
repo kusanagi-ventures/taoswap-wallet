@@ -206,6 +206,21 @@ describe('signAndSendExtrinsic pre-sign check', () => {
         expect(trackCallEndMock).toHaveBeenCalledTimes(1);
     });
 
+    it('puts the signature on the metadata mode the device signed', async () => {
+        const { signAndSendExtrinsic } = await import('../signing/engine-papi');
+        const { adapter, chain, payload } = makeHarness();
+        const signedMode = { mode: 0, metadataHash: undefined };
+        adapter.signPayload.mockResolvedValue({ signature: '0xsig', signedMode } as never);
+        Object.assign(payload, { mode: 1, metadataHash: '0xhash' });
+        await signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, new Uint8Array([5, 0]), adapter, NETWORK);
+        expect(chain.assembleSignedExtrinsic).toHaveBeenCalledExactlyOnceWith(
+            { ...payload, ...signedMode },
+            expect.anything(),
+            undefined,
+            'sr25519',
+        );
+    });
+
     it('keeps existing callers unchanged when no pre-sign option is provided', async () => {
         const { signAndSendExtrinsic } = await import('../signing/engine-papi');
         const { adapter, payload } = makeHarness();
