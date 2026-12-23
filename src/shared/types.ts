@@ -537,6 +537,17 @@ export interface TransactionDescription {
     realAddress?: string;
 }
 
+/** What a Pure Proxy holds on chain, lost for good once it is destroyed. */
+export interface PureProxyHoldings {
+    address: string;
+    /** Free and reserved TAO. */
+    taoRao: string;
+    /** Stake by subnet, in the subnet's alpha (TAO on root). */
+    stakes: Array<{ netuid: number; amountRao: string }>;
+    /** Shorts and longs still open. */
+    lendingPositions: number;
+}
+
 /** Persisted pending approval shown in UI and approval window. */
 export interface ApprovalRequestRecord {
     id: string;
@@ -560,6 +571,8 @@ export interface ApprovalRequestRecord {
     proxyPlanSourceFingerprint?: string;
     conditionContext?: import('./proxy-filter').ProxyFilterCallContext | null;
     lockWarning?: string | null;
+    /** What the Pure Proxies this call destroys still hold; absent until read. */
+    destroyedHoldings?: PureProxyHoldings[];
 }
 
 /** Background-tracked tx operation category. */

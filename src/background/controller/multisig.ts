@@ -78,7 +78,7 @@ import {
     parsePureCreatedEvent,
     estimateCreatePureProxyFee,
     assertPureCreationQuote,
-    assertPureProxyEmpty,
+    assertNothingLost,
     estimateControlTransferFee,
     queryChainProxies,
     getAnnouncementDepositInfo,
@@ -636,9 +636,15 @@ export async function startMultisigOperation(
                 r.realAddress === payload.params?.pureAddress,
         );
         if (!pureRel) throw new Error('Pure Proxy not controlled by this multisig.');
-        if (!payload.abandonFunds) {
-            await assertPureProxyEmpty(await getChainHandle(state.settings.network.rpcEndpoint), pureRel.realAddress);
-        }
+    }
+    if (payload.operationType === 'kill_pure_proxy' || payload.operationType === 'raw') {
+        const { rpcEndpoint } = state.settings.network;
+        const innerCallHex = buildInnerCallHex(
+            await getChainHandle(rpcEndpoint),
+            payload.operationType,
+            payload.params,
+        );
+        await assertNothingLost(rpcEndpoint, innerCallHex, payload.givenUp);
     }
 
     let viaPureProxyConfig: { address: string; proxyType: string; delay: number } | null = null;
@@ -824,6 +830,7 @@ export async function approveMultisigOperation(
                       callHash,
                       payload.timepoint,
                   );
+                  await assertNothingLost(network.rpcEndpoint, finalCallHex, payload.givenUp);
                   if (transferQuote) {
                       const current = (
                           await estimateMultisigActionFee(ctx, {

@@ -472,6 +472,8 @@ describe('PermissionCoordinator commit protocol', () => {
         });
         expect(harness.approvals.cancelPendingForPermissionMutation).toHaveBeenCalledTimes(1);
         expect(clearAlarm).toHaveBeenCalled();
+        // A page reaches this through a disconnection, which must not put the lock off.
+        expect(harness.vault.manager.touchActivityAfterCommit).not.toHaveBeenCalled();
     });
 
     it('rejects an ambiguous target projection before the durable barrier or vault write', async () => {

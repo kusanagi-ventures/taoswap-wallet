@@ -28,12 +28,18 @@ import {
 import { pop, push, switchTab } from '../../lib/navigate';
 import { FeeBreakdown, InfoLabel } from '../../components/FeeBreakdown';
 import { BalanceAlertSheet } from '../../components/BalanceAlertSheet';
+import { useHoldingsGate } from '../../components/HoldingsGate';
 import { TxProgressInline } from '../../components/TxProgressInline';
 import { DeviceErrorSheet } from '../../components/DeviceErrorSheet';
 import { sendMessage } from '../../lib/api';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { resolveUiErrorMessage } from '../../lib/error-message';
-import type { MultisigOperationType, MultisigSigner, VaultAccountPublicInfo } from '../../../shared/types';
+import type {
+    MultisigOperationType,
+    MultisigSigner,
+    PureProxyHoldings,
+    VaultAccountPublicInfo,
+} from '../../../shared/types';
 import {
     getPureProxyMeta,
     isDeviceSigner,
@@ -846,8 +852,33 @@ export function MultisigInitiate() {
         ],
     );
 
+    const holdingsGate = useHoldingsGate({ onCancel: () => setLoading(false) });
+
+    const handleSubmitError = (err: unknown) => {
+        debug('[MultisigInitiate]', 'start multisig operation failed', errDetail(err));
+        setLoading(false);
+        setDeviceError(err, selectedSignatoryAccount ? isLedger(selectedSignatoryAccount) : false);
+    };
+
     const handleSubmit = async (auth?: AuthResult) => {
         if (!selectedSignatory || !fundingDecision.canSubmit) return;
+        const target =
+            operationType === 'kill_pure_proxy' && killPureProxyTarget.value
+                ? { pureProxyAddress: killPureProxyTarget.value.address }
+                : operationType === 'raw'
+                  ? { callDataHex: callDataHex.trim() }
+                  : null;
+        if (!target) return submit(auth);
+        setLoading(true);
+        try {
+            await holdingsGate.check(target, (givenUp) => void submit(auth, givenUp));
+        } catch (err) {
+            handleSubmitError(err);
+        }
+    };
+
+    const submit = async (auth?: AuthResult, givenUp?: PureProxyHoldings[]) => {
+        if (!selectedSignatory) return;
         setLoading(true);
         try {
             const isSoftware = state.accounts.some(
@@ -859,6 +890,7 @@ export function MultisigInitiate() {
                 signatoryAddress: selectedSignatory,
                 operationType,
                 params: buildParams(),
+                ...(givenUp?.length ? { givenUp } : {}),
                 viaPureProxy:
                     operationType === 'kill_pure_proxy'
                         ? killPureProxyTarget.value?.address
@@ -874,9 +906,7 @@ export function MultisigInitiate() {
             });
             setOperationId(result.operationId);
         } catch (err) {
-            debug('[MultisigInitiate]', 'start multisig operation failed', errDetail(err));
-            setLoading(false);
-            setDeviceError(err, selectedSignatoryAccount ? isLedger(selectedSignatoryAccount) : false);
+            handleSubmitError(err);
         }
     };
 
@@ -1488,6 +1518,8 @@ export function MultisigInitiate() {
                         />
                     );
                 })()}
+
+                {holdingsGate.sheet}
 
                 <DeviceErrorSheet
                     txOperation={operationStatus}

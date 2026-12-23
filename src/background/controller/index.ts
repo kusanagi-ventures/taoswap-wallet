@@ -51,7 +51,6 @@ import {
     RELAY_SIGNING_GATE_TIMEOUT_MS,
     endpointRequiresDevMode,
 } from '../../shared/constants';
-import { webext } from '../../platform/browser';
 import {
     assertColdkey,
     fetchBalance,
@@ -109,6 +108,7 @@ import type {
     PortfolioSummary,
     PopupState,
     PendingAnnouncement,
+    PureProxyHoldings,
     PendingMultisigOp,
     TxOperationStatus,
     TxSignerKind,
@@ -132,7 +132,7 @@ import {
     type SignerAdapter,
     SoftwareSignerAdapter,
 } from '../signing';
-import { scheduleAlarm, clearAlarm } from '../../platform/alarms';
+import { scheduleAlarm, clearAlarm, isAlarmArmed } from '../../platform/alarms';
 import { showNotification } from '../../platform/notifications';
 import {
     getLocalStorageValue,
@@ -224,6 +224,7 @@ import type {
     AddProxyTypeToPureProxyPayload,
     EstimateProxyFeePayload,
     CreatePureProxyPayload,
+    GetDestroyedHoldingsPayload,
     KillPureProxyPayload,
     TransferPureProxyOwnershipPayload,
     EstimatePureProxyFeePayload,
@@ -447,8 +448,7 @@ export class WalletController {
                 this.vault.unlockedState &&
                 endpointRequiresDevMode(this.vault.unlockedState.settings.network.rpcEndpoint)
             ) {
-                const pendingGrace = await webext.alarms.get(DEV_MODE_NETWORK_SWITCH_ALARM_NAME);
-                if (!pendingGrace) {
+                if (!(await isAlarmArmed(DEV_MODE_NETWORK_SWITCH_ALARM_NAME))) {
                     await settingsOps.updateNetworkToDefault(this);
                 }
             }
@@ -1774,6 +1774,10 @@ export class WalletController {
     async createPureProxyOnChain(payload: CreatePureProxyPayload): Promise<StartSendTaoResult> {
         return proxyOps.createPureProxyOnChain(this, payload);
     }
+    async getDestroyedHoldings(payload: GetDestroyedHoldingsPayload): Promise<PureProxyHoldings[]> {
+        return proxyOps.getDestroyedHoldings(this, payload);
+    }
+
     async killPureProxyOnChain(payload: KillPureProxyPayload): Promise<StartSendTaoResult> {
         return proxyOps.killPureProxyOnChain(this, payload);
     }

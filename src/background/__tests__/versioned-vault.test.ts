@@ -44,7 +44,11 @@ vi.mock('../../platform/storage', () => ({
         for (const [key, value] of Object.entries(values)) session.set(key, structuredClone(value));
     },
 }));
-vi.mock('../../platform/alarms', () => ({ clearAlarm: vi.fn(), scheduleAlarm: vi.fn() }));
+vi.mock('../../platform/alarms', () => ({
+    clearAlarm: vi.fn(),
+    isAlarmArmed: vi.fn(async () => false),
+    scheduleAlarm: vi.fn(),
+}));
 const password = 'Password1!';
 const origin = 'https://dapp.example';
 let legacy: Awaited<ReturnType<typeof createImportedAccount>>;

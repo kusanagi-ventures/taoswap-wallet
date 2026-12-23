@@ -62,7 +62,7 @@ import {
     computeWalletDelegateSetHash,
     getWalletDelegateAddresses,
 } from '../domain/proxy';
-import { clearAlarm, scheduleAlarm } from '../platform/alarms';
+import { clearAlarm, isAlarmArmed, scheduleAlarm } from '../platform/alarms';
 import {
     getLocalStorageValue,
     setLocalStorageValue,
@@ -928,8 +928,9 @@ export class VaultManager {
             await this.validateVaultRecovery(vault);
             this.unlockSession = session;
             this.buildUnlockedMemory(vault);
-            // A restarted worker is not activity: the lock stays where the last one set it.
-            await scheduleAlarm(AUTO_LOCK_ALARM_NAME, (persisted.expiresAt - Date.now()) / 60_000);
+            // A restarted worker is not activity: the alarm outlives it, and stays where the last one set it.
+            if (!(await isAlarmArmed(AUTO_LOCK_ALARM_NAME)))
+                await scheduleAlarm(AUTO_LOCK_ALARM_NAME, (persisted.expiresAt - Date.now()) / 60_000);
         } catch (err) {
             debug('[vault-manager]', 'restore unlock session from persistence failed', errDetail(err));
             await this.clearUnlockSession();
@@ -1067,7 +1068,6 @@ export class VaultManager {
                 } else {
                     this.encryptedVault = candidate;
                 }
-                await this.touchActivityAfterCommit();
                 return result;
             } catch (error) {
                 if (!committed && this.unlockedState) this.buildUnlockedMemory(vault);

@@ -154,6 +154,20 @@ describe('formatCallArgs', () => {
         });
     });
 
+    it('says in words a sale of the whole position and a trade without a price limit', () => {
+        const only = (method: string, name: string, value: string) =>
+            formatCallArgs([{ name, value }], undefined, { section: 'subtensorModule', method })[0].value;
+        const all = '18446744073709551615';
+        expect(only('removeStakeLimit', 'amountUnstaked', all)).toBe('All');
+        expect(only('removeStakeLimit', 'limitPrice', '0')).toBe('No limit');
+        expect(only('addStakeLimit', 'limitPrice', all)).toBe('No limit');
+        expect(only('swapStakeLimit', 'limitPrice', '0')).toBe('No limit');
+        // The chain caps no move at what is held, and a registration's limit is the most it may cost.
+        expect(only('moveStake', 'alphaAmount', all)).toMatch(/^18/);
+        expect(only('registerLimit', 'limitPrice', '0')).toMatch(/^0 /);
+        expect(only('removeStakeLimit', 'limitPrice', '12000000')).toMatch(/^0\.012 /);
+    });
+
     it('falls back to plain for rao field with non-numeric value', () => {
         const result = formatCallArgs([{ name: 'amountStaked', value: 'not-a-number' }]);
         expect(result).toHaveLength(1);

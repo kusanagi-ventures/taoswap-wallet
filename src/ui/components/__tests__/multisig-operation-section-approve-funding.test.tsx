@@ -185,6 +185,7 @@ beforeEach(() => {
         }
         if (type === 'approve_multisig_operation') return Promise.resolve({ operationId: 'operation-1' });
         if (type === 'cancel_multisig_operation') return Promise.resolve({ operationId: 'operation-2' });
+        if (type === 'get_destroyed_holdings') return Promise.resolve([]);
         return Promise.resolve({});
     });
 });

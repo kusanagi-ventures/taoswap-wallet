@@ -3,7 +3,7 @@
  */
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import {
     APPROVAL_KIND,
     KIND,
@@ -248,6 +248,32 @@ describe('SignRequest password confirmation', () => {
         const cost = container.querySelector('.fee-summary')!.textContent!;
         expect(cost.includes('Tip')).toBe(tip > 0);
         expect(cost).toContain(total);
+    });
+
+    it('forgets a password typed once the wallet locks', async () => {
+        sendMessageMock.mockResolvedValue({ status: 'approved' });
+        const window = (isLocked: boolean) => (
+            <SignRequest
+                request={makeSignPayloadRequest()}
+                accounts={[]}
+                proxyRelationships={[]}
+                autoLockMinutes={20}
+                isLocked={isLocked}
+                networkName="Latent"
+                blockTimeSeconds={12}
+                genesisHash="0xabc"
+                rpcEndpoint="ws://127.0.0.1:9944"
+                onDone={onDoneMock}
+            />
+        );
+        const { rerender } = render(window(false));
+        await navigateToConfirm();
+        const field = () => screen.getByTestId('password-input') as HTMLInputElement;
+        fireEvent.input(field(), { target: { value: 'StrongPass1!' } });
+        await waitFor(() => expect(field().value).toBe('StrongPass1!'));
+
+        rerender(window(true));
+        await waitFor(() => expect(field().value).toBe(''));
     });
 
     it('requires password and sends rememberPassword flag on approve', async () => {

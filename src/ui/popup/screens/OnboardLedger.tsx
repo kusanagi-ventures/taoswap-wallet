@@ -1,7 +1,8 @@
 /**
  * Popup screen: OnboardLedger.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { PopupState } from '../../../shared/types';
 import { Button, OrbitSpinner } from '../../components/ui';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { sendMessage } from '../../lib/api';
@@ -71,6 +72,9 @@ export function OnboardLedger() {
     const connectLedgerTitle = i18n.t('onboarding:titles.connectLedger');
     const chooseLedgerAccountsTitle = i18n.t('onboarding:titles.chooseLedgerAccounts');
 
+    /** The wallet once its first account made it: a failure on a later one is retried from there. */
+    const madeWalletRef = useRef<PopupState | null>(null);
+
     const handleCreateWallet = async () => {
         if (selectedAccounts.length === 0) {
             setError(i18n.t('onboarding:ledger.selectAtLeastOne'));
@@ -83,22 +87,9 @@ export function OnboardLedger() {
 
         setSaving(true);
         try {
-            const previousAccountCount = walletState.value.accounts.length;
-            const [first, ...rest] = selectedAccounts;
-            let state = await sendMessage('create_wallet_ledger', {
-                password: sharedPassword,
-                label: accountLabels[first.address] || defaultLedgerAccountLabel(first.accountIndex),
-                address: first.address,
-                publicKeyHex: first.publicKeyHex,
-                derivationPath: first.derivationPath,
-                ledgerAccountIndex: first.accountIndex,
-                ledgerAddressOffset: first.addressOffset,
-                ledgerDeviceName: deviceName,
-                ledgerKeyHint: keyHint,
-            });
-
-            for (const account of rest) {
-                state = await sendMessage('add_account_ledger', {
+            for (const account of selectedAccounts) {
+                if (madeWalletRef.current?.accounts.some(({ address }) => address === account.address)) continue;
+                const ledgerAccount = {
                     label: accountLabels[account.address] || defaultLedgerAccountLabel(account.accountIndex),
                     address: account.address,
                     publicKeyHex: account.publicKeyHex,
@@ -107,9 +98,15 @@ export function OnboardLedger() {
                     ledgerAddressOffset: account.addressOffset,
                     ledgerDeviceName: deviceName,
                     ledgerKeyHint: keyHint,
-                });
+                };
+                madeWalletRef.current = madeWalletRef.current
+                    ? await sendMessage('add_account_ledger', ledgerAccount)
+                    : await sendMessage('create_wallet_ledger', { password: sharedPassword, ...ledgerAccount });
             }
+            const state = madeWalletRef.current;
+            if (!state) return;
 
+            const previousAccountCount = walletState.value.accounts.length;
             updateState(state);
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
             replace('home');

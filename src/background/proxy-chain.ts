@@ -9,7 +9,12 @@ import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import { BITTENSOR_SS58_PREFIX, PURE_CREATED_EVENT } from '../shared/constants';
 import { parseExtrinsicIndexFromEventValue } from '../shared/utils';
-import type { SignPayloadRequest, PendingAnnouncement, PureProxyChainDelegate } from '../shared/types';
+import type {
+    SignPayloadRequest,
+    PendingAnnouncement,
+    PureProxyChainDelegate,
+    PureProxyHoldings,
+} from '../shared/types';
 import { trackCallStart, trackCallEnd } from './chain/transport';
 import { getProxyFilterData, getProxyTypeIndex } from './proxy-filter';
 import { withTimeout } from './utils';
@@ -20,6 +25,7 @@ import {
     getChainHandle,
     type ChainHandle,
     type InclusionEvent,
+    type RawDecodedCall,
     PALLETS,
     CALLS,
     STORAGE,
@@ -168,11 +174,8 @@ export function assertPureCreationQuote(actual: PureProxyCreationQuote, expected
         });
 }
 
-/**
- * Refuses to destroy a pure proxy that still holds something: `kill_pure` drops the only key to the account and moves
- * nothing out of it.
- */
-export async function assertPureProxyEmpty(chain: ChainHandle, pureAddress: string): Promise<void> {
+/** What an account holds, which its destruction loses: `kill_pure` drops the only key to it and moves nothing out. */
+export async function readPureProxyHoldings(chain: ChainHandle, pureAddress: string): Promise<PureProxyHoldings> {
     const [account, stakes, lending] = await Promise.all([
         chain.getStorage(PALLETS.System, STORAGE.System.Account, [pureAddress]) as Promise<
             { data: { free: bigint; reserved: bigint } } | undefined
@@ -181,18 +184,90 @@ export async function assertPureProxyEmpty(chain: ChainHandle, pureAddress: stri
             RUNTIME_APIS.StakeInfoRuntimeApi,
             RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeInfoForColdkeys,
             [[pureAddress]],
-        ) as Promise<Array<[string, Array<{ stake: bigint }>]> | undefined>,
+        ) as Promise<Array<[string, Array<{ netuid: number; stake: bigint }>]> | undefined>,
         chain.getPalletIndex(PALLETS.Lending) < 0
             ? undefined
             : (chain.getStorage(PALLETS.Lending, STORAGE.Lending.HolderPositions, [pureAddress]) as Promise<
                   unknown[] | undefined
               >),
     ]);
-    const holds =
-        (account !== undefined && account.data.free + account.data.reserved > 0n) ||
-        (stakes ?? []).some(([, positions]) => positions.some(({ stake }) => stake > 0n)) ||
-        (lending ?? []).length > 0;
-    if (holds) throw new Error('accounts:pureProxy.details.destroyHasFundsTitle');
+    const staked = new Map<number, bigint>();
+    for (const { netuid, stake } of (stakes ?? []).flatMap(([, positions]) => positions)) {
+        if (stake > 0n) staked.set(netuid, (staked.get(netuid) ?? 0n) + stake);
+    }
+    return {
+        address: pureAddress,
+        taoRao: String(account ? account.data.free + account.data.reserved : 0n),
+        stakes: [...staked].map(([netuid, stake]) => ({ netuid, amountRao: stake.toString() })),
+        lendingPositions: (lending ?? []).length,
+    };
+}
+
+/** Whether an account holds more than was shown. A stake grows at each epoch: a hundredth more is still what was shown. */
+export function holdsMoreThan(now: PureProxyHoldings, shown?: PureProxyHoldings): boolean {
+    const more = (held: string, seen: string | undefined) => BigInt(held) * 100n > BigInt(seen ?? 0) * 101n;
+    return (
+        more(now.taoRao, shown?.taoRao) ||
+        now.lendingPositions > (shown?.lendingPositions ?? 0) ||
+        now.stakes.some(({ netuid, amountRao }) =>
+            more(amountRao, shown?.stakes.find((stake) => stake.netuid === netuid)?.amountRao),
+        )
+    );
+}
+
+/** Refuses to destroy a pure proxy that holds more than its signer was shown and gave up. */
+export async function assertPureProxyEmpty(
+    chain: ChainHandle,
+    pureAddress: string,
+    givenUp: readonly PureProxyHoldings[] = [],
+): Promise<void> {
+    const shown = givenUp.find(({ address }) => address === pureAddress);
+    if (holdsMoreThan(await readPureProxyHoldings(chain, pureAddress), shown))
+        throw new Error('accounts:pureProxy.details.destroyHasFundsTitle');
+}
+
+interface KillPureTerms {
+    spawner: { type: string; value: string };
+    proxy_type: { type: string };
+    index: number;
+    height: number;
+    ext_index: number;
+}
+
+/** The pure proxies a call destroys, whatever wraps it: only the account its own terms derive can dispatch `kill_pure`. */
+async function pureProxiesDestroyedBy(chain: ChainHandle, rpcEndpoint: string, callDataHex: string): Promise<string[]> {
+    const destructions: KillPureTerms[] = [];
+    const visit = ({ palletName, methodName, args, innerCalls }: RawDecodedCall): void => {
+        innerCalls?.forEach(visit);
+        if (palletName !== PALLETS.Proxy || methodName !== CALLS.Proxy.kill_pure) return;
+        const terms = args as unknown as KillPureTerms;
+        // The runtime resolves an account written as `Id` alone: any other form fails there.
+        if (terms.spawner.type === 'Id') destructions.push(terms);
+    };
+    visit(chain.decodeCallRecursive(callDataHex));
+    if (destructions.length > 0) await getProxyFilterData(chain, rpcEndpoint);
+    return destructions.map(({ spawner, proxy_type, index, height, ext_index }) =>
+        derivePureProxyAddress(spawner.value, proxy_type.type, index, height, ext_index),
+    );
+}
+
+/** What signing `callDataHex` would lose for good; empty unless it destroys a pure proxy that still holds something. */
+export async function readDestroyedHoldings(rpcEndpoint: string, callDataHex: string): Promise<PureProxyHoldings[]> {
+    const chain = await getChainHandle(rpcEndpoint);
+    const destroyed = await pureProxiesDestroyedBy(chain, rpcEndpoint, callDataHex);
+    const holdings = await Promise.all(destroyed.map((address) => readPureProxyHoldings(chain, address)));
+    return holdings.filter((held) => holdsMoreThan(held));
+}
+
+/** Refuses a call that destroys a pure proxy holding more than its signer was shown and gave up. */
+export async function assertNothingLost(
+    rpcEndpoint: string,
+    callDataHex: string,
+    givenUp?: readonly PureProxyHoldings[],
+): Promise<void> {
+    const chain = await getChainHandle(rpcEndpoint);
+    const destroyed = await pureProxiesDestroyedBy(chain, rpcEndpoint, callDataHex);
+    await Promise.all(destroyed.map((address) => assertPureProxyEmpty(chain, address, givenUp)));
 }
 
 /** Build kill_pure call data via ChainHandle. */

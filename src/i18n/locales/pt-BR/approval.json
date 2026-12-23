@@ -234,6 +234,7 @@
     "sign.lendingMinTaoOut": "A venda paga no mínimo",
     "sign.lendingMinAlphaOut": "A compra rende no mínimo",
     "sign.lendingMaxTaoIn": "A recompra custa no máximo",
+    "sign.anyPrice": "Sem limite",
     "sign.lendingNoLimit": "Sem limite",
     "sign.lendingShortRisk": "Se o preço subir, você pode perder o colateral.",
     "sign.lendingLongRisk": "Se o preço cair, você pode perder o colateral.",

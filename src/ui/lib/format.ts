@@ -8,13 +8,15 @@ import {
     isRaoField,
     isAddressField,
     humanizeArgName,
+    classifyStakingCall,
     lendingAmountName,
     resolveAmountUnit,
+    sellsWholePosition,
     TAO_INPUT_METHODS,
 } from '../../shared/call-labels';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from '../../shared/lending';
-import { RAO_PER_TAO, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
-import type { DecodedStakingInfo } from '../../shared/types';
+import { RAO_PER_TAO, ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
+import type { DecodedStakingInfo, PureProxyHoldings } from '../../shared/types';
 import { debug, errDetail } from '../../shared/logger';
 import { i18n } from '../../i18n/index';
 
@@ -252,16 +254,43 @@ export function formatLendingAmount(
     };
 }
 
+/** What destroying a Pure Proxy loses for good, in a sentence. */
+export function formatDestroyedHoldings({ taoRao, stakes, lendingPositions }: PureProxyHoldings): string {
+    const held = [
+        ...(BigInt(taoRao) > 0n ? [`${raoToTaoString(BigInt(taoRao))} TAO`] : []),
+        ...stakes.map(
+            ({ netuid, amountRao }) =>
+                `${raoToTaoString(BigInt(amountRao))} ${netuid === ROOT_SUBNET.netuid ? 'TAO' : 'Alpha'} (SN${netuid})`,
+        ),
+        ...(lendingPositions > 0
+            ? [i18n.t('accounts:pureProxy.details.holdsLending', { count: lendingPositions })]
+            : []),
+    ];
+    return i18n.t('accounts:pureProxy.details.destroyHasFundsDescription', { holdings: held.join(', ') });
+}
+
+/** A purchase accepts any price from a limit above every TAO there will be, a sale from none at all. */
+function acceptsAnyPrice(callName: string, limitPriceRao: bigint): boolean {
+    return TAO_INPUT_METHODS.has(callName) ? limitPriceRao >= TAO_SUPPLY_RAO : limitPriceRao === 0n;
+}
+
 /** The worst price a staking call accepts, in the unit it is quoted in, or that it accepts any. */
 export function formatStakingLimit({ callName, netuid, destinationNetuid, limitPriceRao }: DecodedStakingInfo): string {
     const rao = limitPriceRao == null ? null : BigInt(limitPriceRao);
-    const acceptsAny = rao === null || (TAO_INPUT_METHODS.has(callName) ? rao >= TAO_SUPPLY_RAO : rao === 0n);
-    if (acceptsAny) return i18n.t('approval:sign.lendingNoLimit');
+    if (rao === null || acceptsAnyPrice(callName, rao)) return i18n.t('approval:sign.anyPrice');
     const args = [
         { name: 'netuid', value: String(netuid) },
         ...(destinationNetuid === undefined ? [] : [{ name: 'destination_netuid', value: String(destinationNetuid) }]),
     ];
     return `${raoToTaoString(rao)} ${resolveAmountUnit(SUBTENSOR_MODULE_PALLET, callName, args, 'limit_price')}`;
+}
+
+/** A staking call's whole position or absent limit in words, null for a figure that reads as it is. */
+function stakingExtreme({ section, method }: CallContext, name: string, value: string): string | null {
+    if (section !== SUBTENSOR_MODULE_PALLET || classifyStakingCall(method) === 'other') return null;
+    if (/^limit_?price$/i.test(name))
+        return acceptsAnyPrice(method, BigInt(value)) ? i18n.t('approval:sign.anyPrice') : null;
+    return sellsWholePosition(method, value) ? i18n.t('approval:sign.amountAll') : null;
 }
 
 export function formatCallArgs(
@@ -296,7 +325,9 @@ export function formatCallArgs(
             try {
                 result.push({
                     label,
-                    value: `${raoToTaoString(BigInt(arg.value))} ${unit}`,
+                    value:
+                        (callContext && stakingExtreme(callContext, arg.name, arg.value)) ??
+                        `${raoToTaoString(BigInt(arg.value))} ${unit}`,
                     rawValue: arg.value,
                     kind: 'amount',
                 });

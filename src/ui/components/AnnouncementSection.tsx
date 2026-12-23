@@ -1,7 +1,7 @@
 import { buildTransferQuoteFeeItems } from '../lib/transfer-quote-fee-items';
 import type { PreparedTransferQuote } from '../../shared/messages';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks';
-import type { PendingAnnouncement } from '../../shared/types';
+import type { PendingAnnouncement, PureProxyHoldings } from '../../shared/types';
 import { isSoftware, isLedger, isDev, isPureProxy, isQrSigner, isDeviceSigner } from '../../shared/types';
 import { sendMessage } from '../lib/api';
 import { walletState } from '../lib/store';
@@ -13,6 +13,7 @@ import { QrSigningFlow } from './QrSigningFlow';
 import { AuthConfirm, type AuthResult } from './AuthConfirm';
 import { BottomSheet } from './BottomSheet';
 import { AlertSheet } from './AlertSheet';
+import { useHoldingsGate } from './HoldingsGate';
 import { Button, AccountListItem, CopyButton, Badge } from './ui';
 import { truncateMiddle } from '../lib/format';
 import { DeviceErrorSheet } from './DeviceErrorSheet';
@@ -605,6 +606,13 @@ export function AnnouncementSection({
         setDeviceError(err, signerAcct ? isLedger(signerAcct) : false);
     };
 
+    const holdingsGate = useHoldingsGate({
+        onCancel: () => {
+            setSubmittingAction(false);
+            publishActionInFlight(false);
+        },
+    });
+
     const doExecute = async (id: string, password?: string, passkeyPrfOutput?: string) => {
         const ann = announcements.find((a) => a.id === id);
         if (!ann) {
@@ -614,10 +622,28 @@ export function AnnouncementSection({
             return;
         }
         try {
+            await holdingsGate.check(
+                { callDataHex: ann.callDataHex },
+                (givenUp) => void executeAnnounced(ann, givenUp, password, passkeyPrfOutput),
+            );
+        } catch (err) {
+            debug('[AnnouncementSection]', 'read what the call would lose failed', errDetail(err));
+            handleSyncError(err);
+        }
+    };
+
+    const executeAnnounced = async (
+        ann: PendingAnnouncement,
+        givenUp: PureProxyHoldings[],
+        password?: string,
+        passkeyPrfOutput?: string,
+    ) => {
+        try {
             const result = await sendMessage('execute_announcement', {
                 transferQuote,
                 accountAddress,
-                announcementId: id,
+                announcementId: ann.id,
+                ...(givenUp.length > 0 ? { givenUp } : {}),
                 ...(ann.multisigAddress && effectiveSignatory ? { signatoryAddress: effectiveSignatory } : {}),
                 ...(selectedExecutor ? { executorAddress: selectedExecutor } : {}),
                 ...(password ? { password } : {}),
@@ -1029,6 +1055,8 @@ export function AnnouncementSection({
                     setRefreshTrigger((prev) => prev + 1);
                 }}
             />
+
+            {holdingsGate.sheet}
 
             <AlertSheet
                 open={feeError}

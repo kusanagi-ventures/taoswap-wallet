@@ -1,7 +1,7 @@
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
-import { SDK_U64_MAX, UNKNOWN_CALL_DESCRIPTION } from '../../../../shared/constants';
+import { UNKNOWN_CALL_DESCRIPTION } from '../../../../shared/constants';
 import { formatStakingLimit } from '../../../lib/format';
-import { STAKING_REMOVAL_METHODS, TAO_INPUT_METHODS } from '../../../../shared/call-labels';
+import { sellsWholePosition, TAO_INPUT_METHODS } from '../../../../shared/call-labels';
 import { Badge, Tooltip } from '../../../components/ui';
 import { HelpCircleIcon, ChevronRightIcon } from '../../../components/icons';
 import { useTranslation } from '../../../../i18n/useTranslation';
@@ -208,10 +208,7 @@ function CallCard({
         const unit =
             TAO_INPUT_METHODS.has(staking.callName) || staking.netuid === 0 ? t('sign.unitTao') : t('sign.unitAlpha');
         const known = /^\d+$/.test(staking.amountRao);
-        // The chain caps a sale at what is held, so the largest amount is the whole position.
-        const sellsAll =
-            staking.callName === 'removeStakeFullLimit' ||
-            (STAKING_REMOVAL_METHODS.has(staking.callName) && staking.amountRao === SDK_U64_MAX.toString());
+        const sellsAll = sellsWholePosition(staking.callName, staking.amountRao);
         const amount = sellsAll ? t('sign.amountAll') : known ? staking.amountTao : t('sign.amountUnavailable');
         const amountUnit = sellsAll || !known ? null : unit;
         const details = (

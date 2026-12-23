@@ -26,6 +26,7 @@ import {
 } from '../../../../shared/tx-messages';
 import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import type { TransactionDescription, WizardSelections } from './types';
+import { formatDestroyedHoldings } from '../../../lib/format';
 import { buildResolvePayload } from './buildResolvePayload';
 import { TransactionCard } from './TransactionCard';
 import { debug, errDetail } from '../../../../shared/logger';
@@ -148,6 +149,9 @@ export function StepConfirm({
     const [password, setPassword] = useState('');
     const [rememberPassword, setRememberPassword] = useState(false);
     const [sessionExpired, setSessionExpired] = useState(false);
+    useEffect(() => {
+        if (isLocked) setPassword('');
+    }, [isLocked]);
     const [loading, setLoading] = useState(false);
     const [postSignMessages, setPostSignMessages] = useState<string[]>([]);
     const [dismissOnlyError, setDismissOnlyError] = useState(false);
@@ -404,6 +408,10 @@ export function StepConfirm({
                     )}
 
                     {request.lockWarning && <WarningCallout messages={[request.lockWarning]} />}
+
+                    {request.destroyedHoldings && request.destroyedHoldings.length > 0 && (
+                        <WarningCallout messages={request.destroyedHoldings.map(formatDestroyedHoldings)} />
+                    )}
 
                     {!isRaw && (feeItems.length > 0 || estimatedFee === null) ? (
                         <FeeBreakdown items={feeItems} loading={estimatedFee === null && !feeUnavailable} />

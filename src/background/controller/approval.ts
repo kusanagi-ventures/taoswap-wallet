@@ -58,7 +58,13 @@ import type { PermissionStateStore } from '../permissions/store';
 import { PermissionStorageError } from '../permissions/store';
 import type { PermissionCoordinator } from '../permissions/coordinator';
 import type { ApprovalRequestStore } from '../approval-request-store';
-import { maybeWrapForProxy, maybeWrapForMultisig, type AnnounceMetadata } from '../proxy-chain';
+import {
+    assertNothingLost,
+    maybeWrapForProxy,
+    maybeWrapForMultisig,
+    readDestroyedHoldings,
+    type AnnounceMetadata,
+} from '../proxy-chain';
 import { decodeCallInfo, persistAnnouncementFromApproval, type DecodeCallInfoResult } from './extrinsic';
 import type { DecodedCallInfo } from '../../shared/messages';
 import {
@@ -194,6 +200,7 @@ export function resolveLockedDeviceSigner(
     ledgerCache: Map<string, LedgerSigner>,
     qrCache: Map<string, { publicKeyHex: string; cryptoType: AccountType }>,
     networkGenesisHash: string,
+    proxyCanExecute?: (proxyType: string) => boolean,
 ): LockedDeviceSigner | null {
     let signerAddress: string;
     if (request.kind === APPROVAL_KIND.sign_raw) {
@@ -212,7 +219,7 @@ export function resolveLockedDeviceSigner(
                 payload.signatoryAddress,
                 payload.delegateAddress,
                 isAlreadyProxyApprovalCall(request.decodedCall, methodHex),
-                undefined,
+                proxyCanExecute,
             ));
         } catch (err) {
             debug(
@@ -434,6 +441,15 @@ export async function enrichSignPayloadApprovalRecord(
                 }
             } catch (err) {
                 debug('[approval]', 'pre-compute proxyPlan failed', errDetail(err));
+            }
+        }
+
+        if (record.destroyedHoldings === undefined) {
+            try {
+                record.destroyedHoldings = await readDestroyedHoldings(ctx.lastNetwork.rpcEndpoint, methodHex);
+                enriched = true;
+            } catch (err) {
+                debug('[approval]', 'read what a destroyed Pure Proxy holds failed', errDetail(err));
             }
         }
 
@@ -1177,6 +1193,7 @@ export async function approveRequest(
 
             assertCallVerified(request);
             await assertRuntimeContextMatch(request, state.settings.network.rpcEndpoint);
+            await assertLossWasShown(request, state.settings.network.rpcEndpoint);
 
             const signPayloadData = request.data as SignPayloadRequestData;
             const methodHex = signPayloadData.request.method ?? '';
@@ -1321,6 +1338,7 @@ export async function approveRequest(
                   ctx.vault.ledgerMetadataCache,
                   ctx.vault.qrSignerMetadataCache,
                   ctx.lastNetwork.genesisHash,
+                  await resolveApprovalProxyCapabilityChecker(ctx, request, ctx.lastNetwork.rpcEndpoint),
               );
         if (lockedDeviceSigner?.kind === KIND.ledger) {
             const accountsForLedger = ctx.vault.getAccountsPublicMetadataForUi();
@@ -1382,6 +1400,7 @@ export async function approveRequest(
             if (ledgerPayloadDenied) throw new Error(APPROVAL_ERROR_MESSAGES.accountNotAuthorized);
             assertCallVerified(request);
             await assertRuntimeContextMatch(request, network.rpcEndpoint);
+            await assertLossWasShown(request, network.rpcEndpoint);
             const methodHexLedger = signPayloadData.request.method ?? '';
             const networkMatch = signPayloadData.request.genesisHash === network.genesisHash;
             const isAlreadyProxyCallLedger = isAlreadyProxyApprovalCall(request.decodedCall, methodHexLedger);
@@ -1541,6 +1560,7 @@ export async function approveRequest(
             if (qrPayloadDenied) throw new Error(APPROVAL_ERROR_MESSAGES.accountNotAuthorized);
             assertCallVerified(request);
             await assertRuntimeContextMatch(request, network.rpcEndpoint);
+            await assertLossWasShown(request, network.rpcEndpoint);
             const methodHexQr = signPayloadData.request.method ?? '';
             const networkMatch = signPayloadData.request.genesisHash === network.genesisHash;
             const isAlreadyProxyCallQr = isAlreadyProxyApprovalCall(request.decodedCall, methodHexQr);
@@ -1728,6 +1748,7 @@ export async function approveRequest(
 
         assertCallVerified(request);
         await assertRuntimeContextMatch(request, vault.settings.network.rpcEndpoint);
+        await assertLossWasShown(request, vault.settings.network.rpcEndpoint);
 
         const signPayloadData = request.data as SignPayloadRequestData;
         const methodHexVault = signPayloadData.request.method ?? '';
@@ -2000,6 +2021,12 @@ async function assertRuntimeContextMatch(record: ApprovalRequestRecord, rpcEndpo
     if (chain.specVersion !== dAppSpecVersion || chain.transactionVersion !== dAppTxVersion) {
         throw new Error(APPROVAL_ERROR_MESSAGES.runtimeContextChanged);
     }
+}
+
+/** Refuses a call that destroys a Pure Proxy holding more than the review showed, or that could not be read for it. */
+async function assertLossWasShown(record: ApprovalRequestRecord, rpcEndpoint: string): Promise<void> {
+    const { method } = (record.data as SignPayloadRequestData).request;
+    await assertNothingLost(rpcEndpoint, method ?? '', record.destroyedHoldings);
 }
 
 /**

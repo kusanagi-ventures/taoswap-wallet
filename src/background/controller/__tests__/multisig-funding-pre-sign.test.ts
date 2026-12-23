@@ -20,6 +20,7 @@ const setLocalStorageValueMock = vi.fn(async () => undefined);
 const debugMock = vi.fn();
 const fetchBalancesMock = vi.fn();
 const getAnnouncementDepositInfoMock = vi.fn();
+const assertNothingLostMock = vi.fn();
 
 vi.mock('../../../shared/logger', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
@@ -43,7 +44,11 @@ vi.mock('../../balance', async (importOriginal) => {
 
 vi.mock('../../proxy-chain', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
-    return { ...actual, getAnnouncementDepositInfo: getAnnouncementDepositInfoMock };
+    return {
+        ...actual,
+        getAnnouncementDepositInfo: getAnnouncementDepositInfoMock,
+        assertNothingLost: assertNothingLostMock,
+    };
 });
 
 vi.mock('../../chain/transport', async (importOriginal) => {
@@ -482,6 +487,53 @@ describe('multisig funding pre-sign enforcement', () => {
         ).rejects.toThrow('Call data does not match the operation hash.');
         expect(ctx.createTxOperation).not.toHaveBeenCalled();
         expect(signAndSendExtrinsicMock).not.toHaveBeenCalled();
+    });
+
+    describe('a call that would destroy a pure proxy still holding something', () => {
+        const givenUp = [{ address: SIGNATORY, taoRao: '7', stakes: [], lendingPositions: 0 }];
+        const approval = {
+            multisigAddress: MULTISIG,
+            signatoryAddress: SIGNATORY,
+            callHash: FINAL_CALL_HASH,
+            timepoint: { height: 7, index: 2 },
+            isFinalApproval: true,
+            innerCallHex: FINAL_CALL_HEX,
+            password: 'StrongPass123!',
+        };
+        const proposal = {
+            multisigAddress: MULTISIG,
+            signatoryAddress: SIGNATORY,
+            operationType: 'raw' as const,
+            params: { callDataHex: FINAL_CALL_HEX },
+            password: 'StrongPass123!',
+        };
+
+        it.each(['proposal', 'final approval'])('signs no %s', async (step) => {
+            const { approveMultisigOperation, startMultisigOperation } = await import('../multisig');
+            getChainHandleMock.mockResolvedValue(makeChain({ free: 500n, reserved: 0n, frozen: 0n }));
+            assertNothingLostMock.mockRejectedValue(new Error('has funds'));
+            const { ctx } = makeContext('software');
+
+            const signing =
+                step === 'proposal' ? startMultisigOperation(ctx, proposal) : approveMultisigOperation(ctx, approval);
+            await expect(signing).rejects.toThrow('has funds');
+            expect(ctx.createTxOperation).not.toHaveBeenCalled();
+            expect(signAndSendExtrinsicMock).not.toHaveBeenCalled();
+        });
+
+        it('hands the guard what the signer gave up', async () => {
+            const { approveMultisigOperation, startMultisigOperation } = await import('../multisig');
+            getChainHandleMock.mockResolvedValue(makeChain({ free: 500n, reserved: 0n, frozen: 0n }));
+            assertNothingLostMock.mockResolvedValue(undefined);
+            const { ctx } = makeContext('software');
+
+            await startMultisigOperation(ctx, { ...proposal, givenUp });
+            await approveMultisigOperation(ctx, { ...approval, givenUp });
+            expect(assertNothingLostMock.mock.calls).toEqual([
+                ['ws://127.0.0.1:9944', FINAL_CALL_HEX, givenUp],
+                ['ws://127.0.0.1:9944', FINAL_CALL_HEX, givenUp],
+            ]);
+        });
     });
 
     it('blocks final execution when free balance cannot cover the fee', async () => {

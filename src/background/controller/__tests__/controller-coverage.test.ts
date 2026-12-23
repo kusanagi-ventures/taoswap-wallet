@@ -170,6 +170,7 @@ let wrapForProxyOverride: { request: unknown; announceMetadata?: unknown } | nul
 let wrapForMultisigOverride: { request: unknown; callDataHex?: string } | null = null;
 let signPlanOverride: unknown = null;
 const cacheMultisigCallDataMock = vi.fn();
+const assertNothingLostMock = vi.fn(async (..._args: unknown[]) => undefined);
 
 vi.mock('../../proxy-chain', async (importOriginal) => {
     const mod = await importOriginal<typeof import('../../proxy-chain')>();
@@ -177,6 +178,7 @@ vi.mock('../../proxy-chain', async (importOriginal) => {
         ...mod,
         estimateProxyTransferFee: (...args: unknown[]) => estimateProxyTransferFeeMock(...args),
         queryChainProxies: (...args: unknown[]) => queryChainProxiesMock(...args),
+        assertNothingLost: (...args: unknown[]) => assertNothingLostMock(...args),
         maybeWrapForProxy: (...args: Parameters<typeof mod.maybeWrapForProxy>) =>
             wrapForProxyOverride ? Promise.resolve(wrapForProxyOverride) : mod.maybeWrapForProxy(...args),
         maybeWrapForMultisig: (...args: Parameters<typeof mod.maybeWrapForMultisig>) =>
@@ -2714,6 +2716,43 @@ describe('approveRequest — delayed proxy announcement wrapped in a multisig', 
             },
         );
 
+        it('resolves the controller the review chose, past one whose proxy type cannot make the call', () => {
+            const ADDRESS_C = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
+            const device = (id: string, address: string) => ({ ...LEDGER_PUBLIC_ACCOUNT, id, address });
+            const controlledBy = (delegateAddress: string, proxyType: string, delay: number) => ({
+                ...PURE_RELATIONSHIP,
+                id: `rel-${proxyType}`,
+                realAddress: ADDRESS_A,
+                delegateAddress,
+                proxyType,
+                delay,
+            });
+            const pure = { ...SOFTWARE_PUBLIC_ACCOUNT, id: 'pure', signer: { kind: KIND.pure_proxy } };
+            const request = {
+                id: 'req_pure',
+                kind: 'sign_payload',
+                decodedCall: { palletName: 'balances', callName: 'transferKeepAlive' },
+                data: {
+                    request: { address: ADDRESS_A, method: '0x0503', genesisHash: DEFAULT_NETWORK.genesisHash },
+                },
+            } as never;
+            const resolve = (proxyCanExecute?: (proxyType: string) => boolean) =>
+                resolveLockedDeviceSigner(
+                    request,
+                    { requestId: 'req_pure', delegateAddress: ADDRESS_B },
+                    [pure, device('any', ADDRESS_B), device('staking', ADDRESS_C)] as never,
+                    [controlledBy(ADDRESS_C, 'Staking', 0), controlledBy(ADDRESS_B, 'Any', 10)] as never,
+                    new Map(),
+                    new Map(),
+                    DEFAULT_NETWORK.genesisHash,
+                    proxyCanExecute,
+                );
+            expect(resolve((proxyType) => proxyType === 'Any')).toEqual({
+                kind: KIND.ledger,
+                signerAddress: ADDRESS_B,
+            });
+        });
+
         it('shows each approval its own code when two start together', async () => {
             const { runApprovalSigningWithOperation } = await import('../approval');
             const sessions = new Map<string, unknown>();
@@ -2938,6 +2977,29 @@ describe('approveRequest — current regular proxy relationship revalidation', (
         };
         return controller.approveRequest(payload);
     }
+
+    it.each(['unlocked', 'temporary', 'ledger', 'qr'] as const)(
+        'signs nothing through %s when the call would destroy a pure proxy holding more than the review showed',
+        async (route) => {
+            const shown = [{ address: ADDRESS_B, taoRao: '7', stakes: [], lendingPositions: 0 }];
+            const arm = () => {
+                armRegularRoute();
+                assertNothingLostMock.mockClear().mockRejectedValueOnce(new Error('has funds'));
+            };
+            const seeded = vi.spyOn(WalletController.prototype, 'approveRequest');
+            seeded.mockImplementationOnce(function (this: WalletController, payload) {
+                this.approvalRequests.req_regular.destroyedHoldings = shown;
+                return this.approveRequest(payload);
+            });
+
+            const result = await approveThroughRoute(route, arm);
+
+            expect(result).toMatchObject({ status: 'error', error: 'has funds' });
+            expect(assertNothingLostMock).toHaveBeenCalledWith(expect.any(String), SIGN_REQUEST.method, shown);
+            expect(signPayloadUnifiedMock).not.toHaveBeenCalled();
+            seeded.mockRestore();
+        },
+    );
 
     describe('top-level MEV carrier wrapping', () => {
         const MEV_METHOD = '0x1e010400';

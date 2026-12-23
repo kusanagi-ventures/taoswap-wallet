@@ -1,7 +1,7 @@
 import { buildTransferQuoteFeeItems } from '../lib/transfer-quote-fee-items';
 import type { PreparedTransferQuote } from '../../shared/messages';
 import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
-import type { PendingMultisigOp, MultisigSigner, VaultAccountPublicInfo } from '../../shared/types';
+import type { PendingMultisigOp, MultisigSigner, PureProxyHoldings, VaultAccountPublicInfo } from '../../shared/types';
 import { isDeviceSigner, isLedger, isQrSigner, KIND } from '../../shared/types';
 import { signerButtonVariant, signerButtonIcon } from '../lib/signer-ui';
 import { sendMessage } from '../lib/api';
@@ -38,6 +38,7 @@ import { DeviceErrorSheet } from './DeviceErrorSheet';
 import { TxProgressInline } from './TxProgressInline';
 import { QrSigningFlow } from './QrSigningFlow';
 import { BalanceAlertSheet } from './BalanceAlertSheet';
+import { useHoldingsGate } from './HoldingsGate';
 import { FeeBreakdown, InfoLabel } from './FeeBreakdown';
 import { SignatoryPicker } from '../popup/components/SignatoryPicker';
 
@@ -822,9 +823,30 @@ export function MultisigOperationSection({
     const fundingFeeLoading =
         fundingFeeKey !== null && !fundingFeeError && !fundingCallDataUndecodable && fundingFeeRao === null;
 
+    const holdingsGate = useHoldingsGate({ onCancel: () => setSubmittingAction(false) });
+
+    const handleSubmitError = (submitErr: unknown) => {
+        debug('[MultisigOperationSection]', 'submit multisig action failed', errDetail(submitErr));
+        setSubmittingAction(false);
+        const sigAcc = selectedSignatory ? state.accounts.find((a) => a.address === selectedSignatory) : null;
+        setShowActionSheet(false);
+        setDeviceError(submitErr, sigAcc ? isLedger(sigAcc) : false);
+    };
+
     const handleSubmitAction = async (auth?: AuthResult) => {
+        if (!pendingAction || fundingSubmitBlocked) return;
+        const callDataHex = pendingAction.operation.callDataHex ?? manualCallDataHex.trim();
+        if (pendingAction.kind === 'cancel' || !callDataHex) return submitAction(auth);
+        setSubmittingAction(true);
+        try {
+            await holdingsGate.check({ callDataHex }, (givenUp) => void submitAction(auth, givenUp));
+        } catch (err) {
+            handleSubmitError(err);
+        }
+    };
+
+    const submitAction = async (auth?: AuthResult, givenUp?: PureProxyHoldings[]) => {
         if (!pendingAction || !selectedSignatory || !multisigAccount) return;
-        if (fundingSubmitBlocked) return;
         setSubmittingAction(true);
         const authPayload = {
             ...(auth?.password || password ? { password: auth?.password ?? password } : {}),
@@ -851,6 +873,7 @@ export function MultisigOperationSection({
                     timepoint: pendingAction.operation.when,
                     isFinalApproval,
                     ...(isFinalApproval ? { innerCallHex: callDataHex } : {}),
+                    ...(isFinalApproval && givenUp?.length ? { givenUp } : {}),
                     ...authPayload,
                 });
             }
@@ -858,11 +881,7 @@ export function MultisigOperationSection({
             setActiveActionKind(pendingAction.kind);
             setActiveOperationId(result.operationId);
         } catch (submitErr) {
-            debug('[MultisigOperationSection]', 'submit multisig action failed', errDetail(submitErr));
-            setSubmittingAction(false);
-            const sigAcc = selectedSignatory ? state.accounts.find((a) => a.address === selectedSignatory) : null;
-            setShowActionSheet(false);
-            setDeviceError(submitErr, sigAcc ? isLedger(sigAcc) : false);
+            handleSubmitError(submitErr);
         }
     };
 
@@ -1285,6 +1304,8 @@ export function MultisigOperationSection({
                     </div>
                 )}
             </BottomSheet>
+
+            {holdingsGate.sheet}
 
             <AlertSheet
                 open={cancelConfirmOp !== null}

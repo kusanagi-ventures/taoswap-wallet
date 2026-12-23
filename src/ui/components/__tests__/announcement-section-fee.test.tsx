@@ -216,6 +216,7 @@ beforeEach(async () => {
         if (action === 'get_state') return walletState.value;
         if (action === 'get_account_balances') return { [DELEGATE]: '1000000000' };
         if (action === 'estimate_execute_announcement_fee') return { estimatedFeeRao: '1000' };
+        if (action === 'get_destroyed_holdings') return [];
         return undefined;
     });
     ({ AnnouncementSection } = await import('../AnnouncementSection'));

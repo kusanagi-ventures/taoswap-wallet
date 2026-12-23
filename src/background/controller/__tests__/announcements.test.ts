@@ -47,6 +47,12 @@ vi.mock('../../chain-utils', () => ({
     enrichChainError: vi.fn((msg: string) => msg),
 }));
 
+const { assertNothingLostMock } = vi.hoisted(() => ({ assertNothingLostMock: vi.fn(async () => undefined) }));
+vi.mock('../../proxy-chain', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../proxy-chain')>()),
+    assertNothingLost: assertNothingLostMock,
+}));
+
 const { mockWsRpcCall, mockChainHandle, mockDebug } = vi.hoisted(() => ({
     mockWsRpcCall: vi.fn(),
     mockDebug: vi.fn(),
@@ -437,6 +443,47 @@ describe('executeAnnouncement — executorAddress', () => {
 
         expect(result.operationId).toBe('op_1');
         expect(ctx.createAdapterFromUnlockedState).toHaveBeenCalledWith(expect.anything(), '5Delegate');
+    });
+
+    it('signs nothing when the announced call would destroy a pure proxy still holding something', async () => {
+        const { executeAnnouncement } = await import('../announcements');
+        const ann = makeExecutableAnnouncement();
+        const network = {
+            rpcEndpoint: 'wss://test',
+            name: 'Test',
+            genesisHash: `0x${'00'.repeat(32)}`,
+            chainId: 'test',
+        };
+        const ctx = {
+            requireInitialized: vi.fn(),
+            vault: {
+                requireUnlockedState: () => ({
+                    accounts: [
+                        makeAccount({ address: '5TestAddr' }),
+                        makeAccount({ address: '5Delegate', signer: { kind: 'software' } }),
+                    ],
+                    pendingAnnouncements: [ann],
+                    proxyRelationships: [],
+                    settings: { network },
+                }),
+            },
+            verifyAuthForTransaction: vi.fn(),
+            createAdapterFromUnlockedState: vi.fn(() => ({ isHardware: false })),
+            createTxOperation: vi.fn(),
+        } as any;
+        assertNothingLostMock.mockRejectedValueOnce(new Error('has funds'));
+        const givenUp = [{ address: '5Real', taoRao: '7', stakes: [], lendingPositions: 0 }];
+
+        await expect(
+            executeAnnouncement(ctx, {
+                accountAddress: '5TestAddr',
+                announcementId: 'ann_1',
+                password: 'pass',
+                givenUp,
+            }),
+        ).rejects.toThrow('has funds');
+        expect(assertNothingLostMock).toHaveBeenCalledWith('wss://test', ann.callDataHex, givenUp);
+        expect(ctx.createTxOperation).not.toHaveBeenCalled();
     });
 
     it('uses executorAddress when provided', async () => {

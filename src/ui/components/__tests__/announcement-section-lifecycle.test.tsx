@@ -165,6 +165,7 @@ function installDefaultApi(): void {
             return Promise.resolve({ operationId: 'op-1' });
         }
         if (action === 'cancel_announcement_multisig') return Promise.resolve({ operationId: 'op-msig' });
+        if (action === 'get_destroyed_holdings') return Promise.resolve([]);
         if (action === 'refresh_announcements') {
             return Promise.resolve({ announcements: walletState.value.pendingAnnouncements, currentBlock: 1011 });
         }

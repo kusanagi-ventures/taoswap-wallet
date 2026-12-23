@@ -10,6 +10,11 @@ export async function scheduleAlarm(name: string, delayInMinutes: number): Promi
     await webext.alarms.create(name, { delayInMinutes: clampedDelay });
 }
 
+/** Alarms outlive the worker that armed them. */
+export async function isAlarmArmed(name: string): Promise<boolean> {
+    return Boolean(await webext.alarms.get(name));
+}
+
 export async function clearAlarm(name: string): Promise<void> {
     await webext.alarms.clear(name);
 }

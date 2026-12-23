@@ -99,6 +99,7 @@ beforeEach(() => {
         if (type === 'get_account_balances') return { ADDR_A: '1000000000' };
         if (type === 'estimate_multisig_action_fee') return { estimatedFeeRao: '1000' };
         if (type === 'approve_multisig_operation') return { operationId: 'txop_1' };
+        if (type === 'get_destroyed_holdings') return [];
         return {};
     });
 });

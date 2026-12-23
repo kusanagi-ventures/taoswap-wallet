@@ -17,7 +17,7 @@ import {
 } from '../../lib/store';
 import { truncateMiddle } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
-import { POST_EXECUTE_SYNC_DELAY_MS, FINNEY_GENESIS_HASH, RAO_PER_TAO } from '../../../shared/constants';
+import { POST_EXECUTE_SYNC_DELAY_MS, FINNEY_GENESIS_HASH } from '../../../shared/constants';
 import { openTaoswapPortfolio } from '../../lib/external-links';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import {
@@ -31,6 +31,7 @@ import { Header } from '../../components/Header';
 import { Button, Identicon, Badge, Checkbox, Tooltip } from '../../components/ui';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
 import { AlertSheet } from '../../components/AlertSheet';
+import { useHoldingsGate } from '../../components/HoldingsGate';
 import { BottomSheet } from '../../components/BottomSheet';
 import { DeviceErrorSheet } from '../../components/DeviceErrorSheet';
 import { QrSigningFlow } from '../../components/QrSigningFlow';
@@ -50,8 +51,7 @@ import {
     isQrSigner,
     KIND,
 } from '../../../shared/types';
-import type { PopupState } from '../../../shared/types';
-import { raoToTaoString } from '../../../shared/utils';
+import type { PopupState, PureProxyHoldings } from '../../../shared/types';
 import { resolveUiErrorMessage } from '../../lib/error-message';
 import { AccountMetricRow } from '../../components/AccountMetricRow';
 import { formatBalanceMetricFromRao } from '../../lib/account-metric-display';
@@ -76,7 +76,6 @@ export function PureProxyDetails() {
     const [stage, setStage] = useState<Stage>('details');
     const [announcementResult, setAnnouncementResult] = useState<AnnouncementOperationResult | null>(null);
     const [announcementCount, setAnnouncementCount] = useState(0);
-    const [showBalanceDestroyAlert, setShowBalanceDestroyAlert] = useState(false);
     const [showDestroySheet, setShowDestroySheet] = useState(false);
     const [showRemoveFromWalletAlert, setShowRemoveFromWalletAlert] = useState(false);
     const [destroyPassword, setDestroyPassword] = useState('');
@@ -88,8 +87,8 @@ export function PureProxyDetails() {
     const [resultTxHash, setResultTxHash] = useState('');
     const [resultBlockHash, setResultBlockHash] = useState<string | undefined>(undefined);
     const [pureBalanceRao, setPureBalanceRao] = useState<string | null>(null);
-    const [pureStakedTao, setPureStakedTao] = useState(0);
-    const abandonFundsRef = useRef(false);
+    const givenUpRef = useRef<PureProxyHoldings[]>([]);
+    const holdingsGate = useHoldingsGate({ onMoveFunds: () => handleWithdraw() });
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [showRevokeSheet, setShowRevokeSheet] = useState(false);
     const [revokePassword, setRevokePassword] = useState('');
@@ -272,12 +271,11 @@ export function PureProxyDetails() {
 
     const destroyOnOpenConsumed = useRef(false);
     useEffect(() => {
-        if (destroyOnOpenConsumed.current || !destroyPureProxyOnOpen.value) return;
-        if (pureBalanceRao === null) return;
+        if (destroyOnOpenConsumed.current || !destroyPureProxyOnOpen.value || !detailId) return;
         destroyOnOpenConsumed.current = true;
         destroyPureProxyOnOpen.value = false;
         openDestroyFlow();
-    }, [pureBalanceRao]);
+    }, [detailId]);
 
     useEffect(() => {
         if (!pureProxyAccount) {
@@ -286,14 +284,10 @@ export function PureProxyDetails() {
         }
         let cancelled = false;
         const addresses = [pureProxyAccount.address];
-        void Promise.all([
-            sendMessage('get_account_balances', { addresses }),
-            sendMessage('get_portfolio_aggregate', { addresses }).catch(() => null),
-        ])
-            .then(([result, portfolio]) => {
+        void sendMessage('get_account_balances', { addresses })
+            .then((result) => {
                 if (cancelled) return;
                 const raw = result[pureProxyAccount.address];
-                setPureStakedTao(portfolio?.accounts?.[0]?.staked ?? 0);
                 setPureBalanceRao(raw === null || raw === undefined ? '0' : raw);
             })
             .catch(
@@ -493,12 +487,19 @@ export function PureProxyDetails() {
         push('send');
     };
 
-    const pureHeldRao = BigInt(pureBalanceRao ?? 0) + BigInt(Math.round(pureStakedTao * RAO_PER_TAO));
-
     function openDestroyFlow() {
-        abandonFundsRef.current = false;
-        if (pureHeldRao > 0n) setShowBalanceDestroyAlert(true);
-        else setShowDestroySheet(true);
+        if (!detailId) return;
+        setError('');
+        void holdingsGate
+            .check({ pureProxyAddress: detailId }, (givenUp) => {
+                givenUpRef.current = givenUp;
+                setShowDestroySheet(true);
+            })
+            .catch(
+                catchDebug('[PureProxyDetails]', 'read what the Pure Proxy holds failed', (err) =>
+                    setError(resolveUiErrorMessage(err)),
+                ),
+            );
     }
 
     const startDestroy = async (auth?: AuthResult) => {
@@ -528,7 +529,7 @@ export function PureProxyDetails() {
                         creationExtrinsicIndex: meta.creationExtrinsicIndex,
                     },
                     viaPureProxy: detailId,
-                    abandonFunds: abandonFundsRef.current,
+                    givenUp: givenUpRef.current,
                     ...(needsPasswordForMultisig
                         ? { password: auth?.password, passkeyPrfOutput: auth?.passkeyPrfOutput }
                         : {}),
@@ -537,7 +538,7 @@ export function PureProxyDetails() {
             } else {
                 const result = await sendMessage('kill_pure_proxy_onchain', {
                     pureProxyAddress: detailId,
-                    abandonFunds: abandonFundsRef.current,
+                    givenUp: givenUpRef.current,
                     ...(needsPassword
                         ? {
                               password: (auth?.password ?? destroyPassword) || undefined,
@@ -1133,41 +1134,7 @@ export function PureProxyDetails() {
                 </div>
             </div>
 
-            {/* Destroy with balance warning */}
-            <AlertSheet
-                open={showBalanceDestroyAlert}
-                onClose={() => setShowBalanceDestroyAlert(false)}
-                tone="warning"
-                title={t('pureProxy.details.destroyHasFundsTitle')}
-                description={t('pureProxy.details.destroyHasFundsDescription', {
-                    amount: raoToTaoString(pureHeldRao),
-                })}
-                actions={[
-                    {
-                        label: t('pureProxy.details.destroyTransferFunds'),
-                        variant: 'primary' as const,
-                        onClick: () => {
-                            setShowBalanceDestroyAlert(false);
-                            sendTaoPrefilledSender.value = pureProxyAccount!.address;
-                            push('send');
-                        },
-                    },
-                    {
-                        label: t('pureProxy.details.destroyAnyway'),
-                        variant: 'danger' as const,
-                        onClick: () => {
-                            abandonFundsRef.current = true;
-                            setShowBalanceDestroyAlert(false);
-                            setShowDestroySheet(true);
-                        },
-                    },
-                    {
-                        label: t('common:cancel'),
-                        variant: 'secondary' as const,
-                        onClick: () => setShowBalanceDestroyAlert(false),
-                    },
-                ]}
-            />
+            {holdingsGate.sheet}
 
             {/* Remove from wallet (without on-chain destruction) */}
             <AlertSheet

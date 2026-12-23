@@ -146,7 +146,7 @@ export function PureProxyCard(props: PureProxyCardProps) {
         if (holdsTao) {
             parts.push(
                 i18n.t('accounts:pureProxy.details.destroyHasFundsDescription', {
-                    amount: raoToTaoString(BigInt(props.balanceRao!)),
+                    holdings: `${raoToTaoString(BigInt(props.balanceRao!))} TAO`,
                 }),
             );
         }

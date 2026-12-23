@@ -11,7 +11,9 @@ import {
     type VaultPlaintext,
     type VaultUnlockedState,
 } from '../../../shared/types';
+import { scheduleAlarm } from '../../../platform/alarms';
 import {
+    AUTO_LOCK_ALARM_NAME,
     DEFAULT_MIN_STAKE_RAO,
     DEFAULT_NETWORK,
     DEV_ACCOUNTS_STORAGE_KEY,
@@ -61,6 +63,7 @@ vi.mock('../../../platform/browser', () => ({
 }));
 
 vi.mock('../../../platform/alarms', () => ({
+    isAlarmArmed: vi.fn(async () => false),
     scheduleAlarm: vi.fn(async () => undefined),
     clearAlarm: vi.fn(async () => undefined),
 }));
@@ -736,6 +739,25 @@ describe('WalletController unlock session persistence', () => {
         expect(state.hasVault).toBe(true);
         expect(state.isLocked).toBe(false);
         expect(state.autoLockMinutes).toBe(15);
+    });
+
+    it('keeps the lock where it was through what the wallet writes by itself', async () => {
+        const password = 'StrongPass1!';
+        const encryptedVault = await encryptVault(makePlainVault(), password);
+        const session = await createUnlockSession(password, encryptedVault);
+        const expiresAt = Date.now() + 4 * 60_000;
+        localStore[STORAGE_KEYS.encryptedVault] = encryptedVault;
+        sessionStore[SESSION_KEYS.unlockSession] = { ...(await serializeUnlockSession(session)), expiresAt };
+
+        const controller = new WalletController();
+        await controller.init();
+        const genesisHash = controller.vault.requireUnlockedState().settings.network.genesisHash;
+        vi.mocked(scheduleAlarm).mockClear();
+        // What the periodic proxy sync ends in, due at any worker start: a page's message starts one.
+        await controller.vault.recordRegularProxySyncAttempts(genesisHash, ['5Real']);
+
+        expect(scheduleAlarm).not.toHaveBeenCalledWith(AUTO_LOCK_ALARM_NAME, expect.anything());
+        expect(sessionStore[SESSION_KEYS.unlockSession]).toMatchObject({ expiresAt });
     });
 });
 

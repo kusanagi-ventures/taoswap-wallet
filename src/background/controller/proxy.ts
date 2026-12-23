@@ -5,7 +5,7 @@ import { getFeeAuthorizationProfile } from './context';
 import { requirePermissionCoordinator, type ControllerContext } from './context';
 import { assertString } from '../../shared/guards';
 import type { NetworkConfig, PopupState } from '../../shared/types';
-import type { PureProxyMeta } from '../../shared/types';
+import type { PureProxyHoldings, PureProxyMeta } from '../../shared/types';
 import {
     getPureProxyMeta,
     isMultisig as isMultisigHelper,
@@ -32,6 +32,9 @@ import {
     estimateCreatePureProxyFee,
     assertPureCreationQuote,
     assertPureProxyEmpty,
+    holdsMoreThan,
+    readDestroyedHoldings,
+    readPureProxyHoldings,
     estimateAddPureProxyTypeFee,
     estimateRevokePureProxyTypesFee,
     estimateKillPureProxyFee,
@@ -73,6 +76,7 @@ import type {
     EstimateBatchRevokeProxyFeePayload,
     EstimateProxyFeePayload,
     CreatePureProxyPayload,
+    GetDestroyedHoldingsPayload,
     KillPureProxyPayload,
     EstimatePureProxyFeePayload,
     ImportPureProxyPayload,
@@ -870,6 +874,18 @@ export async function ensureUsablePureProxyMeta(
     return healed;
 }
 
+/** What destroying a pure proxy would lose, asked before its signature; an account that holds nothing is left out. */
+export async function getDestroyedHoldings(
+    ctx: ProxyControllerContext,
+    payload: GetDestroyedHoldingsPayload,
+): Promise<PureProxyHoldings[]> {
+    ctx.requireInitialized();
+    const { rpcEndpoint } = ctx.vault.requireUnlockedState().settings.network;
+    if ('callDataHex' in payload) return readDestroyedHoldings(rpcEndpoint, payload.callDataHex);
+    const holdings = await readPureProxyHoldings(await getChainHandle(rpcEndpoint), payload.pureProxyAddress);
+    return holdsMoreThan(holdings) ? [holdings] : [];
+}
+
 /** Destroys a pure proxy on-chain. */
 export async function killPureProxyOnChain(
     ctx: ProxyControllerContext,
@@ -905,7 +921,7 @@ export async function killPureProxyOnChain(
     const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);
     const network = state.settings.network;
     const chain = await getChainHandle(network.rpcEndpoint);
-    if (!payload.abandonFunds) await assertPureProxyEmpty(chain, pureProxyAddress);
+    await assertPureProxyEmpty(chain, pureProxyAddress, payload.givenUp);
 
     const operation = await ctx.createTxOperation({
         kind: 'transfer',

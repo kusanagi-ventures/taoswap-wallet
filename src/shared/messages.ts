@@ -11,6 +11,7 @@ import type {
     SubnetStakeAvailability,
     PendingAnnouncement,
     PendingMultisigOp,
+    PureProxyHoldings,
     PureProxyMeta,
     SubnetMeta,
     WalletNotifyTxSubmittedParams,
@@ -126,6 +127,7 @@ export type PopupAction =
     | 'estimate_proxy_fee'
     | 'create_pure_proxy_onchain'
     | 'kill_pure_proxy_onchain'
+    | 'get_destroyed_holdings'
     | 'estimate_pure_proxy_fee'
     | 'import_pure_proxy'
     | 'verify_pure_proxy_meta'
@@ -912,8 +914,8 @@ export interface StartMultisigOperationPayload {
     params: MultisigOperationParams;
     /** Proxy address (pure or regular) on whose behalf the operation is executed. */
     viaPureProxy?: string;
-    /** For a pure proxy destroyed: the signer was told what it still holds, and gives it up. */
-    abandonFunds?: boolean;
+    /** For a pure proxy destroyed: what the signer was shown it still holds, and gives up. */
+    givenUp?: PureProxyHoldings[];
     password?: string;
     passkeyPrfOutput?: string;
 }
@@ -927,6 +929,8 @@ export interface ApproveMultisigOperationPayload {
     timepoint: { height: number; index: number };
     isFinalApproval: boolean;
     innerCallHex?: string;
+    /** For a call that destroys a pure proxy: what the signer was shown it still holds, and gives up. */
+    givenUp?: PureProxyHoldings[];
     password?: string;
     passkeyPrfOutput?: string;
 }
@@ -1251,8 +1255,8 @@ export interface TransferPureProxyOwnershipPayload {
 
 export interface KillPureProxyPayload {
     pureProxyAddress: string;
-    /** The signer was told what the account still holds, and gives it up. */
-    abandonFunds?: boolean;
+    /** What the signer was shown the account still holds, and gives up. */
+    givenUp?: PureProxyHoldings[];
     password?: string;
     passkeyPrfOutput?: string;
 }
@@ -1473,9 +1477,14 @@ export interface ExecuteAnnouncementPayload {
     announcementId: string;
     signatoryAddress?: string;
     executorAddress?: string;
+    /** For a call that destroys a pure proxy: what the signer was shown it still holds, and gives up. */
+    givenUp?: PureProxyHoldings[];
     password?: string;
     passkeyPrfOutput?: string;
 }
+
+/** Input for `get_destroyed_holdings`: a pure proxy, or a call that may destroy some. */
+export type GetDestroyedHoldingsPayload = { pureProxyAddress: string } | { callDataHex: string };
 
 export interface EstimateExecuteAnnouncementFeePayload {
     accountAddress: string;
@@ -1697,6 +1706,7 @@ export type PopupActionResultMap = {
     estimate_proxy_fee: EstimateFeeResult;
     create_pure_proxy_onchain: StartSendTaoResult;
     kill_pure_proxy_onchain: StartSendTaoResult;
+    get_destroyed_holdings: PureProxyHoldings[];
     transfer_pure_proxy_ownership: StartSendTaoResult;
     estimate_pure_proxy_fee: EstimateFeeResult;
     import_pure_proxy: PopupState;

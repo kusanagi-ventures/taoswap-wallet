@@ -140,7 +140,6 @@ export class PermissionCoordinator {
                 await this.scheduleReconciliation();
             }
 
-            await this.vault.touchActivityAfterCommit();
             return result;
         } catch (error) {
             if (committed) {

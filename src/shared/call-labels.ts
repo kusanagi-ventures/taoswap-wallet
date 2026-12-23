@@ -1,5 +1,5 @@
 import { raoToTaoString } from './utils';
-import { ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from './constants';
+import { MAX_U64, ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from './constants';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from './lending';
 import type { DecodedCallInfo } from './messages';
 
@@ -170,6 +170,11 @@ export const STAKING_SWAP_METHODS: ReadonlySet<string> = new Set(['swapStake', '
 export const STAKING_MOVE_METHODS: ReadonlySet<string> = new Set(['moveStake']);
 export const STAKING_TRANSFER_METHODS: ReadonlySet<string> = new Set(['transferStake']);
 
+/** Whether a sale takes the whole position: the chain caps it at what is held, so the largest amount is all of it. */
+export function sellsWholePosition(callName: string, amountRao: string): boolean {
+    return STAKING_REMOVAL_METHODS.has(callName) && (callName === 'removeStakeFullLimit' || amountRao === MAX_U64);
+}
+
 /** Paid or received in TAO whatever the call. `limit_price` is the most a registration may cost. */
 const TAO_FIELDS: ReadonlySet<string> = new Set(['amount_staked', 'min_tao_out', 'limit_price']);
 
@@ -266,7 +271,11 @@ export function summarizeCall(call: DecodedCallInfo): CallPreview {
 
     const amount = previewedAmount(call);
     const detail =
-        amount && /^\d+$/.test(amount.value) ? `${raoToTaoString(BigInt(amount.value))} ${amount.unit}` : null;
+        amount && /^\d+$/.test(amount.value)
+            ? sellsWholePosition(call.method, amount.value)
+                ? 'All'
+                : `${raoToTaoString(BigInt(amount.value))} ${amount.unit}`
+            : null;
     return { label, detail, party };
 }
 

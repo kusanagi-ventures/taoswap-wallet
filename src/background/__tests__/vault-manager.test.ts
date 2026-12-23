@@ -28,7 +28,7 @@ import {
 } from '../../domain/crypto';
 import { lockVaultWithSession, unlockVault } from '../../domain/vault';
 import { setLocalStorageValue, setSessionStorageValue } from '../../platform/storage';
-import { clearAlarm, scheduleAlarm } from '../../platform/alarms';
+import { clearAlarm, isAlarmArmed, scheduleAlarm } from '../../platform/alarms';
 import { buildSigningKey } from '../../domain/accounts';
 
 const localStore: Record<string, unknown> = {};
@@ -111,6 +111,7 @@ vi.mock('../../platform/storage', () => ({
 }));
 
 vi.mock('../../platform/alarms', () => ({
+    isAlarmArmed: vi.fn(async () => false),
     scheduleAlarm: vi.fn(async () => undefined),
     clearAlarm: vi.fn(async () => undefined),
 }));
@@ -244,6 +245,24 @@ describe('VaultManager', () => {
         expect(minutes).toBeLessThanOrEqual(4);
     });
 
+    it('a worker that restarts leaves an armed lock alone, which a new alarm would push back to a minute', async () => {
+        localStore[STORAGE_KEYS.encryptedVault] = encryptedVaultFixture;
+        sessionStore[SESSION_KEYS.unlockSession] = {
+            key: 'a2V5',
+            salt: 'c2FsdA==',
+            iterations: 600_000,
+            expiresAt: Date.now() + 5_000,
+        };
+        vi.mocked(isAlarmArmed).mockResolvedValueOnce(true);
+        vi.mocked(scheduleAlarm).mockClear();
+
+        const manager = new VaultManager();
+        await manager.initFromStorage();
+
+        expect(manager.unlockedState).not.toBeNull();
+        expect(scheduleAlarm).not.toHaveBeenCalled();
+    });
+
     it('restoreUnlockSession clears expired persisted session', async () => {
         localStore[STORAGE_KEYS.encryptedVault] = encryptedVaultFixture;
         sessionStore[SESSION_KEYS.unlockSession] = {
@@ -329,7 +348,8 @@ describe('VaultManager', () => {
         expect(decryptVaultWithSession).toHaveBeenCalledWith(encryptedVaultFixture, sessionFixture);
         expect(lockVaultWithSession).toHaveBeenCalled();
         expect(setLocalStorageValue).toHaveBeenCalledWith(STORAGE_KEYS.encryptedVault, encryptedVaultFixture);
-        expect(scheduleAlarm).toHaveBeenCalled();
+        // The background writes the vault too: what renews the lock is a message from the owner's screens.
+        expect(scheduleAlarm).not.toHaveBeenCalled();
     });
 
     it('blocks ordinary vault maintenance while a permission mutation is unresolved', async () => {

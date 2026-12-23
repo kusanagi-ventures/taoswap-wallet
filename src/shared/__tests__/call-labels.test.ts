@@ -124,6 +124,17 @@ describe('summarizeCall', () => {
         });
     });
 
+    it('says All for a sale of the whole position, as its own card does', () => {
+        const args = [
+            { name: 'hotkey', value: '5abc' },
+            { name: 'netuid', value: '18' },
+            { name: 'amount_unstaked', value: '18446744073709551615' },
+        ];
+        expect(summarizeCall({ section: 'subtensorModule', method: 'removeStake', args }).detail).toBe('All');
+        const moved = args.map((arg) => (arg.name === 'amount_unstaked' ? { ...arg, name: 'alpha_amount' } : arg));
+        expect(summarizeCall({ section: 'subtensorModule', method: 'moveStake', args: moved }).detail).toMatch(/^18/);
+    });
+
     it('returns label with amount for stake', () => {
         const call: DecodedCallInfo = {
             section: 'subtensorModule',

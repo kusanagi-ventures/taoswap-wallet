@@ -4,7 +4,7 @@ import { getFeeAuthorizationProfile, withFeeAuthorization } from './context';
  * Background controller: delayed proxy announcement lifecycle (refresh, execute, cancel).
  */
 import { requirePermissionCoordinator, type ControllerContext } from './context';
-import type { NetworkConfig, PendingAnnouncement } from '../../shared/types';
+import type { NetworkConfig, PendingAnnouncement, PureProxyHoldings } from '../../shared/types';
 import { KIND, POST_EXECUTE_ACTION, resolveSignerKind } from '../../shared/types';
 import type {
     RefreshAnnouncementsPayload,
@@ -23,6 +23,7 @@ import { ANNOUNCEMENT_GRACE_PERIOD_MS, RPC_TIMEOUT_MS, UNKNOWN_CALL_DESCRIPTION 
 import { getFinalizedBlockHeader, type FinalizedBlockHeader } from '../rpc';
 import { trackCallStart, trackCallEnd } from '../chain/transport';
 import { withTimeout } from '../utils';
+import { assertNothingLost } from '../proxy-chain';
 import { prepareEncryptedFeeQuote, signAndSendExtrinsic, signAndSubmitEncrypted } from '../signing/engine-papi';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { enrichChainError } from '../chain-utils';
@@ -549,6 +550,7 @@ export async function executeAnnouncement(
     ).transferQuote;
     if (payload.transferQuote && !transferQuote) throw new Error('accounts:messageAuthority.changed');
     if (transferQuote) assertTransferQuote(transferQuote, payload.transferQuote);
+    await assertNothingLost(state.settings.network.rpcEndpoint, ann.callDataHex, payload.givenUp);
 
     const adapter = ctx.createAdapterFromUnlockedState(state, signerAddress);
     const signerKind = adapter.signerKind;
@@ -568,6 +570,7 @@ export async function executeAnnouncement(
         accountAddress,
         announcementId,
         ann,
+        givenUp: payload.givenUp,
         adapter,
         network: state.settings.network,
     });
@@ -610,6 +613,7 @@ async function runExecuteAnnouncement(
         accountAddress: string;
         announcementId: string;
         ann: PendingAnnouncement;
+        givenUp?: PureProxyHoldings[];
         transferQuote?: import('../../shared/messages').PreparedTransferQuote;
         adapter: import('../signing').SignerAdapter;
         network: import('../../shared/types').NetworkConfig;
@@ -637,6 +641,7 @@ async function runExecuteAnnouncement(
                 params.network,
             );
             await assertAnnouncedCallReady(chain, params.ann, params.network);
+            await assertNothingLost(params.rpcEndpoint, params.ann.callDataHex, params.givenUp);
             if (params.transferQuote) {
                 const quote = (
                     await estimateExecuteAnnouncementFee(ctx, {
