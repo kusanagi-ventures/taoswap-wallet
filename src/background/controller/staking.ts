@@ -32,6 +32,8 @@ import type {
     StartStakePayload,
     StartUnstakePayload,
     StartSwapStakePayload,
+    ReviewedOrder,
+    StartTransferStakePayload,
     TransferStakePayload,
     StartStakeResult,
     StartLockStakePayload,
@@ -355,6 +357,8 @@ async function assertCanUnstake(
         batchEntries?: BatchEntry[];
         /** The validators whose whole stake leaves, as it stands when the call runs. */
         emptiedHotkeys?: string[];
+        /** The stake only changes validator, which a lock does not forbid. */
+        staysOnSubnet?: boolean;
     },
 ): Promise<void> {
     const rpcEndpoint = ctx.vault.requireUnlockedState().settings.network.rpcEndpoint;
@@ -376,7 +380,7 @@ async function assertCanUnstake(
           ? params.batchEntries.reduce((sum, entry) => sum + BigInt(entry.amountRao), 0n)
           : BigInt(params.amountRao ?? '0');
 
-    if (requested > available) {
+    if (requested > available && !params.staysOnSubnet) {
         const reasons = [`Only ${raoToTaoString(available)} ${unit} is available for unstaking.`];
         if (locked > 0n) reasons.push(`${raoToTaoString(locked)} ${unit} is locked.`);
         const held = total - locked - available;
@@ -630,7 +634,7 @@ export async function estimateStakeFee(
 
 export async function estimateSwapStakeFee(
     ctx: ControllerContext,
-    payload: StartSwapStakePayload,
+    payload: Omit<StartSwapStakePayload, keyof ReviewedOrder>,
 ): Promise<EstimateStakeFeeResult> {
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
@@ -789,8 +793,7 @@ async function prepareStakingExecution(
     fromAddress: string,
     stakingAccountAddress: string,
     proxyFor: { realAddress: string; proxyType: string; delay: number } | undefined,
-    password: string | undefined,
-    passkeyPrfOutput: string | undefined,
+    { genesisHash, password, passkeyPrfOutput }: ReviewedOrder & { password?: string; passkeyPrfOutput?: string },
     buildCallData: (chain: ChainHandle, collectAnnouncement: (metadata: AnnounceMetadata) => void) => Uint8Array,
     progressMessages?: TxProgressMessages,
 ): Promise<StakingExecution> {
@@ -804,6 +807,7 @@ async function prepareStakingExecution(
         await ctx.verifyAuthForTransaction(password, passkeyPrfOutput);
         state = ctx.vault.requireUnlockedState();
     }
+    if (state.settings.network.genesisHash !== genesisHash) throw new Error('accounts:messageAuthority.changed');
 
     const adapter = ctx.createAdapterFromUnlockedState(state, fromAddress);
     const signerKind = adapter.signerKind;
@@ -1144,13 +1148,24 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
         } else if (message.includes('StakeUnavailable')) {
             message = 'Stake is locked and cannot be unstaked. Check lock details on the position.';
         }
+        const { dispatchOutcome, txHash, blockHash, blockNumber } = error as Partial<UnverifiedInclusion>;
         await ctx.updateTxOperation(operationId, {
             phase: 'error',
             deadlineAt: undefined,
-            finalizationStatus: 'failed',
+            ...(dispatchOutcome === 'unknown'
+                ? { finalizationStatus: 'in_block' as const, txHash, blockHash, blockNumber }
+                : { finalizationStatus: 'failed' as const }),
             error: message,
         });
     }
+}
+
+/** What the signing engine attaches to the error of an included transaction whose outcome it could not read. */
+interface UnverifiedInclusion {
+    dispatchOutcome: string;
+    txHash: string;
+    blockHash: string;
+    blockNumber: string;
 }
 
 export async function startStake(ctx: ControllerContext, payload: StartStakePayload): Promise<StartStakeResult> {
@@ -1169,8 +1184,7 @@ export async function startStake(ctx: ControllerContext, payload: StartStakePayl
         normalized.executionSignerAddress,
         normalized.stakingAccountAddress,
         normalized.proxyFor,
-        payload.password,
-        payload.passkeyPrfOutput,
+        payload,
         (chain, collectAnnouncement) => {
             return buildMaybeProxyCallData(
                 chain,
@@ -1219,8 +1233,7 @@ export async function startUnstake(ctx: ControllerContext, payload: StartUnstake
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
-            payload.password,
-            payload.passkeyPrfOutput,
+            payload,
             (chain, collectAnnouncement) => {
                 return buildMaybeProxyBatchCallData(
                     chain,
@@ -1242,8 +1255,7 @@ export async function startUnstake(ctx: ControllerContext, payload: StartUnstake
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
-            payload.password,
-            payload.passkeyPrfOutput,
+            payload,
             (chain, collectAnnouncement) => {
                 return buildMaybeProxyCallData(
                     chain,
@@ -1290,6 +1302,7 @@ export async function startSwapStake(
         hotkey: payload.hotkey,
         amountRao: payload.amountRao,
         batchEntries: payload.batchEntries,
+        staysOnSubnet: payload.originNetuid === payload.destinationNetuid,
     });
 
     let exec: StakingExecution;
@@ -1304,8 +1317,7 @@ export async function startSwapStake(
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
-            payload.password,
-            payload.passkeyPrfOutput,
+            payload,
             (chain, collectAnnouncement) => {
                 const calls = useMoveStake
                     ? buildBatchMoveStakeCalls(
@@ -1351,8 +1363,7 @@ export async function startSwapStake(
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
-            payload.password,
-            payload.passkeyPrfOutput,
+            payload,
             (chain, collectAnnouncement) => {
                 return buildMaybeProxyCallData(
                     chain,
@@ -1398,7 +1409,7 @@ export async function startSwapStake(
 
 export async function startTransferStake(
     ctx: ControllerContext,
-    payload: TransferStakePayload,
+    payload: StartTransferStakePayload,
 ): Promise<StartStakeResult> {
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
@@ -1427,8 +1438,7 @@ export async function startTransferStake(
         normalized.executionSignerAddress,
         normalized.stakingAccountAddress,
         normalized.proxyFor,
-        payload.password,
-        payload.passkeyPrfOutput,
+        payload,
         (chain, collectAnnouncement) =>
             buildMaybeProxyCallData(
                 chain,
@@ -1721,8 +1731,7 @@ export async function startLockStake(
         fromAddress,
         fromAddress,
         undefined,
-        payload.password,
-        payload.passkeyPrfOutput,
+        payload,
         buildCallData,
         buildTxMessages('lock'),
     );
@@ -1743,8 +1752,7 @@ export async function startMoveLock(ctx: ControllerContext, payload: StartMoveLo
         fromAddress,
         fromAddress,
         undefined,
-        payload.password,
-        payload.passkeyPrfOutput,
+        payload,
         buildCallData,
         buildTxMessages('lock'),
     );
@@ -1766,8 +1774,7 @@ export async function startSetPerpetualLock(
         fromAddress,
         fromAddress,
         undefined,
-        payload.password,
-        payload.passkeyPrfOutput,
+        payload,
         buildCallData,
         buildTxMessages('lock'),
     );

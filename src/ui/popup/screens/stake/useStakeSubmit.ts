@@ -4,7 +4,7 @@ import { resetReviewPromptProgress } from '../../../lib/review-prompt';
 import { updateState } from '../../../lib/store';
 import { i18n } from '../../../../i18n';
 import { debug, errDetail, catchDebug } from '../../../../shared/logger';
-import type { EstimateStakeFeeResult } from '../../../../shared/messages';
+import type { BatchEntry, EstimateStakeFeeResult } from '../../../../shared/messages';
 import { RAO_PER_TAO } from '../../../../shared/constants';
 import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../../../shared/tx-messages';
 import { accountAddressesEqual } from '../../../../shared/identity';
@@ -21,7 +21,7 @@ import {
     STAKING_LIMIT_PRICE_NONE,
     type StakingWizardRouteInput,
 } from './stakeLimitPrice';
-import { buildConfirmQuote, type StakeWizardState, type StakeWizardAction } from './stakeReducer';
+import { buildConfirmQuote, orderKey, type StakeWizardState, type StakeWizardAction } from './stakeReducer';
 import { toWizardRouteInput } from './stakeSides';
 import type { StakeData } from './useStakeData';
 import type { StakingQuote } from './useStakingQuote';
@@ -62,6 +62,7 @@ export interface UseStakeSubmitParams {
     quote: StakingQuote;
     derived: DerivedStakeValues;
     minStakeRao: string | null;
+    genesisHash: string;
     setDeviceError: (errorOrMsg: unknown, isLedgerSigner?: boolean) => LedgerErrorCode | null;
     clearDeviceError: () => void;
     showQrFlow: boolean;
@@ -104,6 +105,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
         quote,
         derived,
         minStakeRao,
+        genesisHash,
         setDeviceError,
         clearDeviceError,
         showQrFlow,
@@ -197,6 +199,17 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
 
         const routeInput = wizardRouteInput(state, derived.allPositionsMode);
         const allPositionsMode = routeInput.allPositions;
+        const typedByOutput = state.lastEditedField === 'output' && !allPositionsMode && !state.unstakeAll;
+        const enterConfirm = (fees: EstimateStakeFeeResult, limitPriceRao: string, batchEntries?: BatchEntry[]) =>
+            dispatch({
+                type: 'ENTER_CONFIRM',
+                order: orderKey(state),
+                amountStr: typedByOutput ? raoToTaoString(effectiveAmountRao) : undefined,
+                feeStr: fees.estimatedFeeRao,
+                wrapperFeeStr: fees.estimatedWrapperFeeRao ?? '',
+                confirmQuote: buildConfirmQuote(quote, limitPriceRao, genesisHash, batchEntries),
+                callJson: fees.callJson,
+            });
 
         if (routeInput.operation === 'stake') {
             if (routeInput.selectedNetuid === null) {
@@ -226,10 +239,6 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             }
             const allowPartial = effectiveAllowPartial(route, state.allowPartial);
 
-            if (state.lastEditedField === 'output') {
-                dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(effectiveAmountRao) });
-            }
-
             dispatch({ type: 'SET_LOADING', loading: true });
             try {
                 const res = await sendMessage('estimate_stake_fee', {
@@ -243,14 +252,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                     allowPartial,
                     ...buildEffectiveMevRelayPayload(),
                 });
-                const r = res as EstimateStakeFeeResult;
-                dispatch({
-                    type: 'ENTER_CONFIRM',
-                    feeStr: r.estimatedFeeRao,
-                    wrapperFeeStr: r.estimatedWrapperFeeRao ?? '',
-                    confirmQuote: buildConfirmQuote(quote, resolvedLimitPriceRao),
-                    callJson: r.callJson,
-                });
+                enterConfirm(res as EstimateStakeFeeResult, resolvedLimitPriceRao);
             } catch (err) {
                 debug('[useStakeSubmit]', 'fee estimation failed', errDetail(err));
                 dispatch({
@@ -269,12 +271,12 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                 dispatch({ type: 'SET_FORM_ERROR', error: COPY.errorInvalidAmount });
                 return;
             }
-            if (allPositionsMode) {
-                const entries = buildBatchEntries(data.positions, routeInput.selectedNetuid!, minStakeRao);
-                if (entries.length === 0) {
-                    dispatch({ type: 'SET_FORM_ERROR', error: COPY.allPositionsDust });
-                    return;
-                }
+            const batchEntries = allPositionsMode
+                ? buildBatchEntries(data.positions, routeInput.selectedNetuid!, minStakeRao)
+                : undefined;
+            if (batchEntries?.length === 0) {
+                dispatch({ type: 'SET_FORM_ERROR', error: COPY.allPositionsDust });
+                return;
             }
 
             const route = buildStakingRouteFromWizard(routeInput);
@@ -291,10 +293,6 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             }
             const allowPartial = effectiveAllowPartial(route, state.allowPartial);
 
-            if (state.lastEditedField === 'output' && !allPositionsMode && !state.unstakeAll) {
-                dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(effectiveAmountRao) });
-            }
-
             dispatch({ type: 'SET_LOADING', loading: true });
             try {
                 const res = allPositionsMode
@@ -304,7 +302,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                           netuid: routeInput.selectedNetuid,
                           amountRao: '0',
                           operation: 'unstake',
-                          batchEntries: buildBatchEntries(data.positions, routeInput.selectedNetuid!, minStakeRao),
+                          batchEntries,
                           limitPrice: resolvedLimitPriceRao,
                           allowPartial,
                           ...buildEffectiveMevRelayPayload(),
@@ -321,14 +319,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                           allowPartial,
                           ...buildEffectiveMevRelayPayload(),
                       });
-                const r = res as EstimateStakeFeeResult;
-                dispatch({
-                    type: 'ENTER_CONFIRM',
-                    feeStr: r.estimatedFeeRao,
-                    wrapperFeeStr: r.estimatedWrapperFeeRao ?? '',
-                    confirmQuote: buildConfirmQuote(quote, resolvedLimitPriceRao),
-                    callJson: r.callJson,
-                });
+                enterConfirm(res as EstimateStakeFeeResult, resolvedLimitPriceRao, batchEntries);
             } catch (err) {
                 debug('[useStakeSubmit]', 'fee estimation failed', errDetail(err));
                 dispatch({
@@ -368,9 +359,6 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                 return;
             }
 
-            if (state.lastEditedField === 'output') {
-                dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(effectiveAmountRao) });
-            }
             dispatch({ type: 'SET_LOADING', loading: true });
             try {
                 const res = await sendMessage('estimate_transfer_stake_fee', {
@@ -383,14 +371,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                     amountRao: effectiveAmountRao.toString(),
                     ...buildEffectiveMevRelayPayload(),
                 });
-                const result = res as EstimateStakeFeeResult;
-                dispatch({
-                    type: 'ENTER_CONFIRM',
-                    feeStr: result.estimatedFeeRao,
-                    wrapperFeeStr: result.estimatedWrapperFeeRao ?? '',
-                    confirmQuote: buildConfirmQuote(quote, STAKING_LIMIT_PRICE_NONE),
-                    callJson: result.callJson,
-                });
+                enterConfirm(res as EstimateStakeFeeResult, STAKING_LIMIT_PRICE_NONE);
             } catch (err) {
                 debug('[useStakeSubmit]', 'transfer fee estimation failed', errDetail(err));
                 dispatch({
@@ -422,17 +403,12 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                 dispatch({ type: 'SET_FORM_ERROR', error: COPY.errorInvalidAmount });
                 return;
             }
-            if (allPositionsMode) {
-                const entries = buildBatchEntries(
-                    data.positions,
-                    routeInput.selectedNetuid!,
-                    minStakeRao,
-                    derived.swapExcludeHotkey,
-                );
-                if (entries.length === 0) {
-                    dispatch({ type: 'SET_FORM_ERROR', error: COPY.allPositionsDust });
-                    return;
-                }
+            const batchEntries = allPositionsMode
+                ? buildBatchEntries(data.positions, routeInput.selectedNetuid!, minStakeRao, derived.swapExcludeHotkey)
+                : undefined;
+            if (batchEntries?.length === 0) {
+                dispatch({ type: 'SET_FORM_ERROR', error: COPY.allPositionsDust });
+                return;
             }
             if (!allPositionsMode && state.hotkey) {
                 const pos = data.positions.find(
@@ -470,10 +446,6 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             const allowPartial = effectiveAllowPartial(route, state.allowPartial);
             const destinationHotkey = swapDestinationHotkey(state, derived.allPositionsMode);
 
-            if (state.lastEditedField === 'output' && !allPositionsMode) {
-                dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(effectiveAmountRao) });
-            }
-
             dispatch({ type: 'SET_LOADING', loading: true });
             try {
                 const res = allPositionsMode
@@ -483,12 +455,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                           originNetuid: routeInput.selectedNetuid,
                           destinationNetuid: routeInput.destNetuid,
                           amountRao: '0',
-                          batchEntries: buildBatchEntries(
-                              data.positions,
-                              routeInput.selectedNetuid!,
-                              minStakeRao,
-                              derived.swapExcludeHotkey,
-                          ),
+                          batchEntries,
                           destinationHotkey,
                           limitPrice: resolvedLimitPriceRao,
                           allowPartial,
@@ -506,14 +473,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                           allowPartial,
                           ...buildEffectiveMevRelayPayload(),
                       });
-                const r = res as EstimateStakeFeeResult;
-                dispatch({
-                    type: 'ENTER_CONFIRM',
-                    feeStr: r.estimatedFeeRao,
-                    wrapperFeeStr: r.estimatedWrapperFeeRao ?? '',
-                    confirmQuote: buildConfirmQuote(quote, resolvedLimitPriceRao),
-                    callJson: r.callJson,
-                });
+                enterConfirm(res as EstimateStakeFeeResult, resolvedLimitPriceRao, batchEntries);
             } catch (err) {
                 debug('[useStakeSubmit]', 'fee estimation failed', errDetail(err));
                 dispatch({
@@ -564,6 +524,13 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             const confirmQuote = state.confirmQuote;
             const routeInput = wizardRouteInput(state, derived.allPositionsMode);
             const allPositionsMode = routeInput.allPositions;
+            const { batchEntries } = confirmQuote;
+            const reviewed = { genesisHash: confirmQuote.genesisHash };
+            if (allPositionsMode && !batchEntries) {
+                dispatch({ type: 'SET_FORM_ERROR', error: COPY.confirmSnapshotMissing });
+                dispatch({ type: 'SET_LOADING', loading: false });
+                return;
+            }
 
             if (routeInput.operation === 'stake') {
                 const route = buildStakingRouteFromWizard(routeInput);
@@ -586,18 +553,10 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                     limitPrice,
                     allowPartial,
                     ...mevRelayPayload,
+                    ...reviewed,
                     ...baseAuth,
                 })) as { operationId: string };
             } else if (routeInput.operation === 'unstake') {
-                if (allPositionsMode) {
-                    const entries = buildBatchEntries(data.positions, routeInput.selectedNetuid!, minStakeRao);
-                    if (entries.length === 0) {
-                        debug('[useStakeSubmit]', 'all positions are dust, aborting submit', undefined);
-                        dispatch({ type: 'SET_FORM_ERROR', error: COPY.allPositionsDust });
-                        dispatch({ type: 'SET_LOADING', loading: false });
-                        return;
-                    }
-                }
                 const route = buildStakingRouteFromWizard(routeInput);
                 const limitPrice = !stakingRouteSupportsLimitPrice(route)
                     ? STAKING_LIMIT_PRICE_NONE
@@ -617,10 +576,11 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                               ...stakingRouteSelectionFields(),
                               netuid: routeInput.selectedNetuid!,
                               amountRao: '0',
-                              batchEntries: buildBatchEntries(data.positions, routeInput.selectedNetuid!, minStakeRao),
+                              batchEntries,
                               limitPrice,
                               allowPartial,
                               ...mevRelayPayload,
+                              ...reviewed,
                               ...baseAuth,
                           })
                         : await sendMessage('start_unstake', {
@@ -633,6 +593,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                               limitPrice,
                               allowPartial,
                               ...mevRelayPayload,
+                              ...reviewed,
                               ...baseAuth,
                           })
                 ) as { operationId: string };
@@ -646,23 +607,10 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                     destinationNetuid: routeInput.destNetuid!,
                     amountRao: taoStringToRao(state.amountStr).toString(),
                     ...buildEffectiveMevRelayPayload(),
+                    ...reviewed,
                     ...baseAuth,
                 })) as { operationId: string };
             } else {
-                if (allPositionsMode) {
-                    const entries = buildBatchEntries(
-                        data.positions,
-                        routeInput.selectedNetuid!,
-                        minStakeRao,
-                        derived.swapExcludeHotkey,
-                    );
-                    if (entries.length === 0) {
-                        debug('[useStakeSubmit]', 'all positions are dust, aborting swap submit', undefined);
-                        dispatch({ type: 'SET_FORM_ERROR', error: COPY.allPositionsDust });
-                        dispatch({ type: 'SET_LOADING', loading: false });
-                        return;
-                    }
-                }
                 if (!allPositionsMode && state.hotkey) {
                     const pos = data.positions.find(
                         (p) => p.netuid === routeInput.selectedNetuid && p.hotkey === state.hotkey.trim(),
@@ -695,16 +643,12 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                               originNetuid: routeInput.selectedNetuid!,
                               destinationNetuid: routeInput.destNetuid!,
                               amountRao: '0',
-                              batchEntries: buildBatchEntries(
-                                  data.positions,
-                                  routeInput.selectedNetuid!,
-                                  minStakeRao,
-                                  derived.swapExcludeHotkey,
-                              ),
+                              batchEntries,
                               destinationHotkey,
                               limitPrice,
                               allowPartial,
                               ...mevRelayPayload,
+                              ...reviewed,
                               ...baseAuth,
                           })
                         : await sendMessage('start_swap_stake', {
@@ -718,6 +662,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                               limitPrice,
                               allowPartial,
                               ...mevRelayPayload,
+                              ...reviewed,
                               ...baseAuth,
                           })
                 ) as { operationId: string };

@@ -73,10 +73,10 @@ export function StakeConfirmStep() {
     const [showStakingDetailsSheet, setShowStakingDetailsSheet] = useState(false);
     const [showRequestDetailsSheet, setShowRequestDetailsSheet] = useState(false);
 
-    const transferVerificationUnknown =
-        derived.operation === 'transfer' &&
+    const outcomeUnknown =
         txOperation?.phase === 'error' &&
-        txOperation.error === 'staking:error.transferVerificationUnknown';
+        (txOperation.error === 'staking:error.transferVerificationUnknown' ||
+            txOperation.error === 'accounts:messageAuthority.verificationUnknown');
 
     const sourceColdkey = (derived.stakingAccountAddress ?? state.senderAccount?.address ?? '').trim();
     const destinationColdkey = state.destinationColdkey.trim();
@@ -554,10 +554,8 @@ export function StakeConfirmStep() {
                 txOperation={txOperation}
                 error={deviceError}
                 errorCode={errorCode}
-                fallbackTitle={
-                    transferVerificationUnknown ? i18n.t('staking:transferUnverifiedTitle') : COPY.failedTitle
-                }
-                dismissOnly={transferVerificationUnknown}
+                fallbackTitle={outcomeUnknown ? i18n.t('staking:transferUnverifiedTitle') : COPY.failedTitle}
+                dismissOnly={outcomeUnknown}
                 isDevice={derived.effectiveIsDevice}
                 isLedger={derived.effectiveIsLedger}
                 onRetry={() => clearDeviceError()}

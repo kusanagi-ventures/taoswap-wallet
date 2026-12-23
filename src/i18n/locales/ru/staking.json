@@ -198,5 +198,5 @@
     "error.transferAccountRejectsLockedAlpha": "Аккаунт получателя не принимает заблокированные alpha.",
     "error.transferLockHotkeyMismatch": "У аккаунта получателя есть блокировка, привязанная к другому валидатору.",
     "error.transferVerificationUnknown": "Не удалось проверить результат перевода стейка. Проверьте транзакцию перед повторной отправкой.",
-    "transferUnverifiedTitle": "Результат перевода не подтверждён"
+    "transferUnverifiedTitle": "Результат транзакции не подтверждён"
 }

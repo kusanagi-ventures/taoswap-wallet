@@ -207,8 +207,8 @@ describe('Transfer Stake error translations', () => {
         it('translates the neutral unverified title in ' + language, async () => {
             const title = resource.transferUnverifiedTitle;
             expect(title).toBeTruthy();
-            if (language === 'en') expect(title).toBe('Transfer result unverified');
-            else expect(title).not.toBe('Transfer result unverified');
+            if (language === 'en') expect(title).toBe('Transaction result unverified');
+            else expect(title).not.toBe('Transaction result unverified');
             i18n.addResourceBundle(language, 'staking', resource, true, true);
             await i18n.changeLanguage(language);
             expect(i18n.t('staking:transferUnverifiedTitle')).toBe(title);

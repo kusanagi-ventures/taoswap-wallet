@@ -489,6 +489,11 @@ export interface StartSendTaoResult {
     operationId: string;
 }
 
+/** An order is only signed on the network it was reviewed on. */
+export interface ReviewedOrder {
+    genesisHash: string;
+}
+
 /** Input for `estimate_stake_fee` (popup action / controller). */
 export interface BatchEntry {
     hotkey: string;
@@ -524,7 +529,7 @@ export type GetStakingExecutionModelPayload = StakingExecutionModelInput;
 export type GetStakingExecutionModelResult = StakingExecutionModel;
 
 /** Input for `start_stake` (popup action / controller). */
-export interface StartStakePayload {
+export interface StartStakePayload extends ReviewedOrder {
     fromAddress: string;
     stakingAccountAddress?: string;
     executionSignerAddress?: string;
@@ -544,7 +549,7 @@ export interface StartStakePayload {
 }
 
 /** Input for `start_unstake` (popup action / controller). */
-export interface StartUnstakePayload {
+export interface StartUnstakePayload extends ReviewedOrder {
     fromAddress: string;
     stakingAccountAddress?: string;
     executionSignerAddress?: string;
@@ -566,7 +571,7 @@ export interface StartUnstakePayload {
 }
 
 /** Input for `start_swap_stake` / `estimate_swap_stake_fee` (popup action / controller). */
-export interface StartSwapStakePayload {
+export interface StartSwapStakePayload extends ReviewedOrder {
     fromAddress: string;
     stakingAccountAddress?: string;
     executionSignerAddress?: string;
@@ -607,6 +612,8 @@ export interface TransferStakePayload {
     password?: string;
     passkeyPrfOutput?: string;
 }
+
+export interface StartTransferStakePayload extends TransferStakePayload, ReviewedOrder {}
 
 /** Result of `get_alpha_prices` (popup action / controller). */
 export interface GetAlphaPricesResult {
@@ -681,7 +688,7 @@ export interface StartStakeResult {
     operationId: string;
 }
 
-export interface StartLockStakePayload {
+export interface StartLockStakePayload extends ReviewedOrder {
     fromAddress: string;
     hotkey: string;
     netuid: number;
@@ -694,7 +701,7 @@ export interface StartLockStakePayload {
     passkeyPrfOutput?: string;
 }
 
-export interface StartMoveLockPayload {
+export interface StartMoveLockPayload extends ReviewedOrder {
     fromAddress: string;
     destinationHotkey: string;
     netuid: number;
@@ -702,7 +709,7 @@ export interface StartMoveLockPayload {
     passkeyPrfOutput?: string;
 }
 
-export interface StartSetPerpetualLockPayload {
+export interface StartSetPerpetualLockPayload extends ReviewedOrder {
     fromAddress: string;
     netuid: number;
     enabled: boolean;

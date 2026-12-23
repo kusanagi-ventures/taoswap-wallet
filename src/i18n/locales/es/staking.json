@@ -198,5 +198,5 @@
     "error.transferAccountRejectsLockedAlpha": "La cuenta de destino no acepta alpha bloqueado.",
     "error.transferLockHotkeyMismatch": "La cuenta de destino tiene un bloqueo asignado a otro validador.",
     "error.transferVerificationUnknown": "No se pudo verificar el resultado de la transferencia de stake. Revisa la transacción antes de volver a enviarla.",
-    "transferUnverifiedTitle": "Resultado de la transferencia sin verificar"
+    "transferUnverifiedTitle": "Resultado de la transacción sin verificar"
 }

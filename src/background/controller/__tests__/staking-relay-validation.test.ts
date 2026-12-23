@@ -7,6 +7,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { startStake } from '../staking';
 
+const GENESIS = `0x${'16'.repeat(32)}`;
+
 const VALID_HOTKEY = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
 import { fetchBalances } from '../../balance';
 
@@ -94,6 +96,7 @@ vi.mock('../../../shared/ledger-errors', () => ({
 }));
 
 const BASE_PAYLOAD = {
+    genesisHash: GENESIS,
     fromAddress: '5Test',
     hotkey: VALID_HOTKEY,
     netuid: 1,
@@ -112,7 +115,7 @@ function makeMockCtx() {
         vault: {
             requireUnlockedState: vi.fn().mockReturnValue({
                 settings: {
-                    network: { rpcEndpoint: 'wss://test.com', name: 'test', ss58Format: 42 },
+                    network: { rpcEndpoint: 'wss://test.com', genesisHash: GENESIS, name: 'test', ss58Format: 42 },
                 },
                 accounts: [
                     { address: '5Test', label: 'Test', signer: { kind: 'software' } },

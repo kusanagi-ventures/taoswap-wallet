@@ -115,6 +115,7 @@ vi.mock('../../../shared/ledger-errors', () => ({
 }));
 
 const BASE_PAYLOAD = {
+    genesisHash: '0xgenesis',
     fromAddress: '5Test',
     hotkey: VALID_HOTKEY,
     netuid: 1,

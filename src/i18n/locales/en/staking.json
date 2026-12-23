@@ -198,5 +198,5 @@
     "error.transferAccountRejectsLockedAlpha": "The destination account does not accept locked alpha.",
     "error.transferLockHotkeyMismatch": "The destination account has a lock assigned to a different validator.",
     "error.transferVerificationUnknown": "The stake transfer result could not be verified. Check the transaction before sending again.",
-    "transferUnverifiedTitle": "Transfer result unverified"
+    "transferUnverifiedTitle": "Transaction result unverified"
 }

@@ -19,6 +19,7 @@ import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES, SUBTENSOR_MODULE_PALLET } f
 import type { PopupState, TxOperationStatus } from '../../../../shared/types';
 import { buildStakingExecutionModel } from '../../../../domain/staking-proxy-routes';
 import { ADDR_DELEGATE, delegateAccount } from '../stake/__tests__/staking-action-proxy-fixtures';
+import { orderKey } from '../stake/stakeReducer';
 
 const ADDR_SOFTWARE = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
 const ADDR_MULTISIG = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
@@ -1424,6 +1425,7 @@ describe('Transfer Stake review route reconciliation', () => {
         priceImpact: null,
         destPriceImpact: null,
         limitPriceRao: '0',
+        genesisHash: '0x16',
     };
 
     async function mountReview(
@@ -1514,8 +1516,11 @@ describe('Transfer Stake review route reconciliation', () => {
             ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: '1' });
             ctx.dispatch({ type: 'SET_DESTINATION_COLDKEY', address: ADDR_WATCH_ONLY });
             ctx.dispatch({ type: 'SET_PASSWORD', password: 'pw' });
+        });
+        act(() => {
             ctx.dispatch({
                 type: 'ENTER_CONFIRM',
+                order: orderKey(ctx.state),
                 feeStr: '123',
                 wrapperFeeStr: '456',
                 confirmQuote: snapshot,
@@ -1891,18 +1896,21 @@ describe('Transfer Stake review route reconciliation', () => {
         },
     );
 
-    it.each(['stake', 'unstake', 'swap'] as const)('leaves %s reconciliation unchanged', async (intent) => {
-        const { current, updateRelationships } = await mountReview('act_on_behalf', { intent });
-        expect(current().derived.operation).toBe(intent);
-        updateRelationships([]);
-        await vi.waitFor(() => {
-            expect(current().executionModelStatus).toBe('ready');
-            expect(current().state.executionKind).toBe('direct');
-        });
-        expect(current().state.stage).toBe('confirm');
-        expect(current().state.confirmQuote).toBe(snapshot);
-        expect(current().state.feeStr).toBe('123');
-    });
+    it.each(['stake', 'unstake', 'swap'] as const)(
+        'leaves the review of a %s once its route is gone: another account would spend',
+        async (intent) => {
+            const { current, updateRelationships } = await mountReview('act_on_behalf', { intent });
+            expect(current().derived.operation).toBe(intent);
+            updateRelationships([]);
+            await vi.waitFor(() => {
+                expect(current().executionModelStatus).toBe('ready');
+                expect(current().state.executionKind).toBe('direct');
+            });
+            expect(current().state.stage).toBe('form');
+            expect(current().state.confirmQuote).toBeNull();
+            expect(current().state.feeStr).toBe('');
+        },
+    );
 
     it('re-estimates before the repaired direct route can submit', async () => {
         const { current, change, updateRelationships } = await mountReview();
@@ -1991,7 +1999,13 @@ describe('Transfer Stake review route reconciliation', () => {
                 expect(current().executionModelStatus).toBe('ready');
                 expect(current().derived.stakingAccountAddress).toBe(ADDR_SOFTWARE);
             });
-            change({ type: 'ENTER_CONFIRM', feeStr: '123', wrapperFeeStr: '456', confirmQuote: snapshot });
+            change({
+                type: 'ENTER_CONFIRM',
+                order: orderKey(current().state),
+                feeStr: '123',
+                wrapperFeeStr: '456',
+                confirmQuote: snapshot,
+            });
         }
         expect(sendMessageMock.mock.calls.filter(([action]) => action.startsWith('start_'))).toEqual([]);
     });

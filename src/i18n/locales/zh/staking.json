@@ -198,5 +198,5 @@
     "error.transferAccountRejectsLockedAlpha": "目标账户不接受已锁定的 alpha。",
     "error.transferLockHotkeyMismatch": "目标账户的锁定质押关联了另一位验证者。",
     "error.transferVerificationUnknown": "无法验证质押转账结果。再次发送前请检查交易。",
-    "transferUnverifiedTitle": "转账结果未验证"
+    "transferUnverifiedTitle": "交易结果未验证"
 }

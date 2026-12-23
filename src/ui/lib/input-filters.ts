@@ -21,9 +21,17 @@ export function safeTaoStringToRao(input: string): bigint {
     }
 }
 
+/** Thousands set apart, in a figure pasted whole: 1,234.5 or 1.234,5 or 1,234,567. */
+const GROUPED = /^\d{1,3}(?:(?:,\d{3})+\.\d+|(?:\.\d{3})+,\d+|(?:,\d{3}){2,})$/;
+
 /** A figure as digits and one point: a comma is a point, and an exponent is spelled out, for without its letter 1e-7 is 17. */
 function plainDecimal(raw: string): string {
-    const text = raw.trim().replace(/,/g, '.');
+    let text = raw.trim();
+    if (GROUPED.test(text)) {
+        const whole = text.includes('.') ? text.slice(0, text.search(/[,.]\d*$/)) : text;
+        text = whole.replace(/[,.]/g, '') + text.slice(whole.length);
+    }
+    text = text.replace(/,/g, '.');
     const [, whole = '', fraction = '', exponent] = /^(\d*)\.?(\d*)e([+-]?\d{1,2})$/i.exec(text) ?? [];
     if (exponent !== undefined && whole + fraction) {
         const zeros = '0'.repeat(99);

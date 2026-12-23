@@ -141,6 +141,7 @@ function createWizard(positionCount: number): StakeWizardContextValue {
             priceImpact: null,
             destPriceImpact: null,
             limitPriceRao: '0',
+            genesisHash: '0x16',
         },
     });
 
@@ -556,7 +557,7 @@ describe('Transfer reverse quote review snapshot', () => {
                 wizard.derived.selectedNetuid = source;
                 wizard.derived.destNetuid = dest;
                 wizard.state.amountStr = '2';
-                wizard.state.confirmQuote = buildConfirmQuote(hook.result.current, '0');
+                wizard.state.confirmQuote = buildConfirmQuote(hook.result.current, '0', '0x16');
                 const snapshot = wizard.state.confirmQuote;
                 const view = render(<StakeConfirmStep />);
                 const amounts = () =>
@@ -693,12 +694,29 @@ describe('Transfer Stake unverified result', () => {
         render(<StakeConfirmStep />);
         const sheet = deviceErrorSheetProps.find((props) => props.error === wizard.deviceError)!;
         expect(sheet.dismissOnly).toBe(true);
-        expect(sheet.fallbackTitle).toBe('Transfer result unverified');
+        expect(sheet.fallbackTitle).toBe('Transaction result unverified');
         sheet.onDismiss();
         expect(wizard.clearDeviceError).toHaveBeenCalledTimes(1);
         expect(wizard.dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'GO_BACK_TO_FORM' });
         expect(wizard.submit.handleSubmit).not.toHaveBeenCalled();
     });
+
+    it.each(['stake', 'unstake', 'swap'] as const)(
+        'does not offer to sign again a %s nobody could verify',
+        (operation) => {
+            wizard = createWizard(1);
+            wizard.derived.operation = operation;
+            wizard.deviceError = 'The transaction outcome is unknown.';
+            wizard.txOperation = {
+                phase: 'error',
+                error: 'accounts:messageAuthority.verificationUnknown',
+            } as StakeWizardContextValue['txOperation'];
+            render(<StakeConfirmStep />);
+            const sheet = deviceErrorSheetProps.find((props) => props.error === wizard.deviceError)!;
+            expect(sheet.dismissOnly).toBe(true);
+            expect(sheet.fallbackTitle).toBe('Transaction result unverified');
+        },
+    );
 
     it.each(['signing', 'done'] as const)('does not classify a stale error during %s as an unknown result', (phase) => {
         wizard = createWizard(1);

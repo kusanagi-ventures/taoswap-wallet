@@ -25,6 +25,8 @@ import { toLedgerUserError } from '../../../shared/ledger-errors';
 import { SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
 
+const GENESIS = `0x${'16'.repeat(32)}`;
+
 const { TEST_RELAY } = vi.hoisted(() => ({
     TEST_RELAY: {
         submitUrl: 'https://relay.example.invalid/api/relay/submit',
@@ -210,7 +212,9 @@ const mockCtx: any = {
     requireInitialized: vi.fn(),
     vault: {
         requireUnlockedState: vi.fn().mockReturnValue({
-            settings: { network: { rpcEndpoint: 'wss://test.com', name: 'test', ss58Format: 42 } },
+            settings: {
+                network: { rpcEndpoint: 'wss://test.com', genesisHash: GENESIS, name: 'test', ss58Format: 42 },
+            },
             accounts: [
                 { address: '5Test', label: 'Test', signer: { kind: 'software' } },
                 { address: '5Real', label: 'Real', signer: { kind: 'software' } },
@@ -627,6 +631,7 @@ describe('startStake', () => {
 
     it('returns operationId', async () => {
         const result = await startStake(mockCtx, {
+            genesisHash: GENESIS,
             fromAddress: '5Test',
             hotkey: VALID_HOTKEY,
             netuid: 1,
@@ -646,6 +651,7 @@ describe('startUnstake', () => {
 
     it('returns operationId for partial unstake', async () => {
         const result = await startUnstake(mockCtx, {
+            genesisHash: GENESIS,
             fromAddress: '5Test',
             hotkey: VALID_HOTKEY,
             netuid: 2,
@@ -658,6 +664,7 @@ describe('startUnstake', () => {
 
     it('returns operationId for full unstake', async () => {
         const result = await startUnstake(mockCtx, {
+            genesisHash: GENESIS,
             fromAddress: '5Test',
             hotkey: VALID_HOTKEY,
             netuid: 2,
@@ -677,6 +684,7 @@ describe('startSwapStake', () => {
 
     it('returns operationId', async () => {
         const result = await startSwapStake(mockCtx, {
+            genesisHash: GENESIS,
             fromAddress: '5Test',
             hotkey: VALID_HOTKEY,
             originNetuid: 1,
@@ -705,6 +713,7 @@ describe('startTransferStake', () => {
 
         await expect(
             startTransferStake(mockCtx, {
+                genesisHash: GENESIS,
                 fromAddress: '5Test',
                 destinationColdkey: VALID_DESTINATION_COLDKEY,
                 hotkey: VALID_HOTKEY,
@@ -725,6 +734,7 @@ describe('startTransferStake', () => {
 
         await expect(
             startTransferStake(mockCtx, {
+                genesisHash: GENESIS,
                 fromAddress: '5Test',
                 destinationColdkey: VALID_DESTINATION_COLDKEY,
                 hotkey: VALID_HOTKEY,
@@ -753,6 +763,7 @@ describe('startTransferStake', () => {
 
         await expect(
             startTransferStake(mockCtx, {
+                genesisHash: GENESIS,
                 fromAddress: '5Delegate',
                 selectedExecutionRouteId: ROUTE_ID,
                 destinationColdkey: VALID_DESTINATION_COLDKEY,
@@ -767,6 +778,7 @@ describe('startTransferStake', () => {
 
     it('allows same-subnet transfer of locked alpha because the lock follows the stake', async () => {
         const result = await startTransferStake(mockCtx, {
+            genesisHash: GENESIS,
             fromAddress: '5Test',
             destinationColdkey: VALID_DESTINATION_COLDKEY,
             hotkey: VALID_HOTKEY,
@@ -802,6 +814,7 @@ describe('startTransferStake', () => {
         });
 
         const result = await startTransferStake(mockCtx, {
+            genesisHash: GENESIS,
             fromAddress: '5Test',
             destinationColdkey: VALID_DESTINATION_COLDKEY,
             hotkey: VALID_HOTKEY,
@@ -822,6 +835,7 @@ describe('startTransferStake', () => {
 
         await expect(
             startTransferStake(mockCtx, {
+                genesisHash: GENESIS,
                 fromAddress: '5Test',
                 destinationColdkey: VALID_DESTINATION_COLDKEY,
                 hotkey: VALID_HOTKEY,
@@ -842,6 +856,7 @@ describe('startTransferStake', () => {
 
         await expect(
             startTransferStake(mockCtx, {
+                genesisHash: GENESIS,
                 fromAddress: '5Test',
                 destinationColdkey: VALID_DESTINATION_COLDKEY,
                 hotkey: VALID_HOTKEY,
@@ -862,6 +877,7 @@ describe('startTransferStake', () => {
 
         await expect(
             startTransferStake(mockCtx, {
+                genesisHash: GENESIS,
                 fromAddress: '5Test',
                 destinationColdkey: VALID_DESTINATION_COLDKEY,
                 hotkey: VALID_HOTKEY,
@@ -880,6 +896,7 @@ describe('startTransferStake', () => {
 
         await expect(
             startTransferStake(mockCtx, {
+                genesisHash: GENESIS,
                 fromAddress: VALID_DESTINATION_COLDKEY,
                 destinationColdkey: alternatePrefix,
                 hotkey: VALID_HOTKEY,
@@ -901,6 +918,7 @@ describe('getAlphaPrices', () => {
 
 describe('Transfer Stake execution errors', () => {
     const payload = {
+        genesisHash: GENESIS,
         fromAddress: '5Test',
         destinationColdkey: VALID_DESTINATION_COLDKEY,
         hotkey: VALID_HOTKEY,
@@ -1040,6 +1058,7 @@ describe('Transfer Stake execution errors', () => {
             const raw = 'Chain error: SubtensorModule.StakeUnavailable';
             vi.mocked(verifyInnerTransaction).mockResolvedValueOnce({ found: true, success: false, error: raw });
             const base = {
+                genesisHash: GENESIS,
                 fromAddress: '5Test',
                 hotkey: VALID_HOTKEY,
                 amountRao: '1000000000',
@@ -1304,6 +1323,7 @@ describe('Transfer Stake execution errors', () => {
             'does not add verification to standard %s',
             async (operation) => {
                 const base = {
+                    genesisHash: GENESIS,
                     fromAddress: '5Test',
                     hotkey: VALID_HOTKEY,
                     amountRao: '1000000000',
@@ -1352,6 +1372,7 @@ describe('Transfer Stake execution errors', () => {
     it('preserves standard non-transfer StakeUnavailable handling', async () => {
         vi.mocked(signAndSendExtrinsic).mockRejectedValueOnce(new Error('StakeUnavailable'));
         await startUnstake(mockCtx, {
+            genesisHash: GENESIS,
             fromAddress: '5Test',
             hotkey: VALID_HOTKEY,
             netuid: 1,

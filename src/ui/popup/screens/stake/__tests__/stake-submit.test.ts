@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { filterDecimalInput } from '../../../../lib/input-filters';
 import { TAO_DECIMALS } from '../../../../../shared/constants';
-import { stakeReducer } from '../stakeReducer';
+import { orderKey, stakeReducer } from '../stakeReducer';
 import { beforeAll, describe, expect, it, vi, beforeEach } from 'vitest';
 import { i18n, initLanguage } from '../../../../../i18n';
 import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../../../../shared/tx-messages';
@@ -57,6 +57,7 @@ const MOCK_ACCOUNT = {
     createdAt: '2024-01-01T00:00:00Z',
     signer: { kind: 'software' as const },
 };
+const GENESIS = `0x${'16'.repeat(32)}`;
 const MOCK_DELEGATE = {
     id: 'mock-delegate',
     address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
@@ -196,6 +197,7 @@ function makeConfirmSubmitState(overrides: Partial<StakeWizardState> = {}): Stak
             priceImpact: '0.05',
             destPriceImpact: null,
             limitPriceRao: '123456789',
+            genesisHash: GENESIS,
         },
         ...overrides,
     });
@@ -209,6 +211,7 @@ function makeSubmitParams(overrides: Record<string, unknown> = {}) {
         quote: makeQuote(),
         derived: makeDerived(),
         minStakeRao: '2000000' as string | null,
+        genesisHash: GENESIS,
         setDeviceError: vi.fn().mockReturnValue(null),
         clearDeviceError: vi.fn(),
         showQrFlow: false,
@@ -761,10 +764,10 @@ describe('useStakeSubmit', () => {
 
             await useStakeSubmit(params).handleContinue();
 
-            expect(dispatch).toHaveBeenCalledWith({ type: 'SET_INPUT_AMOUNT', amount: '0.75' });
             expect(dispatch).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: 'ENTER_CONFIRM',
+                    amountStr: '0.75',
                     confirmQuote: expect.objectContaining({ estimatedOutputRao: '610000000', limitPriceRao: '0' }),
                 }),
             );
@@ -902,11 +905,9 @@ describe('useStakeSubmit', () => {
             const submit = useStakeSubmit(params);
             await submit.handleContinue();
 
-            expect(dispatch).toHaveBeenCalledWith({
-                type: 'SET_INPUT_AMOUNT',
-                amount: expect.any(String),
-            });
-            expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'ENTER_CONFIRM' }));
+            expect(dispatch).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'ENTER_CONFIRM', order: orderKey(params.state), amountStr: '0.5' }),
+            );
         });
 
         it('bidirectional output mode: errors when estimatedInputRao is null', async () => {
@@ -959,6 +960,65 @@ describe('useStakeSubmit', () => {
                     amountRao: '1250000000',
                 }),
             );
+        });
+
+        it.each([
+            ['unstake', 'start_unstake', FREE_TAO_SIDE],
+            ['swap', 'start_swap_stake', netuidSide(5)],
+        ] as const)(
+            '%s: signs the positions and the network reviewed, whatever changed since',
+            async (intent, action, dest) => {
+                const held = (hotkey: string, alphaAmountRao: string) => ({
+                    netuid: 1,
+                    hotkey,
+                    alphaAmount: 1,
+                    taoValue: 1,
+                    alphaAmountRao,
+                });
+                const batchEntries = [
+                    { hotkey: MOCK_ACCOUNT.address, amountRao: '10000000000' },
+                    { hotkey: MOCK_DELEGATE.address, amountRao: '3000000000' },
+                ];
+                const reviewed = makeConfirmSubmitState().confirmQuote!;
+                const params = makeSubmitParams({
+                    genesisHash: '0xanother',
+                    state: makeConfirmSubmitState({
+                        entryIntent: intent,
+                        source: netuidSide(1),
+                        dest,
+                        allPositions: true,
+                        hotkey: '',
+                        destHotkey: MOCK_DELEGATE.address,
+                        confirmQuote: { ...reviewed, batchEntries },
+                    }),
+                    data: makeData({
+                        positions: [
+                            held(MOCK_ACCOUNT.address, '90000000000'),
+                            held(MOCK_DELEGATE.address, '3000000000'),
+                        ],
+                    }),
+                    derived: { ...makeDerived(), allPositionsMode: true },
+                });
+                await useStakeSubmit(params).handleSubmit();
+                expect(sendMessageMock).toHaveBeenCalledWith(
+                    action,
+                    expect.objectContaining({ batchEntries, genesisHash: GENESIS }),
+                );
+            },
+        );
+
+        it('signs nothing for every position when the review holds none', async () => {
+            const params = makeSubmitParams({
+                state: makeConfirmSubmitState({
+                    entryIntent: 'unstake',
+                    source: netuidSide(1),
+                    dest: FREE_TAO_SIDE,
+                    allPositions: true,
+                }),
+                derived: { ...makeDerived(), allPositionsMode: true },
+            });
+            await useStakeSubmit(params).handleSubmit();
+            expect(sendMessageMock).not.toHaveBeenCalled();
         });
 
         it('swap: one eligible position submits the entered amount instead of a batch', async () => {
@@ -1050,6 +1110,7 @@ describe('useStakeSubmit', () => {
                         priceImpact: '0',
                         destPriceImpact: null,
                         limitPriceRao: '123456789',
+                        genesisHash: GENESIS,
                     },
                 }),
             });
@@ -1106,6 +1167,7 @@ describe('useStakeSubmit', () => {
                         priceImpact: '-0.1%',
                         destPriceImpact: null,
                         limitPriceRao: '999999999',
+                        genesisHash: GENESIS,
                     },
                 }),
                 quote: makeQuote({ limitPriceRao: '111111111' }),

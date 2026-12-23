@@ -222,6 +222,7 @@ function LockWizard({
     const [password, setPassword] = useState('');
     const [subnetPickerOpen, setSubnetPickerOpen] = useState(false);
     const submittingRef = useRef(false);
+    const reviewedGenesis = useRef(network.genesisHash);
 
     const isDeviceAccount = isDeviceSigner(senderAccount);
     const isLedgerAccount = isLedger(senderAccount);
@@ -623,6 +624,7 @@ function LockWizard({
     }, [mode, lockHotkeyChanged, convictionWarning, existingLock, lockModeChanged]);
 
     const handleContinue = useCallback(async () => {
+        reviewedGenesis.current = network.genesisHash;
         setFeeEstimated(false);
         try {
             if (mode === 'lock') {
@@ -663,6 +665,7 @@ function LockWizard({
         destHotkey,
         destHotkeyValid,
         senderAccount.address,
+        network.genesisHash,
     ]);
 
     const handleSubmit = useCallback(
@@ -686,6 +689,7 @@ function LockWizard({
                         fromAddress: senderAccount.address,
                         netuid: netuid!,
                         enabled: !prefillPerpetual,
+                        genesisHash: reviewedGenesis.current,
                         ...authFields,
                     });
                     setOperationId(result.operationId);
@@ -697,6 +701,7 @@ function LockWizard({
                         amountRao,
                         setPerpetual: setPerpetualArg,
                         moveExistingLock: moveExistingLockArg,
+                        genesisHash: reviewedGenesis.current,
                         ...authFields,
                     });
                     setOperationId(result.operationId);
@@ -705,6 +710,7 @@ function LockWizard({
                         fromAddress: senderAccount.address,
                         destinationHotkey: destHotkey.trim(),
                         netuid: netuid!,
+                        genesisHash: reviewedGenesis.current,
                         ...authFields,
                     });
                     setOperationId(result.operationId);

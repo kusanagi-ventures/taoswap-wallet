@@ -198,5 +198,5 @@
     "error.transferAccountRejectsLockedAlpha": "Le compte de destination n’accepte pas les alpha verrouillés.",
     "error.transferLockHotkeyMismatch": "Le compte de destination possède un verrouillage associé à un autre validateur.",
     "error.transferVerificationUnknown": "Le résultat du transfert de stake n’a pas pu être vérifié. Vérifiez la transaction avant de la renvoyer.",
-    "transferUnverifiedTitle": "Résultat du transfert non vérifié"
+    "transferUnverifiedTitle": "Résultat de la transaction non vérifié"
 }

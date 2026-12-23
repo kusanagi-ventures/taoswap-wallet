@@ -904,6 +904,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         quote,
         derived,
         minStakeRao: ws.minStakeRao,
+        genesisHash: ws.network.genesisHash,
         setDeviceError,
         clearDeviceError,
         showQrFlow,
@@ -914,18 +915,13 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
     useEffect(() => {
         if (stakingExecutionResource.status !== 'ready') return;
         if (!wizardState.senderAccount) return;
-        if (
-            wizardState.entryIntent === 'transfer' &&
-            (wizardState.loading || (wizardState.stage !== 'form' && wizardState.stage !== 'confirm'))
-        ) {
-            return;
-        }
+        if (wizardState.loading || (wizardState.stage !== 'form' && wizardState.stage !== 'confirm')) return;
         if (
             stakingExecutionModel?.proxyExecution.mode === 'forced_proxy' &&
             stakingExecutionModel.proxyExecution.defaultRouteId &&
             !wizardState.selectedExecutionRouteId
         ) {
-            if (wizardState.entryIntent === 'transfer' && wizardState.stage === 'confirm') {
+            if (wizardState.stage === 'confirm') {
                 dispatch({ type: 'GO_BACK_TO_FORM' });
                 return;
             }
@@ -942,7 +938,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
                 (route) => route.id === wizardState.selectedExecutionRouteId && route.canExecute,
             )
         ) {
-            if (wizardState.entryIntent === 'transfer' && wizardState.stage === 'confirm') {
+            if (wizardState.stage === 'confirm') {
                 dispatch({ type: 'GO_BACK_TO_FORM' });
                 return;
             }

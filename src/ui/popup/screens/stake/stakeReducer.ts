@@ -1,3 +1,4 @@
+import type { BatchEntry } from '../../../../shared/messages';
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
 import { DEFAULT_SLIPPAGE_SETTING, resetPriceSlippageOnRouteChange, type SlippageSetting } from './slippage';
@@ -22,18 +23,52 @@ export interface StakingConfirmQuote {
     priceImpact: string | null;
     destPriceImpact: string | null;
     limitPriceRao: string;
+    /** The network the order was reviewed on. */
+    genesisHash: string;
+    /** What each validator gives up, when the order takes several positions. */
+    batchEntries?: BatchEntry[];
 }
 
 export function buildConfirmQuote(
     quote: Pick<StakingConfirmQuote, 'estimatedOutputRao' | 'priceImpact' | 'destPriceImpact'>,
     resolvedLimitPriceRao: string,
+    genesisHash: string,
+    batchEntries?: BatchEntry[],
 ): StakingConfirmQuote {
     return {
         estimatedOutputRao: quote.estimatedOutputRao,
         priceImpact: quote.priceImpact,
         destPriceImpact: quote.destPriceImpact,
         limitPriceRao: resolvedLimitPriceRao,
+        genesisHash,
+        ...(batchEntries && { batchEntries }),
     };
+}
+
+/** All that a review shows and a signature sends. One that is no longer the form's when its fees arrive is not entered. */
+export function orderKey(state: StakeWizardState): string {
+    return JSON.stringify([
+        state.source,
+        state.dest,
+        state.senderAccount?.address,
+        state.hotkey,
+        state.amountStr,
+        state.outputAmountStr,
+        state.lastEditedField,
+        state.unstakeAll,
+        state.allPositions,
+        state.destHotkey,
+        state.destinationColdkey,
+        state.slippage,
+        state.allowPartial,
+        state.mevShield,
+        state.relayEnabled,
+        state.relayMode,
+        state.compensateRelayFee,
+        state.personalRelayAddress,
+        state.executionKind,
+        state.selectedExecutionRouteId,
+    ]);
 }
 
 export interface StakeWizardState {
@@ -117,6 +152,10 @@ export type StakeWizardAction =
       }
     | {
           type: 'ENTER_CONFIRM';
+          /** `orderKey` of the form the fees were asked for. */
+          order: string;
+          /** The amount an order typed by its output comes to. */
+          amountStr?: string;
           feeStr: string;
           wrapperFeeStr: string;
           confirmQuote: StakingConfirmQuote;
@@ -454,8 +493,10 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
             };
 
         case 'ENTER_CONFIRM':
+            if (action.order !== orderKey(state)) return state;
             return {
                 ...state,
+                ...(action.amountStr !== undefined && { amountStr: action.amountStr, lastEditedField: 'input' }),
                 stage: 'confirm',
                 feeStr: action.feeStr,
                 wrapperFeeStr: action.wrapperFeeStr,

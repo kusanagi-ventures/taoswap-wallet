@@ -198,5 +198,5 @@
     "error.transferAccountRejectsLockedAlpha": "받는 계정은 잠긴 alpha를 허용하지 않습니다.",
     "error.transferLockHotkeyMismatch": "받는 계정에 다른 검증자와 연결된 잠금이 있습니다.",
     "error.transferVerificationUnknown": "스테이크 전송 결과를 확인할 수 없습니다. 다시 보내기 전에 트랜잭션을 확인하세요.",
-    "transferUnverifiedTitle": "전송 결과 미확인"
+    "transferUnverifiedTitle": "거래 결과 미확인"
 }

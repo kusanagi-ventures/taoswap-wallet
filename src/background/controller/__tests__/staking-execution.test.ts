@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { startStake } from '../staking';
 
+const GENESIS = `0x${'16'.repeat(32)}`;
+
 const { TEST_RELAY } = vi.hoisted(() => ({
     TEST_RELAY: {
         submitUrl: 'https://relay.example.invalid/api/relay/submit',
@@ -112,6 +114,7 @@ vi.mock('../../../shared/ledger-errors', () => ({
 }));
 
 const BASE_PAYLOAD = {
+    genesisHash: GENESIS,
     fromAddress: '5Test',
     hotkey: VALID_HOTKEY,
     netuid: 1,
@@ -127,7 +130,7 @@ function makeMockCtx(overrides: Record<string, any> = {}) {
         vault: {
             requireUnlockedState: vi.fn().mockReturnValue({
                 settings: {
-                    network: { rpcEndpoint: 'wss://test.com', name: 'test', ss58Format: 42 },
+                    network: { rpcEndpoint: 'wss://test.com', genesisHash: GENESIS, name: 'test', ss58Format: 42 },
                 },
                 accounts: [{ address: '5Test', label: 'Test', signer: { kind: 'software' } }, ...extraAccounts],
             }),
@@ -254,6 +257,48 @@ describe('runStakingExecution — 4 paths', () => {
                 compensateRelayFee: true,
             }),
         ).rejects.toThrow('nonce collision');
+    });
+
+    it('signs nothing once the network is another than the one reviewed', async () => {
+        const ctx = makeMockCtx();
+        ctx.verifyAuthForTransaction.mockImplementation(async () => {
+            const state = ctx.vault.requireUnlockedState();
+            ctx.vault.requireUnlockedState.mockReturnValue({
+                ...state,
+                settings: { network: { ...state.settings.network, genesisHash: '0xanother' } },
+            });
+        });
+        await expect(startStake(ctx, BASE_PAYLOAD)).rejects.toThrow('accounts:messageAuthority.changed');
+        expect(ctx.createAdapterFromUnlockedState).not.toHaveBeenCalled();
+        expect(ctx.createTxOperation).not.toHaveBeenCalled();
+    });
+
+    it('does not call failed an included transaction whose outcome could not be read', async () => {
+        const ctx = makeMockCtx();
+        const { signAndSendExtrinsic } = await import('../../signing/engine-papi');
+        vi.mocked(signAndSendExtrinsic).mockRejectedValueOnce(
+            Object.assign(new Error('Transaction outcome could not be verified.'), {
+                txHash: '0xtx',
+                blockHash: '0xblock',
+                blockNumber: '42',
+                dispatchOutcome: 'unknown',
+                i18nKey: 'accounts:messageAuthority.verificationUnknown',
+            }),
+        );
+        await startStake(ctx, BASE_PAYLOAD);
+        await vi.waitFor(() =>
+            expect(ctx.updateTxOperation).toHaveBeenCalledWith(
+                'op-exec',
+                expect.objectContaining({
+                    phase: 'error',
+                    error: 'accounts:messageAuthority.verificationUnknown',
+                    finalizationStatus: 'in_block',
+                    txHash: '0xtx',
+                    blockHash: '0xblock',
+                    blockNumber: '42',
+                }),
+            ),
+        );
     });
 
     it('Error path: signing failure sets phase=error', async () => {

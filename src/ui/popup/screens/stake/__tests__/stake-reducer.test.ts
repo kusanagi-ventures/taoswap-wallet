@@ -5,6 +5,7 @@ import {
     stakeReducer,
     createInitialState,
     buildConfirmQuote,
+    orderKey,
     type StakeWizardState,
     type StakeWizardAction,
 } from '../stakeReducer';
@@ -421,6 +422,7 @@ describe('stakeReducer', () => {
                     priceImpact: '-0.1%',
                     destPriceImpact: null,
                     limitPriceRao: '99',
+                    genesisHash: '0x16',
                 },
             });
             const after = reduce(before, { type: 'GO_BACK_TO_FORM' });
@@ -446,6 +448,7 @@ describe('stakeReducer', () => {
                     priceImpact: '-0.1%',
                     destPriceImpact: null,
                     limitPriceRao: '99',
+                    genesisHash: '0x16',
                 },
             });
             const after = reduce(before, { type: 'RETURN_TO_STAKING_FORM' });
@@ -467,6 +470,7 @@ describe('stakeReducer', () => {
                     destPriceImpact: null,
                 },
                 '42',
+                '0x16',
             );
             expect(result.limitPriceRao).toBe('42');
         });
@@ -474,8 +478,10 @@ describe('stakeReducer', () => {
 
     describe('ENTER_CONFIRM', () => {
         it('sets fee, frozen quote snapshot, and confirm stage atomically', () => {
-            const after = reduce(baseState(), {
+            const before = baseState();
+            const after = reduce(before, {
                 type: 'ENTER_CONFIRM',
+                order: orderKey(before),
                 feeStr: '100',
                 wrapperFeeStr: '50',
                 confirmQuote: {
@@ -483,6 +489,7 @@ describe('stakeReducer', () => {
                     priceImpact: '-0.12%',
                     destPriceImpact: null,
                     limitPriceRao: '123456789',
+                    genesisHash: '0x16',
                 },
             });
             expect(after.stage).toBe('confirm');
@@ -493,14 +500,17 @@ describe('stakeReducer', () => {
                 priceImpact: '-0.12%',
                 destPriceImpact: null,
                 limitPriceRao: '123456789',
+                genesisHash: '0x16',
             });
             expect(after.callJson).toBeNull();
         });
 
         it('stores callJson from fee estimation', () => {
             const extrinsicJson = { section: 'subtensorModule', method: 'moveStake', args: { netuid: '62' } };
-            const after = reduce(baseState(), {
+            const before = baseState();
+            const after = reduce(before, {
                 type: 'ENTER_CONFIRM',
+                order: orderKey(before),
                 feeStr: '100',
                 wrapperFeeStr: '',
                 confirmQuote: {
@@ -508,10 +518,49 @@ describe('stakeReducer', () => {
                     priceImpact: '-0.12%',
                     destPriceImpact: null,
                     limitPriceRao: '0',
+                    genesisHash: '0x16',
                 },
                 callJson: extrinsicJson,
             });
             expect(after.callJson).toEqual(extrinsicJson);
+        });
+
+        const enter = (order: string, amountStr?: string): StakeWizardAction => ({
+            type: 'ENTER_CONFIRM',
+            order,
+            amountStr,
+            feeStr: '100',
+            wrapperFeeStr: '',
+            confirmQuote: buildConfirmQuote(
+                { estimatedOutputRao: '1', priceImpact: null, destPriceImpact: null },
+                '0',
+                '0x16',
+            ),
+        });
+
+        it.each<[string, StakeWizardAction]>([
+            ['amount', { type: 'SET_INPUT_AMOUNT', amount: '9' }],
+            ['output', { type: 'SET_OUTPUT_AMOUNT', amount: '9' }],
+            ['validator', { type: 'SET_HOTKEY', hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' }],
+            ['whole position', { type: 'SET_UNSTAKE_ALL', enabled: true }],
+            ['partial fill', { type: 'SET_ALLOW_PARTIAL', enabled: true }],
+            ['MEV Shield', { type: 'SET_MEV_SHIELD', enabled: false }],
+            ['account that signs', { type: 'SET_EXECUTION_KIND', kind: 'proxy', routeId: 'route-1' }],
+        ])('stays on the form when the %s changed while its fees loaded', (_, edit) => {
+            const clicked = baseState({ amountStr: '1', mevShield: true, allowPartial: false });
+            const edited = reduce(clicked, edit);
+            expect(edited).not.toBe(clicked);
+            expect(reduce(edited, enter(orderKey(clicked)))).toBe(edited);
+            expect(reduce(edited, enter(orderKey(edited))).stage).toBe('confirm');
+        });
+
+        it('takes the amount an order typed by its output comes to', () => {
+            const clicked = baseState({ outputAmountStr: '100', lastEditedField: 'output', amountStr: '7' });
+            expect(reduce(clicked, enter(orderKey(clicked), '1.000703943'))).toMatchObject({
+                stage: 'confirm',
+                amountStr: '1.000703943',
+                lastEditedField: 'input',
+            });
         });
     });
 

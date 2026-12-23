@@ -198,5 +198,5 @@
     "error.transferAccountRejectsLockedAlpha": "送信先アカウントはロックされた alpha を受け付けていません。",
     "error.transferLockHotkeyMismatch": "送信先アカウントには別のバリデーターに紐づいたロックがあります。",
     "error.transferVerificationUnknown": "ステーク転送の結果を確認できませんでした。再送信する前にトランザクションを確認してください。",
-    "transferUnverifiedTitle": "転送結果を確認できません"
+    "transferUnverifiedTitle": "取引結果を確認できません"
 }
