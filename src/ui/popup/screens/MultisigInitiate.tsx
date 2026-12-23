@@ -81,7 +81,7 @@ import { filterDecimalInput, filterIntegerInput } from '../../lib/input-filters'
 import { ChevronDownIcon, WarningTriangleIcon } from '../../components/icons';
 import { catchDebug, debug, errDetail } from '../../../shared/logger';
 import { useStakingQuote } from './stake/useStakingQuote';
-import { calcLimitPriceFallbackUnstake } from './stake/limitPrice';
+import { calcLimitPriceUnstake } from './stake/limitPrice';
 import { StakingSlippageControl } from './stake/StakingSlippageControl';
 import {
     effectiveAllowPartial,
@@ -583,7 +583,7 @@ export function MultisigInitiate() {
     const effectiveStakingAllowPartial = effectiveAllowPartial(stakingSafetyRoute, allowPartial);
     const unstakeAllFallbackLimitPrice =
         operationType === 'unstake' && unstakeAll && parsedNetuid !== null
-            ? calcLimitPriceFallbackUnstake(alphaPrices[String(parsedNetuid)] ?? 0, slippagePercent)
+            ? calcLimitPriceUnstake(alphaPrices[String(parsedNetuid)] ?? 0, slippagePercent)
             : '0';
     const stakingLimitPrice = supportsStakingLimitPrice
         ? (stakingQuote.limitPriceRao ?? unstakeAllFallbackLimitPrice)

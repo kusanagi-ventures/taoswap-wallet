@@ -11,6 +11,7 @@ import {
     getStakeForHotkey,
     getEligibleStakePositionsForNetuid,
     isDustPosition,
+    leastOrderRao,
     computeMaxStakeInputRao,
 } from './stakeHelpers';
 import { COPY } from './stakeConstants';
@@ -746,11 +747,18 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
     const operationInsufficient =
         operation === 'stake' ? insufficientBalance : operation === 'unstake' ? sellInsufficient : swapInsufficient;
 
-    const belowMinStake =
-        ws.minStakeRao !== null &&
-        operation === 'stake' &&
-        effectiveInputRao > 0n &&
-        effectiveInputRao < BigInt(ws.minStakeRao);
+    const leastRao = leastOrderRao(
+        {
+            operation,
+            staysOnSubnet: operation !== 'stake' && operation !== 'unstake' && selectedNetuid === destNetuid,
+            sellsWhole: operation === 'unstake' && (allPositionsMode || wizardState.unstakeAll),
+        },
+        ws.minStakeRao,
+        quote.purchaseFeeRate,
+    );
+    const sellsToPool = operation !== 'stake' && selectedNetuid !== ROOT_SUBNET.netuid;
+    const orderTaoRao = sellsToPool ? BigInt(quote.saleTaoRao ?? '0') : effectiveInputRao;
+    const belowMinStake = leastRao !== null && orderTaoRao > 0n && orderTaoRao < leastRao;
 
     const confirmLimitPrice =
         wizardState.stage === 'confirm'
@@ -792,8 +800,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         destHotkey: wizardState.destHotkey,
         destinationColdkey: wizardState.destinationColdkey,
         belowMinStake,
-        belowMinStakeLabel:
-            ws.minStakeRao != null ? CTA_COPY.belowMinStake(raoToTaoString(BigInt(ws.minStakeRao))) : undefined,
+        belowMinStakeLabel: leastRao !== null ? CTA_COPY.belowMinStake(raoToTaoString(leastRao)) : undefined,
         selectedPositionIsDust,
         allPositions: allPositionsMode,
         eligibleAllPositionsCount,

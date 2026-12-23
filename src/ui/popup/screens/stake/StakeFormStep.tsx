@@ -1,6 +1,4 @@
 import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
-import { sendMessage } from '../../../lib/api';
-import { debug, errDetail } from '../../../../shared/logger';
 import { goBackOrHome, push, swap as swapRoute } from '../../../lib/navigate';
 import {
     activeAccount,
@@ -90,26 +88,6 @@ export function StakeFormStep() {
         executionModelStatus,
         retryStakingExecutionModel,
     } = useStakeWizard();
-
-    const [quoteRetrying, setQuoteRetrying] = useState(false);
-    const quoteRetryingRef = useRef(false);
-    const retryQuote = async () => {
-        if (quoteRetryingRef.current) return;
-        quoteRetryingRef.current = true;
-        setQuoteRetrying(true);
-        try {
-            if (quote.error === 'prices') {
-                const result = await sendMessage('get_alpha_prices', {});
-                data.setAlphaPrices(result.prices);
-            }
-            quote.retry?.();
-        } catch (err) {
-            debug('[StakeFormStep]', 'refresh quote prices failed', errDetail(err));
-        } finally {
-            quoteRetryingRef.current = false;
-            setQuoteRetrying(false);
-        }
-    };
 
     // LOCAL UI state
     const [showAccountPicker, setShowAccountPicker] = useState(false);
@@ -853,13 +831,7 @@ export function StakeFormStep() {
                 {derived.operation === 'transfer' && quote.error && (
                     <div class="u-flex-col u-gap-2 u-w-full u-mb-2" role="alert">
                         <div class="u-text-xs u-color-danger u-text-center">{COPY.quoteFailed}</div>
-                        <Button
-                            size="sm"
-                            variant="secondary"
-                            fullWidth
-                            disabled={quoteRetrying}
-                            onClick={() => void retryQuote()}
-                        >
+                        <Button size="sm" variant="secondary" fullWidth onClick={() => quote.retry?.()}>
                             {COPY.retry}
                         </Button>
                     </div>

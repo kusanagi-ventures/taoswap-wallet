@@ -120,6 +120,8 @@ function makeQuote(overrides: Partial<StakingQuote> = {}): StakingQuote {
         priceImpact: '0.05',
         destPriceImpact: null,
         limitPriceRao: '123456789',
+        saleTaoRao: null,
+        purchaseFeeRate: 33,
         loading: false,
         isCurrent: true,
         ...overrides,
@@ -1496,7 +1498,7 @@ describe('transfer bounded amount', () => {
 });
 
 describe('transfer quote failure guard', () => {
-    it.each(['prices', 'simulation'] as const)('does not fetch fees or freeze a failed %s quote', async (error) => {
+    it('does not fetch fees or freeze a failed quote', async () => {
         const params = makeSubmitParams({
             state: makeState({
                 entryIntent: 'transfer',
@@ -1504,7 +1506,7 @@ describe('transfer quote failure guard', () => {
                 dest: netuidSide(5),
                 destinationColdkey: MOCK_DELEGATE.address,
             }),
-            quote: makeQuote({ isCurrent: false, error }),
+            quote: makeQuote({ isCurrent: false, error: 'simulation' }),
         });
         await useStakeSubmit(params).handleContinue();
         expect(sendMessageMock).not.toHaveBeenCalled();

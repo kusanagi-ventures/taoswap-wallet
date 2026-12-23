@@ -1,8 +1,7 @@
-import { ROOT_SUBNET } from '../../../../shared/constants';
 import type { StakingRoute } from '../../../../shared/staking-transaction-routes';
 import { stakingRouteSupportsLimitPrice } from './stakingSafety';
 import type { StakingOperation } from './stakeSides';
-import { calcLimitPriceFallbackStake, calcLimitPriceFallbackUnstake, calcLimitPriceFallbackSwap } from './limitPrice';
+import { orderPools, spotLimitPrice } from './limitPrice';
 
 /** Chain/fee sentinel when limit price is not applicable (addStake, removeStake, moveStake). */
 export const STAKING_LIMIT_PRICE_NONE = '0';
@@ -74,25 +73,9 @@ export function resolveStakingLimitPriceRao(input: ResolveStakingLimitPriceInput
         return input.quoteLimitPriceRao;
     }
 
-    if (input.operation === 'stake') {
-        return calcLimitPriceFallbackStake(input.alphaPrices[String(input.selectedNetuid)] ?? 0, input.slippagePercent);
-    }
-
-    if (input.operation === 'unstake') {
-        return calcLimitPriceFallbackUnstake(
-            input.alphaPrices[String(input.selectedNetuid)] ?? 0,
-            input.slippagePercent,
-        );
-    }
-
-    const sourcePrice =
-        input.selectedNetuid === ROOT_SUBNET.netuid ? 1.0 : (input.alphaPrices[String(input.selectedNetuid)] ?? 0);
-    const destPrice =
-        input.destNetuid === ROOT_SUBNET.netuid ? 1.0 : (input.alphaPrices[String(input.destNetuid)] ?? 0);
-
-    if (input.destNetuid === ROOT_SUBNET.netuid) {
-        return calcLimitPriceFallbackUnstake(sourcePrice, input.slippagePercent);
-    }
-
-    return calcLimitPriceFallbackSwap(sourcePrice, destPrice, input.slippagePercent);
+    return spotLimitPrice(
+        orderPools(input.operation, input.selectedNetuid, input.destNetuid),
+        input.alphaPrices,
+        input.slippagePercent,
+    );
 }

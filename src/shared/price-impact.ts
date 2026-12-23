@@ -1,7 +1,4 @@
-/**
- * Price impact calculation and formatting helpers.
- * Formula matches tao.app: impact = (expectedOutputAtCurrentPrice / actualOutput - 1) * 100
- */
+/** The share of its value at the pool's price that a trade loses, to the fee and to the price it moves. */
 
 export function formatPriceImpact(
     actualOutputRao: bigint | number,
@@ -14,7 +11,7 @@ export function formatPriceImpact(
     if (inputFloat <= 0 || actualFloat <= 0 || !spotPrice || spotPrice <= 0) return '';
     const expectedOutputFloat = isUnstaking ? inputFloat * spotPrice : inputFloat / spotPrice;
     if (expectedOutputFloat <= 0) return '';
-    const impact = (expectedOutputFloat / actualFloat - 1) * 100;
+    const impact = (1 - actualFloat / expectedOutputFloat) * 100;
     if (isNaN(impact)) return '';
     if (Math.abs(impact) < 0.01) return '<0.01%';
     if (Math.abs(impact) < 0.1) return impact.toFixed(3) + '%';

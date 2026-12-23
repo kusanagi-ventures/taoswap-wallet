@@ -625,12 +625,24 @@ export interface SimulateSwapPayload {
     netuid: number;
     amountRao: string;
     direction: 'tao_to_alpha' | 'alpha_to_tao';
+    /** The purchase half of a swap between two subnets: the fee was paid on the pool it left. */
+    feePaid?: boolean;
+    /** `amountRao` is what must come out: the answer holds the least amount that returns it, zero where none does. */
+    exactOutput?: boolean;
 }
 
 /** Result of `simulate_swap`. */
 export interface SimulateSwapResult {
     taoAmountRao: string;
     alphaAmountRao: string;
+    /** The price of the pool's alpha in TAO before the swap, and once it is in: null where the runtime refuses it. */
+    price: number;
+    priceAfter: number | null;
+    /** What the pool keeps of what goes in, out of `POOL_FEE_SCALE`. */
+    feeRate: number;
+    /** What the pool held before the swap. */
+    taoReserveRao: string;
+    alphaReserveRao: string;
 }
 
 /** Input for `check_subtoken_enabled`. */

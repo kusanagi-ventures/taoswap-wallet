@@ -517,6 +517,8 @@ describe('Transfer review amount precision', () => {
 });
 
 describe('Transfer reverse quote review snapshot', () => {
+    const POOL = { price: 1, priceAfter: 1, feeRate: 33, taoReserveRao: '1000', alphaReserveRao: '1000' };
+
     it.each([
         [1, 2, '1.44', '8000000000'],
         [0, 2, '1.44', '8000000000'],
@@ -531,8 +533,8 @@ describe('Transfer reverse quote review snapshot', () => {
                     if (type === 'simulate_swap')
                         return Promise.resolve(
                             payload.direction === 'alpha_to_tao'
-                                ? { taoAmountRao: '1800000000' }
-                                : { alphaAmountRao: '1440000000' },
+                                ? { ...POOL, taoAmountRao: '1800000000', alphaAmountRao: '2000000000' }
+                                : { ...POOL, taoAmountRao: '1800000000', alphaAmountRao: '1440000000' },
                         );
                     return Promise.resolve({});
                 });

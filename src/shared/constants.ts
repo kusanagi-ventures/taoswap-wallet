@@ -39,6 +39,9 @@ export const CRYPTO_TYPE_OPTIONS: readonly { value: AccountType; label: string }
 
 export const BITTENSOR_SS58_PREFIX = 42;
 export const RAO_PER_TAO = 1_000_000_000;
+
+/** A pool's fee rate is a share of this. */
+export const POOL_FEE_SCALE = 65_535n;
 export const TAO_DECIMALS = 9;
 
 export const METADATA_HASH_TOKEN_SYMBOL = 'TAO';

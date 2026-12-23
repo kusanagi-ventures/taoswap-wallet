@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     operationRefusesDustPosition,
     findFallbackSoftwareStakingCandidate,
+    leastOrderRao,
     getStakeForNetuid,
     getStakeForHotkey,
     isDustPosition,
@@ -230,6 +231,22 @@ describe('eligible stake position helpers', () => {
         };
         expect(getEligibleStakePositionsForNetuid([pos], 1, MIN_STAKE_RAO)).toEqual([pos]);
         expect(getEligibleStakeForNetuid([pos], 1, MIN_STAKE_RAO)).toBe(10);
+    });
+});
+
+describe('leastOrderRao', () => {
+    const order = { operation: 'stake' as const, staysOnSubnet: false, sellsWhole: false };
+    it.each([
+        ['a purchase, its fee on top', order, 33, 2_001_007n],
+        ['a stake on root, without a fee', order, 0, 2_000_000n],
+        ['a sale', { ...order, operation: 'unstake' as const }, 0, 2_000_000n],
+        ['a swap, which must pass it', { ...order, operation: 'swap' as const }, 0, 2_000_001n],
+        ['a position sold whole', { ...order, operation: 'unstake' as const, sellsWhole: true }, 0, null],
+        ['a move within a subnet', { ...order, operation: 'swap' as const, staysOnSubnet: true }, 0, null],
+        ['a transfer', { ...order, operation: 'transfer' as const }, 0, null],
+    ])('holds %s to the minimum of the runtime', (_, asked, feeRate, least) => {
+        expect(leastOrderRao(asked, '2000000', feeRate)).toBe(least);
+        expect(leastOrderRao(asked, null, feeRate)).toBeNull();
     });
 });
 

@@ -4,6 +4,12 @@ import { gunzipSync } from 'node:zlib';
 import { toHex } from '@polkadot-api/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SimulateSwapPayload } from '../../shared/messages';
+import {
+    calcLimitPriceStake,
+    calcLimitPriceSwap,
+    calcLimitPriceUnstake,
+} from '../../ui/popup/screens/stake/limitPrice';
+import pallet from '../__fixtures__/pallet-limits.json';
 import recorded from '../__fixtures__/runtime-swaps.json';
 import { parseMetadataHex } from '../chain/metadata';
 
@@ -25,7 +31,7 @@ vi.mock('../chain', async (importOriginal) => ({
 
 import type { ControllerContext } from '../controller/context';
 import { checkSubtokenEnabled, simulateSwap } from '../controller/staking';
-import { swapOutput } from '../swap-pools';
+import { quoteSwap, swapOutput } from '../swap-pools';
 
 const { builder } = parseMetadataHex(
     toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-600.scale.gz', import.meta.url)))),
@@ -194,5 +200,95 @@ describe('checkSubtokenEnabled', () => {
     it('is closed when it cannot be read', async () => {
         mocks.chain.batchGetStorage.mockRejectedValue(new Error('no answer'));
         expect(await checkSubtokenEnabled(ctx, { netuid: 64 })).toEqual({ enabled: false });
+    });
+});
+
+describe('against the staking pallet', () => {
+    const told = pallet.pools as Record<string, { taoRao: string; alphaRao: string; quote: string; feeRate: number }>;
+    const pool = (netuid: number) => {
+        const { taoRao, alphaRao, quote: weight, feeRate } = told[netuid];
+        return {
+            taoRao: BigInt(taoRao),
+            alphaRao: BigInt(alphaRao),
+            taoWeight: Number(weight) / 1e18,
+            feeRate,
+            open: true,
+        };
+    };
+    /** Each half of a trade, the TAO of the first going into the second. */
+    const halves = ({ from, to, amountRao }: { from: number; to: number; amountRao: string }) => {
+        const sale = from ? quoteSwap(pool(from), { amountRao, direction: 'alpha_to_tao' }) : null;
+        const taoRao = sale?.taoAmountRao ?? amountRao;
+        const purchase = to
+            ? quoteSwap(pool(to), { amountRao: taoRao, direction: 'tao_to_alpha', feePaid: sale !== null })
+            : null;
+        return { sale, purchase };
+    };
+    const limitOf = (trade: (typeof pallet.trades)[number], slippage: number) => {
+        const { sale, purchase } = halves(trade);
+        if (sale && purchase) return calcLimitPriceSwap(sale, purchase, trade.amountRao, slippage);
+        return sale
+            ? calcLimitPriceUnstake(sale.priceAfter!, slippage)
+            : calcLimitPriceStake(purchase!.priceAfter!, slippage);
+    };
+    const name = ({ from, to, amountRao }: (typeof pallet.trades)[number]) => `${from} > ${to}, ${amountRao}`;
+
+    it('returns what each trade received, one fee between two subnets included', () => {
+        const off = pallet.trades.flatMap((trade) => {
+            const { sale, purchase } = halves(trade);
+            const output = BigInt(purchase?.alphaAmountRao ?? sale!.taoAmountRao);
+            const received = BigInt(trade.outputRao);
+            const gap = output > received ? output - received : received - output;
+            // A rao of the TAO in between buys several of alpha.
+            const rao = purchase ? BigInt(Math.ceil(1 / purchase.price)) + 1n : 1n;
+            return gap <= rao || gap * 1_000_000_000n <= received ? [] : [`${name(trade)}: ${output - received}`];
+        });
+        expect(off).toEqual([]);
+    });
+
+    it('signs the tightest limit each trade is filled at once the slippage is nil', () => {
+        const off = pallet.trades.flatMap((trade) => {
+            const gap = Math.abs(Number(limitOf(trade, 0)) - Number(trade.limitRao));
+            return gap <= 1 || gap / Number(trade.limitRao) <= 1e-9 ? [] : [`${name(trade)}: ${gap}`];
+        });
+        expect(off).toEqual([]);
+    });
+
+    it.each([0.1, 0.5, 5])('leaves a room of %s percent past it, no more', (slippage) => {
+        const off = pallet.trades.flatMap((trade) => {
+            const limit = Number(limitOf(trade, slippage));
+            const room = trade.from ? 1 - limit / Number(trade.limitRao) : limit / Number(trade.limitRao) - 1;
+            return Math.abs(room * 100 - slippage) <= 1e-4 + 2e2 / Number(trade.limitRao)
+                ? []
+                : [`${name(trade)}: ${room}`];
+        });
+        expect(off).toEqual([]);
+    });
+
+    it('asks for the least amount that returns an output typed', () => {
+        const off = pallet.trades.flatMap((trade) => {
+            const sells = trade.from !== 0;
+            const direction = sells ? ('alpha_to_tao' as const) : ('tao_to_alpha' as const);
+            const held = pool(sells ? trade.from : trade.to);
+            const outputOf = (amountRao: string, exactOutput = false) => {
+                const { taoAmountRao, alphaAmountRao } = quoteSwap(held, { amountRao, direction, exactOutput });
+                return exactOutput === sells ? BigInt(alphaAmountRao) : BigInt(taoAmountRao);
+            };
+            const wanted = outputOf(trade.amountRao);
+            const asked = outputOf(wanted.toString(), true);
+            const least = asked <= BigInt(trade.amountRao) && outputOf(asked.toString()) >= wanted;
+            return least && outputOf((asked - 1n).toString()) < wanted ? [] : [`${name(trade)}: ${asked}`];
+        });
+        expect(off).toEqual([]);
+    });
+
+    it('asks for nothing where no amount returns that much', () => {
+        const held = pool(pallet.trades.find(({ to }) => to !== 0)!.to);
+        const quote = quoteSwap(held, {
+            amountRao: held.alphaRao.toString(),
+            direction: 'tao_to_alpha',
+            exactOutput: true,
+        });
+        expect(quote).toMatchObject({ taoAmountRao: '0', alphaAmountRao: '0', priceAfter: null });
     });
 });

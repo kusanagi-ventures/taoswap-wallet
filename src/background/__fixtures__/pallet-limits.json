@@ -1,0 +1,935 @@
+{
+    "source": "The staking pallet of runtime 602: block 9784000 (0x47be80cc5056fd58b833ea7d60411abf769f75c467a10df6934262ad3943a13b), then two pools made up for their weights (9001, 9002). limitRao is the tightest limit it still fills the whole trade at: rao of TAO per alpha, and alpha bought per alpha sold times 1e9 between two subnets.",
+    "pools": {
+        "1": {
+            "taoRao": "19886798756796",
+            "alphaRao": "4014034291364680",
+            "quote": "499999992939262839",
+            "feeRate": 33
+        },
+        "4": {
+            "taoRao": "131386524793007",
+            "alphaRao": "2753546036716913",
+            "quote": "499999992448297552",
+            "feeRate": 33
+        },
+        "12": {
+            "taoRao": "8393017515871",
+            "alphaRao": "3935475288670287",
+            "quote": "499999999375055013",
+            "feeRate": 33
+        },
+        "51": {
+            "taoRao": "177080318306739",
+            "alphaRao": "1760491918837855",
+            "quote": "499999985360576660",
+            "feeRate": 33
+        },
+        "64": {
+            "taoRao": "179207907632684",
+            "alphaRao": "3247065962770662",
+            "quote": "499999994178948008",
+            "feeRate": 33
+        },
+        "104": {
+            "taoRao": "5821583131046",
+            "alphaRao": "1485464430454036",
+            "quote": "499999990646862176",
+            "feeRate": 33
+        },
+        "133": {
+            "taoRao": "194671525500",
+            "alphaRao": "56159707596816",
+            "quote": "499999930148718704",
+            "feeRate": 33
+        },
+        "135": {
+            "taoRao": "1861748197232",
+            "alphaRao": "61271539684000",
+            "quote": "499999992561595552",
+            "feeRate": 33
+        },
+        "9001": {
+            "taoRao": "5000000000000",
+            "alphaRao": "400000000000000",
+            "quote": "400000000000000000",
+            "feeRate": 33
+        },
+        "9002": {
+            "taoRao": "90000000000000",
+            "alphaRao": "1200000000000000",
+            "quote": "650000000000000000",
+            "feeRate": 196
+        }
+    },
+    "trades": [
+        {
+            "from": 0,
+            "to": 1,
+            "amountRao": "2000000",
+            "outputRao": "403485021",
+            "limitRao": "4954319"
+        },
+        {
+            "from": 0,
+            "to": 1,
+            "amountRao": "1234567891",
+            "outputRao": "249049385978",
+            "limitRao": "4954933"
+        },
+        {
+            "from": 0,
+            "to": 1,
+            "amountRao": "397735975135",
+            "outputRao": "78667696750599",
+            "limitRao": "5154370"
+        },
+        {
+            "from": 0,
+            "to": 1,
+            "amountRao": "3977359751359",
+            "outputRao": "668724944193710",
+            "limitRao": "7133020"
+        },
+        {
+            "from": 0,
+            "to": 1,
+            "amountRao": "39773597513592",
+            "outputRao": "2675573500151131",
+            "limitRao": "44558923"
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "9903",
+            "limitRao": "4954317"
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "6113359",
+            "limitRao": "4954314"
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "amountRao": "80280685827293",
+            "outputRao": "389744737558",
+            "limitRao": "4762029"
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "amountRao": "802806858272936",
+            "outputRao": "3313075601337",
+            "limitRao": "3441075"
+        },
+        {
+            "from": 1,
+            "to": 0,
+            "amountRao": "8028068582729360",
+            "outputRao": "13255639973548",
+            "limitRao": "550849"
+        },
+        {
+            "from": 0,
+            "to": 4,
+            "amountRao": "2000000",
+            "outputRao": "41894090",
+            "limitRao": "47715394"
+        },
+        {
+            "from": 0,
+            "to": 4,
+            "amountRao": "1234567891",
+            "outputRao": "25860305979",
+            "limitRao": "47716289"
+        },
+        {
+            "from": 0,
+            "to": 4,
+            "amountRao": "2627730495860",
+            "outputRao": "53964442867452",
+            "limitRao": "49642114"
+        },
+        {
+            "from": 0,
+            "to": 4,
+            "amountRao": "26277304958601",
+            "outputRao": "458731735402151",
+            "limitRao": "68698632"
+        },
+        {
+            "from": 0,
+            "to": 4,
+            "amountRao": "262773049586014",
+            "outputRao": "1835389103472773",
+            "limitRao": "429150240"
+        },
+        {
+            "from": 4,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "95382",
+            "limitRao": "47715392"
+        },
+        {
+            "from": 4,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "58878201",
+            "limitRao": "47715349"
+        },
+        {
+            "from": 4,
+            "to": 0,
+            "amountRao": "55070920734338",
+            "outputRao": "2574934626230",
+            "limitRao": "45863450"
+        },
+        {
+            "from": 4,
+            "to": 0,
+            "amountRao": "550709207343382",
+            "outputRao": "21888565160183",
+            "limitRao": "33141251"
+        },
+        {
+            "from": 4,
+            "to": 0,
+            "amountRao": "5507092073433826",
+            "outputRao": "87576310959338",
+            "limitRao": "5305271"
+        },
+        {
+            "from": 0,
+            "to": 12,
+            "amountRao": "2000000",
+            "outputRao": "937325061",
+            "limitRao": "2132658"
+        },
+        {
+            "from": 0,
+            "to": 12,
+            "amountRao": "1234567891",
+            "outputRao": "578510769855",
+            "limitRao": "2133284"
+        },
+        {
+            "from": 0,
+            "to": 12,
+            "amountRao": "167860350317",
+            "outputRao": "77128086607467",
+            "limitRao": "2218773"
+        },
+        {
+            "from": 0,
+            "to": 12,
+            "amountRao": "1678603503174",
+            "outputRao": "655637287458352",
+            "limitRao": "3070511"
+        },
+        {
+            "from": 0,
+            "to": 12,
+            "amountRao": "16786035031742",
+            "outputRao": "2623209663267266",
+            "limitRao": "19181026"
+        },
+        {
+            "from": 12,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "4263",
+            "limitRao": "2132656"
+        },
+        {
+            "from": 12,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "2631582",
+            "limitRao": "2132655"
+        },
+        {
+            "from": 12,
+            "to": 0,
+            "amountRao": "78709505773405",
+            "outputRao": "164487727043",
+            "limitRao": "2049883"
+        },
+        {
+            "from": 12,
+            "to": 0,
+            "amountRao": "787095057734057",
+            "outputRao": "1398249222557",
+            "limitRao": "1481260"
+        },
+        {
+            "from": 12,
+            "to": 0,
+            "amountRao": "7870950577340574",
+            "outputRao": "5594405528466",
+            "limitRao": "237121"
+        },
+        {
+            "from": 0,
+            "to": 51,
+            "amountRao": "2000000",
+            "outputRao": "19873528",
+            "limitRao": "100585712"
+        },
+        {
+            "from": 0,
+            "to": 51,
+            "amountRao": "1234567891",
+            "outputRao": "12267524244",
+            "limitRao": "100587112"
+        },
+        {
+            "from": 0,
+            "to": 51,
+            "amountRao": "3541606366134",
+            "outputRao": "34502405857399",
+            "limitRao": "104647306"
+        },
+        {
+            "from": 0,
+            "to": 51,
+            "amountRao": "35416063661347",
+            "outputRao": "293292169968504",
+            "limitRao": "144819110"
+        },
+        {
+            "from": 0,
+            "to": 51,
+            "amountRao": "354160636613478",
+            "outputRao": "1173464177163055",
+            "limitRao": "904663633"
+        },
+        {
+            "from": 51,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "201070",
+            "limitRao": "100585709"
+        },
+        {
+            "from": 51,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "124117269",
+            "limitRao": "100585568"
+        },
+        {
+            "from": 51,
+            "to": 0,
+            "amountRao": "35209838376757",
+            "outputRao": "3470449170872",
+            "limitRao": "96681752"
+        },
+        {
+            "from": 51,
+            "to": 0,
+            "amountRao": "352098383767571",
+            "outputRao": "29501002421135",
+            "limitRao": "69862912"
+        },
+        {
+            "from": 51,
+            "to": 0,
+            "amountRao": "3520983837675710",
+            "outputRao": "118033727483097",
+            "limitRao": "11183696"
+        },
+        {
+            "from": 0,
+            "to": 64,
+            "amountRao": "2000000",
+            "outputRao": "36219729",
+            "limitRao": "55190723"
+        },
+        {
+            "from": 0,
+            "to": 64,
+            "amountRao": "1234567891",
+            "outputRao": "22357702672",
+            "limitRao": "55191482"
+        },
+        {
+            "from": 0,
+            "to": 64,
+            "amountRao": "3584158152653",
+            "outputRao": "63636527045213",
+            "limitRao": "57419293"
+        },
+        {
+            "from": 0,
+            "to": 64,
+            "amountRao": "35841581526536",
+            "outputRao": "540950539270229",
+            "limitRao": "79461299"
+        },
+        {
+            "from": 0,
+            "to": 64,
+            "amountRao": "358415815265368",
+            "outputRao": "2164347147106022",
+            "limitRao": "496383039"
+        },
+        {
+            "from": 64,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "110325",
+            "limitRao": "55190720"
+        },
+        {
+            "from": 64,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "68102356",
+            "limitRao": "55190679"
+        },
+        {
+            "from": 64,
+            "to": 0,
+            "amountRao": "64941319255413",
+            "outputRao": "3512145893362",
+            "limitRao": "53048645"
+        },
+        {
+            "from": 64,
+            "to": 0,
+            "amountRao": "649413192554132",
+            "outputRao": "29855450890892",
+            "limitRao": "38333323"
+        },
+        {
+            "from": 64,
+            "to": 0,
+            "amountRao": "6494131925541324",
+            "outputRao": "119451879941617",
+            "limitRao": "6136421"
+        },
+        {
+            "from": 0,
+            "to": 104,
+            "amountRao": "2000000",
+            "outputRao": "510072913",
+            "limitRao": "3919036"
+        },
+        {
+            "from": 0,
+            "to": 104,
+            "amountRao": "1234567891",
+            "outputRao": "314793189944",
+            "limitRao": "3920695"
+        },
+        {
+            "from": 0,
+            "to": 104,
+            "amountRao": "116431662620",
+            "outputRao": "29112373189971",
+            "limitRao": "4077281"
+        },
+        {
+            "from": 0,
+            "to": 104,
+            "amountRao": "1164316626209",
+            "outputRao": "247473498716799",
+            "limitRao": "5642460"
+        },
+        {
+            "from": 0,
+            "to": 104,
+            "amountRao": "11643166262092",
+            "outputRao": "990143321412840",
+            "limitRao": "35247614"
+        },
+        {
+            "from": 104,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "7834",
+            "limitRao": "3919032"
+        },
+        {
+            "from": 104,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "4835871",
+            "limitRao": "3919025"
+        },
+        {
+            "from": 104,
+            "to": 0,
+            "amountRao": "29709288609080",
+            "outputRao": "114092340247",
+            "limitRao": "3766926"
+        },
+        {
+            "from": 104,
+            "to": 0,
+            "amountRao": "297092886090807",
+            "outputRao": "969856708952",
+            "limitRao": "2722007"
+        },
+        {
+            "from": 104,
+            "to": 0,
+            "amountRao": "2970928860908072",
+            "outputRao": "3880403849494",
+            "limitRao": "435740"
+        },
+        {
+            "from": 0,
+            "to": 133,
+            "amountRao": "2000000",
+            "outputRao": "576672309",
+            "limitRao": "3466464"
+        },
+        {
+            "from": 0,
+            "to": 133,
+            "amountRao": "1234567891",
+            "outputRao": "353732029239",
+            "limitRao": "3510476"
+        },
+        {
+            "from": 0,
+            "to": 133,
+            "amountRao": "3893430510",
+            "outputRao": "1100626807731",
+            "limitRao": "3606364"
+        },
+        {
+            "from": 0,
+            "to": 133,
+            "amountRao": "38934305100",
+            "outputRao": "9356020901672",
+            "limitRao": "4990767"
+        },
+        {
+            "from": 0,
+            "to": 133,
+            "amountRao": "389343051000",
+            "outputRao": "37433512964992",
+            "limitRao": "31176580"
+        },
+        {
+            "from": 133,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "6929",
+            "limitRao": "3466392"
+        },
+        {
+            "from": 133,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "4277247",
+            "limitRao": "3466240"
+        },
+        {
+            "from": 133,
+            "to": 0,
+            "amountRao": "1123194151936",
+            "outputRao": "3815205373",
+            "limitRao": "3331853"
+        },
+        {
+            "from": 133,
+            "to": 0,
+            "amountRao": "11231941519363",
+            "outputRao": "32431646590",
+            "limitRao": "2407620"
+        },
+        {
+            "from": 133,
+            "to": 0,
+            "amountRao": "112319415193632",
+            "outputRao": "129759245958",
+            "limitRao": "385413"
+        },
+        {
+            "from": 0,
+            "to": 135,
+            "amountRao": "2000000",
+            "outputRao": "65788297",
+            "limitRao": "30385270"
+        },
+        {
+            "from": 0,
+            "to": 135,
+            "amountRao": "1234567891",
+            "outputRao": "40583203276",
+            "limitRao": "30425496"
+        },
+        {
+            "from": 0,
+            "to": 135,
+            "amountRao": "37234963944",
+            "outputRao": "1200809596077",
+            "limitRao": "31612143"
+        },
+        {
+            "from": 0,
+            "to": 135,
+            "amountRao": "372349639446",
+            "outputRao": "10207637485212",
+            "limitRao": "43747351"
+        },
+        {
+            "from": 0,
+            "to": 135,
+            "amountRao": "3723496394464",
+            "outputRao": "40840833898351",
+            "limitRao": "273283257"
+        },
+        {
+            "from": 135,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "60739",
+            "limitRao": "30385202"
+        },
+        {
+            "from": 135,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "37492953",
+            "limitRao": "30383980"
+        },
+        {
+            "from": 135,
+            "to": 0,
+            "amountRao": "1225430793680",
+            "outputRao": "36486845997",
+            "limitRao": "29205886"
+        },
+        {
+            "from": 135,
+            "to": 0,
+            "amountRao": "12254307936800",
+            "outputRao": "310161158264",
+            "limitRao": "21104378"
+        },
+        {
+            "from": 135,
+            "to": 0,
+            "amountRao": "122543079368000",
+            "outputRao": "1240957086467",
+            "limitRao": "3378401"
+        },
+        {
+            "from": 64,
+            "to": 51,
+            "amountRao": "1000000000",
+            "outputRao": "548416818",
+            "limitRao": "548693140"
+        },
+        {
+            "from": 64,
+            "to": 51,
+            "amountRao": "1234567891",
+            "outputRao": "677057706",
+            "limitRao": "548693060"
+        },
+        {
+            "from": 64,
+            "to": 51,
+            "amountRao": "64941319255413",
+            "outputRao": "34237885461642",
+            "limitRao": "527468011"
+        },
+        {
+            "from": 64,
+            "to": 51,
+            "amountRao": "649413192554132",
+            "outputRao": "253993195019927",
+            "limitRao": "391252367"
+        },
+        {
+            "from": 1,
+            "to": 12,
+            "amountRao": "1000000000",
+            "outputRao": "2321901222",
+            "limitRao": "2323071069"
+        },
+        {
+            "from": 1,
+            "to": 12,
+            "amountRao": "1234567891",
+            "outputRao": "2866544201",
+            "limitRao": "2323070612"
+        },
+        {
+            "from": 1,
+            "to": 12,
+            "amountRao": "80280685827293",
+            "outputRao": "174641045213545",
+            "limitRao": "2176407298"
+        },
+        {
+            "from": 1,
+            "to": 12,
+            "amountRao": "802806858272936",
+            "outputRao": "1113823971886918",
+            "limitRao": "1387829684"
+        },
+        {
+            "from": 133,
+            "to": 64,
+            "amountRao": "1000000000",
+            "outputRao": "62774772",
+            "limitRao": "62806384"
+        },
+        {
+            "from": 133,
+            "to": 64,
+            "amountRao": "1234567891",
+            "outputRao": "77499384",
+            "limitRao": "62806122"
+        },
+        {
+            "from": 133,
+            "to": 64,
+            "amountRao": "1123194151936",
+            "outputRao": "69126187857",
+            "limitRao": "61574673"
+        },
+        {
+            "from": 133,
+            "to": 64,
+            "amountRao": "11231941519363",
+            "outputRao": "587522282822",
+            "limitRao": "52330112"
+        },
+        {
+            "from": 51,
+            "to": 133,
+            "amountRao": "1000000000",
+            "outputRao": "28987806176",
+            "limitRao": "29002409326"
+        },
+        {
+            "from": 51,
+            "to": 133,
+            "amountRao": "1234567891",
+            "outputRao": "35783077530",
+            "limitRao": "28998892618"
+        },
+        {
+            "from": 51,
+            "to": 133,
+            "amountRao": "35209838376757",
+            "outputRao": "53176803124759",
+            "limitRao": "1510322179"
+        },
+        {
+            "from": 51,
+            "to": 133,
+            "amountRao": "352098383767571",
+            "outputRao": "55791549213670",
+            "limitRao": "158454868"
+        },
+        {
+            "from": 0,
+            "to": 9001,
+            "amountRao": "2000000",
+            "outputRao": "106612924",
+            "limitRao": "18750013"
+        },
+        {
+            "from": 0,
+            "to": 9001,
+            "amountRao": "1234567891",
+            "outputRao": "65796934032",
+            "limitRao": "18757713"
+        },
+        {
+            "from": 0,
+            "to": 9001,
+            "amountRao": "100000000000",
+            "outputRao": "5243397831144",
+            "limitRao": "19378839"
+        },
+        {
+            "from": 0,
+            "to": 9001,
+            "amountRao": "1000000000000",
+            "outputRao": "45760657060318",
+            "limitRao": "25404419"
+        },
+        {
+            "from": 0,
+            "to": 9001,
+            "amountRao": "10000000000000",
+            "outputRao": "207657008716808",
+            "limitRao": "116939259"
+        },
+        {
+            "from": 9001,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "37481",
+            "limitRao": "18749999"
+        },
+        {
+            "from": 9001,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "23136402",
+            "limitRao": "18749855"
+        },
+        {
+            "from": 9001,
+            "to": 0,
+            "amountRao": "8000000000000",
+            "outputRao": "146263688883",
+            "limitRao": "17844794"
+        },
+        {
+            "from": 9001,
+            "to": 0,
+            "amountRao": "80000000000000",
+            "outputRao": "1195892251035",
+            "limitRao": "11888834"
+        },
+        {
+            "from": 9001,
+            "to": 0,
+            "amountRao": "800000000000000",
+            "outputRao": "4037264808925",
+            "limitRao": "1203823"
+        },
+        {
+            "from": 0,
+            "to": 9002,
+            "amountRao": "2000000",
+            "outputRao": "49375707",
+            "limitRao": "40384618"
+        },
+        {
+            "from": 0,
+            "to": 9002,
+            "amountRao": "1234567891",
+            "outputRao": "30478228533",
+            "limitRao": "40386194"
+        },
+        {
+            "from": 0,
+            "to": 9002,
+            "amountRao": "1800000000000",
+            "outputRao": "43203947853107",
+            "limitRao": "42728250"
+        },
+        {
+            "from": 0,
+            "to": 9002,
+            "amountRao": "18000000000000",
+            "outputRao": "343884237416440",
+            "limitRao": "67893691"
+        },
+        {
+            "from": 0,
+            "to": 9002,
+            "amountRao": "180000000000000",
+            "outputRao": "1043429964123679",
+            "limitRao": "926708231"
+        },
+        {
+            "from": 9002,
+            "to": 0,
+            "amountRao": "2000000",
+            "outputRao": "80527",
+            "limitRao": "40384615"
+        },
+        {
+            "from": 9002,
+            "to": 0,
+            "amountRao": "1234567891",
+            "outputRao": "49708397",
+            "limitRao": "40384551"
+        },
+        {
+            "from": 9002,
+            "to": 0,
+            "amountRao": "24000000000000",
+            "outputRao": "951755594526",
+            "limitRao": "39176361"
+        },
+        {
+            "from": 9002,
+            "to": 0,
+            "amountRao": "240000000000000",
+            "outputRao": "8393820067994",
+            "limitRao": "30530349"
+        },
+        {
+            "from": 9002,
+            "to": 0,
+            "amountRao": "2400000000000000",
+            "outputRao": "40134773901204",
+            "limitRao": "7473374"
+        },
+        {
+            "from": 9001,
+            "to": 9002,
+            "amountRao": "1000000000",
+            "outputRao": "464050313",
+            "limitRao": "166666226"
+        },
+        {
+            "from": 9001,
+            "to": 9002,
+            "amountRao": "1234567891",
+            "outputRao": "572901172",
+            "limitRao": "166666123"
+        },
+        {
+            "from": 9001,
+            "to": 9002,
+            "amountRao": "8000000000000",
+            "outputRao": "3613376607378",
+            "limitRao": "163220892"
+        },
+        {
+            "from": 9001,
+            "to": 9002,
+            "amountRao": "80000000000000",
+            "outputRao": "29059902632719",
+            "limitRao": "137614678"
+        },
+        {
+            "from": 9002,
+            "to": 9001,
+            "amountRao": "1000000000",
+            "outputRao": "2147388682",
+            "limitRao": "2153846153"
+        },
+        {
+            "from": 9002,
+            "to": 9001,
+            "amountRao": "1234567891",
+            "outputRao": "2651092543",
+            "limitRao": "2153846153"
+        },
+        {
+            "from": 9002,
+            "to": 9001,
+            "amountRao": "24000000000000",
+            "outputRao": "43868872239990",
+            "limitRao": "2153846153"
+        },
+        {
+            "from": 9002,
+            "to": 9001,
+            "amountRao": "240000000000000",
+            "outputRao": "192618336421380",
+            "limitRao": "1250000000"
+        }
+    ]
+}

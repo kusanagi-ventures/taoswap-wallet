@@ -1,87 +1,64 @@
 /**
- * Simulation-based limit price calculations.
- *
- * Formulas match taoapp PR #1371 — use effective price from simSwap
- * with a quadratic correction factor (effPrice / spotPrice) that accounts
- * for price impact on large swaps.
- *
- * Fallback functions use spot price only (old behavior) for when
- * simulation fails.
+ * The price limits an order signs. The runtime holds one against the price the order leaves behind it, never against the
+ * one it paid, so the tolerance is counted from there: what is left of it covers the trades that land before.
  */
-import { RAO_PER_TAO } from '../../../../shared/constants';
+import { RAO_PER_TAO, ROOT_SUBNET } from '../../../../shared/constants';
+import type { SimulateSwapResult } from '../../../../shared/messages';
+import type { StakingOperation } from './stakeSides';
 
-/**
- * Limit price for TAO→Alpha (stake / buy).
- * effPrice = TAO spent per Alpha received (TAO/α).
- * Formula: effPrice × (effPrice / spot) × (1 + slippage%) × RAO_PER_TAO
- */
-export function calcLimitPriceStake(
-    amountRao: number,
-    alphaReceivedRao: number,
-    spotPrice: number,
-    slippagePercent: number,
-): string {
-    if (!spotPrice || spotPrice <= 0) return '0';
-    const amountTao = amountRao / RAO_PER_TAO;
-    const alphaReceived = alphaReceivedRao / RAO_PER_TAO;
-    const effPrice = alphaReceived > 0 ? amountTao / alphaReceived : spotPrice;
-    const limitPriceFloat = effPrice * (effPrice / spotPrice) * (1 + slippagePercent / 100);
-    return Math.floor(limitPriceFloat * RAO_PER_TAO).toString();
+/** The subnets whose pools an order goes through: the one it sells to, the one it buys from. Root has none. */
+export interface OrderPools {
+    sold: number | null;
+    bought: number | null;
+}
+
+export function orderPools(
+    operation: StakingOperation,
+    selectedNetuid: number | null,
+    destNetuid: number | null,
+): OrderPools {
+    const pool = (netuid: number | null) => (netuid === ROOT_SUBNET.netuid ? null : netuid);
+    if (operation === 'stake') return { sold: null, bought: pool(selectedNetuid) };
+    if (operation === 'unstake') return { sold: pool(selectedNetuid), bought: null };
+    if (selectedNetuid === destNetuid) return { sold: null, bought: null };
+    return { sold: pool(selectedNetuid), bought: pool(destNetuid) };
+}
+
+/** The most TAO per alpha a purchase may leave behind. Rounded up: one rao under, the purchase alone would pass it. */
+export function calcLimitPriceStake(price: number, slippagePercent: number): string {
+    return price > 0 ? Math.ceil(price * (1 + slippagePercent / 100) * RAO_PER_TAO).toString() : '0';
+}
+
+/** The least TAO per alpha a sale may leave behind. */
+export function calcLimitPriceUnstake(price: number, slippagePercent: number): string {
+    return price > 0 ? Math.floor(price * (1 - slippagePercent / 100) * RAO_PER_TAO).toString() : '0';
 }
 
 /**
- * Limit price for Alpha→TAO (unstake / sell).
- * effPrice = TAO received per Alpha spent (TAO/α).
- * Formula: effPrice × (effPrice / spot) × (1 - slippage%) × RAO_PER_TAO
- */
-export function calcLimitPriceUnstake(
-    amountRao: number,
-    taoReceivedRao: number,
-    spotPrice: number,
-    slippagePercent: number,
-): string {
-    if (!spotPrice || spotPrice <= 0) return '0';
-    const amountAlpha = amountRao / RAO_PER_TAO;
-    const taoReceived = taoReceivedRao / RAO_PER_TAO;
-    const effPrice = amountAlpha > 0 && taoReceived > 0 ? taoReceived / amountAlpha : spotPrice;
-    const limitPriceFloat = effPrice * (effPrice / spotPrice) * (1 - slippagePercent / 100);
-    return Math.floor(limitPriceFloat * RAO_PER_TAO).toString();
-}
-
-/**
- * Limit price for Alpha→Alpha (cross-subnet swap).
- * crossEffPrice = dest alpha received per source alpha spent.
- * Formula: crossEffPrice × (1 - slippage%) × RAO_PER_TAO
- *
- * Runtime compares moved_alpha / unstaked_alpha against this value.
+ * The least alpha a swap between two subnets may buy per alpha sold. The runtime takes no limit over the ratio of the two
+ * prices, and bounds the swap by a closed form on the reserves alone, without the fee nor the weights of the pools.
  */
 export function calcLimitPriceSwap(
-    sourceAlphaRao: number,
-    destAlphaReceivedRao: number,
+    from: Pick<SimulateSwapResult, 'price' | 'taoReserveRao' | 'alphaReserveRao'>,
+    to: Pick<SimulateSwapResult, 'price' | 'taoReserveRao' | 'alphaReserveRao'>,
+    sourceAlphaRao: string,
     slippagePercent: number,
 ): string {
-    const sourceAlpha = sourceAlphaRao / RAO_PER_TAO;
-    const destAlpha = destAlphaReceivedRao / RAO_PER_TAO;
-    if (sourceAlpha <= 0) return '0';
-    const crossEffPrice = destAlpha / sourceAlpha;
-    const limitPriceFloat = crossEffPrice * (1 - slippagePercent / 100);
-    return Math.floor(limitPriceFloat * RAO_PER_TAO).toString();
+    const [fromTao, fromAlpha] = [Number(from.taoReserveRao), Number(from.alphaReserveRao)];
+    const [toTao, toAlpha] = [Number(to.taoReserveRao), Number(to.alphaReserveRao)];
+    const bound = (toAlpha * fromTao) / (toTao * fromAlpha + Number(sourceAlphaRao) * (fromTao + toTao));
+    return calcLimitPriceUnstake(Math.min(from.price / to.price, bound), slippagePercent);
 }
 
-/** Spot-based fallback for TAO→Alpha when simulation fails. */
-export function calcLimitPriceFallbackStake(spotPrice: number, slippagePercent: number): string {
-    if (!spotPrice || spotPrice <= 0) return '0';
-    return Math.floor(spotPrice * (1 + slippagePercent / 100) * RAO_PER_TAO).toString();
-}
-
-/** Spot-based fallback for Alpha→TAO when simulation fails. */
-export function calcLimitPriceFallbackUnstake(spotPrice: number, slippagePercent: number): string {
-    if (!spotPrice || spotPrice <= 0) return '0';
-    return Math.floor(spotPrice * (1 - slippagePercent / 100) * RAO_PER_TAO).toString();
-}
-
-/** Spot-based fallback for Alpha→Alpha swap when simulation fails. */
-export function calcLimitPriceFallbackSwap(sourcePrice: number, destPrice: number, slippagePercent: number): string {
-    if (!sourcePrice || sourcePrice <= 0 || !destPrice || destPrice <= 0) return '0';
-    return Math.floor((sourcePrice / destPrice) * (1 - slippagePercent / 100) * RAO_PER_TAO).toString();
+/** The limit when nothing says where the order leaves the price: the tolerance from the price it finds. */
+export function spotLimitPrice(
+    { sold, bought }: OrderPools,
+    alphaPrices: Record<string, number>,
+    slippagePercent: number,
+): string {
+    const soldPrice = alphaPrices[String(sold)] ?? 0;
+    const boughtPrice = alphaPrices[String(bought)] ?? 0;
+    if (sold === null) return calcLimitPriceStake(boughtPrice, slippagePercent);
+    if (bought === null) return calcLimitPriceUnstake(soldPrice, slippagePercent);
+    return boughtPrice > 0 ? calcLimitPriceUnstake(soldPrice / boughtPrice, slippagePercent) : '0';
 }

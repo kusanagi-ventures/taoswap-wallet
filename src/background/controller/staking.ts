@@ -62,7 +62,7 @@ import { normalizeStakingMevRelayFields } from '../../domain/relay-policy';
 import type { StakingRoute } from '../../shared/staking-transaction-routes';
 import { accountAddressesEqual } from '../../shared/identity';
 import { fetchStakeAvailability } from '../lock-state';
-import { fetchPools, swapOutput } from '../swap-pools';
+import { fetchPools, quoteSwap } from '../swap-pools';
 import {
     EXTERNAL_RELAY,
     MIN_RELAY_BALANCE_RAO,
@@ -1681,13 +1681,9 @@ export async function getAlphaPrices(ctx: ControllerContext): Promise<GetAlphaPr
 export async function simulateSwap(ctx: ControllerContext, payload: SimulateSwapPayload): Promise<SimulateSwapResult> {
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
-    const { netuid, amountRao, direction } = payload;
-    const pool = (await fetchPools(state.settings.network.rpcEndpoint)).get(netuid);
-    if (!pool) throw new Error(`Subnet ${netuid} has no pool.`);
-    const output = swapOutput(pool, BigInt(amountRao), direction).toString();
-    return direction === 'tao_to_alpha'
-        ? { taoAmountRao: amountRao, alphaAmountRao: output }
-        : { taoAmountRao: output, alphaAmountRao: amountRao };
+    const pool = (await fetchPools(state.settings.network.rpcEndpoint)).get(payload.netuid);
+    if (!pool) throw new Error(`Subnet ${payload.netuid} has no pool.`);
+    return quoteSwap(pool, payload);
 }
 
 export async function checkSubtokenEnabled(

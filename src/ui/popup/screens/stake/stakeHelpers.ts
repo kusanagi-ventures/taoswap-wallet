@@ -6,7 +6,7 @@ import type { StakingAccountCandidate } from '../../../../domain/staking-proxy-r
 import type { StakingOperation } from './stakeSides';
 import type { StakePositionEntry, VaultAccountPublicInfo } from '../../../../shared/types';
 import { isSoftware } from '../../../../shared/types';
-import { FEE_RESERVE_FALLBACK_RAO, RAO_PER_TAO } from '../../../../shared/constants';
+import { FEE_RESERVE_FALLBACK_RAO, POOL_FEE_SCALE, RAO_PER_TAO } from '../../../../shared/constants';
 
 /** Max stake input after payer-aware fee reserve on the staking account. */
 export function computeMaxStakeInputRao(
@@ -58,6 +58,21 @@ export function operationRefusesDustPosition(operation: StakingOperation): boole
 export function isDustPosition(position: StakePositionEntry, minStakeRao: string | null): boolean {
     if (minStakeRao === null || position.taoValue === null) return false;
     return position.taoValue < Number(minStakeRao) / RAO_PER_TAO;
+}
+
+/**
+ * The least TAO the runtime takes for an order. A purchase pays its fee first, and a swap must pass the minimum, not
+ * meet it. Null when nothing is asked: a stake that stays on its subnet, a transfer, a position sold whole.
+ */
+export function leastOrderRao(
+    order: { operation: StakingOperation; staysOnSubnet: boolean; sellsWhole: boolean },
+    minStakeRao: string | null,
+    purchaseFeeRate: number,
+): bigint | null {
+    if (minStakeRao === null || order.operation === 'transfer' || order.staysOnSubnet || order.sellsWhole) return null;
+    const minimum = BigInt(minStakeRao);
+    if (order.operation === 'stake') return minimum + (minimum * BigInt(purchaseFeeRate)) / POOL_FEE_SCALE;
+    return order.operation === 'swap' ? minimum + 1n : minimum;
 }
 
 export function getEligibleStakePositionsForNetuid(

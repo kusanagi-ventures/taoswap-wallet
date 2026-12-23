@@ -1179,63 +1179,7 @@ describe('Transfer Stake quote recovery', () => {
         ).toBe(false);
     });
 
-    it.each(['simulation', 'prices'] as const)(
-        'shows a failed %s quote with retry and blocks Review',
-        async (error) => {
-            const quoteModule = await import('../stake/useStakingQuote');
-            const retry = vi.fn();
-            const quoteSpy = vi.spyOn(quoteModule, 'useStakingQuote').mockReturnValue({
-                estimatedInputRao: null,
-                estimatedOutputRao: null,
-                priceImpact: null,
-                destPriceImpact: null,
-                limitPriceRao: null,
-                loading: false,
-                isCurrent: false,
-                error,
-                retry,
-            });
-            try {
-                stakingEntryIntentPrefillSig.value = 'transfer';
-                stakingNetuidPrefillSig.value = 5;
-                stakingHotkeyPrefillSig.value = ADDR_SOFTWARE;
-                setupAccounts(
-                    [SOFTWARE_ACCOUNT],
-                    ADDR_SOFTWARE,
-                    [],
-                    [
-                        {
-                            netuid: 5,
-                            hotkey: ADDR_SOFTWARE,
-                            alphaAmount: 10,
-                            taoValue: 10,
-                            alphaAmountRao: '10000000000',
-                        },
-                    ],
-                );
-                render(<StakeAction />);
-                await waitForSelectedAccount();
-                const alert = screen.getByRole('alert');
-                expect(alert.textContent).toContain('Unable to estimate stake transfer.');
-                expect(
-                    (screen.getByRole('button', { name: 'Unable to estimate stake transfer.' }) as HTMLButtonElement)
-                        .disabled,
-                ).toBe(true);
-                const fetchesBefore = sendMessageMock.mock.calls.filter(([type]) => type === 'get_alpha_prices').length;
-                fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
-                await vi.waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
-                expect(sendMessageMock.mock.calls.filter(([type]) => type === 'get_alpha_prices')).toHaveLength(
-                    fetchesBefore + (error === 'prices' ? 1 : 0),
-                );
-                expect(sendMessageMock.mock.calls.some(([type]) => type === 'estimate_transfer_stake_fee')).toBe(false);
-            } finally {
-                cleanup();
-                quoteSpy.mockRestore();
-            }
-        },
-    );
-
-    it('keeps price retry recoverable after RPC failure and prevents duplicate requests', async () => {
+    it('shows a failed quote with retry and blocks Review', async () => {
         const quoteModule = await import('../stake/useStakingQuote');
         const retry = vi.fn();
         const quoteSpy = vi.spyOn(quoteModule, 'useStakingQuote').mockReturnValue({
@@ -1244,41 +1188,109 @@ describe('Transfer Stake quote recovery', () => {
             priceImpact: null,
             destPriceImpact: null,
             limitPriceRao: null,
+            saleTaoRao: null,
+            purchaseFeeRate: 0,
             loading: false,
             isCurrent: false,
-            error: 'prices',
+            error: 'simulation',
             retry,
         });
         try {
             stakingEntryIntentPrefillSig.value = 'transfer';
-            setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE);
+            stakingNetuidPrefillSig.value = 5;
+            stakingHotkeyPrefillSig.value = ADDR_SOFTWARE;
+            setupAccounts(
+                [SOFTWARE_ACCOUNT],
+                ADDR_SOFTWARE,
+                [],
+                [
+                    {
+                        netuid: 5,
+                        hotkey: ADDR_SOFTWARE,
+                        alphaAmount: 10,
+                        taoValue: 10,
+                        alphaAmountRao: '10000000000',
+                    },
+                ],
+            );
             render(<StakeAction />);
             await waitForSelectedAccount();
-            let reject!: (err: Error) => void;
-            const pending = new Promise<never>((_resolve, fail) => {
-                reject = fail;
-            });
-            sendMessageMock.mockImplementation((type) => (type === 'get_alpha_prices' ? pending : Promise.resolve({})));
-            const button = within(screen.getByRole('alert')).getByRole('button', {
-                name: 'Retry',
-            }) as HTMLButtonElement;
-            const before = sendMessageMock.mock.calls.length;
-            fireEvent.click(button);
-            fireEvent.click(button);
+            const alert = screen.getByRole('alert');
+            expect(alert.textContent).toContain('Unable to estimate stake transfer.');
             expect(
-                sendMessageMock.mock.calls.slice(before).filter(([type]) => type === 'get_alpha_prices'),
-            ).toHaveLength(1);
-            reject(new Error('private RPC details'));
-            await vi.waitFor(() => expect(button.disabled).toBe(false));
-            expect(retry).not.toHaveBeenCalled();
-            expect(screen.queryByText('private RPC details')).toBeNull();
-            sendMessageMock.mockResolvedValue({ prices: { '1': 1 } });
-            fireEvent.click(button);
-            await vi.waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
+                (screen.getByRole('button', { name: 'Unable to estimate stake transfer.' }) as HTMLButtonElement)
+                    .disabled,
+            ).toBe(true);
+            fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+            expect(retry).toHaveBeenCalledTimes(1);
+            expect(sendMessageMock.mock.calls.some(([type]) => type === 'estimate_transfer_stake_fee')).toBe(false);
         } finally {
             cleanup();
             quoteSpy.mockRestore();
         }
+    });
+});
+
+describe('the least an order may be', () => {
+    const position = { netuid: 1, hotkey: ADDR_SOFTWARE, alphaAmount: 20, taoValue: 20, alphaAmountRao: '20000000000' };
+    const free = { kind: 'freeTao' as const };
+    const subnet = (netuid: number) => ({ kind: 'netuid' as const, netuid });
+
+    it.each([
+        ['a purchase, its fee on top', free, subnet(1), '0.002001006', '0.002001007', '0.002001007'],
+        ['a stake on root', free, subnet(0), '0.001999999', '0.002', '0.002'],
+        ['a sale', subnet(1), free, '0.001999999', '0.002', '0.002'],
+        ['a swap', subnet(1), subnet(2), '0.002', '0.002000001', '0.002000001'],
+    ])('%s: the form stops at the runtime minimum', async (_, source, dest, refused, accepted, least) => {
+        const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+        let ctx!: ReturnType<typeof useStakeWizard>;
+        function Probe() {
+            ctx = useStakeWizard();
+            return null;
+        }
+        setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE, [], [position]);
+        walletStateSig.value = { ...walletStateSig.value, minStakeRao: '2000000' };
+        const answers = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation((action, payload) =>
+            action === 'simulate_swap'
+                ? Promise.resolve({
+                      taoAmountRao: payload.amountRao,
+                      alphaAmountRao: payload.amountRao,
+                      price: 1,
+                      priceAfter: 1,
+                      feeRate: payload.feePaid ? 0 : 33,
+                      taoReserveRao: '1000',
+                      alphaReserveRao: '1000',
+                  })
+                : answers(action, payload),
+        );
+        render(
+            <StakeWizardProvider
+                account={SOFTWARE_ACCOUNT}
+                walletState={walletStateSig.value}
+                accounts={walletStateSig.value.accounts}
+            >
+                <Probe />
+            </StakeWizardProvider>,
+        );
+        act(() => {
+            ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+            ctx.dispatch({
+                type: 'APPLY_FORM_PATCH',
+                patch: { source, dest, hotkey: ADDR_SOFTWARE, sidesTouched: true },
+            });
+        });
+        for (const [amount, below] of [
+            [refused, true],
+            [accepted, false],
+        ] as const) {
+            act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount }));
+            await vi.waitFor(() => expect(ctx.quote.isCurrent).toBe(true));
+            expect(ctx.derived.belowMinStake).toBe(below);
+        }
+        act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: refused }));
+        await vi.waitFor(() => expect(ctx.derived.belowMinStake).toBe(true));
+        expect(ctx.derived.ctaState.label).toContain(`(${least} TAO)`);
     });
 });
 
