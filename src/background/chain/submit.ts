@@ -23,6 +23,16 @@ export interface SubmitAndWatchResult {
     extrinsicIndex: number;
 }
 
+/** The node will not run the transaction. Any other end of its watch leaves the outcome open. */
+export class TransactionRefusedError extends Error {}
+
+/** The answers of a pool that did not take the transaction. 1012 and 1013 only say that it has met it before. */
+function isPoolRefusal(err: Error & { code?: number }): boolean {
+    return err.code !== undefined && err.code > 1000 && err.code < 1022 && err.code !== 1012 && err.code !== 1013;
+}
+
+const REFUSED_STATUSES: readonly string[] = [TX_STATUS.invalid, TX_STATUS.usurped];
+
 /** Terminal failure statuses with explicit user-facing reasons. */
 const TX_FAILURE_REASONS: Record<string, string> = {
     [TX_STATUS.invalid]:
@@ -137,7 +147,11 @@ export async function submitAndWatch(
             }
             const failureReason = TX_FAILURE_REASONS[kind];
             if (failureReason) {
-                fail(new Error(failureReason));
+                fail(
+                    REFUSED_STATUSES.includes(kind)
+                        ? new TransactionRefusedError(failureReason)
+                        : new Error(failureReason),
+                );
             }
             // ready / future / broadcast / inBlock / retracted: keep watching.
         }
@@ -158,7 +172,7 @@ export async function submitAndWatch(
                 if (settled) unwatch();
             },
             onError: (err: Error) => {
-                fail(err);
+                fail(isPoolRefusal(err) ? new TransactionRefusedError(err.message) : err);
             },
         });
     });

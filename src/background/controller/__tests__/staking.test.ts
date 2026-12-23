@@ -1189,6 +1189,7 @@ describe('Transfer Stake execution errors', () => {
                     ...inclusion,
                     finalizationStatus: 'failed',
                     error: expected,
+                    dispatchOutcome: 'failure',
                 }),
             );
             expect(mockCtx.vault.touchActivity).not.toHaveBeenCalled();
@@ -1214,6 +1215,7 @@ describe('Transfer Stake execution errors', () => {
                     ...inclusion,
                     finalizationStatus: status,
                     error: 'staking:error.transferVerificationUnknown',
+                    dispatchOutcome: 'unknown',
                 }),
             );
             expect(mockCtx.vault.touchActivity).not.toHaveBeenCalled();
@@ -1233,6 +1235,7 @@ describe('Transfer Stake execution errors', () => {
                     blockNumber: undefined,
                     finalizationStatus: 'submitted',
                     error: 'staking:error.transferVerificationUnknown',
+                    dispatchOutcome: 'unknown',
                 }),
             );
             expect(verifyInnerTransaction).not.toHaveBeenCalled();

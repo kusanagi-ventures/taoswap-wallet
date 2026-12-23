@@ -52,6 +52,9 @@ export function DeviceErrorSheet({
     const effectiveIsDevice = isDevice ?? isLedger ?? !!errorCode;
     const effectiveIsLedger = isLedger ?? !!errorCode;
     const btnVariant = retryVariant ?? (effectiveIsDevice ? (effectiveIsLedger ? 'ledger' : 'vault') : 'primary');
+    const failureTitle = verificationOnly
+        ? t('staking:transferUnverifiedTitle')
+        : (fallbackTitle ?? t('operationFailed'));
     const dismissAction = {
         label: dismissLabel ?? t('dismiss'),
         variant: dismissVariant,
@@ -62,7 +65,7 @@ export function DeviceErrorSheet({
             open={Boolean(error)}
             onClose={verificationOnly ? onDismiss : (onClose ?? (dismissOnly ? onDismiss : onRetry))}
             tone={errorCode ? 'warning' : 'error'}
-            title={errorCode ? ledgerErrorTitle(errorCode) : (fallbackTitle ?? t('operationFailed'))}
+            title={errorCode ? ledgerErrorTitle(errorCode) : failureTitle}
             description={resolveTranslation(error)}
             hint={errorCode ? (ledgerErrorHint(errorCode) ?? undefined) : undefined}
             zIndex={zIndex}

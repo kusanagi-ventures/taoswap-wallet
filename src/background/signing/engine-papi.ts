@@ -31,6 +31,7 @@ import { resolveMevWrapperPaymentAddress } from '../../domain/relay-policy';
 import type { SignerAdapter, TxLifecycleEvent } from './types';
 import { verifyDispatchOutcome } from './dispatch';
 import { assertInnerExecutable } from './inner-order';
+import { TransactionRefusedError } from '../chain/submit';
 import type { SignPayloadResult } from './types';
 import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
@@ -47,9 +48,15 @@ export interface SignAndSendOptions {
     preSubmitCheck?: (context: SignAndSendPreSignContext & { signedTxBytes: Uint8Array }) => Promise<void>;
 }
 
-function payloadToSignRequest(payload: SignerPayloadJSON, metadataRpc: string, requestId = 1): SignPayloadRequest {
+/** What a signer is handed. The node writes its own genesis in the payload: another one signs nothing here. */
+function payloadToSignRequest(
+    payload: SignerPayloadJSON,
+    metadataRpc: string,
+    network: NetworkConfig,
+): SignPayloadRequest {
+    if (payload.genesisHash.toLowerCase() !== network.genesisHash.toLowerCase()) throw new Error('Network mismatch.');
     return {
-        id: requestId,
+        id: 1,
         address: payload.address,
         blockHash: payload.blockHash,
         blockNumber: payload.blockNumber,
@@ -103,6 +110,34 @@ function notifyProgress(
     Promise.resolve()
         .then(() => callback?.(event))
         .catch((error) => debug('[engine-papi]', 'progress persistence failed', errDetail(error)));
+}
+
+/** Sends what was signed once its last checks hold, and follows it to its final block. The record leaves the outcome open
+ *  from before the send: a check that stops it, or the refusal of the node, closes it. */
+async function sendAndFollow(
+    chain: ChainHandle,
+    { signedTxBytes, txHash }: { signedTxBytes: Uint8Array; txHash: string },
+    label: string,
+    onPhaseChange: ((event: TxLifecycleEvent) => void | Promise<void>) | undefined,
+    lastChecks: () => Promise<void>,
+): Promise<import('../chain').InclusionResult> {
+    let sent = false;
+    try {
+        await lastChecks();
+        sent = true;
+        return await withTimeout(
+            chain.submitAndWatch(signedTxBytes, (kind) => {
+                if (kind === 'ready' || kind === 'broadcast') notifyProgress(onPhaseChange, { phase: kind, txHash });
+                else if (kind === 'inBlock') notifyProgress(onPhaseChange, { phase: 'in_block_unverified', txHash });
+            }),
+            TX_INCLUSION_TIMEOUT_MS,
+            label,
+        );
+    } catch (error) {
+        if (!sent || error instanceof TransactionRefusedError)
+            await onPhaseChange?.({ phase: 'refused', txHash, dispatchOutcome: 'failure' });
+        throw error;
+    }
 }
 
 async function verifyInclusion(
@@ -177,7 +212,7 @@ export async function signAndSendExtrinsic(
 
         const { payload } = await chain.getSignerPayload(callData, fromAddress);
         if (adapter.authorizationProfile) payload.authorizationProfile = adapter.authorizationProfile;
-        const request = payloadToSignRequest(payload, metadataRpc);
+        const request = payloadToSignRequest(payload, metadataRpc, network);
 
         if (adapter.signerKind === 'ledger') {
             request.metadataBytesHex = metadataRpc;
@@ -204,18 +239,9 @@ export async function signAndSendExtrinsic(
             submissionWindow: submissionWindow(payload.blockNumber, DEFAULT_ERA_PERIOD),
         });
 
-        await adapter.recheck?.();
-        const inclusion = await withTimeout(
-            chain.submitAndWatch(assembled.signedTxBytes, (kind) => {
-                if (kind === 'ready') notifyProgress(onPhaseChange, { phase: 'ready', txHash: assembled.txHash });
-                else if (kind === 'broadcast')
-                    notifyProgress(onPhaseChange, { phase: 'broadcast', txHash: assembled.txHash });
-                else if (kind === 'inBlock')
-                    notifyProgress(onPhaseChange, { phase: 'in_block_unverified', txHash: assembled.txHash });
-            }),
-            TX_INCLUSION_TIMEOUT_MS,
-            'Transaction inclusion',
-        );
+        const inclusion = await sendAndFollow(chain, assembled, 'Transaction inclusion', onPhaseChange, async () => {
+            await adapter.recheck?.();
+        });
 
         const events = await verifyInclusion(chain, callData, inclusion, assembled.txHash, onPhaseChange);
 
@@ -262,7 +288,7 @@ export async function signExtrinsicOnly(
             nonce: opts?.nonce,
         });
         if (adapter.authorizationProfile) payload.authorizationProfile = adapter.authorizationProfile;
-        const request = payloadToSignRequest(payload, metadataRpc);
+        const request = payloadToSignRequest(payload, metadataRpc, network);
 
         if (adapter.signerKind === 'ledger') {
             request.metadataBytesHex = metadataRpc;
@@ -496,7 +522,7 @@ export async function signAndSubmitEncrypted(
             nonce: innerNonce,
         });
 
-        const innerRequest = payloadToSignRequest(innerPayload, metadataRpc);
+        const innerRequest = payloadToSignRequest(innerPayload, metadataRpc, network);
         if (adapter.signerKind === 'ledger') {
             innerRequest.metadataBytesHex = metadataRpc;
         }
@@ -555,7 +581,7 @@ export async function signAndSubmitEncrypted(
             nonce: wrapperNonce,
         });
 
-        const wrapperRequest = payloadToSignRequest(wrapperPayload, metadataRpc);
+        const wrapperRequest = payloadToSignRequest(wrapperPayload, metadataRpc, network);
         if (wrapperSignerAdapter.signerKind === 'ledger') {
             wrapperRequest.metadataBytesHex = metadataRpc;
         }
@@ -568,7 +594,6 @@ export async function signAndSubmitEncrypted(
 
         const wrapperAssembled = await assembleResult(chain, wrapperPayload, wrapperResult);
 
-        if (takesTime) await assertInnerExecutable(chain, innerPayload);
         await adapter.recheck?.();
         await wrapperSignerAdapter.recheck?.();
         await onPhaseChange?.({
@@ -579,19 +604,16 @@ export async function signAndSubmitEncrypted(
             verificationContext: { genesisHash: network.genesisHash, rpcEndpoint },
         });
 
-        await adapter.recheck?.();
-        await wrapperSignerAdapter.recheck?.();
-        const inclusion = await withTimeout(
-            chain.submitAndWatch(wrapperAssembled.signedTxBytes, (kind) => {
-                if (kind === 'ready')
-                    notifyProgress(onPhaseChange, { phase: 'ready', txHash: wrapperAssembled.txHash });
-                else if (kind === 'broadcast')
-                    notifyProgress(onPhaseChange, { phase: 'broadcast', txHash: wrapperAssembled.txHash });
-                else if (kind === 'inBlock')
-                    notifyProgress(onPhaseChange, { phase: 'in_block_unverified', txHash: wrapperAssembled.txHash });
-            }),
-            TX_INCLUSION_TIMEOUT_MS,
+        const inclusion = await sendAndFollow(
+            chain,
+            wrapperAssembled,
             'MEV wrapper inclusion',
+            onPhaseChange,
+            async () => {
+                await adapter.recheck?.();
+                await wrapperSignerAdapter.recheck?.();
+                if (takesTime) await assertInnerExecutable(chain, innerPayload);
+            },
         );
 
         const events = await verifyInclusion(chain, wrapperCallData, inclusion, wrapperAssembled.txHash, onPhaseChange);
@@ -672,7 +694,7 @@ export async function signAndSubmitWrapperOnly(
         nonce: wrapperNonce,
     });
 
-    const wrapperRequest = payloadToSignRequest(wrapperPayload, metadataRpc);
+    const wrapperRequest = payloadToSignRequest(wrapperPayload, metadataRpc, network);
     if (wrapperSignerAdapter.signerKind === 'ledger') {
         wrapperRequest.metadataBytesHex = metadataRpc;
     }
@@ -694,19 +716,10 @@ export async function signAndSubmitWrapperOnly(
         verificationContext: { genesisHash: network.genesisHash, rpcEndpoint },
     });
 
-    await options.preSubmitCheck?.();
-    await wrapperSignerAdapter.recheck?.();
-    const inclusion = await withTimeout(
-        chain.submitAndWatch(wrapperAssembled.signedTxBytes, (kind) => {
-            if (kind === 'ready') notifyProgress(onPhaseChange, { phase: 'ready', txHash: wrapperAssembled.txHash });
-            else if (kind === 'broadcast')
-                notifyProgress(onPhaseChange, { phase: 'broadcast', txHash: wrapperAssembled.txHash });
-            else if (kind === 'inBlock')
-                notifyProgress(onPhaseChange, { phase: 'in_block_unverified', txHash: wrapperAssembled.txHash });
-        }),
-        TX_INCLUSION_TIMEOUT_MS,
-        'MEV wrapper inclusion',
-    );
+    const inclusion = await sendAndFollow(chain, wrapperAssembled, 'MEV wrapper inclusion', onPhaseChange, async () => {
+        await wrapperSignerAdapter.recheck?.();
+        await options.preSubmitCheck?.();
+    });
 
     const events = await verifyInclusion(chain, wrapperCallData, inclusion, wrapperAssembled.txHash, onPhaseChange);
 

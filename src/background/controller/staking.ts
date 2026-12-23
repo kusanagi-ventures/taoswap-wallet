@@ -936,6 +936,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                         blockHash: result.blockHash,
                         blockNumber: result.blockNumber,
                         finalizationStatus: verifiedFailure ? 'failed' : verification.found ? 'in_block' : 'submitted',
+                        dispatchOutcome: verifiedFailure ? 'failure' : 'unknown',
                         error: verifiedFailure
                             ? mapTransferStakeError(verification.error!)
                             : 'staking:error.transferVerificationUnknown',
@@ -1148,24 +1149,13 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
         } else if (message.includes('StakeUnavailable')) {
             message = 'Stake is locked and cannot be unstaked. Check lock details on the position.';
         }
-        const { dispatchOutcome, txHash, blockHash, blockNumber } = error as Partial<UnverifiedInclusion>;
         await ctx.updateTxOperation(operationId, {
             phase: 'error',
             deadlineAt: undefined,
-            ...(dispatchOutcome === 'unknown'
-                ? { finalizationStatus: 'in_block' as const, txHash, blockHash, blockNumber }
-                : { finalizationStatus: 'failed' as const }),
+            finalizationStatus: 'failed',
             error: message,
         });
     }
-}
-
-/** What the signing engine attaches to the error of an included transaction whose outcome it could not read. */
-interface UnverifiedInclusion {
-    dispatchOutcome: string;
-    txHash: string;
-    blockHash: string;
-    blockNumber: string;
 }
 
 export async function startStake(ctx: ControllerContext, payload: StartStakePayload): Promise<StartStakeResult> {
@@ -1521,7 +1511,7 @@ export async function retryWrapperSigning(
         throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
     }
     const operation = await ctx.getTxOperationStatus({ operationId });
-    if (operation?.txHash) {
+    if (operation?.txHash && operation.dispatchOutcome !== 'failure') {
         // A timeout does not authorize another submission. Only a proven failure may reach validity checks.
         const verified = await ctx.getTxOperationStatus({ operationId, refresh: true });
         if (verified?.dispatchOutcome !== 'failure') {
@@ -1585,7 +1575,6 @@ export async function retryWrapperSigning(
             {
                 preSubmitCheck: async () => {
                     await data.recheckInner?.();
-                    await assertOriginalPayload();
                     const active = ctx.vault.requireUnlockedState().settings.network;
                     if (
                         active.genesisHash !== network.genesisHash ||
@@ -1595,6 +1584,7 @@ export async function retryWrapperSigning(
                         Date.now() - data.innerSignedAt > innerEraMs * 0.8
                     )
                         throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
+                    await assertOriginalPayload();
                 },
                 waitForRelayReady:
                     wrapperAdapter.signerKind === 'ledger' ? ctx.createRelaySigningGate?.(operationId) : undefined,

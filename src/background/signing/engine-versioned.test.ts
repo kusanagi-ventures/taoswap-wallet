@@ -281,6 +281,40 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         expect(chain.submitAndWatch).toHaveBeenCalledTimes(sent);
     });
 
+    it('reads the head once more after the last checks of the account, then sends nothing and says so', async () => {
+        const owner = await signer('sr25519-hashed');
+        const { chain } = harness(owner.account.address);
+        let head = 23;
+        Object.assign(chain, {
+            request: async (method: string) => {
+                if (method === 'state_getRuntimeVersion') return { specVersion: 487, transactionVersion: 1 };
+                if (method === 'chain_getHeader') return { number: `0x${head.toString(16)}` };
+                return method === 'chain_getBlockHash' ? `0x${'21'.repeat(32)}` : 'finalized';
+            },
+        });
+        const device: SignerAdapter = {
+            signerKind: 'qr_signer',
+            isHardware: false,
+            signingTimeoutMs: owner.adapter.signingTimeoutMs,
+            signRaw: vi.fn(),
+            signPayload: owner.adapter.signPayload.bind(owner.adapter),
+            recheck: vi
+                .fn(async () => {})
+                .mockResolvedValueOnce()
+                .mockResolvedValueOnce()
+                .mockImplementationOnce(async () => {
+                    head = 24;
+                }),
+        };
+        const progress = vi.fn(async (_event: import('./types').TxLifecycleEvent) => {});
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+        await expect(
+            signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, device, network, {}, progress),
+        ).rejects.toThrow('tx:error.wrapperRetrySessionExpired');
+        expect(chain.submitAndWatch).not.toHaveBeenCalled();
+        expect(progress.mock.lastCall![0].dispatchOutcome).toBe('failure');
+    });
+
     it.each(profiles)('%s uses outer n/g and inner n+1/g+1 (fixed g=0)', async (profile) => {
         const owner = await signer(profile);
         const { chain, signed } = harness(owner.account.address);

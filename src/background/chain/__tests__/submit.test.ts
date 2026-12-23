@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
 import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
-import { submitAndWatch, submitExtrinsic } from '../submit';
+import { submitAndWatch, submitExtrinsic, TransactionRefusedError } from '../submit';
 import { RPC_METHODS } from '../consts';
 
 const SIGNED_TX_HEX = '0x' + 'ab'.repeat(40);
@@ -144,6 +144,44 @@ describe('submitAndWatch', () => {
         pushStatus({ retracted: BLOCK_HASH });
         pushStatus({ finalized: BLOCK_HASH });
         await expect(promise).resolves.toMatchObject({ blockHash: BLOCK_HASH });
+    });
+
+    it.each([
+        ['invalid', 'invalid', true],
+        ['usurped', { usurped: BLOCK_HASH }, true],
+        ['dropped by this node, which others may still hold', 'dropped', false],
+        ['in a block that waits for its finality', { finalityTimeout: BLOCK_HASH }, false],
+    ])('tells a refusal from an unknown outcome: %s', async (_, status, refused) => {
+        const { client, pushStatus } = makeClient();
+        const outcome = submitAndWatch(client, SIGNED_TX_HEX).catch((error: unknown) => error);
+        pushStatus(status);
+        expect((await outcome) instanceof TransactionRefusedError).toBe(refused);
+    });
+
+    it.each([
+        [1010, 'Invalid Transaction', true],
+        [1014, 'Priority is too low', true],
+        [1012, 'Transaction is temporarily banned', false],
+        [1013, 'Transaction Already Imported', false],
+        [-32603, 'Internal error', false],
+        [undefined, 'Client destroyed', false],
+    ])('reads the answer %s of a node, %s', async (code, message, refused) => {
+        const { client, _request } = makeClient();
+        _request.mockImplementation((_method, _params, cb) => {
+            cb.onError(Object.assign(new Error(message), { code }));
+            return () => {};
+        });
+        const error = await submitAndWatch(client, SIGNED_TX_HEX).catch((reason: unknown) => reason);
+        expect(error).toMatchObject({ message });
+        expect(error instanceof TransactionRefusedError).toBe(refused);
+    });
+
+    it('leaves open the outcome of a final block it cannot read', async () => {
+        const { client, request, pushStatus } = makeClient();
+        request.mockRejectedValueOnce(new Error('socket closed'));
+        const outcome = submitAndWatch(client, SIGNED_TX_HEX).catch((error: unknown) => error);
+        pushStatus({ finalized: BLOCK_HASH });
+        expect((await outcome) instanceof TransactionRefusedError).toBe(false);
     });
 
     it('rejects when the status subscription errors', async () => {

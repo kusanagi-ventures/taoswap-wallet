@@ -273,34 +273,6 @@ describe('runStakingExecution — 4 paths', () => {
         expect(ctx.createTxOperation).not.toHaveBeenCalled();
     });
 
-    it('does not call failed an included transaction whose outcome could not be read', async () => {
-        const ctx = makeMockCtx();
-        const { signAndSendExtrinsic } = await import('../../signing/engine-papi');
-        vi.mocked(signAndSendExtrinsic).mockRejectedValueOnce(
-            Object.assign(new Error('Transaction outcome could not be verified.'), {
-                txHash: '0xtx',
-                blockHash: '0xblock',
-                blockNumber: '42',
-                dispatchOutcome: 'unknown',
-                i18nKey: 'accounts:messageAuthority.verificationUnknown',
-            }),
-        );
-        await startStake(ctx, BASE_PAYLOAD);
-        await vi.waitFor(() =>
-            expect(ctx.updateTxOperation).toHaveBeenCalledWith(
-                'op-exec',
-                expect.objectContaining({
-                    phase: 'error',
-                    error: 'accounts:messageAuthority.verificationUnknown',
-                    finalizationStatus: 'in_block',
-                    txHash: '0xtx',
-                    blockHash: '0xblock',
-                    blockNumber: '42',
-                }),
-            ),
-        );
-    });
-
     it('Error path: signing failure sets phase=error', async () => {
         const { signAndSendExtrinsic } = await import('../../signing/engine-papi');
         (signAndSendExtrinsic as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('User cancelled'));

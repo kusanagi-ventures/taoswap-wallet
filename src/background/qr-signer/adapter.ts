@@ -48,6 +48,8 @@ export class QrSignerAdapter implements SignerAdapter {
     private pendingReject?: (err: Error) => void;
     private signRequest?: SignPayloadRequest;
     private signNetwork?: NetworkConfig;
+    /** Counts the codes asked for: only the last one, and of the signature under way, replaces the one shown. */
+    private turn = 0;
 
     constructor(private cryptoType: AccountType) {
         this.payloadReady = new Promise<void>((resolve) => {
@@ -167,22 +169,29 @@ export class QrSignerAdapter implements SignerAdapter {
         // A site that takes the signature alone puts it on the transaction it asked for, in the mode it asked for.
         if (!this.signRequest.withSignedTransaction && this.pendingUosPayload) return this.pendingUosPayload;
 
-        if (isV7 && this.signRequest.mode !== 1) {
+        const turn = ++this.turn;
+        const network = this.signNetwork;
+        let request = this.signRequest;
+        if (isV7 && request.mode !== 1) {
             try {
-                const client = await getClient(this.signNetwork.rpcEndpoint);
+                const client = await getClient(network.rpcEndpoint);
                 const { parsed, chainInfo } = await fetchAndParseMetadata(client);
-                const metadataHash = computeMetadataHash(parsed, chainInfo.specVersion, this.signNetwork.rpcEndpoint);
-                this.signRequest = { ...this.signRequest, mode: 1, metadataHash };
+                const metadataHash = computeMetadataHash(parsed, chainInfo.specVersion, network.rpcEndpoint);
+                request = { ...request, mode: 1, metadataHash };
             } catch (err) {
                 debug('[qr-signer]', 'regeneratePayload v7 metadata hash failed', errDetail(err));
                 throw err;
             }
-        } else if (!isV7 && this.signRequest.mode !== 0) {
-            this.signRequest = { ...this.signRequest, mode: 0, metadataHash: undefined };
+        } else if (!isV7 && request.mode !== 0) {
+            request = { ...request, mode: 0, metadataHash: undefined };
         }
 
-        this.pendingUosPayload = await this.encodeUosPayload(this.signRequest, this.signNetwork);
-        return this.pendingUosPayload;
+        const uosPayload = await this.encodeUosPayload(request, network);
+        if (turn === this.turn) {
+            this.signRequest = request;
+            this.pendingUosPayload = uosPayload;
+        }
+        return uosPayload;
     }
 
     async signRaw(request: SignRawRequest, network: NetworkConfig): Promise<string> {
@@ -231,6 +240,7 @@ export class QrSignerAdapter implements SignerAdapter {
     }
 
     private cleanup(): void {
+        this.turn++;
         this.pendingUosPayload = null;
         this.signRequest = undefined;
         this.signNetwork = undefined;

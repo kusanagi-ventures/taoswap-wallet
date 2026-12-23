@@ -57,7 +57,7 @@ Do not expect every item to have a Cancel button.
 
 ## Inspect the result
 
-Use **Inspect on chain** or the transaction hash link when available. A terminal success state means the submitted operation completed. A terminal error state means this execution did not complete; read the error and refresh before deciding whether to retry.
+Use **Inspect on chain** or the transaction hash link when available. A terminal success state means the submitted operation completed. A terminal error state means this execution did not complete; read the error and refresh before deciding whether to retry. An unverified result is neither: the transaction was sent and its end could not be read, so verify it before you send it again.
 
 Nested routes can mention a proxy, pure proxy, and multisig in the same result. Read each role separately: the account being changed, the account approving, the account signing, and the fee payer can be different.
 

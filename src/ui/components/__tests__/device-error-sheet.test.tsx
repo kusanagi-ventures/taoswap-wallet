@@ -139,6 +139,33 @@ describe('DeviceErrorSheet', () => {
 });
 
 describe('unknown transaction verification in the error sheet', () => {
+    it('offers to try again what the node refused, under the title of the screen', () => {
+        const refused = {
+            operationId: 'refused',
+            kind: 'stake' as const,
+            signerKind: 'software' as const,
+            phase: 'error' as const,
+            createdAt: 1,
+            updatedAt: 1,
+            txHash: `0x${'11'.repeat(32)}`,
+            dispatchOutcome: 'failure' as const,
+            verificationContext: { genesisHash: 'pinned', rpcEndpoint: 'wss://pinned.invalid' },
+        };
+        render(
+            <DeviceErrorSheet
+                error="Invalid Transaction"
+                errorCode={null}
+                fallbackTitle="Staking failed"
+                txOperation={refused}
+                onRetry={vi.fn()}
+                onDismiss={vi.fn()}
+            />,
+        );
+        expect(screen.getByText('Staking failed')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Try Again' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Verify transaction again' })).toBeNull();
+    });
+
     it('offers only visible verification, sends refresh:true, and never invokes the signing retry', async () => {
         const retry = vi.fn();
         const operation = {
@@ -157,12 +184,15 @@ describe('unknown transaction verification in the error sheet', () => {
             <DeviceErrorSheet
                 error="Outcome unavailable"
                 errorCode={null}
+                fallbackTitle="Staking failed"
                 txOperation={operation}
                 onRetry={retry}
                 onDismiss={vi.fn()}
             />,
         );
         const verify = await screen.findByRole('button', { name: 'Verify transaction again' });
+        expect(screen.getByText('Transaction result unverified')).toBeDefined();
+        expect(screen.queryByText('Staking failed')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
         fireEvent.click(verify);
         await waitFor(() =>

@@ -214,6 +214,15 @@ describe('explicit verification-only operation refresh', () => {
             expect(ctx.txOperations.saved.finalizationStatus).toBe('finalized');
         },
     );
+    it.each([
+        ['whose watch was lost', { dispatchOutcome: 'unknown', finalizationStatus: 'submitted' }, 'submitted'],
+        ['the node refused', { dispatchOutcome: 'failure', finalizationStatus: 'submitted' }, 'failed'],
+        ['that never left', { dispatchOutcome: undefined, finalizationStatus: undefined }, 'failed'],
+    ] as const)('reads the end of a transaction %s', async (_, record, status) => {
+        const ctx = context({ ...record, blockHash: undefined });
+        await updateTxOperation(ctx, 'saved', { finalizationStatus: 'failed', phase: 'error', error: 'stopped' });
+        expect(ctx.txOperations.saved).toMatchObject({ phase: 'error', error: 'stopped', finalizationStatus: status });
+    });
     it('keeps unknown and the saved receipt when the pinned endpoint rejects its genesis', async () => {
         const ctx = context();
         mocks.pinned.mockRejectedValue(new Error('Network mismatch'));

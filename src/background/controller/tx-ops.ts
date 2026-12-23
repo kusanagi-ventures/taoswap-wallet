@@ -230,7 +230,10 @@ export async function updateTxOperation(
         const next: TxOperationStatus = {
             ...existing,
             ...patch,
-            ...(existing.dispatchOutcome && patch.finalizationStatus === 'failed' && existing.blockHash
+            // In a block, or sent and not heard of since: neither has failed.
+            ...(patch.finalizationStatus === 'failed' &&
+            existing.dispatchOutcome &&
+            (existing.blockHash || existing.dispatchOutcome === 'unknown')
                 ? { finalizationStatus: existing.finalizationStatus }
                 : {}),
             updatedAt: Date.now(),

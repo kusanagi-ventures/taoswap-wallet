@@ -22,7 +22,8 @@ export type TxLifecyclePhase =
     | 'encrypting'
     | 'signing_wrapper'
     | 'submitting_encrypted'
-    | 'verifying_inner';
+    | 'verifying_inner'
+    | 'refused';
 
 export interface TxLifecycleEvent {
     submissionWindow?: TxOperationStatus['submissionWindow'];

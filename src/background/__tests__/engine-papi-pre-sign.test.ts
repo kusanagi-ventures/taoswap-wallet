@@ -3,6 +3,7 @@ import type { NetworkConfig } from '../../shared/types';
 import { RPC_TIMEOUT_MS } from '../../shared/constants';
 import { TX_WEIGHT_ERROR_MESSAGES } from '../../shared/tx-messages';
 import type { SignAndSendPreSignContext } from '../signing/engine-papi';
+import { TransactionRefusedError } from '../chain/submit';
 
 const getChainHandleMock = vi.fn();
 const trackCallStartMock = vi.fn();
@@ -280,6 +281,16 @@ describe('signAndSendExtrinsic pre-sign check', () => {
 
 describe('versioned delivery and verified inclusion', () => {
     beforeEach(() => vi.clearAllMocks());
+    it('has nothing signed for a node that serves another network', async () => {
+        const { signAndSendExtrinsic } = await import('../signing/engine-papi');
+        const { adapter, chain, payload } = makeHarness();
+        chain.getSignerPayload.mockResolvedValue({ payload: { ...payload, genesisHash: `0x${'44'.repeat(32)}` } });
+        await expect(
+            signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, new Uint8Array([5, 0]), adapter, NETWORK),
+        ).rejects.toThrow('Network mismatch');
+        expect(adapter.signPayload).not.toHaveBeenCalled();
+        expect(chain.submitAndWatch).not.toHaveBeenCalled();
+    });
     it('waits for durable verification context before submission and rechecks after the wait', async () => {
         const { signAndSendExtrinsic } = await import('../signing/engine-papi');
         const { adapter, chain, payload } = makeHarness();
@@ -347,6 +358,20 @@ describe('versioned delivery and verified inclusion', () => {
         expect(chain.submitAndWatch).toHaveBeenCalledWith(full, expect.any(Function));
         expect(parseMultiSignatureMock).not.toHaveBeenCalled();
         expect(chain.assembleSignedExtrinsic).not.toHaveBeenCalled();
+    });
+    it.each([
+        ['a refusal of the node', new TransactionRefusedError('Invalid Transaction'), ['unknown', 'failure']],
+        ['a lost connection', new Error('socket closed'), ['unknown']],
+    ])('closes the outcome of what never left, and leaves the others open: %s', async (_, error, outcomes) => {
+        const { signAndSendExtrinsic } = await import('../signing/engine-papi');
+        const { adapter, chain, payload } = makeHarness();
+        chain.submitAndWatch.mockRejectedValue(error);
+        const progress = vi.fn(async (_event: { dispatchOutcome?: string }) => {});
+        const call = new Uint8Array([5, 0]);
+        await expect(
+            signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, call, adapter, NETWORK, progress),
+        ).rejects.toBe(error);
+        expect(progress.mock.calls.flatMap(([event]) => event.dispatchOutcome ?? [])).toEqual(outcomes);
     });
     it.each(['failure', 'unknown'] as const)('persists the included receipt before returning %s', async (outcome) => {
         const { signAndSendExtrinsic } = await import('../signing/engine-papi');

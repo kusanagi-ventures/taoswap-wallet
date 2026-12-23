@@ -88,6 +88,15 @@ describe('buildProgressCallback', () => {
         expect(completed).toBe(true);
     });
 
+    it('writes a refusal as the outcome alone', async () => {
+        const callback = build(ctx, OPERATION_ID, msgs);
+        await callback({ phase: 'refused', txHash: '0xtx', dispatchOutcome: 'failure' });
+        expect(ctx.updateTxOperation).toHaveBeenCalledExactlyOnceWith(OPERATION_ID, {
+            txHash: '0xtx',
+            dispatchOutcome: 'failure',
+        });
+    });
+
     /** Creates callback and clears the initial totalSteps call from assertions. */
     function build(
         overrideCtx: ReturnType<typeof createMockCtx>,

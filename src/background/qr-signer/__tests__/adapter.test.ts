@@ -3,6 +3,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { QrSignerAdapter, QrSigningCancelledError } from '../adapter';
+import { fetchAndParseMetadata } from '../../chain/metadata';
 import { CMD_SIGN_MSG, CMD_SIGN_TX, CMD_SIGN_TX_WITH_PROOF, SUBSTRATE_ID, CRYPTO_SR25519 } from '../uos';
 
 const { mockChainHandle } = vi.hoisted(() => {
@@ -357,6 +358,79 @@ describe('QrSignerAdapter', () => {
 
             adapter.submitSignature('0xsig');
             expect((await signing).signedMode).toEqual({ mode: 0, metadataHash: undefined });
+        });
+
+        it('keeps the code and its mode when the other one cannot be made', async () => {
+            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
+            getOrComputeMerkleizedFacadeMock.mockReturnValue({
+                getProofForExtrinsicPayload: () => {
+                    throw new Error('no proof');
+                },
+            });
+            const adapter = new QrSignerAdapter('sr25519');
+            const signing = adapter.signPayload({ ...BASE_REQUEST, mode: 0, withSignedTransaction: true }, NETWORK);
+            await adapter.payloadReady;
+            const shown = adapter.pendingUosPayload;
+
+            await expect(adapter.regeneratePayload(true)).rejects.toThrow('no proof');
+            expect(adapter.pendingUosPayload).toBe(shown);
+
+            adapter.submitSignature('0xsig');
+            expect(await signing).not.toHaveProperty('signedMode');
+        });
+
+        it('keeps the last mode chosen, whichever code is ready first', async () => {
+            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
+            getOrComputeMerkleizedFacadeMock.mockReturnValue({
+                getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
+            });
+            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never);
+            let release!: () => void;
+            vi.mocked(fetchAndParseMetadata).mockReturnValueOnce(
+                new Promise((resolve) => {
+                    release = () => resolve(metadata);
+                }),
+            );
+            const adapter = new QrSignerAdapter('sr25519');
+            const signing = adapter.signPayload({ ...BASE_REQUEST, mode: 0, withSignedTransaction: true }, NETWORK);
+            await adapter.payloadReady;
+
+            const withProof = adapter.regeneratePayload(true);
+            await adapter.regeneratePayload(false);
+            release();
+            await withProof;
+            expect(adapter.pendingUosPayload![2]).toBe(CMD_SIGN_TX);
+
+            adapter.submitSignature('0xsig');
+            expect(await signing).not.toHaveProperty('signedMode');
+        });
+
+        it('leaves the next signature alone when a code comes after its own', async () => {
+            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
+            getOrComputeMerkleizedFacadeMock.mockReturnValue({
+                getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
+            });
+            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never);
+            let release!: () => void;
+            vi.mocked(fetchAndParseMetadata).mockReturnValueOnce(
+                new Promise((resolve) => {
+                    release = () => resolve(metadata);
+                }),
+            );
+            const adapter = new QrSignerAdapter('sr25519');
+            const request = { ...BASE_REQUEST, mode: 0, withSignedTransaction: true };
+            const inner = adapter.signPayload(request, NETWORK);
+            await adapter.payloadReady;
+            const late = adapter.regeneratePayload(true);
+            adapter.submitSignature('0xinner');
+            await inner;
+
+            const wrapper = adapter.signPayload({ ...request, method: '0x0401' }, NETWORK);
+            await adapter.payloadReady;
+            release();
+            await late;
+            adapter.submitSignature('0xwrapper');
+            expect(await wrapper).not.toHaveProperty('signedMode');
         });
 
         it('keeps the mode of a site that takes the signature alone', async () => {
