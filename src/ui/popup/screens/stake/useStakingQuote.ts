@@ -7,7 +7,7 @@ import { sendMessage } from '../../../lib/api';
 import { safeTaoStringToRao } from '../../../lib/input-filters';
 import { formatPriceImpact } from '../../../../shared/price-impact';
 import type { SimulateSwapResult } from '../../../../shared/messages';
-import { SIMULATE_DEBOUNCE_MS } from '../../../../shared/constants';
+import { DEFAULT_POOL_FEE_RATE, SIMULATE_DEBOUNCE_MS } from '../../../../shared/constants';
 import { debug, errDetail } from '../../../../shared/logger';
 import {
     calcLimitPriceStake,
@@ -177,7 +177,13 @@ export function useStakingQuote({
                     if (cancelled) return;
                     debug('[useStakingQuote]', `${operation} simulation failed`, errDetail(err));
                     if (operation !== 'transfer') {
-                        settle({ ...NO_FIGURES, limitPriceRao: spotLimitPrice(pools, alphaPrices, slippagePercent) });
+                        const price = exactOutput ? 0 : (alphaPrices[String(pools.sold)] ?? 0);
+                        settle({
+                            ...NO_FIGURES,
+                            limitPriceRao: spotLimitPrice(pools, alphaPrices, slippagePercent),
+                            saleTaoRao: price > 0 ? String(BigInt(Math.floor(Number(typed) * price))) : null,
+                            purchaseFeeRate: DEFAULT_POOL_FEE_RATE,
+                        });
                         return;
                     }
                     setFigures(NO_FIGURES);

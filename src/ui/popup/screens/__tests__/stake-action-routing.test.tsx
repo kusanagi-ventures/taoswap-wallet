@@ -19,7 +19,7 @@ import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES, SUBTENSOR_MODULE_PALLET } f
 import type { PopupState, TxOperationStatus } from '../../../../shared/types';
 import { buildStakingExecutionModel } from '../../../../domain/staking-proxy-routes';
 import { ADDR_DELEGATE, delegateAccount } from '../stake/__tests__/staking-action-proxy-fixtures';
-import { orderKey } from '../stake/stakeReducer';
+import { orderKey, type StakingConfirmQuote } from '../stake/stakeReducer';
 
 const ADDR_SOFTWARE = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
 const ADDR_MULTISIG = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
@@ -1292,6 +1292,57 @@ describe('the least an order may be', () => {
         await vi.waitFor(() => expect(ctx.derived.belowMinStake).toBe(true));
         expect(ctx.derived.ctaState.label).toContain(`(${least} TAO)`);
     });
+
+    it.each([
+        ['a sale that returns nothing', subnet(1), free, '0', '0.000000001', true],
+        ['a sale without a quote, small at the spot price', subnet(1), free, null, '0.003999999', true],
+        ['a sale without a quote, large enough at the spot price', subnet(1), free, null, '0.004', false],
+        ['a purchase without a quote, its fee unknown', free, subnet(1), null, '0.002001006', true],
+    ])('%s: the minimum holds', async (_, source, dest, taoAmountRao, amount, below) => {
+        const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+        let ctx!: ReturnType<typeof useStakeWizard>;
+        function Probe() {
+            ctx = useStakeWizard();
+            return null;
+        }
+        setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE, [], [position]);
+        walletStateSig.value = { ...walletStateSig.value, minStakeRao: '2000000' };
+        const answers = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation((action, payload) => {
+            if (action === 'get_alpha_prices') return Promise.resolve({ prices: { '1': 0.5 } });
+            if (action !== 'simulate_swap') return answers(action, payload);
+            if (taoAmountRao === null) return Promise.reject(new Error('offline'));
+            return Promise.resolve({
+                taoAmountRao,
+                alphaAmountRao: payload.amountRao,
+                price: 0.5,
+                priceAfter: null,
+                feeRate: 33,
+                taoReserveRao: '1000',
+                alphaReserveRao: '1000',
+            });
+        });
+        render(
+            <StakeWizardProvider
+                account={SOFTWARE_ACCOUNT}
+                walletState={walletStateSig.value}
+                accounts={walletStateSig.value.accounts}
+            >
+                <Probe />
+            </StakeWizardProvider>,
+        );
+        act(() => {
+            ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+            ctx.dispatch({
+                type: 'APPLY_FORM_PATCH',
+                patch: { source, dest, hotkey: ADDR_SOFTWARE, sidesTouched: true },
+            });
+        });
+        await vi.waitFor(() => expect(ctx.data.alphaPrices).toEqual({ '1': 0.5 }));
+        act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount }));
+        await vi.waitFor(() => expect(ctx.quote.isCurrent).toBe(true));
+        expect(ctx.derived.belowMinStake).toBe(below);
+    });
 });
 
 describe('Transfer Stake relay execution transitions', () => {
@@ -1449,6 +1500,7 @@ describe('Transfer Stake review route reconciliation', () => {
             destinationNetuid?: number;
             observe?: (ctx: Context) => void;
             signer?: VaultAccountPublicInfo['signer'];
+            confirmQuote?: StakingConfirmQuote;
         } = {},
     ) {
         const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
@@ -1535,7 +1587,7 @@ describe('Transfer Stake review route reconciliation', () => {
                 order: orderKey(ctx.state),
                 feeStr: '123',
                 wrapperFeeStr: '456',
-                confirmQuote: snapshot,
+                confirmQuote: options.confirmQuote ?? snapshot,
                 callJson: { reviewedRoute: ctx.state.selectedExecutionRouteId ?? 'direct' },
             });
         });
@@ -1749,49 +1801,69 @@ describe('Transfer Stake review route reconciliation', () => {
         },
     );
 
-    it('blocks a forced proxy replacement before effects and requires a new review', async () => {
-        let armed = false;
-        let attemptedLoading = false;
-        let attemptedReplacement = false;
-        const attempts: Promise<void>[] = [];
-        const { current, frames, updateRelationships } = await mountReview('forced_proxy', {
-            observe: (ctx) => {
-                if (!armed || ctx.state.stage !== 'confirm') return;
-                const replacement =
-                    ctx.executionModelStatus === 'ready' &&
-                    ctx.derived.selectedExecutionRouteId !== ctx.state.selectedExecutionRouteId;
-                if (
-                    (ctx.executionModelStatus === 'loading' && !attemptedLoading) ||
-                    (replacement && !attemptedReplacement)
-                ) {
-                    if (replacement) attemptedReplacement = true;
-                    else attemptedLoading = true;
-                    attempts.push(ctx.submit.handleSubmit());
-                }
-            },
+    it('shows and signs the positions reviewed, whatever the account holds since', async () => {
+        const batchEntries = [
+            { hotkey: ADDR_LEDGER, amountRao: '9000000000' },
+            { hotkey: ADDR_SOFTWARE, amountRao: '4000000000' },
+        ];
+        const { current } = await mountReview('direct', {
+            intent: 'unstake',
+            confirmQuote: { ...snapshot, limitPriceRao: '500000000', batchEntries },
         });
-        const oldRouteId = current().state.selectedExecutionRouteId;
-        armed = true;
-        updateRelationships([
-            pureProxyRelationship({ id: 'replacement', proxyType: 'Any', delegateAddress: ADDR_LEDGER }),
-        ]);
-        await vi.waitFor(() => {
-            expect(current().state.stage).toBe('form');
-            expect(current().executionModelStatus).toBe('ready');
-            expect(current().state.selectedExecutionRouteId).toBeTruthy();
-            expect(current().state.selectedExecutionRouteId).not.toBe(oldRouteId);
-        });
-        await Promise.all(attempts);
-        expect(attemptedLoading).toBe(true);
-        expect(attemptedReplacement).toBe(true);
-        expect(
-            frames
-                .filter((frame) => frame.stage === 'confirm')
-                .every((frame) => frame.selectedExecutionRouteId === oldRouteId),
-        ).toBe(true);
-        expect(current().state.confirmQuote).toBeNull();
-        expect(sendMessageMock.mock.calls.filter(([action]) => action.startsWith('start_'))).toEqual([]);
+        expect(current().derived.eligibleAllPositionsCount).toBe(1);
+        expect(current().derived.allPositionsMode).toBe(true);
+        await act(async () => current().submit.handleSubmit({ password: 'pw' }));
+        expect(sendMessageMock).toHaveBeenCalledWith('start_unstake', expect.objectContaining({ batchEntries }));
     });
+
+    it.each(['transfer', 'stake', 'unstake', 'swap'] as const)(
+        'blocks a forced proxy replacement of a %s before effects and requires a new review',
+        async (intent) => {
+            let armed = false;
+            let attemptedLoading = false;
+            let attemptedReplacement = false;
+            const attempts: Promise<void>[] = [];
+            const { current, frames, updateRelationships } = await mountReview('forced_proxy', {
+                intent,
+                confirmQuote: { ...snapshot, limitPriceRao: '500000000' },
+                observe: (ctx) => {
+                    if (!armed || ctx.state.stage !== 'confirm') return;
+                    const replacement =
+                        ctx.executionModelStatus === 'ready' &&
+                        ctx.derived.selectedExecutionRouteId !== ctx.state.selectedExecutionRouteId;
+                    if (
+                        (ctx.executionModelStatus === 'loading' && !attemptedLoading) ||
+                        (replacement && !attemptedReplacement)
+                    ) {
+                        if (replacement) attemptedReplacement = true;
+                        else attemptedLoading = true;
+                        attempts.push(ctx.submit.handleSubmit());
+                    }
+                },
+            });
+            const oldRouteId = current().state.selectedExecutionRouteId;
+            armed = true;
+            updateRelationships([
+                pureProxyRelationship({ id: 'replacement', proxyType: 'Any', delegateAddress: ADDR_LEDGER }),
+            ]);
+            await vi.waitFor(() => {
+                expect(current().state.stage).toBe('form');
+                expect(current().executionModelStatus).toBe('ready');
+                expect(current().state.selectedExecutionRouteId).toBeTruthy();
+                expect(current().state.selectedExecutionRouteId).not.toBe(oldRouteId);
+            });
+            await Promise.all(attempts);
+            expect(attemptedLoading).toBe(true);
+            expect(attemptedReplacement).toBe(true);
+            expect(
+                frames
+                    .filter((frame) => frame.stage === 'confirm')
+                    .every((frame) => frame.selectedExecutionRouteId === oldRouteId),
+            ).toBe(true);
+            expect(current().state.confirmQuote).toBeNull();
+            expect(sendMessageMock.mock.calls.filter(([action]) => action.startsWith('start_'))).toEqual([]);
+        },
+    );
 
     it.each(['proxy', 'act_on_behalf'] as const)('invalidates a retained but non-executable %s route', async (kind) => {
         const { current } = await mountReview(kind, { proxyType: 'Staking' });

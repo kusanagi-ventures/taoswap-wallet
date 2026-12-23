@@ -73,11 +73,6 @@ export function StakeConfirmStep() {
     const [showStakingDetailsSheet, setShowStakingDetailsSheet] = useState(false);
     const [showRequestDetailsSheet, setShowRequestDetailsSheet] = useState(false);
 
-    const outcomeUnknown =
-        txOperation?.phase === 'error' &&
-        (txOperation.error === 'staking:error.transferVerificationUnknown' ||
-            txOperation.error === 'accounts:messageAuthority.verificationUnknown');
-
     const sourceColdkey = (derived.stakingAccountAddress ?? state.senderAccount?.address ?? '').trim();
     const destinationColdkey = state.destinationColdkey.trim();
     const sourceLocalName = findAccountByAddress(accounts, sourceColdkey)?.label.trim() || '';
@@ -182,8 +177,9 @@ export function StakeConfirmStep() {
         derived.selectedNetuid !== null
             ? (derived.subnetDisplay(derived.selectedNetuid)?.name ?? COPY.subnetFallback(derived.selectedNetuid))
             : COPY.reviewNoValue;
-    const confirmAmountRao = derived.allPositionsMode
-        ? derived.eligibleSourcePositions.reduce((sum, p) => sum + BigInt(p.alphaAmountRao), 0n).toString()
+    const batchEntries = state.confirmQuote?.batchEntries;
+    const confirmAmountRao = batchEntries
+        ? batchEntries.reduce((sum, { amountRao }) => sum + BigInt(amountRao), 0n).toString()
         : taoStringToRao(state.amountStr).toString();
 
     const sellingTokenSymbol =
@@ -401,13 +397,10 @@ export function StakeConfirmStep() {
             {
                 title: 'source',
                 items: compactDetailsItems([
-                    derived.allPositionsMode
+                    batchEntries
                         ? {
                               label: i18n.t('staking:details.sourceScope'),
-                              value:
-                                  derived.eligibleAllPositionsCount != null
-                                      ? `${COPY.allPositionsLabel} (${derived.eligibleAllPositionsCount} ${COPY.positionsCountSuffix})`
-                                      : COPY.allPositionsLabel,
+                              value: `${COPY.allPositionsLabel} (${batchEntries.length} ${COPY.positionsCountSuffix})`,
                           }
                         : null,
                 ]),
@@ -554,8 +547,7 @@ export function StakeConfirmStep() {
                 txOperation={txOperation}
                 error={deviceError}
                 errorCode={errorCode}
-                fallbackTitle={outcomeUnknown ? i18n.t('staking:transferUnverifiedTitle') : COPY.failedTitle}
-                dismissOnly={outcomeUnknown}
+                fallbackTitle={COPY.failedTitle}
                 isDevice={derived.effectiveIsDevice}
                 isLedger={derived.effectiveIsLedger}
                 onRetry={() => clearDeviceError()}
@@ -610,7 +602,7 @@ export function StakeConfirmStep() {
                 destinationHotkey={derived.usingMoveStake ? state.destHotkey.trim() : undefined}
                 destinationColdkey={derived.operation === 'transfer' ? state.destinationColdkey.trim() : undefined}
                 allPositions={derived.allPositionsMode}
-                processedPositionsCount={derived.allPositionsMode ? derived.eligibleAllPositionsCount : undefined}
+                processedPositionsCount={batchEntries?.length}
                 callJson={state.callJson}
             />
         </div>

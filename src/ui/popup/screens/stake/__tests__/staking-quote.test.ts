@@ -358,19 +358,26 @@ describe('when a pool cannot be read', () => {
         );
 
     it.each([
-        ['stake', STAKE, '505000000'],
-        ['unstake', UNSTAKE, '495000000'],
-        ['swap out of root', { ...SWAP, selectedNetuid: 0 }, '252500000'],
-        ['swap into root', { ...SWAP, destNetuid: 0 }, '495000000'],
-        ['swap between subnets', SWAP, '1980000000'],
-    ])('%s: the tolerance is counted from the spot price, and no former figure stays', async (_, params, limit) => {
+        ['stake', STAKE, '505000000', null],
+        ['unstake', UNSTAKE, '495000000', '1500000000'],
+        ['swap out of root', { ...SWAP, selectedNetuid: 0 }, '252500000', null],
+        ['swap into root', { ...SWAP, destNetuid: 0 }, '495000000', '1500000000'],
+        ['swap between subnets', SWAP, '1980000000', '1500000000'],
+    ])('%s: tolerance and minimum are counted from the spot price, no former figure stays', async (...row) => {
+        const [, params, limit, saleTaoRao] = row;
         simulate();
         const { result, rerender } = quote(params);
         await settle();
         fail();
         rerender({ ...params, amountStr: '3' });
         await settle();
-        expect(result.current).toMatchObject({ ...NOTHING, isCurrent: true, limitPriceRao: limit });
+        expect(result.current).toMatchObject({
+            ...NOTHING,
+            isCurrent: true,
+            limitPriceRao: limit,
+            saleTaoRao,
+            purchaseFeeRate: 33,
+        });
     });
 
     it.each([

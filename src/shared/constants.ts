@@ -42,6 +42,8 @@ export const RAO_PER_TAO = 1_000_000_000;
 
 /** A pool's fee rate is a share of this. */
 export const POOL_FEE_SCALE = 65_535n;
+/** What a pool without a rate of its own keeps, out of `POOL_FEE_SCALE`. */
+export const DEFAULT_POOL_FEE_RATE = 33;
 export const TAO_DECIMALS = 9;
 
 export const METADATA_HASH_TOKEN_SYMBOL = 'TAO';

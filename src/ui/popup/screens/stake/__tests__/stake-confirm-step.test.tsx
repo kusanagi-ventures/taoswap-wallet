@@ -3,7 +3,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, render, renderHook, waitFor, act, fireEvent } from '@testing-library/preact';
 import { truncateMiddle } from '../../../../lib/format';
 import { initLanguage } from '../../../../../i18n';
-import { useDeviceError } from '../../../../lib/useDeviceError';
 import { KIND, type StakePositionEntry, type VaultAccountPublicInfo } from '../../../../../shared/types';
 import { RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../../shared/constants';
 import { buildStakeWizardState } from './stake-state-test-utils';
@@ -142,6 +141,9 @@ function createWizard(positionCount: number): StakeWizardContextValue {
             destPriceImpact: null,
             limitPriceRao: '0',
             genesisHash: '0x16',
+            ...(allPositionsMode && {
+                batchEntries: positions.map(({ hotkey, alphaAmountRao }) => ({ hotkey, amountRao: alphaAmountRao })),
+            }),
         },
     });
 
@@ -216,6 +218,17 @@ describe('StakeConfirmStep review route', () => {
                 (element) => element.textContent,
             ),
         ).toEqual(['SN0', 'SN0']);
+    });
+
+    it('states the positions reviewed, not those the account holds since', () => {
+        wizard = createWizard(2);
+        wizard.derived.eligibleSourcePositions = [];
+        wizard.derived.eligibleAllPositionsCount = 0;
+        const { container } = render(<StakeConfirmStep />);
+        expect(container.querySelector('.stake-review-card')?.textContent).toContain('180');
+        expect(detailGroups.find(({ title }) => title === 'source')?.items[0].value).toBe(
+            'All positions (2 positions)',
+        );
     });
 });
 
@@ -677,60 +690,26 @@ describe('Transfer Stake confirmation Back lock', () => {
     });
 });
 
-describe('Transfer Stake unverified result', () => {
-    it('uses a neutral dismiss-only sheet and returns to the form without submitting', () => {
-        wizard = createWizard(1);
-        wizard.derived.operation = 'transfer';
-        const { result } = renderHook(() => useDeviceError());
-        act(() => {
-            result.current.setDeviceError('staking:error.transferVerificationUnknown');
-        });
-        wizard.deviceError = result.current.error;
-        expect(wizard.deviceError).toBe(
-            'The stake transfer result could not be verified. Check the transaction before sending again.',
-        );
-        wizard.txOperation = {
-            phase: 'error',
-            error: 'staking:error.transferVerificationUnknown',
-        } as StakeWizardContextValue['txOperation'];
-        render(<StakeConfirmStep />);
-        const sheet = deviceErrorSheetProps.find((props) => props.error === wizard.deviceError)!;
-        expect(sheet.dismissOnly).toBe(true);
-        expect(sheet.fallbackTitle).toBe('Transaction result unverified');
-        sheet.onDismiss();
-        expect(wizard.clearDeviceError).toHaveBeenCalledTimes(1);
-        expect(wizard.dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'GO_BACK_TO_FORM' });
-        expect(wizard.submit.handleSubmit).not.toHaveBeenCalled();
-    });
-
-    it.each(['stake', 'unstake', 'swap'] as const)(
-        'does not offer to sign again a %s nobody could verify',
+describe('the outcome of an order', () => {
+    it.each(['transfer', 'stake', 'unstake', 'swap'] as const)(
+        'hands the record of a %s to the sheet that says whether it can be tried again',
         (operation) => {
             wizard = createWizard(1);
             wizard.derived.operation = operation;
             wizard.deviceError = 'The transaction outcome is unknown.';
             wizard.txOperation = {
                 phase: 'error',
-                error: 'accounts:messageAuthority.verificationUnknown',
+                dispatchOutcome: 'unknown',
             } as StakeWizardContextValue['txOperation'];
             render(<StakeConfirmStep />);
             const sheet = deviceErrorSheetProps.find((props) => props.error === wizard.deviceError)!;
-            expect(sheet.dismissOnly).toBe(true);
-            expect(sheet.fallbackTitle).toBe('Transaction result unverified');
+            expect(sheet.txOperation).toBe(wizard.txOperation);
+            sheet.onDismiss();
+            expect(wizard.clearDeviceError).toHaveBeenCalledTimes(1);
+            expect(wizard.dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'GO_BACK_TO_FORM' });
+            expect(wizard.submit.handleSubmit).not.toHaveBeenCalled();
         },
     );
-
-    it.each(['signing', 'done'] as const)('does not classify a stale error during %s as an unknown result', (phase) => {
-        wizard = createWizard(1);
-        wizard.derived.operation = 'transfer';
-        wizard.deviceError = 'Another error';
-        wizard.txOperation = {
-            phase,
-            error: 'staking:error.transferVerificationUnknown',
-        } as StakeWizardContextValue['txOperation'];
-        render(<StakeConfirmStep />);
-        expect(deviceErrorSheetProps.find((props) => props.error === wizard.deviceError)?.dismissOnly).toBe(false);
-    });
 
     it.each(['transfer', 'stake', 'unstake', 'swap'] as const)(
         'retains the existing retry sheet for ordinary %s failures',

@@ -405,7 +405,9 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         [data.positions, data.positionsLoaded, operation, selectedNetuid, ws.minStakeRao, swapExcludeHotkey],
     );
     const eligibleAllPositionsCount = eligibleSourcePositions.length;
-    const allPositionsMode = isAllPositionsMode(operation, wizardState.allPositions, eligibleAllPositionsCount);
+    const allPositionsMode = wizardState.confirmQuote
+        ? Boolean(wizardState.confirmQuote.batchEntries)
+        : isAllPositionsMode(operation, wizardState.allPositions, eligibleAllPositionsCount);
     const effectiveStakingRoute = useMemo(
         () => ({ ...stakingRouteBase, allPositions: allPositionsMode }),
         [allPositionsMode, stakingRouteBase],
@@ -542,19 +544,16 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         [stakingAccountCandidates],
     );
 
+    // The form takes the route its model falls back on. A review only holds for the one it was made for.
+    const takesFallbackRoute = wizardState.stage === 'form' && wizardState.entryIntent !== 'transfer';
+    const isRouteChosen = (route: StakingProxyRoute | undefined) =>
+        Boolean(route && (takesFallbackRoute || route.id === wizardState.selectedExecutionRouteId));
     const stakingUnavailableReason = resolveStakingExecutionSelectionError({
         modelUnavailableReason: stakingExecutionModel?.stakingUnavailableReason ?? null,
         executionKind: wizardState.executionKind,
         proxyRequired: stakingExecutionModel?.proxyExecution.mode === 'forced_proxy',
-        hasProxyRoute: Boolean(
-            selectedProxyRoute &&
-            (wizardState.entryIntent !== 'transfer' || selectedProxyRoute.id === wizardState.selectedExecutionRouteId),
-        ),
-        hasActOnBehalfRoute: Boolean(
-            selectedActOnBehalfRoute &&
-            (wizardState.entryIntent !== 'transfer' ||
-                selectedActOnBehalfRoute.id === wizardState.selectedExecutionRouteId),
-        ),
+        hasProxyRoute: isRouteChosen(selectedProxyRoute),
+        hasActOnBehalfRoute: isRouteChosen(selectedActOnBehalfRoute),
         selectDelegateRequired: 'common:execution.selectDelegateRequired',
         selectProxiedAccountRequired: 'common:execution.selectProxiedAccountRequired',
     });
@@ -757,8 +756,9 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         quote.purchaseFeeRate,
     );
     const sellsToPool = operation !== 'stake' && selectedNetuid !== ROOT_SUBNET.netuid;
-    const orderTaoRao = sellsToPool ? BigInt(quote.saleTaoRao ?? '0') : effectiveInputRao;
-    const belowMinStake = leastRao !== null && orderTaoRao > 0n && orderTaoRao < leastRao;
+    const orderTaoRao = sellsToPool ? quote.saleTaoRao : effectiveInputRao;
+    const belowMinStake =
+        leastRao !== null && effectiveInputRao > 0n && orderTaoRao !== null && BigInt(orderTaoRao) < leastRao;
 
     const confirmLimitPrice =
         wizardState.stage === 'confirm'

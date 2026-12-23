@@ -522,15 +522,9 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             let result: { operationId: string };
 
             const confirmQuote = state.confirmQuote;
-            const routeInput = wizardRouteInput(state, derived.allPositionsMode);
-            const allPositionsMode = routeInput.allPositions;
             const { batchEntries } = confirmQuote;
+            const routeInput = wizardRouteInput(state, batchEntries !== undefined);
             const reviewed = { genesisHash: confirmQuote.genesisHash };
-            if (allPositionsMode && !batchEntries) {
-                dispatch({ type: 'SET_FORM_ERROR', error: COPY.confirmSnapshotMissing });
-                dispatch({ type: 'SET_LOADING', loading: false });
-                return;
-            }
 
             if (routeInput.operation === 'stake') {
                 const route = buildStakingRouteFromWizard(routeInput);
@@ -570,7 +564,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                 const amountRao = taoStringToRao(state.amountStr).toString();
                 const mevRelayPayload = buildEffectiveMevRelayPayload();
                 result = (
-                    allPositionsMode
+                    batchEntries
                         ? await sendMessage('start_unstake', {
                               fromAddress: executionFromAddress(),
                               ...stakingRouteSelectionFields(),
@@ -611,7 +605,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                     ...baseAuth,
                 })) as { operationId: string };
             } else {
-                if (!allPositionsMode && state.hotkey) {
+                if (!batchEntries && state.hotkey) {
                     const pos = data.positions.find(
                         (p) => p.netuid === routeInput.selectedNetuid && p.hotkey === state.hotkey.trim(),
                     );
@@ -633,10 +627,10 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                     return;
                 }
                 const allowPartial = effectiveAllowPartial(route, state.allowPartial);
-                const destinationHotkey = swapDestinationHotkey(state, derived.allPositionsMode);
+                const destinationHotkey = swapDestinationHotkey(state, routeInput.allPositions);
                 const mevRelayPayload = buildEffectiveMevRelayPayload();
                 result = (
-                    allPositionsMode
+                    batchEntries
                         ? await sendMessage('start_swap_stake', {
                               fromAddress: executionFromAddress(),
                               ...stakingRouteSelectionFields(),
@@ -670,7 +664,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             dispatch({ type: 'SET_OPERATION_ID', id: result.operationId });
         } catch (err) {
             debug('[useStakeSubmit]', 'submit error', errDetail(err));
-            if (wizardRouteInput(state, derived.allPositionsMode).operation === 'swap') resetReviewPromptProgress();
+            if (wizardRouteInput(state, false).operation === 'swap') resetReviewPromptProgress();
             setDeviceError(err instanceof Error ? err.message : COPY.stakingFailed);
             dispatch({ type: 'SET_LOADING', loading: false });
         }

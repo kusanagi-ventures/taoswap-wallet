@@ -2,7 +2,7 @@
  * What a swap returns, computed in the wallet. Asked to simulate it, the node would learn the subnet and the amount of an
  * order that MEV Shield hides from it: it hands over every pool instead, and the maths of its `sim_swap` run here.
  */
-import { POOL_FEE_SCALE, ROOT_SUBNET } from '../shared/constants';
+import { DEFAULT_POOL_FEE_RATE, POOL_FEE_SCALE, ROOT_SUBNET } from '../shared/constants';
 import { debug, errDetail } from '../shared/logger';
 import type { SimulateSwapPayload, SimulateSwapResult } from '../shared/messages';
 import { type ChainHandle, getChainHandle, PALLETS, RUNTIME_API_METHODS, RUNTIME_APIS, STORAGE } from './chain';
@@ -21,7 +21,6 @@ export interface Pool {
 
 const WEIGHT_SCALE = 1e18;
 const DEFAULT_WEIGHT = 5e17;
-const DEFAULT_FEE_RATE = 33;
 /** The runtime refuses a swap from a side under `SwapMinimumReserve`, or past `MAX_SWAP_INPUT_RESERVE_MULTIPLIER` times the
  *  reserve it adds to. */
 const MINIMUM_RESERVE_RAO = 1_000_000n;
@@ -140,7 +139,7 @@ async function readDefaultFeeRate(chain: ChainHandle, blockHash: string): Promis
         chain.buildStorageKey(...entry);
     } catch (err) {
         debug('[swap-pools]', 'this runtime has no default fee store', errDetail(err));
-        return DEFAULT_FEE_RATE;
+        return DEFAULT_POOL_FEE_RATE;
     }
     return (await chain.getStorage(...entry, undefined, blockHash)) as number;
 }

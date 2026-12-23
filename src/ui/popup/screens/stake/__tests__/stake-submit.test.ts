@@ -999,7 +999,6 @@ describe('useStakeSubmit', () => {
                             held(MOCK_DELEGATE.address, '3000000000'),
                         ],
                     }),
-                    derived: { ...makeDerived(), allPositionsMode: true },
                 });
                 await useStakeSubmit(params).handleSubmit();
                 expect(sendMessageMock).toHaveBeenCalledWith(
@@ -1008,20 +1007,6 @@ describe('useStakeSubmit', () => {
                 );
             },
         );
-
-        it('signs nothing for every position when the review holds none', async () => {
-            const params = makeSubmitParams({
-                state: makeConfirmSubmitState({
-                    entryIntent: 'unstake',
-                    source: netuidSide(1),
-                    dest: FREE_TAO_SIDE,
-                    allPositions: true,
-                }),
-                derived: { ...makeDerived(), allPositionsMode: true },
-            });
-            await useStakeSubmit(params).handleSubmit();
-            expect(sendMessageMock).not.toHaveBeenCalled();
-        });
 
         it('swap: one eligible position submits the entered amount instead of a batch', async () => {
             const position = {
