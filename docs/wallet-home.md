@@ -28,7 +28,7 @@ A row shows a dash when its amount could not be read. The large amount shows one
 
 Select **Staked positions** to open [Staked Positions](./staked-positions.md). This only opens a view; it does not submit a transaction.
 
-Select **Lending positions** to list them by subnet. Opening a position moves its collateral out of the two balances above, so the wallet counts what is left of it here: the collateral and the sale of a short less the alpha it owes, or the alpha of a long less the TAO it owes, at the current price. Closing can return a little less, since it pays interest and trades against the pool. The root stake behind a short stays in **Staked positions**, and only the short's gain or loss appears here. The row shows a dash when the positions could not be read.
+Select **Lending positions** to list them by subnet. Opening a position moves its collateral out of **Available TAO** or **Staked positions**, so the wallet counts what is left of it here: the collateral and the sale of a short less the alpha it owes, or the alpha of a long less the TAO it owes, at the current price. Closing can return a little less, since it pays interest and trades against the pool. The root stake behind a short stays in **Staked positions**, and only the short's gain or loss appears here. The row shows a dash when the positions could not be read.
 
 ## Start an action
 
