@@ -208,7 +208,7 @@ vi.mock('../../../components/ui', () => ({
 }));
 
 vi.mock('../../../components/OperationResultScreen', () => ({
-    OperationResultScreen: ({ model, primaryAction }: any) => (
+    OperationResultScreen: ({ model, primaryAction, secondaryActions }: any) => (
         <div data-testid="op-result">
             <span>{model.title}</span>
             {model.details?.map((d: { value: string; copyValue?: string; copyable?: boolean }) => (
@@ -227,7 +227,11 @@ vi.mock('../../../components/OperationResultScreen', () => ({
                 </div>
             ))}
             {model.error && <span>{model.error}</span>}
-            {primaryAction && <button onClick={primaryAction.onClick}>{primaryAction.label}</button>}
+            {[...(secondaryActions ?? []), primaryAction].filter(Boolean).map((action: any) => (
+                <button key={action.label} onClick={action.onClick}>
+                    {action.label}
+                </button>
+            ))}
         </div>
     ),
 }));
