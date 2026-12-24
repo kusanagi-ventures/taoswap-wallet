@@ -68,7 +68,14 @@ vi.mock('../../proxy-filter', async (importOriginal) => ({
     getProxyFilterData: vi.fn(async () => ({
         specVersion: 487,
         types: [],
-        filters: [{ proxyType: 'Transfer', mode: 'Allow', calls: [{ palletName: 'balances', callName: '*' }] }],
+        filters: [
+            { proxyType: 'Transfer', mode: 'Allow', calls: [{ palletName: 'balances', callName: '*' }] },
+            {
+                proxyType: 'NonTransfer',
+                mode: 'Allow',
+                calls: ['utility', 'hashedAccounts'].map((palletName) => ({ palletName, callName: '*' })),
+            },
+        ],
     })),
 }));
 vi.mock('../../../platform/storage', () => ({
@@ -796,7 +803,15 @@ describe('prepared transfer runtime487 contract', () => {
         };
         expect(await wrapped(other)).toBe('proxy');
         // Checked and paid in one batch, which only the delayed `Any` may send.
-        expect(await wrapped(receivers.get('ed25519-hashed')!.input)).toBe('announce');
+        const batched = receivers.get('ed25519-hashed')!.input;
+        expect(await wrapped(batched)).toBe('announce');
+
+        const [delayed] = state.proxyRelationships;
+        const nonTransfer = { ...delayed, proxyType: 'NonTransfer', delay: 0 };
+        state.proxyRelationships = [nonTransfer, delayed];
+        expect(await wrapped(batched)).toBe('announce');
+        state.proxyRelationships = [nonTransfer];
+        await expect(wrapped(batched)).rejects.toThrow('Proxy type "NonTransfer" is not allowed for this call.');
     });
     it.each(profiles.filter((p) => CRYPTO_PROFILES[p].mode === 'rotating'))(
         'recovers exact %s guarded bytes with finalized descriptor equality after generation advances',
@@ -910,7 +925,8 @@ describe('prepared transfer runtime487 contract', () => {
             announced.push(...(patched.networkData?.[network.genesisHash]?.pendingAnnouncements ?? []));
             return result;
         });
-        state.proxyRelationships.unshift({ ...state.proxyRelationships[0], proxyType: 'Transfer', delay: 0 });
+        for (const proxyType of ['Transfer', 'NonTransfer'])
+            state.proxyRelationships.unshift({ ...state.proxyRelationships[0], proxyType, delay: 0 });
         initChainUtilsFromMetadata({
             getPalletIndex: (name: string) => parsed.unified.pallets.find((pallet) => pallet.name === name)!.index,
         } as never);
@@ -918,7 +934,7 @@ describe('prepared transfer runtime487 contract', () => {
         await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled());
         expect(toHex(mocks.submit.mock.lastCall![2])).toBe(quote.callDataHex);
         await vi.waitFor(() => expect(announced).toHaveLength(1));
-        // The batch a rotating recipient takes runs through `Any` alone, whatever was granted before it.
+        // The batch a rotating recipient takes runs through `Any` alone, whatever was granted beside it.
         expect(announced[0]).toMatchObject({ callHash: initial.innerCallHash, proxyType: 'Any', delay: 5 });
         await vi.waitFor(() =>
             expect(ctx.updateTxOperation).toHaveBeenCalledWith('transfer', expect.objectContaining({ phase: 'done' })),

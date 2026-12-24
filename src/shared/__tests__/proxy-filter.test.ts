@@ -12,10 +12,12 @@ import {
     evaluateProxyCallCapability,
     evaluateProxyCondition,
     assertApprovalProxyForAllowed,
+    proxyCallContext,
     type ProxyFilterCallContext,
     type ProxyFilterInfo,
 } from '../proxy-filter';
 import { SUBTENSOR_MODULE_PALLET } from '../constants';
+import type { DecodedCallInfo } from '../messages';
 import { SMALL_TRANSFER_LIMIT_RAO } from './fixtures/proxy-filter-conditions';
 
 describe('ProxyFilterCondition model', () => {
@@ -68,6 +70,47 @@ describe('evaluateProxyCallCapability', () => {
                 palletName: 'balances',
                 callName: 'transferKeepAlive',
             }),
+        ).toBe(PROXY_CALL_CAPABILITY.denied);
+    });
+});
+
+describe('the calls a batch carries', () => {
+    const filters: ProxyFilterInfo[] = [
+        {
+            proxyType: 'NonTransfer',
+            mode: 'Allow',
+            calls: ['utility', SUBTENSOR_MODULE_PALLET].map((palletName) => ({ palletName, callName: '*' })),
+        },
+    ];
+    const batch = (...innerCalls: DecodedCallInfo[]): DecodedCallInfo => ({
+        section: 'utility',
+        method: 'batchAll',
+        args: [],
+        innerCalls,
+    });
+    const stake = { section: SUBTENSOR_MODULE_PALLET, method: 'addStake', args: [] };
+    const transfer = { section: 'balances', method: 'transferKeepAlive', args: [] };
+    const allows = (call: DecodedCallInfo, proxyType = 'NonTransfer') =>
+        createProxyCapabilityChecker(
+            filters,
+            { palletName: call.section, callName: call.method },
+            proxyCallContext(call),
+        )(proxyType);
+
+    it('are filtered with it, at every depth', () => {
+        expect(allows(batch(stake, batch(stake)))).toBe(true);
+        expect(allows(batch(stake, transfer))).toBe(false);
+        expect(allows(batch(stake, batch(stake, transfer)))).toBe(false);
+        expect(allows(batch(transfer), ANY_PROXY_TYPE)).toBe(true);
+    });
+
+    it('take the nested rules of the proxy pallet too', () => {
+        const drop = { section: 'proxy', method: 'removeProxies', args: [] };
+        const open: ProxyFilterInfo[] = [{ proxyType: 'NonTransfer', mode: 'AllowAll', calls: [] }];
+        const call = batch(drop);
+        const context = proxyCallContext(call);
+        expect(
+            evaluateProxyCallCapability(open, 'NonTransfer', { palletName: 'utility', callName: 'batchAll' }, context),
         ).toBe(PROXY_CALL_CAPABILITY.denied);
     });
 });

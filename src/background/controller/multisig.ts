@@ -391,14 +391,15 @@ const PURE_PROXY_MANAGEMENT: ReadonlySet<MultisigOperationType> = new Set([
 
 /** What a proxy type must allow for a transfer, whose own call waits for a quote that waits for the relation. */
 function transferCallInfo(params: MultisigOperationParams): DecodedCallInfo {
+    const transfer = {
+        section: 'balances',
+        method: 'transferKeepAlive',
+        args: [{ name: 'value', value: assertString(params.amountRao, 'Amount') }],
+    };
+    if (!assertString(params.toAddress, 'Recipient address').startsWith('tao_')) return transfer;
     // A rotating recipient is checked and paid in one batch.
-    return assertString(params.toAddress, 'Recipient address').startsWith('tao_')
-        ? { section: 'utility', method: 'batchAll', args: [] }
-        : {
-              section: 'balances',
-              method: 'transferKeepAlive',
-              args: [{ name: 'value', value: assertString(params.amountRao, 'Amount') }],
-          };
+    const check = { section: 'hashedAccounts', method: 'checkRegistered', args: [] };
+    return { section: 'utility', method: 'batchAll', args: [], innerCalls: [check, transfer] };
 }
 
 /** The relation a multisig acts through for another account: of those whose type allows the operation, the preferred one. */

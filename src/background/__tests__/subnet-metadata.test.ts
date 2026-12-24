@@ -111,14 +111,23 @@ describe('getSubnetMetadataAll', () => {
         expect(blocks).toEqual(['0xhead', '0xhead', '0xhead', '0xhead']);
     });
 
-    it('leaves a figure it could not read unknown, and keeps the others', async () => {
+    it('leaves a figure it could not read unknown, keeps the others, and reads again when asked for figures', async () => {
         configureRuntimeCall([CHUTES]);
+        let refused = true;
         mockChainHandle.batchGetStorage.mockImplementation(async (_pallet: string, entry: string) => {
-            if (entry === 'SubnetExcessTao') throw new Error('timeout');
+            if (entry === 'SubnetExcessTao' && refused) throw new Error('Storage work rate limit exceeded');
             return [5n];
         });
-        const subnets = await getSubnetMetadataAll('wss://test');
-        expect(subnets.find((s) => s.netuid === 64)).toMatchObject({ alphaBurned: '5', excessTao: null });
+        const read = async (figures: boolean) =>
+            (await getSubnetMetadataAll('wss://test', { figures })).find((s) => s.netuid === 64);
+        expect(await read(true)).toMatchObject({ alphaBurned: '5', excessTao: null });
+
+        refused = false;
+        expect(await read(false)).toMatchObject({ excessTao: null });
+        expect(await read(true)).toMatchObject({ alphaBurned: '5', excessTao: '5' });
+        const { length } = mockChainHandle.runtimeCall.mock.calls;
+        await read(true);
+        expect(mockChainHandle.runtimeCall).toHaveBeenCalledTimes(length);
     });
 
     it('takes figures from the network, and the disk only when it does not answer', async () => {

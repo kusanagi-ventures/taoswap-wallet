@@ -18,9 +18,13 @@ Badges identify special account types such as Ledger, Polkadot Vault, Watch-only
 The large amount is the combined value shown for the selected account. The rows below it separate that value into:
 
 - **Available TAO**: TAO that is not currently staked;
+- **Reserved deposits**: TAO the network holds as deposits, for example for a proxy or a multisig operation, and gives back once they end, when there is any;
 - **Staked positions**: existing subnet positions for this account;
+- **Root dividends**: what the account's root stake has earned and can still claim, when there is any;
 - **Lending positions**: what this account owns in its open shorts and longs, when it has any;
 - **Account details**: type-specific information and controls, when available.
+
+A row shows a dash when its amount could not be read. The large amount shows one too when the available TAO or the stake could not be read, rather than a total that leaves them out.
 
 Select **Staked positions** to open [Staked Positions](./staked-positions.md). This only opens a view; it does not submit a transaction.
 

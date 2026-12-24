@@ -94,6 +94,9 @@ async function readFigure(
     }
 }
 
+const lacksFigure = ({ alphaBurned, protocolAlpha, excessTao }: SubnetMeta): boolean =>
+    alphaBurned == null || protocolAlpha == null || excessTao == null;
+
 /** Fetches subnet metadata from the network, updates memory + disk caches. */
 async function fetchFromNetwork(rpcEndpoint: string): Promise<SubnetMeta[]> {
     const chain = await getChainHandle(rpcEndpoint);
@@ -187,9 +190,9 @@ export async function getSubnetMetadataAll(
     rpcEndpoint: string,
     { figures = false }: { figures?: boolean } = {},
 ): Promise<SubnetMeta[]> {
-    // 1. Memory cache — fastest path
+    // 1. Memory cache — fastest path, unless a figure asked for could not be read
     if (cache && cache.endpoint === rpcEndpoint && Date.now() - cache.fetchedAt < SUBNET_METADATA_TTL_MS) {
-        return cache.data;
+        if (!figures || !cache.data.some(lacksFigure)) return cache.data;
     }
 
     // 2. Disk cache read

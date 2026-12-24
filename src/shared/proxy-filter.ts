@@ -54,6 +54,8 @@ export const PROXY_FILTER_MODE_KEY = {
 export interface ProxyFilterCallContext {
     args: Record<string, string>;
     nestedCall?: { palletName: string; callName: string };
+    /** The calls a `utility` one runs: under its own origin, so under the same filter. */
+    carriedCalls?: Array<{ palletName: string; callName: string; context: ProxyFilterCallContext }>;
 }
 
 export function hasProxyPermissionData(filters: readonly ProxyFilterInfo[], proxyTypeName: string): boolean {
@@ -244,6 +246,10 @@ export function evaluateProxyCallCapability(
         const nested = evaluateNestedProxyRule(proxyType, call, callContext, rules);
         if (nested === false) return PROXY_CALL_CAPABILITY.denied;
     }
+    const carried = (callContext?.carriedCalls ?? []).map((inner) =>
+        evaluateProxyCallCapability(filters, proxyType, inner, inner.context),
+    );
+    if (carried.includes(PROXY_CALL_CAPABILITY.denied)) return PROXY_CALL_CAPABILITY.denied;
     if (proxyType === ANY_PROXY_TYPE) return PROXY_CALL_CAPABILITY.allowed;
     if (!hasProxyPermissionData(filters, proxyType)) return PROXY_CALL_CAPABILITY.unverified;
     if (!call) return PROXY_CALL_CAPABILITY.unverified;
@@ -265,15 +271,21 @@ export function createProxyCapabilityChecker(
         evaluateProxyCallCapability(filters, proxyType, call, conditionContext) !== PROXY_CALL_CAPABILITY.denied;
 }
 
-/** What a condition on a call reads of it: its arguments and, for a wrapper, the call it carries. */
+/** What the filter reads of a call beside its name: its arguments and the calls it carries. */
 export function proxyCallContext({
+    section,
     args,
-    innerCalls,
+    innerCalls = [],
 }: Pick<DecodedCallInfo, 'args'> & Partial<DecodedCallInfo>): ProxyFilterCallContext {
-    const nested = innerCalls?.[0];
+    const calls = innerCalls.map((inner) => ({
+        palletName: inner.section,
+        callName: inner.method,
+        context: proxyCallContext(inner),
+    }));
     return {
         args: Object.fromEntries(args.map(({ name, value }) => [name, value])),
-        ...(nested ? { nestedCall: { palletName: nested.section, callName: nested.method } } : {}),
+        ...(calls[0] ? { nestedCall: { palletName: calls[0].palletName, callName: calls[0].callName } } : {}),
+        ...(section === 'utility' ? { carriedCalls: calls } : {}),
     };
 }
 
