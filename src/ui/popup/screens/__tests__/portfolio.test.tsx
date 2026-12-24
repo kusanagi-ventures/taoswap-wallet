@@ -142,9 +142,9 @@ vi.mock('../../../lib/external-links', () => ({
 
 const MOCK_AGGREGATE: PortfolioAggregate = {
     accounts: [
-        { address: ALICE_ADDR, available: 10, staked: 5, lending: [] },
-        { address: BOB_ADDR, available: 0, staked: 0, lending: [] },
-        { address: CHARLIE_ADDR, available: 0.5, staked: 0, lending: [] },
+        { address: ALICE_ADDR, available: 10, staked: 5, reserved: 0, rewards: 0, lending: [] },
+        { address: BOB_ADDR, available: 0, staked: 0, reserved: 0, rewards: 0, lending: [] },
+        { address: CHARLIE_ADDR, available: 0.5, staked: 0, reserved: 0, rewards: 0, lending: [] },
     ],
     taoPriceInFiat: 400,
     fiatCurrency: 'usd',
@@ -259,6 +259,76 @@ describe('Portfolio — lending positions', () => {
         expect(screen.getByText('Bob').closest('[data-list-row="true"]')?.textContent).toContain('Lending: τ—');
         expect(container.textContent).toContain('Total Lendingτ—');
         expect(container.textContent).toContain(`Totalτ${lending ? '75.5' : '15.5'}00000000`);
+    });
+});
+
+describe('Portfolio — all an account holds', () => {
+    const NOTHING = { available: null, reserved: null, staked: null, rewards: null, lending: null };
+    const answer = (bob: Partial<PortfolioAggregate['accounts'][number]>, more: Partial<PortfolioAggregate> = {}) => ({
+        ...MOCK_AGGREGATE,
+        accounts: MOCK_AGGREGATE.accounts.map((entry) => (entry.address === BOB_ADDR ? { ...entry, ...bob } : entry)),
+        ...more,
+    });
+    const allUnread = () => ({
+        ...MOCK_AGGREGATE,
+        accounts: MOCK_AGGREGATE.accounts.map(({ address }) => ({ address, ...NOTHING })),
+        fetchedAt: MOCK_AGGREGATE.fetchedAt + 30_000,
+        error: 'RPC endpoint unavailable.',
+    });
+    const rowOf = (name: string) => screen.getByText(name).closest('[data-list-row="true"]')?.textContent;
+
+    it('counts deposits and root dividends, each on its line', async () => {
+        sendMessageMock.mockResolvedValue(answer({ reserved: 0.126, rewards: 0.25 }));
+        const { container } = render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Bob'));
+        expect(rowOf('Bob')).toContain('Deposits: τ0.126000000Dividends: τ0.250000000');
+        expect(rowOf('Alice')).not.toMatch(/Deposits|Dividends/);
+        expect(container.textContent).toContain('Reserved depositsτ0.126000000Root dividendsτ0.250000000');
+        expect(container.textContent).toContain('Totalτ15.876000000');
+    });
+
+    it('does not pass a stake it could not read for none', async () => {
+        sendMessageMock.mockResolvedValue(answer({ staked: null }));
+        const { container } = render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Bob'));
+        expect(rowOf('Bob')).toContain('Stake: τ—');
+        expect(container.textContent).toMatch(/Total Stakeτ—Totalτ—$/);
+    });
+
+    it('says the node is out of reach when it read nothing', async () => {
+        sendMessageMock.mockResolvedValue(allUnread());
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('RPC endpoint unavailable.'));
+    });
+
+    it('reads again every half minute, and keeps its figures when that fails', async () => {
+        vi.useFakeTimers();
+        try {
+            const { container } = render(<Portfolio />);
+            await vi.waitFor(() => screen.getByText('Alice'));
+            sendMessageMock.mockResolvedValue(answer({ available: 7 }));
+            await vi.advanceTimersByTimeAsync(30_000);
+            await vi.waitFor(() => expect(container.textContent).toContain('Totalτ22.500000000'));
+
+            sendMessageMock.mockResolvedValue(allUnread());
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(sendMessageMock).toHaveBeenCalledTimes(3);
+            expect(container.textContent).toContain('Totalτ22.500000000');
+            expect(screen.queryByText('RPC endpoint unavailable.')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("does not keep a network's figures under the next one's name", async () => {
+        const before = walletStateSig.value;
+        const { container } = render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText('Alice'));
+        sendMessageMock.mockReturnValue(new Promise(() => {}));
+        walletStateSig.value = { ...before, network: { ...before.network, rpcEndpoint: 'wss://other' } };
+        await vi.waitFor(() => expect(container.textContent).not.toContain('Total'));
+        expect(sendMessageMock).toHaveBeenCalledTimes(2);
+        walletStateSig.value = before;
     });
 });
 

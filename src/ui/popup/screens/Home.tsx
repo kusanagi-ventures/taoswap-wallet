@@ -69,7 +69,7 @@ import {
 import { lendingValueTao, mayHoldLending } from '../../../shared/lending';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { TOUR_TARGETS } from '../../tour/tourTargets';
-import { ListRowButton } from '../../components/SurfaceButton';
+import { ListRow, ListRowButton } from '../../components/SurfaceButton';
 
 export function Home() {
     const { t } = useTranslation('home');
@@ -159,6 +159,22 @@ export function Home() {
     const isWatchOnlyAcc = isWatchOnly(account);
     const canLock = hasCapability(account, 'can_sign');
     const lendingTao = lendingValueTao(lending ?? null);
+    const amount = (tao: number | null | undefined) =>
+        maskedValue(
+            balancesVisible,
+            tao,
+            taoPriceInFiat.value,
+            portfolioLoading.value,
+            displayCurrency.value,
+            portfolio.value?.fiatCurrency ?? state.fiatCurrency,
+            true,
+            4,
+        );
+    /** What the total counts beside the free TAO and the stake: hidden at zero, not when it could not be read. */
+    const otherParts = [
+        { label: t('tokenReserved'), tao: portfolio.value?.reserved },
+        { label: t('tokenRewards'), tao: portfolio.value?.rewards },
+    ].filter(({ tao }) => tao !== undefined && tao !== 0);
 
     const handleStakingActionClick = (operation: StakingRouteOperation) =>
         openStakingEntry({ operation, navigation: 'preserve-history' });
@@ -313,16 +329,7 @@ export function Home() {
                         <div class="u-text-base u-role-display">{t('availableBalance')}</div>
                     </div>
                     <div class="u-text-base u-role-display u-text-right u-nowrap">
-                        {maskedValue(
-                            balancesVisible,
-                            portfolio.value?.unstakedTao,
-                            taoPriceInFiat.value,
-                            portfolioLoading.value,
-                            displayCurrency.value,
-                            portfolio.value?.fiatCurrency ?? state.fiatCurrency,
-                            true,
-                            4,
-                        )}
+                        {amount(portfolio.value?.available)}
                     </div>
                 </ListRowButton>
                 <ListRowButton onClick={() => push('stakes')} aria-label={t('tokenStakedTao')}>
@@ -331,38 +338,25 @@ export function Home() {
                         <div class="u-text-base u-role-display">{t('tokenStakedTao')}</div>
                     </div>
                     <div class="u-text-base u-role-display u-text-right u-nowrap">
-                        {maskedValue(
-                            balancesVisible,
-                            portfolio.value?.stakedTao,
-                            taoPriceInFiat.value,
-                            portfolioLoading.value,
-                            displayCurrency.value,
-                            portfolio.value?.fiatCurrency ?? state.fiatCurrency,
-                            true,
-                            4,
-                        )}
+                        {amount(portfolio.value?.staked)}
                     </div>
                 </ListRowButton>
+                {otherParts.map(({ label, tao }) => (
+                    <ListRow key={label}>
+                        <CurrencyIcon kind="tau" />
+                        <div class="u-flex-1 u-min-w-0">
+                            <div class="u-text-base u-role-display">{label}</div>
+                        </div>
+                        <div class="u-text-base u-role-display u-text-right u-nowrap">{amount(tao)}</div>
+                    </ListRow>
+                ))}
                 {holdsLending && (
                     <ListRowButton onClick={() => setShowLendingSheet(true)} aria-label={t('tokenLending')}>
                         <CurrencyIcon kind="alpha" />
                         <div class="u-flex-1 u-min-w-0">
                             <div class="u-text-base u-role-display">{t('tokenLending')}</div>
                         </div>
-                        <div class="u-text-base u-role-display u-text-right u-nowrap">
-                            {lendingTao === null
-                                ? t('portfolio.noValue')
-                                : maskedValue(
-                                      balancesVisible,
-                                      lendingTao,
-                                      taoPriceInFiat.value,
-                                      portfolioLoading.value,
-                                      displayCurrency.value,
-                                      portfolio.value?.fiatCurrency ?? state.fiatCurrency,
-                                      true,
-                                      4,
-                                  )}
-                        </div>
+                        <div class="u-text-base u-role-display u-text-right u-nowrap">{amount(lendingTao)}</div>
                     </ListRowButton>
                 )}
                 {hasAccountDetails(account, { proxyRelationships: state.proxyRelationships }) && (

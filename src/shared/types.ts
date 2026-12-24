@@ -709,12 +709,8 @@ export interface PopupState {
 }
 
 /** Cached balance + price summary for home UI. */
-export interface PortfolioSummary {
+export interface PortfolioSummary extends AccountHoldings {
     address: string;
-    unstakedTao: number | null;
-    stakedTao: number | null;
-    /** Null when they could not be read. */
-    lending: LendingPosition[] | null;
     taoPriceInFiat: number | null;
     fiatCurrency: string;
     source: string | null;
@@ -796,12 +792,21 @@ export interface SubnetMeta {
     excessTao: string | null;
 }
 
-/** Per-account balance entry in aggregate portfolio. */
-export interface PortfolioAccountEntry {
-    address: string;
+/** What an account holds in TAO, each part null when it could not be read. */
+export interface AccountHoldings {
     available: number | null;
+    /** Held by the chain as a deposit. */
+    reserved: number | null;
+    /** On root at par, on a subnet at the spot price of its alpha. */
     staked: number | null;
+    /** The dividends its root stake is owed. */
+    rewards: number | null;
     lending: LendingPosition[] | null;
+}
+
+/** Per-account balance entry in aggregate portfolio. */
+export interface PortfolioAccountEntry extends AccountHoldings {
+    address: string;
 }
 
 /** Aggregate portfolio response for multiple accounts. */

@@ -11,6 +11,7 @@ import { ContextMenu } from '../../components/ContextMenu';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
 import { PureProxyCard } from '../components/PureProxyCard';
 import { SignatoryPicker } from '../components/SignatoryPicker';
+import { RemoveMultisigSheet } from '../components/RemoveMultisigSheet';
 import {
     walletState,
     updateState,
@@ -32,7 +33,7 @@ import { sendMessage } from '../../lib/api';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { debug, errDetail } from '../../../shared/logger';
 import type { PopupActionResultMap } from '../../../shared/messages';
-import type { LendingPosition, MultisigSigner, VaultAccountPublicInfo } from '../../../shared/types';
+import type { MultisigSigner, VaultAccountPublicInfo } from '../../../shared/types';
 import { isDeviceSigner, isMultisig, isQrSigner, KIND } from '../../../shared/types';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
 import {
@@ -69,8 +70,6 @@ import { QrSigningFlow } from '../../components/QrSigningFlow';
 import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../../lib/useQrSigningFlow';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
-import { mayHoldLending } from '../../../shared/lending';
-import { buildMultisigDeleteDescription } from '../../lib/multisig-delete';
 import { AnnouncementSection, type AnnouncementOperationResult } from '../../components/AnnouncementSection';
 import { CollapsibleSection } from '../../components/CollapsibleSection';
 import { MultisigOperationSection, type ExecuteResult } from '../../components/MultisigOperationSection';
@@ -90,11 +89,6 @@ export function MultisigDetails() {
     const [announcementResult, setAnnouncementResult] = useState<AnnouncementOperationResult | null>(null);
     const [multisigMenuOpen, setMultisigMenuOpen] = useState(false);
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-    const [deleteBalanceInfo, setDeleteBalanceInfo] = useState<{
-        unstakedTao: number;
-        stakedTao: number;
-        lending: LendingPosition[] | null;
-    } | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [cardBalances, setCardBalances] = useState<Record<string, string | null>>({});
     const [editingMultisigName, setEditingMultisigName] = useState(false);
@@ -597,28 +591,7 @@ export function MultisigDetails() {
                 onViewOnExplorer: isFinney ? () => openTaoswapPortfolio(multisigAccount.address) : undefined,
                 onImportSetup: () => push('multisig-import-setup'),
                 onShareSetup: () => push('multisig-export-setup'),
-                onRemoveFromWallet: async () => {
-                    if (
-                        pureProxyEntries.length > 0 ||
-                        proxyDelegateEntries.length > 0 ||
-                        regularProxyEntries.length > 0
-                    ) {
-                        setDeleteConfirmOpen(true);
-                        return;
-                    }
-                    try {
-                        const portfolio = await sendMessage('get_portfolio', { address: multisigAccount.address });
-                        setDeleteBalanceInfo({
-                            unstakedTao: portfolio.unstakedTao ?? 0,
-                            stakedTao: portfolio.stakedTao ?? 0,
-                            lending: portfolio.lending,
-                        });
-                    } catch (err) {
-                        debug('[MultisigDetails]', 'delete flow portfolio check failed', errDetail(err));
-                        setDeleteBalanceInfo(null);
-                    }
-                    setDeleteConfirmOpen(true);
-                },
+                onRemoveFromWallet: () => setDeleteConfirmOpen(true),
             })}
             isOpen={multisigMenuOpen}
             onToggle={() => setMultisigMenuOpen((value) => !value)}
@@ -1027,76 +1000,19 @@ export function MultisigDetails() {
                 </Button>
             </div>
 
-            <AlertSheet
-                open={deleteConfirmOpen}
+            <RemoveMultisigSheet
+                address={deleteConfirmOpen ? multisigAccount.address : null}
+                deleting={deleting}
                 onClose={() => {
                     setDeleteConfirmOpen(false);
                     setDeleting(false);
-                    setDeleteBalanceInfo(null);
                 }}
-                tone="warning"
-                title={t('multisig.details.removeTitle')}
-                description={buildMultisigDeleteDescription({
-                    unstakedTao: deleteBalanceInfo?.unstakedTao ?? 0,
-                    stakedTao: deleteBalanceInfo?.stakedTao ?? 0,
-                    lending: deleteBalanceInfo?.lending,
-                    pureProxyCount: pureProxyEntries.length,
-                    proxyCount: proxyDelegateEntries.length + regularProxyEntries.length,
-                })}
-                actions={[
-                    {
-                        label: deleting
-                            ? t('multisig.details.removing')
-                            : deleteBalanceInfo &&
-                                (deleteBalanceInfo.unstakedTao > 0 ||
-                                    deleteBalanceInfo.stakedTao > 0 ||
-                                    mayHoldLending(deleteBalanceInfo.lending))
-                              ? t('multisig.details.removeAnyway')
-                              : t('multisig.details.remove'),
-                        variant: 'ghost-danger',
-                        disabled: deleting,
-                        onClick: handleDeleteMultisig,
-                    },
-                    ...(deleteBalanceInfo && (deleteBalanceInfo.unstakedTao > 0 || deleteBalanceInfo.stakedTao > 0)
-                        ? [
-                              {
-                                  label: t('multisig.details.transferFunds'),
-                                  variant: 'primary' as const,
-                                  onClick: () => {
-                                      setDeleteConfirmOpen(false);
-                                      setDeleteBalanceInfo(null);
-                                      push('multisig-initiate');
-                                  },
-                              },
-                          ]
-                        : []),
-                    {
-                        label: t('common:cancel'),
-                        variant: 'secondary',
-                        onClick: () => {
-                            setDeleteConfirmOpen(false);
-                            setDeleteBalanceInfo(null);
-                        },
-                    },
-                ]}
-            >
-                {pureProxyEntries.length > 0 && (
-                    <WarningCallout
-                        class="u-mt-2"
-                        messages={[
-                            `This multisig controls ${pureProxyEntries.length} Pure Proxy account(s). After deletion, you won't be able to sign multisig operations for them.`,
-                        ]}
-                    />
-                )}
-                {(proxyDelegateEntries.length > 0 || regularProxyEntries.length > 0) && (
-                    <WarningCallout
-                        class="u-mt-2"
-                        messages={[
-                            `This multisig is linked to ${proxyDelegateEntries.length + regularProxyEntries.length} Proxy relationship(s). After deletion, you won't be able to manage them.`,
-                        ]}
-                    />
-                )}
-            </AlertSheet>
+                onRemove={handleDeleteMultisig}
+                onTransferFunds={() => {
+                    setDeleteConfirmOpen(false);
+                    push('multisig-initiate');
+                }}
+            />
 
             <BottomSheet
                 open={!!transferOwnershipTarget}

@@ -5,7 +5,7 @@ import { decodeAddress } from '@polkadot/util-crypto';
 import { u8aToHex } from '@polkadot/util';
 import { PRICE_SCALE_FACTOR } from './chain-utils';
 import type { StakePositionEntry, SubnetMeta } from '../shared/types';
-import { RAO_PER_TAO, SESSION_KEYS, STORAGE_KEYS, DEFAULT_FIAT_CURRENCY } from '../shared/constants';
+import { RAO_PER_TAO, ROOT_SUBNET, SESSION_KEYS, STORAGE_KEYS, DEFAULT_FIAT_CURRENCY } from '../shared/constants';
 import { coingeckoPriceUrl, COINGECKO_SUPPORTED_CURRENCIES_URL } from '../shared/links';
 import { debug, errDetail } from '../shared/logger';
 import {
@@ -231,41 +231,36 @@ export function assertColdkey(address: string): void {
     }
 }
 
-/** Free TAO balance for one account via `system.Account` storage read. */
-export async function fetchBalance(address: string, rpcEndpoint: string): Promise<number | null> {
-    try {
-        const chain = await getChainHandle(rpcEndpoint);
-        const decoded = (await chain.getStorage(PALLETS.System, STORAGE.System.Account, [address])) as
-            { data: { free: bigint } } | undefined;
-        if (!decoded) return null;
-        return Number(decoded.data.free) / RAO_PER_TAO;
-    } catch (err) {
-        debug('[balance]', 'single account balance query failed', errDetail(err));
-        return null;
-    }
-}
-
-/** Batch `batchGetStorage` for free balances (rao as bigint per address). */
-export async function fetchBalances(addresses: string[], rpcEndpoint: string): Promise<Record<string, bigint | null>> {
+/** Free and reserved TAO of each account, in rao; zero for one that never held any, null when unread. */
+export async function fetchAccountTao(
+    addresses: readonly string[],
+    rpcEndpoint: string,
+): Promise<Record<string, { free: bigint; reserved: bigint } | null>> {
     if (addresses.length === 0) return {};
 
     try {
         const chain = await getChainHandle(rpcEndpoint);
-        const decoded = await chain.batchGetStorage(
+        const decoded = (await chain.batchGetStorage(
             PALLETS.System,
             STORAGE.System.Account,
             addresses.map((a) => [a]),
+        )) as Array<{ data: { free: bigint; reserved: bigint } } | undefined>;
+        return Object.fromEntries(
+            addresses.map((a, i) => [
+                a,
+                { free: decoded[i]?.data.free ?? 0n, reserved: decoded[i]?.data.reserved ?? 0n },
+            ]),
         );
-        const result: Record<string, bigint | null> = {};
-        for (let i = 0; i < addresses.length; i++) {
-            const entry = decoded[i] as { data: { free: bigint } } | undefined;
-            result[addresses[i]] = entry?.data.free ?? 0n;
-        }
-        return result;
     } catch (err) {
         debug('[balance]', 'batch balance query failed', errDetail(err));
         return Object.fromEntries(addresses.map((a) => [a, null]));
     }
+}
+
+/** Free balances in rao, null when unread. */
+export async function fetchBalances(addresses: string[], rpcEndpoint: string): Promise<Record<string, bigint | null>> {
+    const accounts = await fetchAccountTao(addresses, rpcEndpoint);
+    return Object.fromEntries(Object.entries(accounts).map(([address, tao]) => [address, tao && tao.free]));
 }
 
 async function fetchAllSubnetPrices(rpcEndpoint: string): Promise<Map<number, number>> {
@@ -309,23 +304,14 @@ async function fetchRawStakeData(
     }
 }
 
-/** Total staked TAO via runtime API + subnet alpha→TAO prices (null on RPC failure). */
-export async function fetchStakedTao(address: string, rpcEndpoint: string): Promise<number | null> {
-    const data = await fetchRawStakeData(address, rpcEndpoint);
-    if (!data) return null;
-    if (data.positions.length === 0) return 0;
-    let totalTaoRao = 0n;
-    for (const pos of data.positions) {
-        if (pos.netuid === 0) {
-            totalTaoRao += pos.stake;
-        } else {
-            const price = data.priceMap.get(pos.netuid);
-            if (price !== undefined) {
-                totalTaoRao += BigInt(Math.round(Number(pos.stake) * price));
-            }
-        }
-    }
-    return Number(totalTaoRao) / RAO_PER_TAO;
+/** A stake in rao of TAO, alpha at the spot price; null without that price. */
+function stakeValueRao(
+    { netuid, stake }: { netuid: number; stake: bigint },
+    prices: Map<number, number>,
+): number | null {
+    if (netuid === ROOT_SUBNET.netuid) return Number(stake);
+    const price = prices.get(netuid);
+    return price === undefined ? null : Math.round(Number(stake) * price);
 }
 
 /** Per-subnet stake positions with TAO values (null on RPC failure, [] on no stakes). */
@@ -347,19 +333,12 @@ async function _fetchStakePositionsUncached(
 
     const result: StakePositionEntry[] = [];
     for (const [, entry] of grouped) {
-        const alphaAmount = Number(entry.alphaRao) / RAO_PER_TAO;
-        let taoValue: number | null;
-        if (entry.netuid === 0) {
-            taoValue = alphaAmount;
-        } else {
-            const price = data.priceMap.get(entry.netuid);
-            taoValue = price !== undefined ? Math.round(Number(entry.alphaRao) * price) / RAO_PER_TAO : null;
-        }
+        const valueRao = stakeValueRao({ netuid: entry.netuid, stake: entry.alphaRao }, data.priceMap);
         result.push({
             netuid: entry.netuid,
             hotkey: entry.hotkey,
-            alphaAmount,
-            taoValue,
+            alphaAmount: Number(entry.alphaRao) / RAO_PER_TAO,
+            taoValue: valueRao === null ? null : valueRao / RAO_PER_TAO,
             alphaAmountRao: entry.alphaRao.toString(),
         });
     }
@@ -408,10 +387,7 @@ export async function fetchStakePositions(address: string, rpcEndpoint: string):
     return pendingEntry.inflight;
 }
 
-/**
- * Batch staked TAO via runtime API get_stake_info_for_coldkeys.
- * Single RPC call for all addresses + shared subnet price lookups.
- */
+/** What each address has staked, in TAO: one call for all of them, and one for the prices. Null when a part is unread. */
 export async function fetchStakedTaoBatch(
     addresses: string[],
     rpcEndpoint: string,
@@ -443,18 +419,10 @@ export async function fetchStakedTaoBatch(
                 result[addr] = 0;
                 continue;
             }
-            let totalTaoRao = 0n;
-            for (const pos of positions) {
-                if (pos.netuid === 0) {
-                    totalTaoRao += pos.stake;
-                } else {
-                    const price = priceMap.get(pos.netuid);
-                    if (price !== undefined) {
-                        totalTaoRao += BigInt(Math.round(Number(pos.stake) * price));
-                    }
-                }
-            }
-            result[addr] = Number(totalTaoRao) / RAO_PER_TAO;
+            const values = positions.map((position) => stakeValueRao(position, priceMap));
+            result[addr] = values.includes(null)
+                ? null
+                : values.reduce<number>((sum, value) => sum + value!, 0) / RAO_PER_TAO;
         }
         for (const addr of addresses) {
             if (!(addr in result)) result[addr] = 0;

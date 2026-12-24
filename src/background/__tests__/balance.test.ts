@@ -250,69 +250,28 @@ describe('balance helpers', () => {
         });
     });
 
-    describe('fetchBalance', () => {
-        it('returns balance from chain.getStorage decoded result', async () => {
-            mockChain.getStorage.mockResolvedValueOnce({ data: { free: 2_500_000_000n } });
-            const { fetchBalance } = await import('../balance');
+    describe('fetchAccountTao', () => {
+        it('reads free and reserved TAO, both zero for an account that never held any', async () => {
+            const ALICE = { data: { free: 2_500_000_000n, reserved: 126_000_000n } };
+            mockChain.batchGetStorage.mockResolvedValue([ALICE, undefined]);
+            const { fetchAccountTao, fetchBalances } = await import('../balance');
 
-            const balance = await fetchBalance('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc.example');
-
-            expect(balance).toBe(2.5);
-            expect(mockChain.getStorage).toHaveBeenCalledWith('System', 'Account', [
-                '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
-            ]);
+            expect(await fetchAccountTao(['5Alice', '5Bob'], 'wss://rpc')).toEqual({
+                '5Alice': ALICE.data,
+                '5Bob': { free: 0n, reserved: 0n },
+            });
+            expect(mockChain.batchGetStorage).toHaveBeenCalledWith('System', 'Account', [['5Alice'], ['5Bob']]);
+            expect(await fetchBalances(['5Alice', '5Bob'], 'wss://rpc')).toEqual({
+                '5Alice': 2_500_000_000n,
+                '5Bob': 0n,
+            });
         });
 
-        it('returns null when getStorage throws', async () => {
-            mockChain.getStorage.mockRejectedValueOnce(new Error('RPC error'));
-            const { fetchBalance } = await import('../balance');
-            expect(await fetchBalance('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc')).toBeNull();
-        });
-
-        it('returns null when result is undefined', async () => {
-            mockChain.getStorage.mockResolvedValueOnce(undefined);
-            const { fetchBalance } = await import('../balance');
-            expect(await fetchBalance('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc')).toBeNull();
-        });
-
-        it('returns 0 for account with zero balance', async () => {
-            mockChain.getStorage.mockResolvedValueOnce({ data: { free: 0n } });
-            const { fetchBalance } = await import('../balance');
-            expect(await fetchBalance('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc')).toBe(0);
-        });
-    });
-
-    describe('fetchStakedTao', () => {
-        it('aggregates staked tao using inline logic', async () => {
-            mockChain.runtimeCall
-                .mockResolvedValueOnce([
-                    { netuid: 0, hotkey: '5HotA', stake: 1_000_000_000n },
-                    { netuid: 1, hotkey: '5HotB', stake: 500_000_000n },
-                ])
-                .mockResolvedValueOnce([{ netuid: 1, price: 2_000_000_000n }]);
-
-            const { fetchStakedTao } = await import('../balance');
-            const value = await fetchStakedTao('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc');
-
-            expect(value).toBe(2);
-        });
-
-        it('returns zero when runtimeCall returns empty array', async () => {
-            mockChain.runtimeCall.mockResolvedValueOnce([]);
-            const { fetchStakedTao } = await import('../balance');
-            expect(await fetchStakedTao('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc')).toBe(0);
-        });
-
-        it('returns zero when runtimeCall returns undefined', async () => {
-            mockChain.runtimeCall.mockResolvedValueOnce(undefined);
-            const { fetchStakedTao } = await import('../balance');
-            expect(await fetchStakedTao('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc')).toBe(0);
-        });
-
-        it('returns null when runtimeCall throws', async () => {
-            mockChain.runtimeCall.mockRejectedValueOnce(new Error('network down'));
-            const { fetchStakedTao } = await import('../balance');
-            expect(await fetchStakedTao('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY', 'wss://rpc')).toBeNull();
+        it('returns null for an account it could not read', async () => {
+            mockChain.batchGetStorage.mockRejectedValue(new Error('RPC error'));
+            const { fetchAccountTao, fetchBalances } = await import('../balance');
+            expect(await fetchAccountTao(['5Alice'], 'wss://rpc')).toEqual({ '5Alice': null });
+            expect(await fetchBalances(['5Alice'], 'wss://rpc')).toEqual({ '5Alice': null });
         });
     });
 
@@ -587,6 +546,39 @@ describe('balance helpers', () => {
             const result = await fetchStakedTaoBatch(['5Alice', '5Bob'], 'wss://rpc');
             expect(result['5Alice']).toBe(0);
             expect(result['5Bob']).toBe(0);
+        });
+
+        it('values root at par and alpha at its price', async () => {
+            mockChain.runtimeCall
+                .mockResolvedValueOnce([
+                    [
+                        '5Alice',
+                        [
+                            { netuid: 0, stake: 1_000_000_000n },
+                            { netuid: 1, stake: 500_000_000n },
+                        ],
+                    ],
+                ])
+                .mockResolvedValueOnce([{ netuid: 1, price: 2_000_000_000n }]);
+            const { fetchStakedTaoBatch } = await import('../balance');
+            expect(await fetchStakedTaoBatch(['5Alice', '5Bob'], 'wss://rpc')).toEqual({ '5Alice': 2, '5Bob': 0 });
+        });
+
+        it('does not count alpha without a price for nothing', async () => {
+            mockChain.runtimeCall
+                .mockResolvedValueOnce([
+                    [
+                        '5Alice',
+                        [
+                            { netuid: 0, stake: 1_000_000_000n },
+                            { netuid: 1, stake: 500_000_000n },
+                        ],
+                    ],
+                    ['5Bob', [{ netuid: 0, stake: 3_000_000_000n }]],
+                ])
+                .mockRejectedValueOnce(new Error('timeout'));
+            const { fetchStakedTaoBatch } = await import('../balance');
+            expect(await fetchStakedTaoBatch(['5Alice', '5Bob'], 'wss://rpc')).toEqual({ '5Alice': null, '5Bob': 3 });
         });
 
         it('returns null for all addresses on RPC error', async () => {

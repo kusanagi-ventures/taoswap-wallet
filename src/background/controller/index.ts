@@ -53,9 +53,8 @@ import {
 } from '../../shared/constants';
 import {
     assertColdkey,
-    fetchBalance,
+    fetchAccountTao,
     fetchBalances,
-    fetchStakedTao,
     fetchStakedTaoBatch,
     fetchStakePositions,
     fetchTaoPrice,
@@ -67,6 +66,7 @@ import {
     fetchSubnetMetadata,
 } from '../balance';
 import { fetchLendingPositions } from '../lending';
+import { fetchRootRewards } from '../root-rewards';
 import type { UpdateFiatCurrencyPayload, SaveStakingPreferencesPayload } from '../../shared/messages';
 import { DEFAULT_STAKING_PREFERENCES } from '../../shared/staking-preferences';
 import { DEFAULT_FIAT_CURRENCY, MULTISIG_OP_OPTIMISTIC_REMOVAL_GRACE_MS } from '../../shared/constants';
@@ -300,6 +300,8 @@ interface CachedMinStake {
     value: string;
     genesisHash: string;
 }
+
+const RPC_UNAVAILABLE = 'RPC endpoint unavailable.';
 
 export class WalletController {
     private initialized = false;
@@ -1295,26 +1297,35 @@ export class WalletController {
         const rpcEndpoint = vault.settings.network.rpcEndpoint;
 
         this.refreshTaoPrice();
-        const [balanceResult, stakeResult, lendingResult] = await Promise.allSettled([
-            fetchBalance(address, rpcEndpoint),
-            fetchStakedTao(address, rpcEndpoint),
-            fetchLendingPositions([address], rpcEndpoint),
-        ]);
-
-        const unstakedTao = balanceResult.status === 'fulfilled' ? balanceResult.value : null;
-        const stakedTao = stakeResult.status === 'fulfilled' ? stakeResult.value : null;
-
+        const [holdings] = await this.readHoldings([address], rpcEndpoint);
+        const unread = holdings.available === null && holdings.staked === null;
         return {
-            address,
-            unstakedTao,
-            stakedTao,
-            lending: lendingResult.status === 'fulfilled' ? lendingResult.value[address] : null,
+            ...holdings,
             taoPriceInFiat: getCachedTaoPrice(),
             fiatCurrency: getSelectedFiatCurrency(),
-            source: unstakedTao !== null || stakedTao !== null ? 'rpc' : null,
+            source: unread ? null : 'rpc',
             fetchedAt: Date.now(),
-            ...(unstakedTao === null && stakedTao === null ? { error: 'RPC endpoint unavailable.' } : {}),
+            ...(unread ? { error: RPC_UNAVAILABLE } : {}),
         };
+    }
+
+    /** What each address holds, a part that cannot be read leaving the others. */
+    private async readHoldings(addresses: string[], rpcEndpoint: string): Promise<PortfolioAccountEntry[]> {
+        const [tao, staked, rewards, lending] = await Promise.all([
+            fetchAccountTao(addresses, rpcEndpoint),
+            fetchStakedTaoBatch(addresses, rpcEndpoint),
+            fetchRootRewards(addresses, rpcEndpoint),
+            fetchLendingPositions(addresses, rpcEndpoint),
+        ]);
+        const inTao = (rao: bigint | undefined) => (rao === undefined ? null : Number(rao) / RAO_PER_TAO);
+        return addresses.map((address) => ({
+            address,
+            available: inTao(tao[address]?.free),
+            reserved: inTao(tao[address]?.reserved),
+            staked: staked[address],
+            rewards: rewards[address],
+            lending: lending[address],
+        }));
     }
 
     async getAccountBalances(payload: GetAccountBalancesPayload): Promise<Record<string, string | null>> {
@@ -1346,31 +1357,14 @@ export class WalletController {
         }
 
         this.refreshTaoPrice();
-        const [balancesResult, stakedResult, lendingResult] = await Promise.allSettled([
-            fetchBalances(addresses, rpcEndpoint),
-            fetchStakedTaoBatch(addresses, rpcEndpoint),
-            fetchLendingPositions(addresses, rpcEndpoint),
-        ]);
-
-        const balances = balancesResult.status === 'fulfilled' ? balancesResult.value : {};
-        const staked = stakedResult.status === 'fulfilled' ? stakedResult.value : {};
-        const lending = lendingResult.status === 'fulfilled' ? lendingResult.value : {};
-
-        const accounts: PortfolioAccountEntry[] = addresses.map((addr) => ({
-            address: addr,
-            available: balances[addr] != null ? Number(balances[addr]!) / RAO_PER_TAO : null,
-            staked: staked[addr] ?? null,
-            lending: lending[addr] ?? null,
-        }));
-
+        const accounts = await this.readHoldings(addresses, rpcEndpoint);
+        const unread = accounts.every(({ available, staked }) => available === null && staked === null);
         return {
             accounts,
             taoPriceInFiat: getCachedTaoPrice(),
             fiatCurrency: getSelectedFiatCurrency(),
             fetchedAt: Date.now(),
-            ...(balancesResult.status === 'rejected' && stakedResult.status === 'rejected'
-                ? { error: 'RPC endpoint unavailable.' }
-                : {}),
+            ...(unread ? { error: RPC_UNAVAILABLE } : {}),
         };
     }
 

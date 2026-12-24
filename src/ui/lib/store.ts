@@ -12,7 +12,8 @@ import {
     DEFAULT_FIAT_CURRENCY,
     getNetworkPreset,
 } from '../../shared/constants';
-import { lendingInTotal } from '../../shared/lending';
+import { accountTotalTao } from '../../shared/account-total';
+import { keepLastFigures } from './last-figures';
 import { debug, errDetail } from '../../shared/logger';
 import { DEFAULT_STAKING_PREFERENCES } from '../../shared/staking-preferences';
 
@@ -271,14 +272,7 @@ export function setShowViewModeShortcut(visible: boolean): void {
     saveShowViewModeShortcut(visible);
 }
 
-export const totalBalance = computed<number | null>(() => {
-    const p = portfolio.value;
-    if (!p) return null;
-    const unstaked = p.unstakedTao ?? 0;
-    const staked = p.stakedTao ?? 0;
-    if (p.unstakedTao === null && p.stakedTao === null) return null;
-    return unstaked + staked + lendingInTotal(p.lending, p.stakedTao);
-});
+export const totalBalance = computed<number | null>(() => portfolio.value && accountTotalTao(portfolio.value));
 
 /** The price comes on its own: balances read before it take the one the state brings next. */
 export const taoPriceInFiat = computed<number | null>(
@@ -290,7 +284,12 @@ export function updateState(state: PopupState): void {
 }
 
 export function updatePortfolio(data: PortfolioSummary): void {
-    portfolio.value = data;
+    const last = portfolio.value;
+    const { accounts, fetchedAt } = keepLastFigures(
+        { accounts: [data], fetchedAt: data.fetchedAt },
+        last && { accounts: [last], fetchedAt: last.fetchedAt },
+    );
+    portfolio.value = { ...accounts[0], fetchedAt };
 }
 
 export type NetworkHealthStatus = 'loading' | 'connected' | 'error';
@@ -299,7 +298,7 @@ export const networkHealth = computed<NetworkHealthStatus>(() => {
     if (portfolioLoading.value && !portfolio.value) return 'loading';
     const p = portfolio.value;
     if (!p) return 'loading';
-    if (p.error && p.unstakedTao === null && p.stakedTao === null) return 'error';
+    if (p.error) return 'error';
     return 'connected';
 });
 

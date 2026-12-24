@@ -11,18 +11,24 @@ import { switchTab, push } from '../../lib/navigate';
 import { isMultisig } from '../../../shared/types';
 import { DEFAULT_FIAT_CURRENCY } from '../../../shared/constants';
 import type { PortfolioAggregate, PortfolioAccountEntry } from '../../../shared/types';
-import { lendingInTotal, lendingValueTao, mayHoldLending } from '../../../shared/lending';
+import { accountTotalTao } from '../../../shared/account-total';
+import { lendingValueTao, mayHoldLending } from '../../../shared/lending';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
 import { taoswapPortfolioUrl } from '../../../shared/links';
 import { openTaoswapPortfolio } from '../../lib/external-links';
+import { keepLastFigures } from '../../lib/last-figures';
+import { mayHoldFunds } from '../../lib/multisig-delete';
 import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { ListRow, ListRowAction } from '../../components/SurfaceButton';
 
 const isPopup = typeof window !== 'undefined' && window.location.pathname.includes('/ui/popup/');
 
-function isEmptyEntry(entry: PortfolioAccountEntry): boolean {
-    return (entry.available ?? 0) === 0 && (entry.staked ?? 0) === 0 && !mayHoldLending(entry.lending);
+const REFRESH_MS = 30_000;
+
+/** Adds figures up, null as soon as one is unknown. */
+function sumOf(values: Array<number | null>): number | null {
+    return values.reduce((sum, value) => (sum === null || value === null ? null : sum + value), 0);
 }
 
 export function Portfolio() {
@@ -69,18 +75,31 @@ export function Portfolio() {
             setLoading(false);
             return;
         }
-        setLoading(true);
-        sendMessage('get_portfolio_aggregate', { addresses })
-            .then((result) => {
-                setData(result);
-                setError(result.error ?? '');
-            })
-            .catch((err) => {
+        let cancelled = false;
+        let shown: PortfolioAggregate | null = null;
+        const read = async () => {
+            try {
+                const result = await sendMessage('get_portfolio_aggregate', { addresses });
+                if (cancelled) return;
+                shown = { ...result, ...keepLastFigures(result, shown) };
+                setData(shown);
+                const blank = shown.accounts.every(({ available, staked }) => available === null && staked === null);
+                setError(blank ? (result.error ?? '') : '');
+            } catch (err) {
                 debug('[Portfolio]', 'get_portfolio_aggregate failed', errDetail(err));
-                setError((err as Error).message);
-            })
-            .finally(() => setLoading(false));
-    }, [addressesKey]);
+                if (!cancelled && !shown) setError((err as Error).message);
+            }
+            if (!cancelled) setLoading(false);
+        };
+        setLoading(true);
+        setData(null);
+        void read();
+        const poll = setInterval(() => void read(), REFRESH_MS);
+        return () => {
+            cancelled = true;
+            clearInterval(poll);
+        };
+    }, [addressesKey, state.network.rpcEndpoint]);
 
     const entryMap = useMemo(() => {
         if (!data) return new Map<string, PortfolioAccountEntry>();
@@ -91,7 +110,7 @@ export function Portfolio() {
         () =>
             visibleAccounts.filter((acc) => {
                 const entry = entryMap.get(acc.address);
-                return entry !== undefined && isEmptyEntry(entry);
+                return entry !== undefined && !mayHoldFunds(entry);
             }).length,
         [visibleAccounts, entryMap],
     );
@@ -100,7 +119,7 @@ export function Portfolio() {
         if (showZero) return visibleAccounts;
         return visibleAccounts.filter((acc) => {
             const entry = entryMap.get(acc.address);
-            return !entry || !isEmptyEntry(entry);
+            return !entry || mayHoldFunds(entry);
         });
     }, [visibleAccounts, entryMap, showZero]);
 
@@ -108,26 +127,17 @@ export function Portfolio() {
     const fiatCurrency = data?.fiatCurrency ?? DEFAULT_FIAT_CURRENCY;
 
     const totals = useMemo(() => {
-        let available = 0,
-            staked = 0,
-            total = 0;
-        let lending: number | null = 0;
-        let hasLending = false;
-        let hasData = false;
-        for (const acc of displayedAccounts) {
-            const entry = entryMap.get(acc.address);
-            if (entry) {
-                hasData = true;
-                available += entry.available ?? 0;
-                staked += entry.staked ?? 0;
-                total += (entry.available ?? 0) + (entry.staked ?? 0) + lendingInTotal(entry.lending, entry.staked);
-                // One account that could not be read leaves the sum unknown, not smaller.
-                const value = lendingValueTao(entry.lending);
-                lending = lending === null || value === null ? null : lending + value;
-                hasLending ||= mayHoldLending(entry.lending);
-            }
-        }
-        return { available, staked, lending, hasLending, total, hasData };
+        const entries = displayedAccounts.flatMap((acc) => entryMap.get(acc.address) ?? []);
+        return {
+            hasData: entries.length > 0,
+            available: sumOf(entries.map((entry) => entry.available)),
+            staked: sumOf(entries.map((entry) => entry.staked)),
+            reserved: sumOf(entries.map((entry) => entry.reserved)),
+            rewards: sumOf(entries.map((entry) => entry.rewards)),
+            hasLending: entries.some((entry) => mayHoldLending(entry.lending)),
+            lending: sumOf(entries.map((entry) => lendingValueTao(entry.lending))),
+            total: sumOf(entries.map(accountTotalTao)),
+        };
     }, [displayedAccounts, entryMap]);
 
     function renderBalance(value: number | null | undefined): string {
@@ -202,9 +212,20 @@ export function Portfolio() {
                     !error &&
                     displayedAccounts.map((acc) => {
                         const entry = entryMap.get(acc.address);
-                        const showsLending = entry !== undefined && mayHoldLending(entry.lending);
-                        // The third figure takes one more line than the row holds.
-                        const rowHeight = (isPopup ? 50 : 62) + (showsLending ? 20 : 0);
+                        const otherParts = entry
+                            ? [
+                                  { label: t('portfolio.reservedLabel'), tao: entry.reserved },
+                                  { label: t('portfolio.rewardsLabel'), tao: entry.rewards },
+                              ].filter(({ tao }) => tao !== 0)
+                            : [];
+                        if (entry && mayHoldLending(entry.lending)) {
+                            otherParts.push({
+                                label: t('portfolio.lendingLabel'),
+                                tao: lendingValueTao(entry.lending),
+                            });
+                        }
+                        // The row holds two figures, each other one takes a line more.
+                        const rowHeight = (isPopup ? 50 : 62) + 20 * otherParts.length;
                         const selectAndGoHome = () => {
                             selectAccount(acc.address);
                             switchTab('home');
@@ -255,12 +276,15 @@ export function Portfolio() {
                                         {t('portfolio.stakeLabel')} <span class="u-color-3">{'\u03C4'}</span>
                                         {renderBalance(entry?.staked)}
                                     </button>
-                                    {showsLending && (
-                                        <div class="u-text-xs u-color-2 u-role-address u-nowrap u-text-right">
-                                            {t('portfolio.lendingLabel')} <span class="u-color-3">{'\u03C4'}</span>
-                                            {renderBalance(lendingValueTao(entry.lending))}
+                                    {otherParts.map(({ label, tao }) => (
+                                        <div
+                                            key={label}
+                                            class="u-text-xs u-color-2 u-role-address u-nowrap u-text-right"
+                                        >
+                                            {label} <span class="u-color-3">{'\u03C4'}</span>
+                                            {renderBalance(tao)}
                                         </div>
-                                    )}
+                                    ))}
                                 </div>
                                 {isFinney && (
                                     <Tooltip text={t('portfolio.viewPortfolio')}>
@@ -290,29 +314,23 @@ export function Portfolio() {
 
                 {!loading && !error && totals.hasData && (
                     <div class="u-pt-2 u-flex-col u-gap-2">
-                        <div class="u-flex u-justify-between u-items-baseline">
-                            <span class="u-text-sm u-color-2 u-uppercase">{t('portfolio.totalBalance')}</span>
-                            <span class="u-text-sm u-role-address">
-                                <span class="u-color-3">{'\u03C4'}</span>
-                                {renderBalance(totals.available)}
-                            </span>
-                        </div>
-                        <div class="u-flex u-justify-between u-items-baseline">
-                            <span class="u-text-sm u-color-2 u-uppercase">{t('portfolio.totalStake')}</span>
-                            <span class="u-text-sm u-role-address">
-                                <span class="u-color-3">{'\u03C4'}</span>
-                                {renderBalance(totals.staked)}
-                            </span>
-                        </div>
-                        {totals.hasLending && (
-                            <div class="u-flex u-justify-between u-items-baseline">
-                                <span class="u-text-sm u-color-2 u-uppercase">{t('portfolio.totalLending')}</span>
-                                <span class="u-text-sm u-role-address">
-                                    <span class="u-color-3">{'\u03C4'}</span>
-                                    {renderBalance(totals.lending)}
-                                </span>
-                            </div>
-                        )}
+                        {[
+                            { label: t('portfolio.totalBalance'), tao: totals.available, shown: true },
+                            { label: t('portfolio.totalStake'), tao: totals.staked, shown: true },
+                            { label: t('tokenReserved'), tao: totals.reserved, shown: totals.reserved !== 0 },
+                            { label: t('tokenRewards'), tao: totals.rewards, shown: totals.rewards !== 0 },
+                            { label: t('portfolio.totalLending'), tao: totals.lending, shown: totals.hasLending },
+                        ]
+                            .filter(({ shown }) => shown)
+                            .map(({ label, tao }) => (
+                                <div key={label} class="u-flex u-justify-between u-items-baseline">
+                                    <span class="u-text-sm u-color-2 u-uppercase">{label}</span>
+                                    <span class="u-text-sm u-role-address">
+                                        <span class="u-color-3">{'\u03C4'}</span>
+                                        {renderBalance(tao)}
+                                    </span>
+                                </div>
+                            ))}
                         <div class="u-pt-2 u-flex u-justify-between u-items-baseline">
                             <span class="u-text-sm u-role-primary u-uppercase">{t('portfolio.total')}</span>
                             <span class="u-text-sm u-role-amount">
@@ -320,7 +338,7 @@ export function Portfolio() {
                                 {renderBalance(totals.total)}
                             </span>
                         </div>
-                        {taoPriceInFiat && balancesVisible && (
+                        {taoPriceInFiat && balancesVisible && totals.total !== null && (
                             <div class="u-text-right">
                                 <span class="u-text-xs u-color-3 u-role-address">
                                     {formatFiatWithSymbol(totals.total, taoPriceInFiat, fiatCurrency)}

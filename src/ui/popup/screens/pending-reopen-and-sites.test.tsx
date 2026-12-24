@@ -60,8 +60,8 @@ function createDeferred<T>(): Deferred<T> {
 function mockPortfolioResult(address: string) {
     return {
         address,
-        unstakedTao: null,
-        stakedTao: null,
+        available: null,
+        staked: null,
         taoPriceInFiat: null,
         fiatCurrency: 'usd',
         source: null,
@@ -442,8 +442,8 @@ describe('pending reopen and revoke dialog regressions', () => {
             if (action === 'get_portfolio') {
                 return Promise.resolve({
                     address: 'ADDR_A',
-                    unstakedTao: 6.8262,
-                    stakedTao: 100.2874,
+                    available: 6.8262,
+                    staked: 100.2874,
                     taoPriceInFiat: 186.48,
                     fiatCurrency: 'usd',
                     source: 'mock',

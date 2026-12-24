@@ -14,8 +14,10 @@ const TOOLTIP_SHOW_DELAY_MS = 500;
 function setPortfolio(price: number | null) {
     const p: PortfolioSummary = {
         address: ADDR,
-        unstakedTao: 10,
-        stakedTao: 0,
+        available: 10,
+        staked: 0,
+        reserved: 0,
+        rewards: 0,
         lending: [],
         taoPriceInFiat: price,
         fiatCurrency: 'usd',

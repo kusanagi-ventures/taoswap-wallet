@@ -25,9 +25,7 @@ import { WalletController } from '..';
 import { createVaultWithLedgerAccount, allowOriginForAccountIds, unlockVault } from '../../../domain/vault';
 import { deriveAddressFromSecret, previewGeneratedAccount } from '../../../domain/accounts';
 import {
-    fetchBalance,
-    fetchBalances,
-    fetchStakedTao,
+    fetchAccountTao,
     fetchStakedTaoBatch,
     fetchStakePositions,
     fetchTaoPrice,
@@ -265,15 +263,20 @@ vi.mock('../../../domain/accounts', () => ({
 }));
 
 vi.mock('../../balance', () => ({
-    fetchBalance: vi.fn(async () => 10.5),
+    fetchAccountTao: vi.fn(async (addrs: string[]) =>
+        Object.fromEntries(addrs.map((a) => [a, { free: 10_500_000_000n, reserved: 126_000_000n }])),
+    ),
     fetchBalances: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, 10_500_000_000n]))),
-    fetchStakedTao: vi.fn(async () => 3.25),
     fetchStakedTaoBatch: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, 3.25]))),
     fetchStakePositions: vi.fn(async () => []),
     fetchTaoPrice: vi.fn(async () => 455.1),
     getCachedTaoPrice: vi.fn(() => 455.1),
     getSelectedFiatCurrency: vi.fn(() => 'usd'),
     assertColdkey: vi.fn(),
+}));
+
+vi.mock('../../root-rewards', () => ({
+    fetchRootRewards: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, 0.5]))),
 }));
 
 vi.mock('../../lending', () => ({
@@ -638,14 +641,16 @@ describe('WalletController method gaps', () => {
             address: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
         });
 
-        expect(fetchBalance).toHaveBeenCalled();
-        expect(fetchStakedTao).toHaveBeenCalled();
         expect(fetchTaoPrice).toHaveBeenCalled();
-        expect(portfolio.unstakedTao).toBe(10.5);
-        expect(portfolio.stakedTao).toBe(3.25);
-        expect(portfolio.lending).toEqual([SHORT]);
-        expect(portfolio.taoPriceInFiat).toBe(455.1);
-        expect(portfolio.fiatCurrency).toBe('usd');
+        expect(portfolio).toMatchObject({
+            available: 10.5,
+            reserved: 0.126,
+            staked: 3.25,
+            rewards: 0.5,
+            lending: [SHORT],
+            taoPriceInFiat: 455.1,
+            fiatCurrency: 'usd',
+        });
     });
 
     it('gives the balances without the price of a site that does not answer', async () => {
@@ -662,7 +667,7 @@ describe('WalletController method gaps', () => {
                 controller.getStakePositions({ address }),
             ]);
             for (const answer of answers) expect(answer).toMatchObject({ taoPriceInFiat: null, fiatCurrency: 'usd' });
-            expect(answers[0]).toMatchObject({ unstakedTao: 10.5, stakedTao: 3.25 });
+            expect(answers[0]).toMatchObject({ available: 10.5, staked: 3.25 });
         } finally {
             vi.mocked(fetchTaoPrice).mockImplementation(async () => 455.1);
             vi.mocked(getCachedTaoPrice).mockImplementation(() => 455.1);
@@ -693,7 +698,7 @@ describe('WalletController method gaps', () => {
 
         const result = await controller.getPortfolioAggregate({ addresses: ['5Main'] });
 
-        expect(fetchBalances).toHaveBeenCalled();
+        expect(fetchAccountTao).toHaveBeenCalled();
         expect(fetchStakedTaoBatch).toHaveBeenCalled();
         expect(fetchTaoPrice).toHaveBeenCalled();
         expect(result.accounts).toHaveLength(1);
@@ -703,6 +708,34 @@ describe('WalletController method gaps', () => {
         expect(result.accounts[0].lending).toEqual([SHORT]);
         expect(result.taoPriceInFiat).toBe(455.1);
         expect(result.fiatCurrency).toBe('usd');
+    });
+
+    it('leaves what it could not read unknown, and says the node is out of reach when nothing came', async () => {
+        const controller = setupInitializedController();
+        controller.vault.unlockedState = makeUnlockedState([makeAccount('acct_1', CONNECT_ACCOUNT_ADDRESS)]);
+        const address = CONNECT_ACCOUNT_ADDRESS;
+        vi.mocked(fetchStakedTaoBatch).mockResolvedValue({ [address]: null });
+        try {
+            const partial = await controller.getPortfolio({ address });
+            expect(partial).toMatchObject({ available: 10.5, staked: null, source: 'rpc' });
+            expect(partial.error).toBeUndefined();
+
+            vi.mocked(fetchAccountTao).mockResolvedValue({ [address]: null });
+            const nothing = { available: null, reserved: null, staked: null };
+            const error = 'RPC endpoint unavailable.';
+            await expect(controller.getPortfolio({ address })).resolves.toMatchObject({ ...nothing, error });
+            await expect(controller.getPortfolioAggregate({ addresses: [address] })).resolves.toMatchObject({
+                accounts: [nothing],
+                error,
+            });
+        } finally {
+            vi.mocked(fetchStakedTaoBatch).mockImplementation(async (addrs) =>
+                Object.fromEntries(addrs.map((a) => [a, 3.25])),
+            );
+            vi.mocked(fetchAccountTao).mockImplementation(async (addrs) =>
+                Object.fromEntries(addrs.map((a) => [a, { free: 10_500_000_000n, reserved: 126_000_000n }])),
+            );
+        }
     });
 
     it('getPortfolioAggregate returns empty for no addresses', async () => {
@@ -721,7 +754,7 @@ describe('WalletController method gaps', () => {
 
         const result = await controller.getPortfolioAggregate({ addresses: ['5Main'] });
 
-        expect(fetchBalances).toHaveBeenCalled();
+        expect(fetchAccountTao).toHaveBeenCalled();
         expect(fetchStakedTaoBatch).toHaveBeenCalled();
         expect(result.accounts).toHaveLength(1);
         expect(result.accounts[0].address).toBe('5Main');
@@ -736,7 +769,7 @@ describe('WalletController method gaps', () => {
             rpcEndpoint: 'wss://custom-endpoint:443',
         });
 
-        expect(fetchBalances).toHaveBeenCalledWith(['5Main'], 'wss://custom-endpoint:443');
+        expect(fetchAccountTao).toHaveBeenCalledWith(['5Main'], 'wss://custom-endpoint:443');
         expect(fetchStakedTaoBatch).toHaveBeenCalledWith(['5Main'], 'wss://custom-endpoint:443');
     });
 

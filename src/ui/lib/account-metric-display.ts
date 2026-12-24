@@ -14,6 +14,6 @@ export function formatStakedMetricFromPortfolio(
     portfolio: PortfolioSummary | null,
     accountAddress: string,
 ): string | null {
-    if (portfolio?.address !== accountAddress || portfolio.stakedTao == null) return null;
-    return `${formatTao(portfolio.stakedTao) ?? '0'}${TAO_SUFFIX}`;
+    if (portfolio?.address !== accountAddress || portfolio.staked == null) return null;
+    return `${formatTao(portfolio.staked) ?? '0'}${TAO_SUFFIX}`;
 }

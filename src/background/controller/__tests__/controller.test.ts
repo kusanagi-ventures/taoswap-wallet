@@ -118,9 +118,8 @@ vi.mock('../../../domain/vault', async (importOriginal) => {
 });
 
 vi.mock('../../balance', () => ({
-    fetchBalance: vi.fn(async () => 0),
+    fetchAccountTao: vi.fn(async () => ({})),
     fetchBalances: vi.fn(async () => ({})),
-    fetchStakedTao: vi.fn(async () => 0),
     fetchStakedTaoBatch: vi.fn(async () => ({})),
     fetchTaoPrice: vi.fn(async () => null),
     getCachedTaoPrice: vi.fn(() => null),

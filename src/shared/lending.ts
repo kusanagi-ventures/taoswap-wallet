@@ -69,14 +69,3 @@ export function lendingValueTao(positions: readonly LendingPosition[] | null): n
     }
     return total;
 }
-
-/**
- * What the positions add to an account's total: every value known, but for a short on root stake while that stake is
- * not, since its value is only a gain or a loss on it.
- */
-export function lendingInTotal(positions: readonly LendingPosition[] | null, stakedTao: number | null): number {
-    return (positions ?? []).reduce(
-        (sum, { taoValue, rootBacked }) => (rootBacked && stakedTao === null ? sum : sum + (taoValue ?? 0)),
-        0,
-    );
-}

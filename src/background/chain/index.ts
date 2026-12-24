@@ -340,6 +340,10 @@ function createChainHandle(
             return client.request(RPC_METHODS.state_getMetadata, [blockHash]) as Promise<string>;
         },
 
+        hasRuntimeApi(api: string): boolean {
+            return parsed.unified.apis.some(({ name }) => name === api);
+        },
+
         async runtimeCall(api: string, method: string, args?: unknown[], blockHash?: string): Promise<unknown> {
             const client = await connection();
             const rtCall = parsed.builder.buildRuntimeCall(api, method);

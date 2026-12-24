@@ -317,8 +317,10 @@ describe('Home — rendering', () => {
 describe('Home — lending positions', () => {
     const summary: PortfolioSummary = {
         address: ADDR,
-        unstakedTao: 1,
-        stakedTao: 100,
+        available: 1,
+        staked: 100,
+        reserved: 0,
+        rewards: 0,
         lending: [],
         taoPriceInFiat: null,
         fiatCurrency: 'usd',
@@ -334,6 +336,19 @@ describe('Home — lending positions', () => {
         });
         return screen.queryByRole('button', { name: 'Lending positions' });
     };
+
+    it('shows deposits and root dividends once there are some, and what it could not read as unknown', () => {
+        show([]);
+        expect(screen.queryByText('Reserved deposits')).toBeNull();
+        act(() => {
+            portfolioSig.value = { ...summary, staked: null, reserved: 0.126, rewards: null };
+        });
+        const figure = (label: string) => screen.getByText(label).closest('[data-list-row="true"]')?.textContent;
+        expect(figure('Reserved deposits')).toContain('0.1260 τ');
+        expect(figure('Root dividends')).toContain('—');
+        expect(figure('Staked positions')).toContain('—');
+        expect(figure('Available TAO')).toContain('1.0000 τ');
+    });
 
     it('has no row for an account without a position', () => {
         expect(show([])).toBeNull();

@@ -98,7 +98,7 @@ describe('MultisigDetails mount request sequencing', () => {
             if (action === 'refresh_pending') return refreshDeferred;
             if (action === 'get_account_balances') return Promise.resolve({});
             if (action === 'get_portfolio') {
-                return Promise.resolve({ address: MULTISIG_ADDRESS, unstakedTao: 0, stakedTao: 0 });
+                return Promise.resolve({ address: MULTISIG_ADDRESS, available: 0, staked: 0 });
             }
             return Promise.resolve(state);
         });

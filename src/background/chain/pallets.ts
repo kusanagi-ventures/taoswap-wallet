@@ -139,6 +139,7 @@ export const RUNTIME_APIS = {
     SwapRuntimeApi: 'SwapRuntimeApi',
     ProxyFilterRuntimeApi: 'ProxyFilterRuntimeApi',
     LendingRuntimeApi: 'LendingRuntimeApi',
+    BetaBasketRuntimeApi: 'BetaBasketRuntimeApi',
     TransactionPaymentApi: 'TransactionPaymentApi',
     TransactionPaymentCallApi: 'TransactionPaymentCallApi',
     Metadata: 'Metadata',
@@ -176,6 +177,9 @@ export const RUNTIME_API_METHODS = {
         positionsOf: 'positions_of',
         longsOf: 'longs_of',
         buyLongsOf: 'buy_longs_of',
+    },
+    BetaBasketRuntimeApi: {
+        getRootBasketPositions: 'get_root_basket_positions',
     },
 } as const;
 

@@ -163,11 +163,13 @@ vi.mock('../../../components/ui', () => ({
 
 let VaultDetails: typeof import('../VaultDetails').VaultDetails;
 
-function setupPortfolio(stakedTao = 3) {
+function setupPortfolio(staked = 3) {
     portfolioSig.value = {
         address: VAULT_ADDR,
-        unstakedTao: 1,
-        stakedTao,
+        available: 1,
+        staked,
+        reserved: 0,
+        rewards: 0,
         lending: [],
         taoPriceInFiat: null,
         fiatCurrency: 'usd',

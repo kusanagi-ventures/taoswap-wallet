@@ -3,7 +3,7 @@
  */
 import { i18n } from '../../i18n/index';
 import { lendingValueTao, mayHoldLending } from '../../shared/lending';
-import type { LendingPosition } from '../../shared/types';
+import type { AccountHoldings, LendingPosition } from '../../shared/types';
 import { formatTao } from './format';
 
 const sentence = (key: string, values?: Record<string, unknown>): string =>
@@ -17,31 +17,35 @@ function describeLending(positions: readonly LendingPosition[] | null): string {
         : sentence('lending', { positions: positions.length });
 }
 
-export function buildMultisigDeleteDescription(opts: {
-    unstakedTao: number | null;
-    stakedTao: number | null;
-    /** Null when they could not be read, left out when nothing asked for them. */
-    lending?: readonly LendingPosition[] | null;
-    pureProxyCount: number;
-    proxyCount?: number;
-}): string {
+/** Whether removing its account may put funds out of reach: it holds some, or may, some part being unread. */
+export function mayHoldFunds({ available, reserved, staked, rewards, lending }: AccountHoldings): boolean {
+    return [available, reserved, staked, rewards].some((tao) => tao === null || tao > 0) || mayHoldLending(lending);
+}
+
+export function buildMultisigDeleteDescription({
+    available,
+    reserved,
+    staked,
+    rewards,
+    lending,
+    pureProxyCount,
+    proxyCount,
+}: AccountHoldings & { pureProxyCount: number; proxyCount: number }): string {
     const parts: string[] = [];
+    const inWallet = (available ?? 0) + (reserved ?? 0);
+    const inStake = (staked ?? 0) + (rewards ?? 0);
+    const free = formatTao(inWallet) ?? '0';
+    const stake = formatTao(inStake) ?? '0';
 
-    const unstaked = opts.unstakedTao ?? 0;
-    const staked = opts.stakedTao ?? 0;
+    if (inWallet > 0 && inStake > 0) parts.push(sentence('freeAndStaked', { free, staked: stake }));
+    else if (inWallet > 0) parts.push(sentence('free', { free }));
+    else if (inStake > 0) parts.push(sentence('staked', { staked: stake }));
+    if ([available, reserved, staked, rewards].includes(null)) parts.push(sentence('balanceUnread'));
 
-    if (unstaked > 0 && staked > 0) {
-        parts.push(sentence('freeAndStaked', { free: formatTao(unstaked) ?? '0', staked: formatTao(staked) ?? '0' }));
-    } else if (unstaked > 0) {
-        parts.push(sentence('free', { free: formatTao(unstaked) ?? '0' }));
-    } else if (staked > 0) {
-        parts.push(sentence('staked', { staked: formatTao(staked) ?? '0' }));
-    }
+    if (mayHoldLending(lending)) parts.push(describeLending(lending));
 
-    if (mayHoldLending(opts.lending)) parts.push(describeLending(opts.lending ?? null));
-
-    if (opts.pureProxyCount > 0) parts.push(sentence('pureProxies', { proxies: opts.pureProxyCount }));
-    if (opts.proxyCount && opts.proxyCount > 0) parts.push(sentence('proxies', { proxies: opts.proxyCount }));
+    if (pureProxyCount > 0) parts.push(sentence('pureProxies', { proxies: pureProxyCount }));
+    if (proxyCount > 0) parts.push(sentence('proxies', { proxies: proxyCount }));
 
     return parts.length === 0 ? sentence('nothing') : parts.join(' ');
 }

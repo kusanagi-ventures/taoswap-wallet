@@ -198,6 +198,9 @@ export interface ChainHandle {
     /** Fetch and decode all events for a given block hash. Async. */
     getBlockEvents(blockHash: string): Promise<InclusionEvent[]>;
 
+    /** Whether this runtime has the API at all. */
+    hasRuntimeApi(api: string): boolean;
+
     /** Call a runtime API method. Async. Optional blockHash for historical queries. */
     runtimeCall(api: string, method: string, args?: unknown[], blockHash?: string): Promise<unknown>;
 

@@ -51,8 +51,8 @@ const ADDR_PURE = '5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd';
 const ADDR_CONTROLLER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ADDR_MULTISIG = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
 
-function setup(unstakedTao = 6.8262) {
-    const balanceRao = Math.floor(unstakedTao * 1_000_000_000).toString();
+function setup(available = 6.8262) {
+    const balanceRao = Math.floor(available * 1_000_000_000).toString();
     walletState.value = {
         hasVault: true,
         isLocked: false,

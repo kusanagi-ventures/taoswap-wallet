@@ -32,8 +32,10 @@ import { DEFAULT_AUTO_LOCK_MINUTES, DEFAULT_NETWORK } from '../../../shared/cons
 function mockPortfolio(overrides: Partial<PortfolioSummary> = {}): PortfolioSummary {
     return {
         address: '5Test',
-        unstakedTao: null,
-        stakedTao: null,
+        available: null,
+        staked: null,
+        reserved: 0,
+        rewards: 0,
         lending: [],
         taoPriceInFiat: null,
         fiatCurrency: 'usd',
@@ -132,47 +134,72 @@ describe('totalBalance', () => {
         expect(totalBalance.value).toBeNull();
     });
 
-    it('sums unstaked and staked', () => {
-        updatePortfolio(
-            mockPortfolio({ unstakedTao: 10.5, stakedTao: 20.3, taoPriceInFiat: 200, fiatCurrency: 'usd' }),
-        );
-        expect(totalBalance.value).toBeCloseTo(30.8, 4);
+    it('sums all an account holds: free, reserved, staked and the dividends owed', () => {
+        updatePortfolio(mockPortfolio({ available: 10.5, reserved: 0.126, staked: 20.3, rewards: 0.25 }));
+        expect(totalBalance.value).toBeCloseTo(31.176, 9);
     });
 
     it('counts what the account owns in its lending positions', () => {
         const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
         const losing = { side: 'short' as const, netuid: 9, taoValue: -5, rootBacked: true };
-        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: 100, lending: [short, losing] }));
+        updatePortfolio(mockPortfolio({ available: 1, staked: 100, lending: [short, losing] }));
         expect(totalBalance.value).toBe(156);
     });
 
     it('keeps the rest of the total when the positions could not be read', () => {
-        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: 100, lending: null }));
+        updatePortfolio(mockPortfolio({ available: 1, staked: 100, lending: null }));
         expect(totalBalance.value).toBe(101);
     });
 
     it('counts every position it has a value for', () => {
         const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
         const unpriced = { side: 'long' as const, netuid: 9, taoValue: null, rootBacked: false };
-        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: 100, lending: [short, unpriced] }));
+        updatePortfolio(mockPortfolio({ available: 1, staked: 100, lending: [short, unpriced] }));
         expect(totalBalance.value).toBe(161);
     });
 
-    it('takes no loss from a root stake it does not know', () => {
-        const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
-        const losing = { side: 'short' as const, netuid: 9, taoValue: -64, rootBacked: true };
-        updatePortfolio(mockPortfolio({ unstakedTao: 1, stakedTao: null, lending: [short, losing] }));
-        expect(totalBalance.value).toBe(61);
+    it('is unknown without the free TAO or the stake, not smaller', () => {
+        updatePortfolio(mockPortfolio({ available: 5, staked: null }));
+        expect(totalBalance.value).toBeNull();
+        updatePortfolio(mockPortfolio({ address: BOB.address, available: null, staked: 3.5 }));
+        expect(totalBalance.value).toBeNull();
     });
 
-    it('handles only unstaked (staked null)', () => {
-        updatePortfolio(mockPortfolio({ unstakedTao: 5, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
-        expect(totalBalance.value).toBe(5);
+    it('leaves out dividends it could not read, which show as unknown on their own', () => {
+        updatePortfolio(mockPortfolio({ available: 1, staked: 100, rewards: null }));
+        expect(totalBalance.value).toBe(101);
+    });
+});
+
+describe('updatePortfolio', () => {
+    beforeEach(resetStore);
+
+    const read = { available: 5, reserved: 1, staked: 200, rewards: 2, lending: [] };
+    const nothing = { available: null, reserved: null, staked: null, rewards: null, lending: null };
+
+    it('keeps the last figures through a poll that failed, with their age, and says the node is out of reach', () => {
+        updatePortfolio(mockPortfolio({ ...read, fetchedAt: 1_000 }));
+        updatePortfolio(mockPortfolio({ ...nothing, error: 'RPC endpoint unavailable.', fetchedAt: 31_000 }));
+        expect(portfolio.value).toMatchObject({ ...read, fetchedAt: 1_000 });
+        expect(networkHealth.value).toBe('error');
     });
 
-    it('handles only staked (unstaked null)', () => {
-        updatePortfolio(mockPortfolio({ stakedTao: 3.5, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
-        expect(totalBalance.value).toBe(3.5);
+    it('takes the new figures beside the one it keeps', () => {
+        updatePortfolio(mockPortfolio({ ...read, fetchedAt: 1_000 }));
+        updatePortfolio(mockPortfolio({ ...read, available: 0, staked: null, fetchedAt: 31_000 }));
+        expect(portfolio.value).toMatchObject({ available: 0, staked: 200, fetchedAt: 1_000 });
+        updatePortfolio(mockPortfolio({ ...read, staked: 150, fetchedAt: 61_000 }));
+        expect(portfolio.value).toMatchObject({ staked: 150, fetchedAt: 61_000 });
+    });
+
+    it('drops them after five minutes, and for another account', () => {
+        updatePortfolio(mockPortfolio({ ...read, fetchedAt: 1_000 }));
+        updatePortfolio(mockPortfolio({ ...nothing, address: BOB.address, fetchedAt: 31_000 }));
+        expect(portfolio.value).toMatchObject(nothing);
+
+        updatePortfolio(mockPortfolio({ ...read, fetchedAt: 1_000 }));
+        updatePortfolio(mockPortfolio({ ...nothing, fetchedAt: 302_000 }));
+        expect(portfolio.value).toMatchObject(nothing);
     });
 });
 
@@ -180,14 +207,14 @@ describe('selectAccount', () => {
     beforeEach(resetStore);
 
     it('clears portfolio when switching accounts', () => {
-        updatePortfolio(mockPortfolio({ unstakedTao: 100, stakedTao: 50, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
+        updatePortfolio(mockPortfolio({ available: 100, staked: 50, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
         selectAccount(BOB.address);
         expect(portfolio.value).toBeNull();
     });
 
     it('skips update when address is already selected', () => {
         selectAccount(ALICE.address);
-        updatePortfolio(mockPortfolio({ unstakedTao: 42, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
+        updatePortfolio(mockPortfolio({ available: 42, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
         selectAccount(ALICE.address);
         expect(portfolio.value).not.toBeNull();
         expect(selectedAddress.value).toBe(ALICE.address);
@@ -203,7 +230,7 @@ describe('networkHealth', () => {
     });
 
     it('returns connected when portfolio has data', () => {
-        updatePortfolio(mockPortfolio({ unstakedTao: 10, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
+        updatePortfolio(mockPortfolio({ available: 10, taoPriceInFiat: 200, fiatCurrency: 'usd' }));
         expect(networkHealth.value).toBe('connected');
     });
 
@@ -212,8 +239,8 @@ describe('networkHealth', () => {
         expect(networkHealth.value).toBe('error');
     });
 
-    it('returns connected even with error if some data exists', () => {
-        updatePortfolio(mockPortfolio({ unstakedTao: 5, error: 'partial' }));
+    it('returns connected when only a part could not be read', () => {
+        updatePortfolio(mockPortfolio({ available: 5, staked: null }));
         expect(networkHealth.value).toBe('connected');
     });
 });

@@ -168,11 +168,13 @@ vi.mock('../../../components/ui', () => ({
 
 let LedgerDetails: typeof import('../LedgerDetails').LedgerDetails;
 
-function setupPortfolio(stakedTao = 2.5) {
+function setupPortfolio(staked = 2.5) {
     portfolioSig.value = {
         address: LEDGER_ADDR,
-        unstakedTao: 1,
-        stakedTao,
+        available: 1,
+        staked,
+        reserved: 0,
+        rewards: 0,
         lending: [],
         taoPriceInFiat: null,
         fiatCurrency: 'usd',

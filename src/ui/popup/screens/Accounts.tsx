@@ -31,16 +31,15 @@ import {
     getPureProxyMeta,
     KIND,
 } from '../../../shared/types';
-import type { LendingPosition, PureProxyMeta, VaultAccountPublicInfo } from '../../../shared/types';
+import type { PureProxyMeta, VaultAccountPublicInfo } from '../../../shared/types';
 import { getCryptoType } from '../../../shared/types';
 import { isHexSoftwareSecretInput } from '../../../shared/utils';
-import { getLinkedPureProxies, getLinkedRegularProxies, getProxyDelegatesForReal } from '../../../domain/proxy';
 import { AlertSheet } from '../../components/AlertSheet';
 import { AuthRevealSheet } from '../../components/AuthRevealSheet';
 import { AccountTransferSheet } from '../../components/AccountTransferSheet';
 import type { AuthResult } from '../../components/AuthConfirm';
 import { MnemonicGrid } from '../../components/MnemonicGrid';
-import { buildMultisigDeleteDescription } from '../../lib/multisig-delete';
+import { RemoveMultisigSheet } from '../components/RemoveMultisigSheet';
 import { buildAccountContextMenuItems } from '../../lib/account-context-menu';
 import { prependAddProxyTypeMenuItems } from '../../lib/add-proxy-type-menu';
 import { buildMultisigOverviewContextMenuItems } from '../../lib/multisig-overview-context-menu';
@@ -48,7 +47,6 @@ import { buildPureProxyContextMenuItems, buildDestroyPureProxyItem } from '../..
 import { PureProxyMetaExport } from '../components/PureProxyMetaExport';
 import { SearchIcon } from '../../components/icons';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
-import { mayHoldLending } from '../../../shared/lending';
 import { openTaoswapPortfolio } from '../../lib/external-links';
 import { catchDebug, debug, errDetail } from '../../../shared/logger';
 import { Header } from '../../components/Header';
@@ -63,15 +61,7 @@ export function Accounts() {
     const state = walletState.value;
     const isFinney = state.network.genesisHash === FINNEY_GENESIS_HASH;
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-    const [multisigDeleteAlert, setMultisigDeleteAlert] = useState<{
-        address: string;
-        pureProxyCount: number;
-        proxyCount: number;
-        unstakedTao: number | null;
-        stakedTao: number | null;
-        lending?: LendingPosition[] | null;
-        loading: boolean;
-    } | null>(null);
+    const [multisigToRemove, setMultisigToRemove] = useState<string | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [exportAddress, setExportAddress] = useState<string | null>(null);
     const [messageAddress, setMessageAddress] = useState<string | null>(null);
@@ -412,56 +402,7 @@ export function Accounts() {
                                                           selectAccount(acc.address);
                                                           push('multisig-export-setup');
                                                       },
-                                                      onRemoveFromWallet: async () => {
-                                                          const linkedPure = getLinkedPureProxies(
-                                                              acc.address,
-                                                              state.accounts,
-                                                              state.proxyRelationships,
-                                                          ).length;
-                                                          const linkedProxy = getLinkedRegularProxies(
-                                                              acc.address,
-                                                              state.accounts,
-                                                              state.proxyRelationships,
-                                                          ).length;
-                                                          const delegateCount = getProxyDelegatesForReal(
-                                                              acc.address,
-                                                              state.accounts,
-                                                              state.proxyRelationships,
-                                                          ).length;
-                                                          setMultisigDeleteAlert({
-                                                              address: acc.address,
-                                                              pureProxyCount: linkedPure,
-                                                              proxyCount: linkedProxy + delegateCount,
-                                                              unstakedTao: null,
-                                                              stakedTao: null,
-                                                              loading: true,
-                                                          });
-                                                          try {
-                                                              const p = await sendMessage('get_portfolio', {
-                                                                  address: acc.address,
-                                                              });
-                                                              setMultisigDeleteAlert((prev) =>
-                                                                  prev
-                                                                      ? {
-                                                                            ...prev,
-                                                                            unstakedTao: p.unstakedTao ?? 0,
-                                                                            stakedTao: p.stakedTao ?? 0,
-                                                                            lending: p.lending,
-                                                                            loading: false,
-                                                                        }
-                                                                      : prev,
-                                                              );
-                                                          } catch (err) {
-                                                              debug(
-                                                                  '[Accounts]',
-                                                                  'multisig remove portfolio check failed',
-                                                                  errDetail(err),
-                                                              );
-                                                              setMultisigDeleteAlert((prev) =>
-                                                                  prev ? { ...prev, loading: false } : prev,
-                                                              );
-                                                          }
-                                                      },
+                                                      onRemoveFromWallet: () => setMultisigToRemove(acc.address),
                                                       onTogglePin: () => void handleTogglePin(acc.address, acc.pinned),
                                                       onTransferToMobile: () => setTransferAddress(acc.address),
                                                   })
@@ -728,63 +669,19 @@ export function Accounts() {
                     )
                 )}
             </AuthRevealSheet>
-            <AlertSheet
-                open={multisigDeleteAlert !== null}
-                onClose={() => setMultisigDeleteAlert(null)}
-                tone="warning"
-                title={t('removeMultisigTitle')}
-                description={
-                    multisigDeleteAlert
-                        ? multisigDeleteAlert.loading
-                            ? t('checkingBalance')
-                            : buildMultisigDeleteDescription({
-                                  unstakedTao: multisigDeleteAlert.unstakedTao,
-                                  stakedTao: multisigDeleteAlert.stakedTao,
-                                  lending: multisigDeleteAlert.lending,
-                                  pureProxyCount: multisigDeleteAlert.pureProxyCount,
-                                  proxyCount: multisigDeleteAlert.proxyCount,
-                              })
-                        : ''
-                }
-                actions={
-                    multisigDeleteAlert
-                        ? [
-                              {
-                                  label: deleting
-                                      ? t('deleting')
-                                      : (multisigDeleteAlert.unstakedTao ?? 0) > 0 ||
-                                          (multisigDeleteAlert.stakedTao ?? 0) > 0 ||
-                                          mayHoldLending(multisigDeleteAlert.lending)
-                                        ? t('removeAnyway')
-                                        : t('deleteButton'),
-                                  variant: 'ghost-danger',
-                                  disabled: deleting || multisigDeleteAlert.loading,
-                                  onClick: () => {
-                                      void handleDelete(multisigDeleteAlert.address);
-                                      setMultisigDeleteAlert(null);
-                                  },
-                              },
-                              ...((multisigDeleteAlert.unstakedTao ?? 0) > 0 || (multisigDeleteAlert.stakedTao ?? 0) > 0
-                                  ? [
-                                        {
-                                            label: t('transferFunds'),
-                                            variant: 'primary' as const,
-                                            onClick: () => {
-                                                selectAccount(multisigDeleteAlert.address);
-                                                push('multisig-initiate');
-                                                setMultisigDeleteAlert(null);
-                                            },
-                                        },
-                                    ]
-                                  : []),
-                              {
-                                  label: t('cancel'),
-                                  variant: 'secondary',
-                                  onClick: () => setMultisigDeleteAlert(null),
-                              },
-                          ]
-                        : []
-                }
+            <RemoveMultisigSheet
+                address={multisigToRemove}
+                deleting={deleting}
+                onClose={() => setMultisigToRemove(null)}
+                onRemove={() => {
+                    void handleDelete(multisigToRemove!);
+                    setMultisigToRemove(null);
+                }}
+                onTransferFunds={() => {
+                    selectAccount(multisigToRemove!);
+                    push('multisig-initiate');
+                    setMultisigToRemove(null);
+                }}
             />
             <AlertSheet
                 open={removeFromWalletTarget !== null}
