@@ -133,6 +133,7 @@ import {
     SoftwareSignerAdapter,
 } from '../signing';
 import { scheduleAlarm, clearAlarm, isAlarmArmed } from '../../platform/alarms';
+import { waitBlocksAfterAnnouncement } from '../../shared/proxy-timelock';
 import { showNotification } from '../../platform/notifications';
 import {
     getLocalStorageValue,
@@ -596,6 +597,7 @@ export class WalletController {
     async handleAutoLockAlarm(): Promise<void> {
         if (!this.initialized) return;
         this.passwordRememberedAt = null;
+        this.armAlarmOfLock(this.vault.unlockedState);
         try {
             await Promise.all([
                 this.vault.handleAutoLockAlarm(),
@@ -1041,20 +1043,34 @@ export class WalletController {
     /**
      * Re-arms the single one-shot pending-reconcile alarm when there is a reason to keep
      * polling (a popup is connected to an UNLOCKED vault, an announcement is maturing, or a
-     * pure-proxy setup is in progress); otherwise clears it. The connected-popup branch requires
-     * an unlocked vault because `reconcileActivePending` early-returns while locked/no-vault, so
-     * arming then would only wake the worker to re-notify — not reconcile.
+     * pure-proxy setup is in progress); otherwise clears it. A locked wallet reads nothing:
+     * its alarm stays as `armAlarmOfLock` left it.
      */
     ensurePendingReconcileAlarm(): void {
         const state = this.vault.unlockedState;
-        const hasMaturingAnnouncement = (state?.pendingAnnouncements ?? []).some((a) => a.status === 'pending');
-        const hasPureProxySetup = (state?.pendingOperations ?? []).some((o) => o.kind === KIND.pure_proxy_setup);
-        const uiNeedsFreshness = this.broadcaster.connectedCount > 0 && state !== null;
+        if (!state) return;
+        const hasMaturingAnnouncement = (state.pendingAnnouncements ?? []).some((a) => a.status === 'pending');
+        const hasPureProxySetup = (state.pendingOperations ?? []).some((o) => o.kind === KIND.pure_proxy_setup);
+        const uiNeedsFreshness = this.broadcaster.connectedCount > 0;
         if (uiNeedsFreshness || hasMaturingAnnouncement || hasPureProxySetup) {
             void scheduleAlarm(PENDING_RECONCILE_ALARM_NAME, PENDING_RECONCILE_INTERVAL_MINUTES);
         } else {
             void clearAlarm(PENDING_RECONCILE_ALARM_NAME);
         }
+    }
+
+    /** Leaves a wallet that locks one alarm, for when the first transaction it announced should be ready, or none. */
+    private armAlarmOfLock(state: VaultUnlockedState | null): void {
+        const waitsMs = (state?.pendingAnnouncements ?? [])
+            .filter((a) => a.status === 'pending' && findAccountByAddress(state!.accounts, a.delegateAddress))
+            .map(
+                (a) =>
+                    Date.parse(a.createdAt) +
+                    waitBlocksAfterAnnouncement(a.delay) * this.blockTimeSeconds * 1000 -
+                    Date.now(),
+            );
+        if (waitsMs.length === 0) void clearAlarm(PENDING_RECONCILE_ALARM_NAME);
+        else void scheduleAlarm(PENDING_RECONCILE_ALARM_NAME, Math.min(...waitsMs) / 60_000);
     }
 
     markMultisigOpRemoved(multisigAddress: string, callHash: string): void {
@@ -1078,7 +1094,7 @@ export class WalletController {
         await this.init();
         if (!this.initialized || !this.vault.hasVault) return;
         if (this.vault.isLocked) {
-            // Locked with a vault: nudge the user once; do not re-arm (no always-on wakeups while locked).
+            // The one alarm its lock left: nudge the user, and do not re-arm.
             showNotification(
                 NOTIFICATION_ID_ANNOUNCEMENT_READY,
                 NOTIFICATION_TITLE,
@@ -2074,6 +2090,7 @@ export class WalletController {
         return this.getPopupState();
     }
     async lock(): Promise<PopupState> {
+        this.armAlarmOfLock(this.vault.unlockedState);
         try {
             return await walletOps.lock(this);
         } finally {

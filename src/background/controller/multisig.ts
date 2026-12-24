@@ -2225,6 +2225,35 @@ export function buildAttachProxyCall(
     ]);
 }
 
+/** What attaching a pure proxy signs: the handover, after a transfer of the deposit its own balance does not cover. */
+async function buildAttachment(
+    chain: ChainHandle,
+    controllerTypes: Array<{ proxyType: string; delay: number }>,
+    controllerAddress: string,
+    pureProxyAddress: string,
+    multisigAddress: string,
+): Promise<{ callData: Uint8Array; transferRao: bigint }> {
+    const ed = chain.getConstant(PALLETS.Balances, CONSTANTS.Balances.ExistentialDeposit) as bigint;
+    const factor = chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.ProxyDepositFactor) as bigint;
+    const needed = factor * BigInt(controllerTypes.length + 1);
+    const deposit = needed > ed ? needed : ed;
+    const account = (await chain.getStorage(PALLETS.System, STORAGE.System.Account, [pureProxyAddress])) as {
+        data: { free: bigint };
+    };
+    const transferRao = BigInt(account.data.free.toString()) < deposit ? deposit : 0n;
+
+    await assertPureProxySetupCompatible(chain, pureProxyAddress, multisigAddress);
+    const handover = buildAttachProxyCall(chain, controllerTypes, controllerAddress, pureProxyAddress, multisigAddress);
+    const transfer = [pureProxyAddress, transferRao];
+    const callData = transferRao
+        ? chain.buildBatchAll([
+              chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, transfer),
+              handover,
+          ])
+        : handover;
+    return { callData, transferRao };
+}
+
 /** Fee estimate for attaching an existing pure proxy to a multisig (transfer-only, no creation). */
 export async function estimateAttachPureProxyFee(
     ctx: ControllerContext,
@@ -2253,25 +2282,20 @@ export async function estimateAttachPureProxyFee(
     }
 
     const chain = await getChainHandle(rpcEndpoint);
-    const ed = chain.getConstant(PALLETS.Balances, CONSTANTS.Balances.ExistentialDeposit) as bigint;
-    const factor = chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.ProxyDepositFactor) as bigint;
-    const needed = factor * BigInt(controllerTypes.length + 1);
-    const transferAmount = needed > ed ? needed : ed;
-
-    await assertPureProxySetupCompatible(chain, pureProxyAddress, multisigAddress);
-    const handover = buildAttachProxyCall(chain, controllerTypes, controllerAddress, pureProxyAddress, multisigAddress);
-    const transferCall = chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
+    const { callData, transferRao } = await buildAttachment(
+        chain,
+        controllerTypes,
+        controllerAddress,
         pureProxyAddress,
-        transferAmount,
-    ]);
-    const batchCallData = chain.buildBatchAll([transferCall, handover]);
+        multisigAddress,
+    );
 
-    const { payload: signerPayload } = await chain.getSignerPayload(batchCallData, controllerAddress);
+    const { payload: signerPayload } = await chain.getSignerPayload(callData, controllerAddress);
     const fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, signerPayload));
 
     return {
         estimatedFeeRao: fee.toString(),
-        transferDepositRao: transferAmount.toString(),
+        transferDepositRao: transferRao.toString(),
         proxyTypes: controllerTypes.map((t) => ({ type: t.proxyType, delay: t.delay })),
     };
 }
@@ -2694,41 +2718,18 @@ async function runAttachPureProxy(
         const controllerTypes = chainProxies.filter((e) => e.delegate === params.controllerAddress);
         if (controllerTypes.length === 0) throw new Error('No proxy types found on-chain for controller.');
 
-        const ed = chain.getConstant(PALLETS.Balances, CONSTANTS.Balances.ExistentialDeposit) as bigint;
-        const factor = chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.ProxyDepositFactor) as bigint;
-        const needed = factor * BigInt(controllerTypes.length + 1);
-        const transferAmount = needed > ed ? needed : ed;
-
-        const accountInfo = (await chain.getStorage(PALLETS.System, STORAGE.System.Account, [
-            params.pureProxyAddress,
-        ])) as {
-            data: { free: bigint };
-        };
-        const freeBalance = BigInt(accountInfo.data.free.toString());
-        const needsTransfer = freeBalance < transferAmount;
-
-        await assertPureProxySetupCompatible(chain, params.pureProxyAddress, params.multisigAddress);
-        const handover = buildAttachProxyCall(
+        const { callData } = await buildAttachment(
             chain,
             controllerTypes,
             params.controllerAddress,
             params.pureProxyAddress,
             params.multisigAddress,
         );
-        const batchCallData = needsTransfer
-            ? chain.buildBatchAll([
-                  chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
-                      params.pureProxyAddress,
-                      transferAmount,
-                  ]),
-                  handover,
-              ])
-            : handover;
 
         const result = await signAndSendExtrinsic(
             params.network.rpcEndpoint,
             params.controllerAddress,
-            batchCallData,
+            callData,
             params.adapter,
             params.network,
             buildProgressCallback(ctx, operationId, buildTxMessages('attachProxy')),

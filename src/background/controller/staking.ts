@@ -97,7 +97,7 @@ import {
     type BatchEntry,
 } from './staking-tx';
 import type { AnnounceMetadata } from '../proxy-chain';
-import { persistAnnouncementFromApproval } from './extrinsic';
+import { persistAnnouncementFromApproval, serializeArgValue } from './extrinsic';
 
 export {
     buildBatchMoveStakeCallData,
@@ -547,6 +547,21 @@ async function estimateStakingCallFee(
     return { estimatedFeeRao: fee.toString(), estimatedWrapperFeeRao };
 }
 
+/** The call the estimate priced, as its JSON tab shows it; undefined when it does not decode. */
+function callJsonOf(chain: ChainHandle, callData: Uint8Array): Record<string, unknown> | undefined {
+    try {
+        const { palletName, methodName, args } = chain.decodeCall('0x' + Buffer.from(callData).toString('hex'));
+        return {
+            section: palletName,
+            method: methodName,
+            args: Object.fromEntries(Object.entries(args).map(([name, value]) => [name, serializeArgValue(value)])),
+        };
+    } catch (err) {
+        debug('[staking]', 'decode of the estimated call failed', errDetail(err));
+        return undefined;
+    }
+}
+
 export async function estimateStakeFee(
     ctx: ControllerContext,
     payload: EstimateStakeFeePayload,
@@ -621,15 +636,7 @@ export async function estimateStakeFee(
     }
 
     const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay);
-    let callJson: Record<string, unknown> | undefined;
-    try {
-        const decoded = chain.decodeCall('0x' + Buffer.from(callData).toString('hex'));
-        const args = Object.fromEntries(Object.entries(decoded.args).map(([k, v]) => [k, String(v)]));
-        callJson = { section: decoded.palletName, method: decoded.methodName, args };
-    } catch (err) {
-        debug('[staking]', 'estimateStakeFee decode failed', errDetail(err));
-    }
-    return { ...fees, callJson };
+    return { ...fees, callJson: callJsonOf(chain, callData) };
 }
 
 export async function estimateSwapStakeFee(
@@ -722,15 +729,7 @@ export async function estimateSwapStakeFee(
     }
 
     const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay);
-    let callJson: Record<string, unknown> | undefined;
-    try {
-        const decoded = chain.decodeCall('0x' + Buffer.from(callData).toString('hex'));
-        const args = Object.fromEntries(Object.entries(decoded.args).map(([k, v]) => [k, String(v)]));
-        callJson = { section: decoded.palletName, method: decoded.methodName, args };
-    } catch (err) {
-        debug('[staking]', 'estimateSwapStakeFee decode failed', errDetail(err));
-    }
-    return { ...fees, callJson };
+    return { ...fees, callJson: callJsonOf(chain, callData) };
 }
 
 export async function estimateTransferStakeFee(

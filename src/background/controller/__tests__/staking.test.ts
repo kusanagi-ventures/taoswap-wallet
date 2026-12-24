@@ -273,6 +273,26 @@ describe('estimateStakeFee', () => {
         });
     });
 
+    it('keeps the arguments of a proxied call readable', async () => {
+        mockChainHandle.decodeCall.mockReturnValueOnce({
+            palletName: 'Proxy',
+            methodName: 'proxy',
+            args: { real: { type: 'Id', value: '5Real' }, call: { type: 'SubtensorModule', value: { netuid: 7 } } },
+        });
+        const { callJson } = await estimateStakeFee(mockCtx, {
+            fromAddress: '5Test',
+            hotkey: VALID_HOTKEY,
+            netuid: 7,
+            amountRao: '1000000000',
+            operation: 'stake',
+        });
+        expect(callJson).toEqual({
+            section: 'Proxy',
+            method: 'proxy',
+            args: { real: '5Real', call: 'SubtensorModule(netuid: 7)' },
+        });
+    });
+
     it('estimates fee for unstake on non-root', async () => {
         const result = await estimateStakeFee(mockCtx, {
             fromAddress: '5Test',
