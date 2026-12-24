@@ -47,6 +47,19 @@ vi.mock('../../chain-utils', () => ({
     enrichChainError: vi.fn((msg: string) => msg),
 }));
 
+vi.mock('../../proxy-filter', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../proxy-filter')>()),
+    getProxyFilterData: vi.fn(async () => ({
+        specVersion: 602,
+        types: [],
+        filters: [
+            { proxyType: 'Staking', mode: 'Allow', calls: [{ palletName: 'subtensorModule', callName: '*' }] },
+            { proxyType: 'Transfer', mode: 'Allow', calls: [{ palletName: 'balances', callName: '*' }] },
+            { proxyType: 'SmallTransfer', mode: 'Allow', calls: [{ palletName: 'balances', callName: '*' }] },
+        ],
+    })),
+}));
+
 const { assertNothingLostMock } = vi.hoisted(() => ({ assertNothingLostMock: vi.fn(async () => undefined) }));
 vi.mock('../../proxy-chain', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../proxy-chain')>()),
@@ -57,6 +70,7 @@ const { mockWsRpcCall, mockChainHandle, mockDebug } = vi.hoisted(() => ({
     mockWsRpcCall: vi.fn(),
     mockDebug: vi.fn(),
     mockChainHandle: {
+        specVersion: 602,
         buildCall: vi.fn(() => new Uint8Array([0x04, 0x00])),
         getSignerPayload: vi.fn(async (_call: unknown, address: string) => ({
             payload: { method: '0x0400', address },
@@ -80,7 +94,11 @@ vi.mock('../../../shared/logger', () => ({
     },
 }));
 vi.mock('../../chain', () => ({
-    RPC_METHODS: { chain_getBlockHash: 'chain_getBlockHash', chain_getFinalizedHead: 'chain_getFinalizedHead' },
+    RPC_METHODS: {
+        chain_getBlockHash: 'chain_getBlockHash',
+        chain_getFinalizedHead: 'chain_getFinalizedHead',
+        state_getRuntimeVersion: 'state_getRuntimeVersion',
+    },
     getChainHandle: vi.fn(async () => mockChainHandle),
     PALLETS: { Proxy: 'Proxy', MevShield: 'MevShield' },
     STORAGE: { Proxy: { Announcements: 'Announcements', AnnouncementValidFrom: 'AnnouncementValidFrom' } },
@@ -1752,6 +1770,63 @@ describe('announcementTargets', () => {
         ]);
     });
 
+    describe('of the grants a delegate holds on an account', () => {
+        const grant = (proxyType: string, delay: number) =>
+            ({ kind: KIND.proxy, realAddress: '5Real', delegateAddress: OUTSIDE, proxyType, delay }) as never;
+        const refresh = async (
+            grants: never[],
+            cache: Record<string, string> = {},
+            stored: PendingAnnouncement[] = [],
+        ) => {
+            const { refreshAnnouncements } = await import('../announcements');
+            const state = {
+                accounts: [makeAccount({ address: '5Real' })],
+                pendingAnnouncements: stored,
+                proxyRelationships: grants,
+                announcementCallDataCache: cache,
+                settings: { network: { rpcEndpoint: 'wss://test', genesisHash: '0xgenesis' } },
+            };
+            const vault = {
+                requireUnlockedState: () => state,
+                unlockedState: state,
+                patchAndPersistVault: vi.fn(async (mutate: any) => mutate(state)),
+            };
+            mockWsRpcCall.mockResolvedValueOnce({ number: '0x64' });
+            mockChainHandle.getStorage.mockImplementation(async (_pallet: string, _entry: string, [by]: string[]) =>
+                by === OUTSIDE ? [[{ real: '5Real', call_hash: '0xdrain', height: 95 }], 0n] : [[], 0n],
+            );
+            const ctx = { requireInitialized: vi.fn(), vault } as any;
+            return (await refreshAnnouncements(ctx, { accountAddress: '5Real' })).announcements[0];
+        };
+
+        it('waits on a delayed one while the call is unknown, never on an immediate one beside it', async () => {
+            const announcement = await refresh([grant('Staking', 0), grant('Transfer', 7_200), grant('Any', 9_000)]);
+            expect(announcement).toMatchObject({ delay: 7_200, proxyType: 'Transfer', status: 'pending' });
+        });
+
+        it('waits on the shortest delay of those that may run the call', async () => {
+            const grants = [
+                grant('Staking', 0),
+                grant('Any', 7_200),
+                grant('Transfer', 100),
+                grant('SmallTransfer', 300),
+            ];
+            const known = { '0xdrain': '0x0400' };
+            const waiting = { delay: 100, proxyType: 'Transfer', status: 'pending' };
+            expect(await refresh(grants, known)).toMatchObject(waiting);
+
+            const found = makeAnnouncement({
+                realAddress: '5Real',
+                delegateAddress: OUTSIDE,
+                callHash: '0xdrain',
+                callDataHex: '',
+                proxyType: 'Staking',
+                delay: 0,
+            });
+            expect(await refresh(grants, known, [found])).toMatchObject({ id: found.id, ...waiting });
+        });
+    });
+
     it('takes from an outside delegate only what it announced for the account', async () => {
         const { refreshAnnouncements } = await import('../announcements');
         const state = {
@@ -2283,6 +2358,7 @@ describe('cacheAnnouncementCallData', () => {
             requireInitialized: vi.fn(),
             vault: {
                 requireUnlockedState: () => ({
+                    proxyRelationships: [],
                     pendingAnnouncements: [makeAnnouncement({ callHash: '0xwrong' })],
                 }),
             },
@@ -2305,6 +2381,7 @@ describe('cacheAnnouncementCallData', () => {
             requireInitialized: vi.fn(),
             vault: {
                 requireUnlockedState: () => ({
+                    proxyRelationships: [],
                     pendingAnnouncements: [],
                 }),
             },
@@ -2332,6 +2409,7 @@ describe('cacheAnnouncementCallData', () => {
             requireInitialized: vi.fn(),
             vault: {
                 requireUnlockedState: () => ({
+                    proxyRelationships: [],
                     pendingAnnouncements: [ann],
                     settings: { network: { rpcEndpoint: 'wss://test' } },
                 }),
@@ -2370,6 +2448,7 @@ describe('cacheAnnouncementCallData', () => {
             requireInitialized: vi.fn(),
             vault: {
                 requireUnlockedState: () => ({
+                    proxyRelationships: [],
                     pendingAnnouncements: [ann],
                     settings: { network: { rpcEndpoint: 'wss://test' } },
                 }),
@@ -2403,6 +2482,7 @@ describe('cacheAnnouncementCallData', () => {
             requireInitialized: vi.fn(),
             vault: {
                 requireUnlockedState: () => ({
+                    proxyRelationships: [],
                     pendingAnnouncements: [ann],
                     settings: { network: { rpcEndpoint: 'wss://test' } },
                 }),
@@ -3088,6 +3168,7 @@ describe('announcement upgrade invalidation', () => {
                 reject: { signerAddress: '5Real' },
             });
             expect(mockChainHandle.getMetadataAtBlock).toHaveBeenCalledWith('0xfinalized');
+            expect(mockChainHandle.request).toHaveBeenCalledWith('state_getRuntimeVersion', ['0xfinalized']);
             expect(mockChainHandle.getStorage).toHaveBeenCalledWith(
                 'Proxy',
                 'AnnouncementValidFrom',
@@ -3096,6 +3177,30 @@ describe('announcement upgrade invalidation', () => {
             );
         },
     );
+
+    it('reads the boundary once for every delegate, and downloads no metadata while the runtime is the same', async () => {
+        const { refreshAnnouncements } = await import('../announcements');
+        const { ctx, state } = setup(151, 150);
+        state.proxyRelationships = ['5One', '5Two', '5Three'].map((delegateAddress) => ({
+            kind: KIND.proxy,
+            realAddress: '5Real',
+            delegateAddress,
+            proxyType: 'Transfer',
+            delay: 7_200,
+        })) as never;
+        mockChainHandle.request.mockImplementation(async (method: string) =>
+            method === 'state_getRuntimeVersion' ? { specVersion: 602 } : '0xfinalized',
+        );
+        mockChainHandle.getMetadataAtBlock.mockClear();
+        mockChainHandle.getStorage.mockClear();
+
+        await refreshAnnouncements(ctx, { accountAddress: '5Real' });
+
+        const reads = mockChainHandle.getStorage.mock.calls.map(([, entry]) => entry);
+        expect(reads.filter((entry) => entry === 'Announcements')).toHaveLength(4);
+        expect(reads.filter((entry) => entry === 'AnnouncementValidFrom')).toHaveLength(1);
+        expect(mockChainHandle.getMetadataAtBlock).not.toHaveBeenCalled();
+    });
 
     it.each(['150', -1, NaN, {}, null])(
         'fails closed on malformed boundary %s but retains the announcement',

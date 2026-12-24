@@ -288,6 +288,7 @@ vi.mock('../../../../shared/vault-settings', () => ({
 const ADDR_PURE = '5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd';
 const ADDR_CONTROLLER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ADDR_CONTROLLER_2 = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
+const ADDR_SIGNATORY = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
 
 function makePureProxyMeta(overrides: Partial<PureProxyMeta> = {}): PureProxyMeta {
     return {
@@ -797,6 +798,44 @@ describe('PureProxyDetails — Destroy Pure Proxy (ContextMenu)', () => {
         expect(sheet.getByText('Deposit returned to Alice: 93000000')).toBeDefined();
     });
 
+    it('names and signs for the controller that acts, of the two multisigs that hold it', async () => {
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload?: unknown) =>
+            action === 'estimate_multisig_fee' ? { estimatedFeeRao: '1' } : base(action, payload),
+        );
+        const multisig = (address: string, label: string) =>
+            ({
+                ...makeAccount(address, label),
+                signer: { kind: KIND.multisig, threshold: 2, signatories: [ADDR_SIGNATORY] },
+            }) as VaultAccountPublicInfo;
+        selectedProxyDetailId.value = ADDR_PURE;
+        walletState.value = makeState(
+            [
+                makePureProxyAccount(ADDR_PURE, 'My Pure Proxy'),
+                makeAccount(ADDR_SIGNATORY, 'Alice'),
+                multisig(ADDR_CONTROLLER, 'Slow'),
+                multisig(ADDR_CONTROLLER_2, 'Prompt'),
+            ],
+            [
+                makePureProxyRel(ADDR_PURE, ADDR_CONTROLLER, { id: 'slow', delay: 100, verified: true }),
+                makePureProxyRel(ADDR_PURE, ADDR_CONTROLLER_2, { id: 'prompt', verified: true }),
+            ],
+            [metaEntry(ADDR_PURE, makePureProxyMeta())],
+        );
+        render(<PureProxyDetails />);
+        fireEvent.click(screen.getByTestId('context-menu-toggle'));
+        fireEvent.click(screen.getByText('Destroy Pure Proxy'));
+        const sheet = within(await screen.findByTestId('bottom-sheet'));
+        expect(sheet.getByText('Prompt')).toBeDefined();
+        expect(sheet.queryByText('Slow')).toBeNull();
+        await waitFor(() =>
+            expect(sendMessageMock).toHaveBeenCalledWith(
+                'estimate_multisig_fee',
+                expect.objectContaining({ multisigAddress: ADDR_CONTROLLER_2 }),
+            ),
+        );
+    });
+
     it('tells everything that would be lost, and destroys only once told to give it up', async () => {
         const holdings = {
             address: ADDR_PURE,
@@ -856,10 +895,13 @@ describe('PureProxyDetails — Destroy Pure Proxy (ContextMenu)', () => {
         expect(screen.queryByTestId('bottom-sheet')).toBeNull();
     });
 
-    it('shows inline warning and disables destroy button when pending announcements exist', async () => {
+    it.each([
+        ['its own', ADDR_CONTROLLER, true],
+        ["another account's", ADDR_CONTROLLER_2, false],
+    ])('a pending announcement of %s disables destroy: %s', async (_whose, delegateAddress, isBlocked) => {
         const meta = makePureProxyMeta();
         const pureProxy = makePureProxyAccount(ADDR_PURE, 'My Pure Proxy');
-        const controller = makeAccount(ADDR_CONTROLLER, 'Controller');
+        const controller = makeLedgerAccount(ADDR_CONTROLLER, 'Controller');
 
         selectedProxyDetailId.value = ADDR_PURE;
         walletState.value = {
@@ -877,7 +919,7 @@ describe('PureProxyDetails — Destroy Pure Proxy (ContextMenu)', () => {
                     announcedAtBlock: 100,
                     delay: 10,
                     realAddress: ADDR_PURE,
-                    delegateAddress: ADDR_CONTROLLER,
+                    delegateAddress,
                     proxyType: 'Any',
                     status: 'pending' as const,
                     createdAt: '2024-01-01T00:00:00.000Z',
@@ -891,7 +933,8 @@ describe('PureProxyDetails — Destroy Pure Proxy (ContextMenu)', () => {
         const bottomSheet = await screen.findByTestId('bottom-sheet');
         expect(bottomSheet.getAttribute('data-title')).toBe('Destroy Pure Proxy');
         const destroyBtn = within(bottomSheet).getByText('Destroy Pure Proxy');
-        expect(destroyBtn.closest('button')?.disabled).toBe(true);
+        expect(screen.getAllByText(/^test$/i)).not.toHaveLength(0);
+        expect(destroyBtn.closest('button')?.disabled).toBe(isBlocked);
     });
 
     it('after successful destroy shows result title and tx row from operation status', async () => {

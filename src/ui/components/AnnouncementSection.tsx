@@ -63,7 +63,8 @@ interface AnnouncementSectionProps {
     announcementIds?: string[];
     initialCurrentBlock?: number | null;
     onResult: (result: AnnouncementOperationResult) => void;
-    onCountChange?: (count: number) => void;
+    /** All those shown, and of them those an account of this wallet made. */
+    onCountChange?: (count: number, own: number) => void;
     onActionInFlightChange?: (active: boolean) => void;
 }
 
@@ -421,9 +422,10 @@ export function AnnouncementSection({
         };
     }, []);
 
+    const ownCount = announcements.filter((a) => findAccountByAddress(state.accounts, a.delegateAddress)).length;
     useEffect(() => {
-        onCountChange?.(announcements.length);
-    }, [announcements.length]);
+        onCountChange?.(announcements.length, ownCount);
+    }, [announcements.length, ownCount]);
 
     useEffect(() => {
         if (ghostedIds.length === 0) return;

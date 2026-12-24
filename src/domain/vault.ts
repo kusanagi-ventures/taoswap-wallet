@@ -973,12 +973,13 @@ export function updateShowTxCountdown(vault: VaultPlaintext, enabled: boolean): 
 export function addPendingAnnouncement(vault: VaultPlaintext, announcement: PendingAnnouncement): VaultPlaintext {
     return bumpUpdatedAt(
         withNetworkData(vault, (nd) => {
-            const existing = nd.pendingAnnouncements.find(
-                (a) => a.realAddress === announcement.realAddress && a.callHash === announcement.callHash,
-            );
-            const filtered = nd.pendingAnnouncements.filter(
-                (a) => !(a.realAddress === announcement.realAddress && a.callHash === announcement.callHash),
-            );
+            // The chain keeps them by delegate: two may announce one call for one account.
+            const isSame = (a: PendingAnnouncement) =>
+                a.callHash === announcement.callHash &&
+                accountAddressesEqual(a.realAddress, announcement.realAddress) &&
+                accountAddressesEqual(a.delegateAddress, announcement.delegateAddress);
+            const existing = nd.pendingAnnouncements.find(isSame);
+            const filtered = nd.pendingAnnouncements.filter((a) => !isSame(a));
             const merged =
                 existing && existing.callDataHex && !announcement.callDataHex
                     ? {
@@ -999,10 +1000,14 @@ export function addPendingAnnouncement(vault: VaultPlaintext, announcement: Pend
 export function assertNoDuplicateAnnouncement(
     pendingAnnouncements: readonly PendingAnnouncement[],
     realAddress: string,
+    delegateAddress: string,
     callHash: string,
 ): void {
     const existing = pendingAnnouncements.find(
-        (a) => accountAddressesEqual(a.realAddress, realAddress) && a.callHash === callHash,
+        (a) =>
+            a.callHash === callHash &&
+            accountAddressesEqual(a.realAddress, realAddress) &&
+            accountAddressesEqual(a.delegateAddress, delegateAddress),
     );
     if (existing) {
         throw new Error('An identical pending announcement already exists. Cancel or execute the existing one first.');

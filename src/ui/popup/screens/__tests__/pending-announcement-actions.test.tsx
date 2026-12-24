@@ -108,4 +108,19 @@ describe('Pending — real multisig announcement actions', () => {
         );
         expect(sendMessageMock.mock.calls.some(([action]) => action === 'cancel_announcement_multisig')).toBe(false);
     });
+
+    it("lists another account's announcement the wallet can only watch, as its badge counts it", async () => {
+        const state = makeRealMultisigAnnouncementState();
+        const [announcement] = state.pendingAnnouncements;
+        walletState.value = {
+            ...state,
+            pendingAnnouncements: [{ ...announcement, delegateAddress: 'OUTSIDE_ADDR', callDataHex: '' }],
+        };
+
+        render(<Pending />);
+
+        expect(await screen.findAllByText('Treasury')).not.toHaveLength(0);
+        expect(screen.queryByText('No pending items')).toBeNull();
+        expect(screen.queryByText('Cancel')).toBeNull();
+    });
 });

@@ -36,7 +36,12 @@ import { enrichChainError } from '../chain-utils';
 import { buildTxMessages, LEDGER_SIGNING_PROMPT } from '../../shared/tx-messages';
 import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import { buildProgressCallback } from './tx-ops';
-import { decodeAnnouncementDescription, prepareRecoveredTransferQuote, assertTransferQuote } from './extrinsic';
+import {
+    announcedGrant,
+    decodeAnnouncementDescription,
+    prepareRecoveredTransferQuote,
+    assertTransferQuote,
+} from './extrinsic';
 import { findMultisigCallData, startMultisigOperation, assertCallDataMatchesHash } from './multisig';
 import {
     addPendingAnnouncement,
@@ -166,9 +171,15 @@ export function announcementTargets(
     return [...targets.values()];
 }
 
+/** The metadata in force at a block: this handle's while the runtime is the same, since a download weighs 2 MB. */
+async function readMetadataHexAt(chain: ChainHandle, blockHash: string): Promise<string> {
+    const runtime = (await chain.request(RPC_METHODS.state_getRuntimeVersion, [blockHash])) as { specVersion: number };
+    return runtime?.specVersion === chain.specVersion ? chain.getMetadataHex() : chain.getMetadataAtBlock(blockHash);
+}
+
 /** A missing metadata entry identifies old runtimes; a failed read never does. */
 async function readAnnouncementValidFrom(chain: ChainHandle, blockHash: string): Promise<number | null> {
-    const metadata = parseMetadataHex(await chain.getMetadataAtBlock(blockHash));
+    const metadata = parseMetadataHex(await readMetadataHexAt(chain, blockHash));
     const proxy = metadata.unified.pallets.find((pallet) => pallet.name === PALLETS.Proxy);
     if (!proxy?.storage) throw new Error('Proxy metadata is unavailable.');
     if (!proxy.storage.items.some((entry) => entry.name === STORAGE.Proxy.AnnouncementValidFrom)) return null;
@@ -178,6 +189,18 @@ async function readAnnouncementValidFrom(chain: ChainHandle, blockHash: string):
     if (typeof boundary !== 'number' || !Number.isSafeInteger(boundary) || boundary < 0)
         throw new Error('Announcement validity boundary is unavailable.');
     return boundary;
+}
+
+const validFromByHeader = new WeakMap<FinalizedBlockHeader, Promise<number | null>>();
+
+/** One read for every delegate reconciled against the same finalized header. */
+function announcementValidFromAt(chain: ChainHandle, finalized: FinalizedBlockHeader): Promise<number | null> {
+    let read = validFromByHeader.get(finalized);
+    if (!read) {
+        read = readAnnouncementValidFrom(chain, finalized.hash);
+        validFromByHeader.set(finalized, read);
+    }
+    return read;
 }
 
 function reconciledAnnouncementStatus(
@@ -222,7 +245,7 @@ export async function reconcileAnnouncementsForDelegate(
     let validFrom: number | null | undefined;
     if (finalized) {
         try {
-            validFrom = await readAnnouncementValidFrom(chain, finalized.hash);
+            validFrom = await announcementValidFromAt(chain, finalized);
         } catch (err) {
             debug('[announcements]', 'announcement validity read failed', errDetail(err));
         }
@@ -267,14 +290,18 @@ export async function reconcileAnnouncementsForDelegate(
         const key = announcementKey(ann.realAddress, ann.callHash);
         const onChainHeight = onChainMap.get(key);
         if (onChainHeight !== undefined) {
-            const status = reconciledAnnouncementStatus(onChainHeight, ann.delay, currentBlock, validFrom);
             let healed = ann;
             // Found before its bytes were at hand (discovered after another wallet's approval):
             // healed from what this wallet keeps, upserted with them.
             if (!ann.callDataHex) {
                 const callDataHex = announcedCallData(ann.callHash);
                 if (callDataHex) {
-                    healed = { ...ann, callDataHex };
+                    const grant = await announcedGrant(state, ann.realAddress, delegateAddress, callDataHex);
+                    healed = {
+                        ...ann,
+                        callDataHex,
+                        ...(grant ? { delay: grant.delay, proxyType: grant.proxyType } : {}),
+                    };
                     redecodedIds.add(ann.id);
                 }
             }
@@ -290,6 +317,7 @@ export async function reconcileAnnouncementsForDelegate(
                     }
                 }
             }
+            const status = reconciledAnnouncementStatus(onChainHeight, healed.delay, currentBlock, validFrom);
             updatedAnnouncements.push({
                 ...healed,
                 announcedAtBlock: onChainHeight,
@@ -338,13 +366,9 @@ export async function reconcileAnnouncementsForDelegate(
 
             if (!vaultKeys.has(key)) {
                 const height = entry.height;
-                const rel = state.proxyRelationships.find(
-                    (r) =>
-                        accountAddressesEqual(r.delegateAddress, delegateAddress) &&
-                        accountAddressesEqual(r.realAddress, normalizedReal),
-                );
-                const delay = rel?.delay ?? 0;
                 const callDataHex = announcedCallData(callHash);
+                const rel = await announcedGrant(state, normalizedReal, delegateAddress, callDataHex);
+                const delay = rel?.delay ?? 0;
                 let description = '';
                 let decodedArgs: Array<{ name: string; value: string }> | undefined;
                 if (callDataHex) {
@@ -510,8 +534,10 @@ export async function cacheAnnouncementCallData(
         }
     }
 
+    const grant = await announcedGrant(state, existing.realAddress, existing.delegateAddress, payload.callDataHex);
     const updated: PendingAnnouncement = {
         ...existing,
+        ...(grant ? { delay: grant.delay, proxyType: grant.proxyType } : {}),
         callDataHex: payload.callDataHex,
         description,
         decodedArgs,

@@ -8,6 +8,7 @@ import { blake2b } from '@noble/hashes/blake2b';
 import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
 import { decodeExtrinsicSigner } from '../../chain/authorization';
 import { parseMetadataHex } from '../../chain/metadata';
+import { initChainUtilsFromMetadata } from '../../chain-utils';
 import { buildAsMultiExtrinsic } from '../../multisig-service';
 import { buildCall, buildBatchAll } from '../../chain/call';
 import { decodeCallRecursive } from '../../chain/call-decoder';
@@ -35,6 +36,7 @@ import {
     getCachedCallData,
 } from '../multisig';
 import { assertAnnouncedCallReady, estimateExecuteAnnouncementFee } from '../announcements';
+import { estimateProxyFee } from '../proxy';
 import type { PendingAnnouncement } from '../../../shared/types';
 import type { ControllerContext } from '../context';
 import type { EstimateFeePayload } from '../../../shared/messages';
@@ -57,6 +59,18 @@ vi.mock('../../balance', async (importOriginal) => ({
     fetchBalances: mocks.balances,
 }));
 vi.mock('../tx-ops', () => ({ buildProgressCallback: () => vi.fn() }));
+vi.mock('../../chain/transport', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../chain/transport')>()),
+    getClient: vi.fn(async () => ({ request: async () => ({ number: '0x0a' }) })),
+}));
+vi.mock('../../proxy-filter', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../proxy-filter')>()),
+    getProxyFilterData: vi.fn(async () => ({
+        specVersion: 487,
+        types: [],
+        filters: [{ proxyType: 'Transfer', mode: 'Allow', calls: [{ palletName: 'balances', callName: '*' }] }],
+    })),
+}));
 vi.mock('../../../platform/storage', () => ({
     getLocalStorageValue: vi.fn(async () => undefined),
     setLocalStorageValue: vi.fn(async () => {}),
@@ -720,6 +734,70 @@ describe('prepared transfer runtime487 contract', () => {
         ).rejects.toThrow('changed');
         expect(mocks.submit).not.toHaveBeenCalled();
     });
+    it.each([
+        ['add_proxy_type', 0, { depositRao: '1000' }],
+        ['add_proxy_type', 1, { depositRao: '500' }],
+        ['revoke_proxy_type', 2, { depositRefundRao: '500' }],
+        ['revoke_proxy_type', 1, { depositRefundRao: '1000' }],
+    ] as const)(
+        'counts the base with the first proxy of a multisig alone: %s beside %s',
+        async (operationType, held, expected) => {
+            const ordinary = mocks.chain.getStorage.getMockImplementation();
+            const entry = { delegate: other, proxy_type: { type: 'Staking' }, delay: 0 };
+            mocks.chain.getStorage.mockImplementation(async (p: string, n: string, ...args: any[]) =>
+                n === 'Proxies' ? [Array(held).fill(entry), 0n] : ordinary(p, n, ...args),
+            );
+            const definition = { delegate: other, proxyType: 'Staking', delay: 0 };
+            const estimate = await estimateMultisigFee(ctx, {
+                multisigAddress: multi,
+                signatoryAddress: sender,
+                operationType,
+                params: { delegateAddress: other, proxyType: 'Staking', delay: 0, definitions: [definition] },
+            });
+            expect(estimate).toMatchObject(expected);
+        },
+    );
+    it.each([
+        [0, undefined],
+        [5, '1000'],
+    ])('tells the announcement deposit of a controller that waits %s blocks', async (delay, deposit) => {
+        state.proxyRelationships.push({
+            kind: 'pure_proxy',
+            realAddress: real,
+            delegateAddress: sender,
+            proxyType: 'Any',
+            delay,
+        });
+        const change = { realAddress: real, delegateAddress: sender, proxyType: 'Staking', spawner: sender };
+        const definitions = [{ delegate: other, proxyType: 'Staking', delay: 0 }];
+        for (const kind of ['add-pure-type', 'revoke-pure-types', 'kill-pure'] as const) {
+            const estimate = await estimateProxyFee(ctx as never, { ...change, kind, definitions });
+            expect(estimate.announcementDepositRao).toBe(deposit);
+        }
+    });
+    it('acts through a type that may send the very call a recipient asks for', async () => {
+        proxy(true, true);
+        state.proxyRelationships.push({
+            kind: 'proxy',
+            realAddress: real,
+            delegateAddress: multi,
+            proxyType: 'Transfer',
+            delay: 0,
+        });
+        const wrapped = async (toAddress: string) => {
+            const { transferQuote } = await estimateMultisigFee(ctx, {
+                multisigAddress: multi,
+                signatoryAddress: sender,
+                operationType: 'transfer',
+                params: { toAddress, amountRao: '1000' },
+                viaPureProxy: real,
+            });
+            return decodeCallRecursive(parsed, transferQuote!.wrappedCallHex).methodName;
+        };
+        expect(await wrapped(other)).toBe('proxy');
+        // Checked and paid in one batch, which only the delayed `Any` may send.
+        expect(await wrapped(receivers.get('ed25519-hashed')!.input)).toBe('announce');
+    });
     it.each(profiles.filter((p) => CRYPTO_PROFILES[p].mode === 'rotating'))(
         'recovers exact %s guarded bytes with finalized descriptor equality after generation advances',
         async (profile) => {
@@ -825,10 +903,23 @@ describe('prepared transfer runtime487 contract', () => {
         descriptor = undefined;
         await expect(approveMultisigOperation(ctx, approval)).rejects.toThrow('registration is required');
         descriptor = (decodeCallRecursive(parsed, initial.innerCallHex).innerCalls![0].args.descriptor as any).value;
-        vi.mocked(ctx.vault.patchAndPersistVault).mockResolvedValue(undefined);
+        const vault = { updatedAt: '', settings: { network }, networkData: {} };
+        const announced: PendingAnnouncement[] = [];
+        vi.mocked(ctx.vault.patchAndPersistVault).mockImplementation(async (patch) => {
+            const { patched, result } = await patch(vault as never);
+            announced.push(...(patched.networkData?.[network.genesisHash]?.pendingAnnouncements ?? []));
+            return result;
+        });
+        state.proxyRelationships.unshift({ ...state.proxyRelationships[0], proxyType: 'Transfer', delay: 0 });
+        initChainUtilsFromMetadata({
+            getPalletIndex: (name: string) => parsed.unified.pallets.find((pallet) => pallet.name === name)!.index,
+        } as never);
         await approveMultisigOperation(ctx, approval);
         await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled());
         expect(toHex(mocks.submit.mock.lastCall![2])).toBe(quote.callDataHex);
+        await vi.waitFor(() => expect(announced).toHaveLength(1));
+        // The batch a rotating recipient takes runs through `Any` alone, whatever was granted before it.
+        expect(announced[0]).toMatchObject({ callHash: initial.innerCallHash, proxyType: 'Any', delay: 5 });
         await vi.waitFor(() =>
             expect(ctx.updateTxOperation).toHaveBeenCalledWith('transfer', expect.objectContaining({ phase: 'done' })),
         );
@@ -1086,6 +1177,7 @@ describe('prepared transfer runtime487 contract', () => {
                 operationalFreeBalanceRao: '0',
                 transferQuote: { multisigDepositRao: threshold === 1 ? '0' : '1500' },
             });
+            expect(preview.multisigDepositRao).toBe(threshold === 1 ? undefined : '1500');
             await expect(
                 startMultisigOperation(ctx, { ...request, transferQuote: preview.transferQuote, password: 'x' }),
             ).rejects.toThrow('send:insufficientFee');

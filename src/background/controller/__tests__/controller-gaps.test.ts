@@ -1633,7 +1633,9 @@ describe('WalletController method gaps', () => {
         });
     });
 
-    describe('maybeNotifyReady', () => {
+    describe('maybeNotifyAnnouncements', () => {
+        const MINE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+        const OUTSIDE = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
         function stubConnected(controller: WalletController, count: number): void {
             vi.spyOn(
                 (controller as unknown as { broadcaster: { connectedCount: number } }).broadcaster,
@@ -1644,13 +1646,17 @@ describe('WalletController method gaps', () => {
         function notify(
             controller: WalletController,
             prev: [string, string][],
-            next: { id: string; status: string }[],
+            next: { id: string; status: string; delegateAddress?: string }[],
         ) {
+            controller.vault.unlockedState!.accounts = [{ address: MINE }] as never;
             (
                 controller as unknown as {
-                    maybeNotifyReady: (p: Map<string, string>, n: unknown[]) => void;
+                    maybeNotifyAnnouncements: (p: Map<string, string>, n: unknown[]) => void;
                 }
-            ).maybeNotifyReady(new Map(prev), next);
+            ).maybeNotifyAnnouncements(
+                new Map(prev),
+                next.map((announcement) => ({ delegateAddress: MINE, ...announcement })),
+            );
         }
 
         it('notifies once on a pending->ready transition when no popup is connected', () => {
@@ -1667,12 +1673,12 @@ describe('WalletController method gaps', () => {
             expect(showNotification).not.toHaveBeenCalled();
         });
 
-        it('records notifiedReadyIds even when popup is connected (prevents re-nag after close)', () => {
+        it('records notified ids even when popup is connected (prevents re-nag after close)', () => {
             const controller = setupUnlockedForReconcile();
             stubConnected(controller, 1);
             notify(controller, [['a1', 'pending']], [{ id: 'a1', status: 'ready' }]);
             // Despite no notification shown, the ID must be recorded
-            const ids = (controller as unknown as { notifiedReadyIds: Set<string> }).notifiedReadyIds;
+            const ids = (controller as unknown as { notifiedAnnouncementIds: Set<string> }).notifiedAnnouncementIds;
             expect(ids.has('a1')).toBe(true);
             // Now simulate popup closed → still no notification (already recorded)
             stubConnected(controller, 0);
@@ -1686,6 +1692,20 @@ describe('WalletController method gaps', () => {
             stubConnected(controller, 0);
             notify(controller, [['a1', 'ready']], [{ id: 'a1', status: 'ready' }]);
             expect(showNotification).not.toHaveBeenCalled();
+        });
+
+        it("warns of another account's call when it is found, never as the user's own when its delay ends", () => {
+            const controller = setupUnlockedForReconcile();
+            stubConnected(controller, 0);
+            notify(controller, [], [{ id: 'theirs', status: 'pending', delegateAddress: OUTSIDE }]);
+            expect(showNotification).toHaveBeenCalledTimes(1);
+            expect(showNotification).toHaveBeenCalledWith(
+                'ann-found',
+                expect.any(String),
+                expect.stringContaining('Another account announced'),
+            );
+            notify(controller, [['theirs', 'pending']], [{ id: 'theirs', status: 'ready', delegateAddress: OUTSIDE }]);
+            expect(showNotification).toHaveBeenCalledTimes(1);
         });
 
         it('does not re-notify an already-notified announcement', () => {

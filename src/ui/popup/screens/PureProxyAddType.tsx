@@ -138,10 +138,7 @@ export function PureProxyAddType() {
     const anyControllerAccount = anyControllerEntry?.account ?? null;
     const controllerDelay = anyControllerEntry?.relationship.delay ?? 0;
 
-    const multisigController = useMemo(
-        () => controllerRelations.find((c) => isMultisig(c.account))?.account ?? null,
-        [controllerRelations],
-    );
+    const multisigController = anyControllerAccount && isMultisig(anyControllerAccount) ? anyControllerAccount : null;
 
     const [multisigSignatoryAddress, setMultisigSignatoryAddress] = useState<string | null>(() => {
         if (!multisigController || multisigController.signer.kind !== KIND.multisig) return null;
@@ -251,12 +248,15 @@ export function PureProxyAddType() {
         return BigInt(pureBalanceRao) < BigInt(depositRao);
     }, [depositRao, pureBalanceRao]);
 
-    const insufficientController = useMemo(() => {
-        if (!feeRao || controllerBalanceRao === null) return false;
-        return BigInt(controllerBalanceRao) < BigInt(feeRao);
-    }, [feeRao, controllerBalanceRao]);
+    // The signatory pays for a multisig, and reserves its deposit; an announcement's falls on the controller itself.
+    const payerBalanceRao = multisigController ? signatoryBalanceRao : controllerBalanceRao;
+    const payerReserveRao = multisigController ? reserves.multisigDepositRao : reserves.announcementDepositRao;
+    const insufficientPayer =
+        feeRao !== null &&
+        payerBalanceRao !== null &&
+        BigInt(payerBalanceRao) < BigInt(feeRao) + BigInt(payerReserveRao ?? 0);
 
-    const balanceBlocked = insufficientPure || insufficientController;
+    const balanceBlocked = insufficientPure || insufficientPayer;
 
     useEffect(() => {
         if (showTypePicker && selectedTypeRef.current) {
@@ -675,23 +675,33 @@ export function PureProxyAddType() {
                     </>
                 )}
 
-                {insufficientController && anyControllerAccount && (
+                {insufficientPayer && anyControllerAccount && (
                     <>
-                        <WarningCallout messages={[t('pureProxy.addType.insufficientController')]} />
-                        <Button
-                            fullWidth
-                            variant="secondary"
-                            onClick={() => {
-                                sendTaoPrefilledRecipient.value = anyControllerAccount.address;
-                                push('send');
-                            }}
-                        >
-                            {t('pureProxy.addType.fundController')}
-                        </Button>
+                        <WarningCallout
+                            messages={[
+                                multisigController
+                                    ? t('common:multisigOp.balanceAlertInsufficient', {
+                                          balance: raoToTaoString(BigInt(payerBalanceRao)),
+                                      })
+                                    : t('pureProxy.addType.insufficientController'),
+                            ]}
+                        />
+                        {!multisigController && (
+                            <Button
+                                fullWidth
+                                variant="secondary"
+                                onClick={() => {
+                                    sendTaoPrefilledRecipient.value = anyControllerAccount.address;
+                                    push('send');
+                                }}
+                            >
+                                {t('pureProxy.addType.fundController')}
+                            </Button>
+                        )}
                     </>
                 )}
 
-                {anyControllerAccount && isMultisig(anyControllerAccount) && multisigController && (
+                {multisigController && (
                     <>
                         <div class="sheet-text">
                             {t('pureProxy.addType.executedThroughMultisig')}{' '}

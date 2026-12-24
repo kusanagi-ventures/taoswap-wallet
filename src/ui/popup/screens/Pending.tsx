@@ -86,19 +86,11 @@ function buildPendingGroups(
     for (const ann of announcements) {
         const delegateAcct = findAccountByAddress(accounts, ann.delegateAddress);
         const realAcct = findAccountByAddress(accounts, ann.realAddress);
-        const actions = resolveSupportedAnnouncementActions(ann, accounts);
+        const { withdraw } = resolveSupportedAnnouncementActions(ann, accounts);
 
-        if (actions.withdraw?.route === 'multisig' && delegateAcct) {
-            annToOwner.set(ann.id, delegateAcct.address);
-            continue;
-        }
-        if (actions.reject && realAcct) {
-            annToOwner.set(ann.id, realAcct.address);
-            continue;
-        }
-        if (actions.withdraw && delegateAcct) {
-            annToOwner.set(ann.id, realAcct?.address ?? delegateAcct.address);
-        }
+        // One this wallet can neither withdraw nor reject is listed too: the delay is its warning.
+        const owner = (withdraw?.route === 'multisig' ? delegateAcct : realAcct) ?? delegateAcct;
+        if (owner) annToOwner.set(ann.id, owner.address);
     }
 
     const ownerToAnns = new Map<string, string[]>();

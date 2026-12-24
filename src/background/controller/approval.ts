@@ -1224,6 +1224,7 @@ export async function approveRequest(
                     assertNoDuplicateAnnouncement(
                         freshState.pendingAnnouncements,
                         wrapResult.announceMetadata.realAddress,
+                        wrapResult.announceMetadata.delegateAddress,
                         wrapResult.announceMetadata.callHash,
                     );
                 }
@@ -1787,6 +1788,7 @@ export async function approveRequest(
                 assertNoDuplicateAnnouncement(
                     getNetworkData(vault).pendingAnnouncements,
                     wrapResult.announceMetadata.realAddress,
+                    wrapResult.announceMetadata.delegateAddress,
                     wrapResult.announceMetadata.callHash,
                 );
             }

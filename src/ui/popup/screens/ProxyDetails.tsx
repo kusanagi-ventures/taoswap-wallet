@@ -94,7 +94,7 @@ export function ProxyDetails() {
     const [menuOpen, setMenuOpen] = useState(false);
     const [announcementResult, setAnnouncementResult] = useState<AnnouncementOperationResult | null>(null);
     const [showRevokeBlockedAlert, setShowRevokeBlockedAlert] = useState(false);
-    const [announcementCounts, setAnnouncementCounts] = useState<Record<string, number>>({});
+    const [announcementCounts, setAnnouncementCounts] = useState<Record<string, { all: number; own: number }>>({});
     const [revokeFeeRao, setRevokeFeeRao] = useState<string | null>(null);
     const [deprecatedTypes, setDeprecatedTypes] = useState<Set<string>>(new Set());
 
@@ -146,17 +146,11 @@ export function ProxyDetails() {
         [accountDefs, accounts],
     );
 
-    const announcementCount = useMemo(
-        () => Object.values(announcementCounts).reduce((s, c) => s + c, 0),
-        [announcementCounts],
-    );
+    const announcementCount = Object.values(announcementCounts).reduce((sum, { all }) => sum + all, 0);
 
     const handleAnnouncementCountChange = useCallback(
-        (address: string, count: number) =>
-            setAnnouncementCounts((prev) => {
-                if (prev[address] === count) return prev;
-                return { ...prev, [address]: count };
-            }),
+        (address: string, all: number, own: number) =>
+            setAnnouncementCounts((prev) => ({ ...prev, [address]: { all, own } })),
         [],
     );
 
@@ -355,7 +349,7 @@ export function ProxyDetails() {
     const revokeDisabled = selected.size === 0 || !canRevokeSelected || loading;
 
     const handleRevokeClick = () => {
-        if (announcementCount > 0) {
+        if (Object.values(announcementCounts).some(({ own }) => own > 0)) {
             setShowRevokeBlockedAlert(true);
         } else if (realIsMultisig && realAccount) {
             revokeProxyViaMultisig.value = {
@@ -747,7 +741,7 @@ export function ProxyDetails() {
                                 allAccounts={accounts}
                                 proxyRelationships={state.proxyRelationships}
                                 onResult={setAnnouncementResult}
-                                onCountChange={(count) => handleAnnouncementCountChange(delAddr, count)}
+                                onCountChange={(all, own) => handleAnnouncementCountChange(delAddr, all, own)}
                             />
                         );
                     })}

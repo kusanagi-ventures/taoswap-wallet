@@ -33,6 +33,7 @@ import {
 import { generateVaultMetadata as generateVaultMetadataHandler } from './vault-metadata';
 import {
     PENDING_RECONCILE_ALARM_NAME,
+    NOTIFICATION_ID_ANNOUNCEMENT_FOUND,
     NOTIFICATION_ID_ANNOUNCEMENT_READY,
     NOTIFICATION_TITLE,
     DEFAULT_AUTO_LOCK_MINUTES,
@@ -371,7 +372,7 @@ export class WalletController {
     /** Timestamp of the last successful reconcile pass (passive-trigger cooldown reference). */
     private lastReconcileSuccessAt = 0;
     /** Announcement ids already notified as ready, so the 1-minute cadence does not re-nag. */
-    private notifiedReadyIds = new Set<string>();
+    private notifiedAnnouncementIds = new Set<string>();
     /** Optimistically removed multisig ops (key "address:callHash" -> timestamp). */
     private optimisticallyRemovedOps = new Map<string, number>();
 
@@ -513,7 +514,7 @@ export class WalletController {
         this.verifiedOpsCount = 0;
         this.pendingVerified = false;
         this.currentBlock = null;
-        this.notifiedReadyIds.clear();
+        this.notifiedAnnouncementIds.clear();
         this.optimisticallyRemovedOps.clear();
     }
 
@@ -942,7 +943,7 @@ export class WalletController {
             if (finalized) this.currentBlock = finalized.number;
             if (finalized || this.pendingVerified) this.pendingVerified = true;
 
-            this.maybeNotifyReady(prevStatuses, afterOps.pendingAnnouncements);
+            this.maybeNotifyAnnouncements(prevStatuses, afterOps.pendingAnnouncements);
             this.lastReconcileSuccessAt = Date.now();
             this.broadcastState();
         } catch (err) {
@@ -1003,34 +1004,38 @@ export class WalletController {
     }
 
     /**
-     * Notifies once per announcement on a pending->ready transition. Suppressed while a popup is
-     * connected (the UI shows the state directly); tracked ids are dropped when their announcement
-     * is removed so the set stays bounded.
+     * Notifies once per announcement: of this wallet's, when it becomes ready; of another account's, when it is found, while
+     * its delay still leaves time to reject. Suppressed while a popup is connected (the UI shows the state directly); tracked
+     * ids are dropped when their announcement is removed so the set stays bounded.
      */
-    private maybeNotifyReady(
+    private maybeNotifyAnnouncements(
         prevStatuses: Map<string, PendingAnnouncement['status']>,
         next: PendingAnnouncement[],
     ): void {
         const currentIds = new Set(next.map((a) => a.id));
-        for (const id of this.notifiedReadyIds) {
-            if (!currentIds.has(id)) this.notifiedReadyIds.delete(id);
+        for (const id of this.notifiedAnnouncementIds) {
+            if (!currentIds.has(id)) this.notifiedAnnouncementIds.delete(id);
         }
 
-        let notified = false;
+        const accounts = this.vault.unlockedState?.accounts ?? [];
+        const messages = new Map<string, string>();
         for (const ann of next) {
-            if (ann.status !== 'ready' || this.notifiedReadyIds.has(ann.id)) continue;
             const prev = prevStatuses.get(ann.id);
-            if (prev === undefined || prev === 'ready') continue;
-            this.notifiedReadyIds.add(ann.id);
-            if (!notified && this.broadcaster.connectedCount === 0) {
-                showNotification(
-                    NOTIFICATION_ID_ANNOUNCEMENT_READY,
-                    NOTIFICATION_TITLE,
-                    'A delayed transaction is ready to execute.',
+            const isOwn = findAccountByAddress(accounts, ann.delegateAddress) !== undefined;
+            const isDue = isOwn
+                ? ann.status === 'ready' && prev !== undefined && prev !== 'ready'
+                : prev === undefined && ann.status !== 'invalidated';
+            if (!isDue || this.notifiedAnnouncementIds.has(ann.id)) continue;
+            this.notifiedAnnouncementIds.add(ann.id);
+            if (isOwn) messages.set(NOTIFICATION_ID_ANNOUNCEMENT_READY, 'A delayed transaction is ready to execute.');
+            else
+                messages.set(
+                    NOTIFICATION_ID_ANNOUNCEMENT_FOUND,
+                    'Another account announced a transaction on one of your accounts. Open your wallet to check it.',
                 );
-                notified = true;
-            }
         }
+        if (this.broadcaster.connectedCount > 0) return;
+        for (const [id, message] of messages) showNotification(id, NOTIFICATION_TITLE, message);
     }
 
     /**

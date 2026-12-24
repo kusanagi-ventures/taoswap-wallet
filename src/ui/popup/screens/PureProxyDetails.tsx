@@ -80,6 +80,7 @@ export function PureProxyDetails() {
     const [stage, setStage] = useState<Stage>('details');
     const [announcementResult, setAnnouncementResult] = useState<AnnouncementOperationResult | null>(null);
     const [announcementCount, setAnnouncementCount] = useState(0);
+    const [ownAnnouncementCount, setOwnAnnouncementCount] = useState(0);
     const [showDestroySheet, setShowDestroySheet] = useState(false);
     const [showRemoveFromWalletAlert, setShowRemoveFromWalletAlert] = useState(false);
     const [destroyPassword, setDestroyPassword] = useState('');
@@ -169,11 +170,11 @@ export function PureProxyDetails() {
     const controllerDelay = anyControllerEntry?.relationship.delay ?? 0;
     const meta = pureProxyAccount ? getPureProxyMeta(pureProxyAccount, state?.pureProxyMetas ?? []) : undefined;
 
-    const multisigController = useMemo(
-        () => controllerRelations.find((c) => isMultisig(c.account))?.account ?? null,
+    const multisigController = anyControllerAccount && isMultisig(anyControllerAccount) ? anyControllerAccount : null;
+    const announcingMultisig = useMemo(
+        () => controllerRelations.find((c) => isMultisig(c.account))?.account,
         [controllerRelations],
     );
-    const cancelRequiresMultisig = multisigController != null;
 
     const [multisigSignatoryAddress, setMultisigSignatoryAddress] = useState<string | null>(() => {
         if (!multisigController || multisigController.signer.kind !== KIND.multisig) return null;
@@ -935,13 +936,16 @@ export function PureProxyDetails() {
                 >
                     <AnnouncementSection
                         accountAddress={pureProxyAccount.address}
-                        cancelMode={cancelRequiresMultisig ? 'multisig' : 'direct'}
-                        multisigAddress={cancelRequiresMultisig ? multisigController?.address : undefined}
-                        multisigAccount={cancelRequiresMultisig ? (multisigController ?? undefined) : undefined}
+                        cancelMode={announcingMultisig ? 'multisig' : 'direct'}
+                        multisigAddress={announcingMultisig?.address}
+                        multisigAccount={announcingMultisig}
                         allAccounts={accounts}
                         proxyRelationships={state.proxyRelationships}
                         onResult={setAnnouncementResult}
-                        onCountChange={setAnnouncementCount}
+                        onCountChange={(count, own) => {
+                            setAnnouncementCount(count);
+                            setOwnAnnouncementCount(own);
+                        }}
                     />
                 </CollapsibleSection>
 
@@ -951,7 +955,7 @@ export function PureProxyDetails() {
                     defaultExpanded
                     trailing={<Badge variant="proxy">DELEGATE</Badge>}
                 >
-                    {anyControllerAccount && isMultisig(anyControllerAccount) && multisigController && (
+                    {multisigController && (
                         <button
                             type="button"
                             class="u-text-sm u-color-3 u-mb-2 u-flex u-items-center u-gap-1 u-cursor-pointer u-text-left u-p-0"
@@ -1190,10 +1194,10 @@ export function PureProxyDetails() {
             >
                 <div class="u-flex-col u-gap-4">
                     <div class="sheet-text">{t('pureProxy.details.sheetIntro')}</div>
-                    {announcementCount > 0 && (
+                    {ownAnnouncementCount > 0 && (
                         <WarningCallout messages={[t('pureProxy.details.destroyBlockedDescription')]} />
                     )}
-                    {anyControllerAccount && isMultisig(anyControllerAccount) && multisigController && (
+                    {multisigController && (
                         <>
                             <div class="sheet-text">
                                 {t('pureProxy.details.executedThroughMultisig')}{' '}
@@ -1211,7 +1215,7 @@ export function PureProxyDetails() {
                             />
                         </>
                     )}
-                    {destroyCosts && !announcementCount && (
+                    {destroyCosts && !ownAnnouncementCount && (
                         <FeeBreakdown
                             items={[
                                 {
@@ -1234,7 +1238,7 @@ export function PureProxyDetails() {
                             ]}
                         />
                     )}
-                    {!announcementCount &&
+                    {!ownAnnouncementCount &&
                         (anyControllerAccount && isMultisig(anyControllerAccount)
                             ? needsPasswordForMultisig
                             : needsPassword) && (
@@ -1255,7 +1259,7 @@ export function PureProxyDetails() {
                                 fullWidth
                                 variant="danger"
                                 disabled={
-                                    announcementCount > 0 ||
+                                    ownAnnouncementCount > 0 ||
                                     ((anyControllerAccount && isMultisig(anyControllerAccount)
                                         ? needsPasswordForMultisig
                                         : needsPassword) &&
@@ -1302,7 +1306,7 @@ export function PureProxyDetails() {
                             type: WALLET_MANAGED_PURE_PROXY_TYPE,
                         })}
                     </div>
-                    {anyControllerAccount && isMultisig(anyControllerAccount) && multisigController && (
+                    {multisigController && (
                         <>
                             <div class="sheet-text">
                                 {t('pureProxy.details.executedThroughMultisig')}{' '}

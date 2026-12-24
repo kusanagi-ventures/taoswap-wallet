@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { KIND, type PendingAnnouncement, type VaultPlaintext } from '../../shared/types';
 import {
     addPendingAnnouncement,
+    assertNoDuplicateAnnouncement,
     getNetworkData,
     removePendingAnnouncement,
     updateAnnouncementStatus,
@@ -88,7 +89,19 @@ describe('addPendingAnnouncement', () => {
         expect(getNetworkData(next).pendingAnnouncements).toEqual([first, second]);
     });
 
-    it('upserts by {realAddress, callHash} key', () => {
+    it('keeps the same call announced by two delegates of an account apart', () => {
+        const mine = makeAnnouncement({ id: 'mine', delegateAddress: '5Mine' });
+        const theirs = makeAnnouncement({ id: 'theirs', delegateAddress: '5Theirs' });
+        const vault = addPendingAnnouncement(addPendingAnnouncement(baseVault([]), mine), theirs);
+        const { pendingAnnouncements } = getNetworkData(vault);
+
+        expect(pendingAnnouncements).toEqual([mine, theirs]);
+        const { realAddress, callHash } = mine;
+        expect(() => assertNoDuplicateAnnouncement([theirs], realAddress, '5Mine', callHash)).not.toThrow();
+        expect(() => assertNoDuplicateAnnouncement([mine], realAddress, '5Mine', callHash)).toThrow('identical');
+    });
+
+    it('upserts by {realAddress, delegateAddress, callHash} key', () => {
         const first = makeAnnouncement({ id: 'a1', description: 'first' });
         const vault = {
             ...baseVault([

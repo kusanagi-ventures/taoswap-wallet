@@ -103,6 +103,7 @@ vi.mock('../../../components/BottomSheet', () => ({
 }));
 
 vi.mock('../../../components/FeeBreakdown', () => ({
+    DepositLabel: ({ text }: { text: string }) => <span>{text}</span>,
     FeeBreakdown: (props: any) => {
         feeBreakdownPropsMock(props);
         return (
@@ -245,6 +246,8 @@ interface FeePreview {
     operationalAddress?: string;
     multisigDepositRao?: string;
     announcementDepositRao?: string;
+    depositRao?: string;
+    depositRefundRao?: string;
 }
 
 function signerAccount(kind: 'software' | 'ledger' | 'qr_signer'): VaultAccountPublicInfo {
@@ -685,6 +688,26 @@ describe('MultisigInitiate preliminary funding', () => {
         expect(announcementItem.amountRao).toBe('50');
         expect(announcementItem.excludeFromTotal).toBe(true);
         expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false');
+    });
+});
+
+describe('MultisigInitiate proxy deposits', () => {
+    const preview = {
+        estimatedFeeRao: '10',
+        operationalFreeBalanceRao: '1000000000',
+        multisigFreeBalanceRao: '1000000000',
+        signatoryFreeBalanceRao: '1000000000',
+    };
+    const lines = () => feeBreakdownPropsMock.mock.calls.at(-1)![0].items as Array<Record<string, unknown>>;
+
+    it('shows what a change of proxies reserves on the multisig, outside what the signatory pays now', async () => {
+        await renderConfirm({ preview: { ...preview, depositRao: '93000000' } });
+        expect(lines().at(-1)).toMatchObject({ amountRao: '93000000', type: 'deposit', excludeFromTotal: true });
+    });
+
+    it('shows what it gives back', async () => {
+        await renderConfirm({ preview: { ...preview, depositRefundRao: '33000000' } });
+        expect(lines().at(-1)).toMatchObject({ amountRao: '33000000', type: 'refund' });
     });
 });
 

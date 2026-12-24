@@ -19,7 +19,13 @@ import { assertVaultWriteContextMatches, type ControllerContext, type VaultWrite
 import { stringCamelCase } from '@polkadot/util';
 import { assertString } from '../../shared/guards';
 import type { DecodedCallInfo } from '../../shared/messages';
-import type { NetworkConfig, VaultPlaintext, VaultUnlockedState, CallDecodeStatus } from '../../shared/types';
+import type {
+    NetworkConfig,
+    ProxyRelationship,
+    VaultPlaintext,
+    VaultUnlockedState,
+    CallDecodeStatus,
+} from '../../shared/types';
 import { isMultisig as isMultisigHelper, isWatchOnly as isWatchOnlyHelper, KIND } from '../../shared/types';
 import type { SignerAdapter } from '../signing';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
@@ -31,6 +37,7 @@ import { APPROVAL_ERROR_MESSAGES, buildTxMessages, TRANSFER_ANNOUNCED_MESSAGE } 
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
 import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce } from '../proxy-chain';
 import type { AnnounceMetadata } from '../proxy-chain';
+import { createProxyCapabilityChecker, getProxyFilterData, proxyCallContext } from '../proxy-filter';
 import { addPendingAnnouncement, assertNoDuplicateAnnouncement } from '../../domain/vault';
 import { createId, nowIso } from '../../shared/utils';
 import { buildAsMultiExtrinsic, calculateMultisigDeposit, getMultisigDepositInfo } from '../multisig-service';
@@ -506,7 +513,7 @@ async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoP
     assertTransferQuote(quote, payload.transferQuote);
     const proxyDelay = quote.proxyDelay;
     if (quote.proxyAddress && proxyDelay > 0)
-        assertNoDuplicateAnnouncement(state.pendingAnnouncements, quote.proxyAddress, quote.innerCallHash);
+        assertNoDuplicateAnnouncement(state.pendingAnnouncements, quote.proxyAddress, fromAddress, quote.innerCallHash);
 
     const adapter = ctx.createAdapterFromUnlockedState(state, fromAddress);
     const signerKind = adapter.signerKind;
@@ -696,6 +703,53 @@ export function decodeCallInfo(chain: ChainHandle, hex: string): DecodeCallInfoR
         const reason = err instanceof CallDecodeError ? err.reason : ('metadata_missing' as const);
         return { status: reason, info: null };
     }
+}
+
+/** Which proxy types the chain lets run this call. */
+export async function proxyTypesAllowing(
+    chain: ChainHandle,
+    rpcEndpoint: string,
+    call: DecodedCallInfo | null,
+): Promise<(proxyType: string) => boolean> {
+    const { filters } = await getProxyFilterData(chain, rpcEndpoint);
+    return createProxyCapabilityChecker(
+        filters,
+        call && { palletName: call.section, callName: call.method },
+        call ? proxyCallContext(call) : undefined,
+    );
+}
+
+/**
+ * The grant an announced call waits on: of the delegate's, the shortest delay among the types that may run the call. While its
+ * bytes are unknown, the shortest delay there is.
+ */
+export async function announcedGrant(
+    state: VaultUnlockedState,
+    realAddress: string,
+    delegateAddress: string,
+    callDataHex: string,
+): Promise<ProxyRelationship | undefined> {
+    const held = state.proxyRelationships.filter(
+        (r) =>
+            accountAddressesEqual(r.realAddress, realAddress) &&
+            accountAddressesEqual(r.delegateAddress, delegateAddress),
+    );
+    const shortest = (grants: ProxyRelationship[]) => [...grants].sort((a, b) => a.delay - b.delay)[0];
+    if (held.length > 1 && callDataHex) {
+        try {
+            const { rpcEndpoint } = state.settings.network;
+            const chain = await getChainHandle(rpcEndpoint);
+            const { info } = decodeCallInfo(chain, callDataHex);
+            if (info) {
+                const allows = await proxyTypesAllowing(chain, rpcEndpoint, info);
+                const grant = shortest(held.filter((r) => allows(r.proxyType)));
+                if (grant) return grant;
+            }
+        } catch (err) {
+            debug('[extrinsic]', 'proxy types of an announced call unavailable', errDetail(err));
+        }
+    }
+    return shortest(held.filter((r) => r.delay > 0)) ?? held[0];
 }
 
 /**

@@ -8,6 +8,7 @@ import { findAccountByAddress } from '../../shared/identity';
 import { APPROVAL_PROXY_PLAN_POLL_MIN_MS, APPROVAL_PROXY_PLAN_POLL_MS, MS_PER_SECOND } from '../../shared/constants';
 import { APPROVAL_ERROR_MESSAGES } from '../../shared/tx-messages';
 import { sendMessage } from '../lib/api';
+import { updateState } from '../lib/store';
 import { resolveUiErrorMessage } from '../lib/error-message';
 import { catchDebug, debug, errDetail, isVerboseLoggingEnabled, setVerbose } from '../../shared/logger';
 import { useActivityHeartbeat } from '../lib/useActivityHeartbeat';
@@ -93,6 +94,12 @@ export function ApprovalApp() {
 
     const requestId = new URLSearchParams(window.location.search).get('requestId');
 
+    // The store too: a signing action carries the network it reads there.
+    const showState = (state: PopupState) => {
+        updateState(state);
+        setPopupState(state);
+    };
+
     useEffect(() => {
         if (!requestId) {
             setError('No request ID provided.');
@@ -106,7 +113,7 @@ export function ApprovalApp() {
                     sendMessage('get_state'),
                 ]);
                 setRequest(req);
-                setPopupState(state);
+                showState(state);
             } catch (err) {
                 debug('[approval]', 'get_request or get_state failed', errDetail(err));
                 setError((err as Error).message);
@@ -157,7 +164,7 @@ export function ApprovalApp() {
         setVerbose(isVerboseLoggingEnabled(popupState));
     }, [popupState?.developerMode, popupState?.verboseLogging]);
 
-    useEffect(() => subscribeToStateUpdates((s) => setPopupState(s)), []);
+    useEffect(() => subscribeToStateUpdates(showState), []);
 
     const handleDone = () => {
         window.close();

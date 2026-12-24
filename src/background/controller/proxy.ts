@@ -45,11 +45,11 @@ import {
     buildProxyCallDataOrAnnounce,
     buildRealPaysFeeOptInCallData,
 } from '../proxy-chain';
-import { getChainHandle, type InclusionEvent, PALLETS, CALLS } from '../chain';
+import { getChainHandle, type InclusionEvent, PALLETS, CALLS, RPC_METHODS } from '../chain';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import { getProxyFilterData } from '../proxy-filter';
 import { debug, errDetail, catchDebug } from '../../shared/logger';
-import { persistAnnouncementAfterSend } from './extrinsic';
+import { persistAnnouncementAfterSend, prepareAnnouncementReserve } from './extrinsic';
 import { findPureProxyManager } from '../../domain/proxy-signing-plan';
 import {
     addPureProxyAccount,
@@ -571,11 +571,25 @@ export async function batchRevokeProxiesOnChain(
     return { operationId: operation.operationId };
 }
 
+/** What the controller of a pure proxy reserves to announce a change of it, when it waits a delay to make one. */
+async function estimateControllerAnnouncement(
+    ctx: ProxyControllerContext,
+    pureAddress: string,
+): Promise<{ announcementDepositRao?: string }> {
+    const state = ctx.vault.requireUnlockedState();
+    const manager = findPureProxyManager(pureAddress, state.accounts, state.proxyRelationships);
+    if (!manager?.delay) return {};
+    const chain = await getChainHandle(state.settings.network.rpcEndpoint);
+    const head = (await chain.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
+    const reserve = await prepareAnnouncementReserve(chain, manager.controllerAddress, head, false);
+    return { announcementDepositRao: reserve.toString() };
+}
+
 /** Fee preview for proxy create/revoke/transfer flows. */
 export async function estimateProxyFee(
     ctx: ProxyControllerContext,
     payload: EstimateProxyFeePayload,
-): Promise<EstimateFeeResult> {
+): Promise<EstimateFeeResult & { announcementDepositRao?: string }> {
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -635,7 +649,11 @@ export async function estimateProxyFee(
             payload.delay ?? 0,
             getFeeAuthorizationProfile(ctx, payload.delegateAddress),
         );
-        return { estimatedFeeRao: result.partialFeeRao, depositRao: result.depositRao };
+        return {
+            estimatedFeeRao: result.partialFeeRao,
+            depositRao: result.depositRao,
+            ...(await estimateControllerAnnouncement(ctx, payload.realAddress)),
+        };
     } else if (kind === 'revoke-pure-types') {
         const definitions = payload.definitions;
         if (!definitions?.length) throw new Error('No definitions to revoke.');
@@ -647,7 +665,11 @@ export async function estimateProxyFee(
             definitions,
             getFeeAuthorizationProfile(ctx, payload.delegateAddress),
         );
-        return { estimatedFeeRao: result.partialFeeRao, depositRefundRao: result.depositRefundRao };
+        return {
+            estimatedFeeRao: result.partialFeeRao,
+            depositRefundRao: result.depositRefundRao,
+            ...(await estimateControllerAnnouncement(ctx, payload.realAddress)),
+        };
     } else if (kind === 'kill-pure') {
         const spawner = assertString(payload.spawner, 'Spawner');
         const spawnerIndex = payload.spawnerIndex ?? 0;
@@ -665,7 +687,11 @@ export async function estimateProxyFee(
             creationExtrinsicIndex,
             getFeeAuthorizationProfile(ctx, payload.delegateAddress),
         );
-        return { estimatedFeeRao: result.partialFeeRao, depositRefundRao: result.depositRefundRao };
+        return {
+            estimatedFeeRao: result.partialFeeRao,
+            depositRefundRao: result.depositRefundRao,
+            ...(await estimateControllerAnnouncement(ctx, payload.realAddress)),
+        };
     }
 
     throw new Error(`Unknown proxy fee estimation kind: ${kind}`);
@@ -958,6 +984,7 @@ export async function killPureProxyOnChain(
         assertNoDuplicateAnnouncement(
             ctx.vault.requireUnlockedState().pendingAnnouncements,
             pureProxyAddress,
+            controllerAddress,
             callHash,
         );
         capturedCallHash = callHash;
@@ -1181,7 +1208,8 @@ export async function revokePureProxyTypesOnChain(
         callHash,
     } = buildProxyCallDataOrAnnounce(chain, innerCallData, pureAddr, controllerRes.proxyFor.proxyType, controllerDelay);
     if (isAnnounce && callHash) {
-        assertNoDuplicateAnnouncement(ctx.vault.requireUnlockedState().pendingAnnouncements, pureAddr, callHash);
+        const { pendingAnnouncements } = ctx.vault.requireUnlockedState();
+        assertNoDuplicateAnnouncement(pendingAnnouncements, pureAddr, controllerRes.controllerAddress, callHash);
         capturedCallHash = callHash;
         capturedCallDataHex = toHex(innerCallData);
     }
@@ -1268,7 +1296,8 @@ export async function addProxyTypeToPureProxy(
         callHash,
     } = buildProxyCallDataOrAnnounce(chain, addCallData, pureAddr, controllerRes.proxyFor.proxyType, controllerDelay);
     if (isAnnounce && callHash) {
-        assertNoDuplicateAnnouncement(ctx.vault.requireUnlockedState().pendingAnnouncements, pureAddr, callHash);
+        const { pendingAnnouncements } = ctx.vault.requireUnlockedState();
+        assertNoDuplicateAnnouncement(pendingAnnouncements, pureAddr, controllerRes.controllerAddress, callHash);
         capturedCallHash = callHash;
         capturedCallDataHex = toHex(addCallData);
     }

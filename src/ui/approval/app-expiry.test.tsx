@@ -93,6 +93,15 @@ describe('ApprovalApp expiry vs terminal status precedence', () => {
         cleanup();
     });
 
+    it('signs on the network it shows, which it hands to the store the messages read', async () => {
+        const { walletState } = await import('../lib/store');
+        expect(walletState.value.network.genesisHash).not.toBe('0xabc');
+        primeMessages(buildRequest('rejected', Date.now() - 10_000));
+        render(<ApprovalApp />);
+        await screen.findByText('Already rejected');
+        expect(walletState.value.network.genesisHash).toBe('0xabc');
+    });
+
     it('shows the resolved outcome (not "expired") for a rejected request whose expiry passed', async () => {
         primeMessages(buildRequest('rejected', Date.now() - 10_000));
         render(<ApprovalApp />);

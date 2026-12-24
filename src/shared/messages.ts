@@ -1713,7 +1713,8 @@ export type PopupActionResultMap = {
     estimate_batch_revoke_proxy_fee: EstimateFeeResult;
     revoke_pure_proxy_types_onchain: StartSendTaoResult;
     add_proxy_type_to_pure_proxy: StartSendTaoResult;
-    estimate_proxy_fee: EstimateFeeResult;
+    /** The announcement's deposit when the controller waits a delay to change the pure proxy. */
+    estimate_proxy_fee: EstimateFeeResult & { announcementDepositRao?: string };
     create_pure_proxy_onchain: StartSendTaoResult;
     kill_pure_proxy_onchain: StartSendTaoResult;
     get_destroyed_holdings: PureProxyHoldings[];

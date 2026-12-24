@@ -229,6 +229,7 @@ export const CHAIN_ERROR_PREFIX = 'Transaction failed on-chain:';
 export const UNKNOWN_CALL_DESCRIPTION = 'Unknown call';
 export const NOTIFICATION_TITLE = 'Taoswap Wallet';
 export const NOTIFICATION_ID_ANNOUNCEMENT_READY = 'ann-ready';
+export const NOTIFICATION_ID_ANNOUNCEMENT_FOUND = 'ann-found';
 export const NOTIFICATION_ID_DEV_MODE_EXPIRED = 'dev-mode-expired';
 export const NOTIFICATION_BODY_DEV_MODE_EXPIRED = 'Developer Mode was automatically disabled.';
 export const DEFAULT_DEV_MODE_AUTO_DISABLE_HOURS = 4;

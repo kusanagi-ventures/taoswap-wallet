@@ -81,9 +81,12 @@ Popup, side panel, and auxiliary windows send:
   channel: 'tao-wallet',
   scope: 'popup',
   action: '<PopupAction>',
-  payload?: <action-specific>
+  payload?: <action-specific>,
+  genesisHash: '<the network the page shows>'
 }
 ```
+
+A signing action (`assertShownNetwork` in `src/background/index.ts`) is refused when `genesisHash` is absent or is not the wallet's current network, so an answer given on one network never signs on another.
 
 `PopupAction` is the large string union in `src/shared/messages.ts` (nearly a hundred variants today). `isPopupSender` in `src/background/index.ts` requires `sender.url` to start with `chrome.runtime.getURL('/')` so only extension pages can call these handlers.
 

@@ -684,7 +684,7 @@ describe('pure management canonical controller fees', () => {
             const owner = await signer(profile);
             const { estimated } = harness(owner.account.address);
             const pure = encodeAddress(new Uint8Array(32).fill(5));
-            const state = { accounts: [owner.account], settings: { network } };
+            const state = { accounts: [owner.account], proxyRelationships: [], settings: { network } };
             const ctx = {
                 requireInitialized: vi.fn(),
                 vault: { unlockedState: state, requireUnlockedState: () => state },

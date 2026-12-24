@@ -1,5 +1,5 @@
 import { buildTransferQuoteFeeItems } from '../../lib/transfer-quote-fee-items';
-import type { PreparedTransferQuote } from '../../../shared/messages';
+import type { EstimateFeeResult, PreparedTransferQuote } from '../../../shared/messages';
 import { RecipientRegistrationSheet } from '../../components/RecipientRegistrationSheet';
 /**
  * Popup screen: Multisig Initiate.
@@ -27,7 +27,7 @@ import {
     newOperationPrefilledType,
 } from '../../lib/store';
 import { pop, push, switchTab } from '../../lib/navigate';
-import { FeeBreakdown, InfoLabel } from '../../components/FeeBreakdown';
+import { DepositLabel, FeeBreakdown, InfoLabel } from '../../components/FeeBreakdown';
 import { BalanceAlertSheet } from '../../components/BalanceAlertSheet';
 import { useHoldingsGate } from '../../components/HoldingsGate';
 import { TxProgressInline } from '../../components/TxProgressInline';
@@ -279,6 +279,7 @@ export function MultisigInitiate() {
     const [password, setPassword] = useState('');
     const [estimatedFeeRao, setEstimatedFeeRao] = useState<string>('0');
     const [announcementDepositRao, setAnnouncementDepositRao] = useState<string | undefined>(undefined);
+    const [proxyDeposits, setProxyDeposits] = useState<Pick<EstimateFeeResult, 'depositRao' | 'depositRefundRao'>>({});
     const [multisigDepositRao, setMultisigDepositRao] = useState<string | undefined>(undefined);
     const [loading, setLoading] = useState(false);
     const [operationalFreeBalanceRao, setOperationalFreeBalanceRao] = useState<string | undefined>(undefined);
@@ -815,6 +816,7 @@ export function MultisigInitiate() {
             }
             setEstimatedFeeRao(feeResult.estimatedFeeRao);
             setAnnouncementDepositRao(feeResult.announcementDepositRao);
+            setProxyDeposits(feeResult);
             setOperationalFreeBalanceRao(feeResult.operationalFreeBalanceRao);
             setMultisigFreeBalanceRao(feeResult.multisigFreeBalanceRao);
             setSignatoryFreeBalanceRao(feeResult.signatoryFreeBalanceRao ?? null);
@@ -1356,6 +1358,25 @@ export function MultisigInitiate() {
                                 type: 'fee',
                             },
                             ...multisigReserveItems({ multisigDepositRao, announcementDepositRao }),
+                            ...(proxyDeposits.depositRao
+                                ? [
+                                      {
+                                          label: <DepositLabel text={t('pureProxy.addType.depositLabel')} />,
+                                          amountRao: proxyDeposits.depositRao,
+                                          type: 'deposit' as const,
+                                          excludeFromTotal: multisigDepositRao !== undefined,
+                                      },
+                                  ]
+                                : []),
+                            ...(proxyDeposits.depositRefundRao
+                                ? [
+                                      {
+                                          label: t('pureProxy.details.depositRefund'),
+                                          amountRao: proxyDeposits.depositRefundRao,
+                                          type: 'refund' as const,
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
 

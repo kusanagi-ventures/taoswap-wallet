@@ -93,7 +93,7 @@ export function MultisigDetails() {
     const [cardBalances, setCardBalances] = useState<Record<string, string | null>>({});
     const [editingMultisigName, setEditingMultisigName] = useState(false);
     const [editValue, setEditValue] = useState('');
-    const [announcementCounts, setAnnouncementCounts] = useState<Record<string, number>>({});
+    const [announcementCounts, setAnnouncementCounts] = useState<Record<string, { all: number; own: number }>>({});
     const [operationsCount, setOperationsCount] = useState(0);
     const [proxyAddressesWithPendingOps, setProxyAddressesWithPendingOps] = useState<Set<string>>(new Set());
     const [transferOwnershipTarget, setTransferOwnershipTarget] = useState<string | null>(null);
@@ -208,16 +208,10 @@ export function MultisigDetails() {
     const msigSigner =
         multisigAccount?.signer.kind === KIND.multisig ? (multisigAccount.signer as MultisigSigner) : null;
     const isFinney = state.network.genesisHash === FINNEY_GENESIS_HASH;
-    const totalAnnouncementCount = useMemo(
-        () => Object.values(announcementCounts).reduce((sum, c) => sum + c, 0),
-        [announcementCounts],
-    );
+    const totalAnnouncementCount = Object.values(announcementCounts).reduce((sum, { all }) => sum + all, 0);
     const handleAnnouncementCountChange = useCallback(
-        (address: string, count: number) =>
-            setAnnouncementCounts((prev) => {
-                if (prev[address] === count) return prev;
-                return { ...prev, [address]: count };
-            }),
+        (address: string, all: number, own: number) =>
+            setAnnouncementCounts((prev) => ({ ...prev, [address]: { all, own } })),
         [],
     );
 
@@ -706,7 +700,9 @@ export function MultisigDetails() {
                                 allAccounts={state.accounts}
                                 proxyRelationships={state.proxyRelationships}
                                 onResult={setAnnouncementResult}
-                                onCountChange={(count) => handleAnnouncementCountChange(entry.account.address, count)}
+                                onCountChange={(all, own) =>
+                                    handleAnnouncementCountChange(entry.account.address, all, own)
+                                }
                             />
                         ))}
                         {regularProxyEntries.map((entry) => (
@@ -719,7 +715,9 @@ export function MultisigDetails() {
                                 allAccounts={state.accounts}
                                 proxyRelationships={state.proxyRelationships}
                                 onResult={setAnnouncementResult}
-                                onCountChange={(count) => handleAnnouncementCountChange(entry.account.address, count)}
+                                onCountChange={(all, own) =>
+                                    handleAnnouncementCountChange(entry.account.address, all, own)
+                                }
                             />
                         ))}
                     </CollapsibleSection>
@@ -740,7 +738,7 @@ export function MultisigDetails() {
                                     multisigAddress={multisigAccount.address}
                                     balanceRao={cardBalances[entry.account.address]}
                                     hasPendingOps={proxyAddressesWithPendingOps.has(entry.account.address)}
-                                    announcementCount={announcementCounts[entry.account.address] ?? 0}
+                                    announcementCount={announcementCounts[entry.account.address]?.own}
                                     signatories={signatoryAccounts}
                                     onTransferOwnership={() => setTransferOwnershipTarget(entry.account.address)}
                                 />
