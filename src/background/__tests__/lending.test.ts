@@ -25,7 +25,7 @@ vi.mock('../balance', () => ({ fetchAlphaPrices: mocks.prices }));
 import { fetchLendingPositions } from '../lending';
 
 const { builder } = parseMetadataHex(
-    toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-600.scale.gz', import.meta.url)))),
+    toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-602.scale.gz', import.meta.url)))),
 );
 
 /** What the chain holds, by the keys it is asked with; every answer goes through the runtime's own encoding. */

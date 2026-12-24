@@ -1,9 +1,0 @@
-{
-    "specVersion": 600,
-    "transactionVersion": 3,
-    "metadataVersion": 15,
-    "rawBytes": 530085,
-    "rawSha256": "ef4a4d4722109875ef4d28af22b0338bcb03610aa0faed0d698a1493fd0c6fd5",
-    "capture": "Metadata_metadata_at_version(15) of Finney at finalized block 9772673 (0xf06d77290860603009d27e9e12016f79e2a7fb628ad34a83c347a5a92acbcf06).",
-    "genesisHash": "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03"
-}

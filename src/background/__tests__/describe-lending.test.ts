@@ -9,7 +9,7 @@ import { parseMetadataHex } from '../chain/metadata';
 import { buildTransactionDescription, initChainUtilsFromMetadata } from '../chain-utils';
 
 const runtime = parseMetadataHex(
-    toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-600.scale.gz', import.meta.url)))),
+    toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-602.scale.gz', import.meta.url)))),
 );
 const chain = {
     getPalletIndex: (name: string) => runtime.unified.pallets.find((pallet) => pallet.name === name)?.index ?? -1,

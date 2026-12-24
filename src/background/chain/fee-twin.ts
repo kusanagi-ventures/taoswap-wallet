@@ -33,6 +33,7 @@ export const ORDERS: Readonly<Record<string, Readonly<Record<string, { keeps?: s
         transfer_stake_and_hotkey: {},
         stake_into_basket: { keeps: 'hotkey' },
         claim_root_with_hotkey: { keeps: 'hotkey' },
+        redeem_basket: { keeps: 'hotkey' },
         swap_basket: { keeps: 'hotkey' },
         swap_basket_many: { keeps: 'hotkey' },
         add_collateral: {},
@@ -55,7 +56,10 @@ export const ORDERS: Readonly<Record<string, Readonly<Record<string, { keeps?: s
 /** The calls that dispatch another one at once, beside the proxies: they weigh by its weight and its length alone. */
 const CARRIERS = new Set([
     `${PALLETS.Multisig}.${CALLS.Multisig.as_multi_threshold1}`,
+    `${PALLETS.Multisig}.as_multi_threshold_1_safe`,
     `${PALLETS.Utility}.as_derivative`,
+    `${PALLETS.Utility}.as_protected_derivative`,
+    `${PALLETS.Utility}.as_safe_derivative`,
 ]);
 
 interface Call {
@@ -63,11 +67,11 @@ interface Call {
     value: { type: string; value: Record<string, unknown> };
 }
 
-/** A value blank in as many bytes, a variant under its own name. A subnet reads 1 and root stays 0, since a sale declares
- *  another weight there. */
+/** A value blank in as many bytes, a variant under its own name. A number reads 1 and zero stays 0: a sale declares another
+ *  weight on root, and next to none for no share of a basket. */
 function blank(value: unknown): unknown {
     if (typeof value === 'string') return value.startsWith('0x') ? `0x${'0'.repeat(value.length - 2)}` : ZERO_ACCOUNT;
-    if (typeof value === 'bigint') return 0n;
+    if (typeof value === 'bigint') return value > 1n ? 1n : value;
     if (typeof value === 'boolean') return false;
     if (typeof value === 'number') return Math.min(value, 1);
     if (value instanceof Uint8Array) return new Uint8Array(value.length);

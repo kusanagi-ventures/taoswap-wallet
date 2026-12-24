@@ -33,9 +33,11 @@ import type { ControllerContext } from '../controller/context';
 import { checkSubtokenEnabled, simulateSwap } from '../controller/staking';
 import { quoteSwap, swapOutput } from '../swap-pools';
 
-const { builder } = parseMetadataHex(
-    toHex(gunzipSync(readFileSync(new URL('../signing/__fixtures__/runtime-600.scale.gz', import.meta.url)))),
-);
+const runtime = (spec: number) =>
+    parseMetadataHex(
+        toHex(gunzipSync(readFileSync(new URL(`../signing/__fixtures__/runtime-${spec}.scale.gz`, import.meta.url)))),
+    );
+const { builder } = runtime(602);
 const pools: Record<string, { taoRao: string; alphaRao: string; quote: string; feeRate: number }> = recorded.pools;
 const ctx = {
     requireInitialized: () => {},
@@ -161,9 +163,9 @@ describe('a quote', () => {
         mocks.chain.getStorage.mockResolvedValue(655);
         expect([await quote(buy(104)), await quote(buy(64))]).toEqual([paid(104, 33), paid(64, 655)]);
         nextBlock();
-        // The recorded metadata is of runtime 600, which has no such entry.
+        const { builder: before } = runtime(487);
         mocks.chain.buildStorageKey.mockImplementation((pallet: string, entry: string) =>
-            builder.buildStorage(pallet, entry).keys.enc(),
+            before.buildStorage(pallet, entry).keys.enc(),
         );
         expect(await quote(buy(64))).toBe(paid(64, 33));
     });

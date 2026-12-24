@@ -23,7 +23,7 @@ import { parseMetadataHex } from '../metadata';
 import type { SignerPayloadJSON } from '../types';
 
 const metadataHex = toHex(
-    gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-600.scale.gz', import.meta.url))),
+    gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-602.scale.gz', import.meta.url))),
 );
 const parsed = parseMetadataHex(metadataHex);
 
@@ -58,7 +58,7 @@ const recorded = Object.keys(ORDERS).flatMap((pallet) =>
     callsOf(pallet).map(([name, args]) => ({ name: `${pallet}.${name}`, args })),
 );
 /** The orders of a fund: their declared weight reads what its hotkey holds. */
-const OF_A_FUND = ['stake_into_basket', 'claim_root_with_hotkey', 'swap_basket', 'swap_basket_many'];
+const OF_A_FUND = ['stake_into_basket', 'claim_root_with_hotkey', 'redeem_basket', 'swap_basket', 'swap_basket_many'];
 
 const payloadOf = (method: Uint8Array, nonce = 5_000): SignerPayloadJSON => ({
     address: SENDER,
@@ -68,7 +68,7 @@ const payloadOf = (method: Uint8Array, nonce = 5_000): SignerPayloadJSON => ({
     blockHash: `0x${'21'.repeat(32)}`,
     blockNumber: '0xa',
     genesisHash: `0x${'22'.repeat(32)}`,
-    specVersion: '0x00000258',
+    specVersion: '0x0000025a',
     transactionVersion: '0x00000003',
     tip: '0x0000000000000000',
     signedExtensions: [],
@@ -105,21 +105,22 @@ describe('feeTwin', () => {
             expect([twin.palletName, twin.methodName]).toEqual([pallet, method]);
             for (const [arg, value] of Object.entries(twin.args)) {
                 if (arg === 'hotkey' && ofAFund) expect(value).toBe(HOTKEY);
-                else if (arg === 'legs') expect(value).toEqual([[1, 1, 0n, 0n]]);
+                else if (arg === 'legs') expect(value).toEqual([[1, 1, 1n, 1n]]);
                 else if (arg.endsWith('netuid')) expect(value).toBe(1);
-                else expect([NOBODY, 0n, false]).toContainEqual(value);
+                else expect([NOBODY, 1n, false]).toContainEqual(value);
             }
         },
     );
 
-    it('names calls of the runtime, but for the one it is too old to hold', () => {
+    it('names calls of the runtime', () => {
         const names = recorded.map(({ name }) => name);
-        expect(listed.filter((name) => !names.includes(name))).toEqual(['Lending.close_buy_long_v2']);
+        expect(listed.filter((name) => !names.includes(name))).toEqual([]);
     });
 
     it('knows every call that bounds a price, and every stake, short and long the signing screen explains', () => {
-        const bounded = recorded.filter(({ args }) =>
-            args.some((arg) => /^(limit|limit_price|(min|max)_\w+_(in|out))$/.test(arg)),
+        const bounded = recorded.filter(
+            ({ name, args }) =>
+                !name.includes('.set_') && args.some((arg) => /^(limit|limit_price|(min|max)_\w+_(in|out))$/.test(arg)),
         );
         const staking = [
             TAO_INPUT_METHODS,
@@ -139,8 +140,16 @@ describe('feeTwin', () => {
         const sale = (netuid: number, limit_price?: bigint) =>
             buildCall(parsed, 'SubtensorModule', 'remove_stake_full_limit', { hotkey: HOTKEY, netuid, limit_price });
         expect(expectTwin(sale(64)).args).toEqual({ hotkey: NOBODY, netuid: 1, limit_price: undefined });
-        expect(expectTwin(sale(64, AMOUNT)).args).toEqual({ hotkey: NOBODY, netuid: 1, limit_price: 0n });
+        expect(expectTwin(sale(64, AMOUNT)).args).toEqual({ hotkey: NOBODY, netuid: 1, limit_price: 1n });
         expect(expectTwin(sale(0)).args).toEqual({ hotkey: NOBODY, netuid: 0, limit_price: undefined });
+    });
+
+    it('tells a sale of no share of a basket, which the chain refuses for next to nothing, from any other', () => {
+        const sale = (shares?: bigint) =>
+            buildCall(parsed, 'SubtensorModule', 'redeem_basket', { hotkey: HOTKEY, shares, min_tao_out: 0n });
+        const fund = [toHex(decodeAddress(HOTKEY)).slice(2)];
+        const sold = (shares?: bigint) => expectTwin(sale(shares), fund).args.shares;
+        expect([sold(AMOUNT), sold(1n), sold(0n), sold()]).toEqual([1n, 1n, 0n, undefined]);
     });
 
     it('goes through a batch with the refund of a relay, and through a proxy', () => {
@@ -168,7 +177,7 @@ describe('feeTwin', () => {
             const batch = buildCall(parsed, 'Utility', 'batch_all', { calls: [refund(value), order] });
             const [first, second] = expectTwin(batch).args.calls as { value: { value: Record<string, unknown> } }[];
             expect(first.value.value).toEqual({ dest: { type: 'Id', value: NOBODY }, value: least });
-            expect(second.value.value.amount_staked).toBe(0n);
+            expect(second.value.value.amount_staked).toBe(1n);
         }
 
         const proxied = buildCall(parsed, 'Proxy', 'proxy', {
@@ -194,14 +203,16 @@ describe('feeTwin', () => {
         const order = buildCall(parsed, 'Lending', 'close_buy_long', { netuid: 64 });
         const twin = { type: 'Lending', value: { type: 'close_buy_long', value: { netuid: 1 } } };
         const multisig = { other_signatories: [HOTKEY, COLDKEY], call: order };
-        expect(expectTwin(buildCall(parsed, 'Multisig', 'as_multi_threshold_1', multisig)).args).toEqual({
-            other_signatories: [NOBODY, NOBODY],
-            call: twin,
-        });
-        expect(expectTwin(buildCall(parsed, 'Utility', 'as_derivative', { index: 3, call: order })).args).toEqual({
-            index: 1,
-            call: twin,
-        });
+        for (const method of ['as_multi_threshold_1', 'as_multi_threshold_1_safe'])
+            expect(expectTwin(buildCall(parsed, 'Multisig', method, multisig)).args).toEqual({
+                other_signatories: [NOBODY, NOBODY],
+                call: twin,
+            });
+        for (const method of ['as_derivative', 'as_protected_derivative', 'as_safe_derivative'])
+            expect(expectTwin(buildCall(parsed, 'Utility', method, { index: 3, call: order })).args).toEqual({
+                index: 1,
+                call: twin,
+            });
         const real = { type: 'Address32', value: toHex(decodeAddress(COLDKEY)) };
         const proxied = buildCall(parsed, 'Proxy', 'proxy', { real, force_proxy_type: undefined, call: order });
         expect(expectTwin(proxied).args.real).toEqual({ type: 'Address32', value: `0x${'00'.repeat(32)}` });
@@ -229,7 +240,7 @@ describe('feeTwin', () => {
         const [first, second] = expectTwin(buildCall(parsed, 'Utility', 'batch', { calls: [remark, order] })).args
             .calls as { type: string; value: { type: string; value: Record<string, unknown> } }[];
         expect([first.type, first.value.type]).toEqual(['System', 'remark']);
-        expect(second.value.value).toEqual({ hotkey: NOBODY, netuid: 1, amount_staked: 0n });
+        expect(second.value.value).toEqual({ hotkey: NOBODY, netuid: 1, amount_staked: 1n });
     });
 
     it('quotes an order followed by stray bytes as it stands, for the node to refuse', () => {
