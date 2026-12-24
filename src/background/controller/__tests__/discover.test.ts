@@ -21,7 +21,6 @@ vi.mock('../../balance', () => ({
 
 vi.mock('../../subnet-metadata', () => ({
     getSubnetMetadataAll: vi.fn(async () => []),
-    fetchSubnetExcessTaoMap: vi.fn(async () => new Map()),
 }));
 
 vi.mock('../../subnet-price-history', () => ({
@@ -41,7 +40,7 @@ vi.mock('../../../shared/logger', () => ({
 
 import { getSubnetDiscover, getDiscoverRemainingPrices } from '../discover';
 import { fetchAlphaPrices } from '../../balance';
-import { fetchSubnetExcessTaoMap, getSubnetMetadataAll } from '../../subnet-metadata';
+import { getSubnetMetadataAll } from '../../subnet-metadata';
 import { getHistoricalPricesByPeriodWithCache } from '../../subnet-price-history';
 import type { ControllerContext } from '../context';
 
@@ -75,8 +74,17 @@ function meta(overrides: Partial<SubnetMeta>): SubnetMeta {
         taoInEmission: '0',
         subnetVolume: '0',
         isActive: true,
+        movingPrice: 0,
+        registeredAt: 0,
+        alphaBurned: '0',
+        protocolAlpha: '0',
+        excessTao: '0',
         ...overrides,
     };
+}
+
+function base(prices: Record<string, number>, blockNumber = 9_000_000) {
+    return { blockNumber, prices };
 }
 
 describe('getSubnetDiscover', () => {
@@ -157,8 +165,8 @@ describe('getSubnetDiscover', () => {
         vi.mocked(getSubnetMetadataAll).mockResolvedValue([meta({ netuid: 1, name: 'SN1' })]);
         vi.mocked(fetchAlphaPrices).mockResolvedValue({ '1': 1.5 });
         vi.mocked(getHistoricalPricesByPeriodWithCache).mockResolvedValue({
-            '1h': { '1': 1.25 },
-            '24h': { '1': 1.0 },
+            '1h': base({ '1': 1.25 }),
+            '24h': base({ '1': 1.0 }),
             '7d': null,
             '30d': null,
             '90d': null,
@@ -180,18 +188,41 @@ describe('getSubnetDiscover', () => {
                 taoIn: '1000000000',
                 alphaIn: '2000000000',
                 alphaOut: '3000000000',
+                alphaBurned: '1000000000',
+                movingPrice: 0.5,
                 taoInEmission: '100',
+                excessTao: '100',
             }),
             meta({ netuid: 2, name: 'SN2', taoInEmission: '300' }),
         ]);
-        vi.mocked(fetchSubnetExcessTaoMap).mockResolvedValue(new Map([[1, '100']]));
         vi.mocked(fetchAlphaPrices).mockResolvedValue({ '1': 2.0, '2': 1.0 });
 
         const result = await getSubnetDiscover(makeCtx());
         const first = result.find((entry) => entry.netuid === 1)!;
-        expect(first.marketCapTao).toBe(2.5);
+        expect(first.marketCapTao).toBe(2);
+        // Beside a live price, a copy from the disk would be up to an hour old.
+        expect(getSubnetMetadataAll).toHaveBeenCalledWith('wss://test.node', { figures: true });
         expect(first.taoInPool).toBe(1);
         expect(first.emissionPct).toBe(40);
+    });
+
+    it('does not measure a subnet against the one that had its number before', async () => {
+        const recycled = meta({ netuid: 1, registeredAt: 8_900_000 });
+        vi.mocked(getSubnetMetadataAll).mockResolvedValue([recycled]);
+        vi.mocked(fetchAlphaPrices).mockResolvedValue({ '1': 0.008 });
+        const bases = {
+            '1h': null,
+            '24h': base({ '1': 0.01 }, 8_900_000),
+            '7d': null,
+            '30d': base({ '1': 0.04 }, 8_899_999),
+            '90d': base({ '1': 0.04 }, 8_300_000),
+        };
+        vi.mocked(getHistoricalPricesByPeriodWithCache).mockResolvedValue(bases);
+
+        const [entry] = await getSubnetDiscover(makeCtx());
+        expect(entry.changePct).toMatchObject({ '30d': null, '90d': null });
+        expect(entry.changePct['24h']).toBeCloseTo(-20, 9);
+        await expect(getDiscoverRemainingPrices(makeCtx())).resolves.toEqual({ 1: entry.changePct });
     });
 
     it('returns period change null when past price is 0', async () => {
@@ -199,7 +230,7 @@ describe('getSubnetDiscover', () => {
         vi.mocked(fetchAlphaPrices).mockResolvedValue({ '1': 0.5 });
         vi.mocked(getHistoricalPricesByPeriodWithCache).mockResolvedValue({
             '1h': null,
-            '24h': { '1': 0 },
+            '24h': base({ '1': 0 }),
             '7d': null,
             '30d': null,
             '90d': null,
@@ -263,10 +294,11 @@ describe('getSubnetDiscover', () => {
 
 describe('getDiscoverRemainingPrices', () => {
     it('returns changePct for each subnet keyed by netuid', async () => {
+        vi.mocked(getSubnetMetadataAll).mockResolvedValue([meta({ netuid: 1 }), meta({ netuid: 3 })]);
         vi.mocked(fetchAlphaPrices).mockResolvedValue({ '1': 1.5, '3': 2.0 });
         vi.mocked(getHistoricalPricesByPeriodWithCache).mockResolvedValue({
-            '1h': { '1': 1.25, '3': 1.8 },
-            '24h': { '1': 1.0, '3': 1.5 },
+            '1h': base({ '1': 1.25, '3': 1.8 }),
+            '24h': base({ '1': 1.0, '3': 1.5 }),
             '7d': null,
             '30d': null,
             '90d': null,
@@ -281,6 +313,7 @@ describe('getDiscoverRemainingPrices', () => {
     });
 
     it('returns empty result when alpha prices are unavailable', async () => {
+        vi.mocked(getSubnetMetadataAll).mockResolvedValue([meta({ netuid: 1 })]);
         vi.mocked(fetchAlphaPrices).mockRejectedValue(new Error('rpc down'));
 
         const result = await getDiscoverRemainingPrices(makeCtx());

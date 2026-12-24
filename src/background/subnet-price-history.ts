@@ -21,10 +21,14 @@ interface CurrentPriceCache {
     prices: Record<string, number>;
 }
 
-interface HistoricalPriceCache {
-    fetchedAt: number;
+/** Every subnet's price at one block of the past. */
+export interface PriceBase {
     blockNumber: number;
     prices: Record<string, number>;
+}
+
+interface HistoricalPriceCache extends PriceBase {
+    fetchedAt: number;
 }
 
 export async function getCachedCurrentPrices(
@@ -53,17 +57,19 @@ export async function saveCurrentPrices(genesisHash: string, prices: Record<stri
     }
 }
 
+/** The saved base of a period, null once its age would pass for another period's: twice its time to live. */
 export async function getCachedHistoricalPrices(
     genesisHash: string,
     period: SubnetPricePeriod,
-): Promise<{ prices: Record<string, number>; stale: boolean } | null> {
+): Promise<(PriceBase & { stale: boolean }) | null> {
     try {
         const key = PRICE_CACHE_KEYS.historical(genesisHash, period);
         const stored = await chrome.storage.local.get(key);
         const entry = stored[key] as HistoricalPriceCache | undefined;
         if (!entry) return null;
-        const stale = Date.now() - entry.fetchedAt > SUBNET_PRICE_PERIOD_TTL_MS[period];
-        return { prices: entry.prices, stale };
+        const age = Date.now() - entry.fetchedAt;
+        const ttl = SUBNET_PRICE_PERIOD_TTL_MS[period];
+        return age > 2 * ttl ? null : { blockNumber: entry.blockNumber, prices: entry.prices, stale: age > ttl };
     } catch (err) {
         debug('[subnet-price-history]', 'getCachedHistoricalPrices failed', errDetail(err));
         return null;
@@ -89,37 +95,27 @@ export async function getHistoricalPricesByPeriodWithCache(
     rpcEndpoint: string,
     genesisHash: string,
     periods: readonly SubnetPricePeriod[] = SUBNET_PRICE_PERIODS,
-): Promise<Record<SubnetPricePeriod, Record<string, number> | null>> {
-    const result = createEmptyPeriodPriceResult();
-    const cacheEntries = await Promise.all(
-        periods.map(async (period) => [period, await getCachedHistoricalPrices(genesisHash, period)] as const),
-    );
-    const cacheByPeriod = new Map(cacheEntries);
+): Promise<Record<SubnetPricePeriod, PriceBase | null>> {
+    const result = emptyBases();
     const refreshPeriods: SubnetPricePeriod[] = [];
-
-    for (const [period, cache] of cacheEntries) {
-        if (cache && !cache.stale) {
-            result[period] = cache.prices;
-        } else {
-            refreshPeriods.push(period);
-        }
-    }
-
+    await Promise.all(
+        periods.map(async (period) => {
+            const cached = await getCachedHistoricalPrices(genesisHash, period);
+            if (cached) result[period] = { blockNumber: cached.blockNumber, prices: cached.prices };
+            if (!cached || cached.stale) refreshPeriods.push(period);
+        }),
+    );
     if (refreshPeriods.length === 0) return result;
 
     const fetched = await fetchHistoricalPricesForPeriods(rpcEndpoint, genesisHash, refreshPeriods);
     await Promise.all(
         refreshPeriods.map(async (period) => {
             const fresh = fetched[period];
-            if (fresh) {
-                await saveHistoricalPrices(genesisHash, period, fresh.prices, fresh.blockNumber);
-                result[period] = fresh.prices;
-                return;
-            }
-            result[period] = cacheByPeriod.get(period)?.prices ?? null;
+            if (!fresh) return;
+            result[period] = fresh;
+            await saveHistoricalPrices(genesisHash, period, fresh.prices, fresh.blockNumber);
         }),
     );
-
     return result;
 }
 
@@ -127,7 +123,7 @@ async function fetchHistoricalPricesForPeriods(
     rpcEndpoint: string,
     genesisHash: string,
     periods: readonly SubnetPricePeriod[],
-): Promise<Record<SubnetPricePeriod, { prices: Record<string, number>; blockNumber: number } | null>> {
+): Promise<Record<SubnetPricePeriod, PriceBase | null>> {
     try {
         const isFinney = genesisHash === FINNEY_GENESIS_HASH;
         const isArchive = ARCHIVE_ENDPOINTS.has(rpcEndpoint);
@@ -138,36 +134,36 @@ async function fetchHistoricalPricesForPeriods(
         return await fetchPeriodsViaEndpoint(rpcEndpoint, periods);
     } catch (err) {
         debug('[subnet-price-history]', 'fetchHistoricalPricesForPeriods failed', errDetail(err));
-        return createEmptyPeriodFetchResult();
+        return emptyBases();
     }
 }
 
 async function fetchPeriodsViaEndpoint(
     rpcEndpoint: string,
     periods: readonly SubnetPricePeriod[],
-): Promise<Record<SubnetPricePeriod, { prices: Record<string, number>; blockNumber: number } | null>> {
+): Promise<Record<SubnetPricePeriod, PriceBase | null>> {
     const chain = await getChainHandle(rpcEndpoint);
     const headerResult = (await chain.request('chain_getHeader', [])) as {
         number: string;
     } | null;
-    if (!headerResult?.number) return createEmptyPeriodFetchResult();
+    if (!headerResult?.number) return emptyBases();
 
     const currentBlock = parseInt(headerResult.number, 16);
     const entries = await Promise.all(
         periods.map(async (period) => [period, await fetchPeriodViaEndpoint(chain, currentBlock, period)] as const),
     );
-    return { ...createEmptyPeriodFetchResult(), ...Object.fromEntries(entries) };
+    return { ...emptyBases(), ...Object.fromEntries(entries) };
 }
 
 async function fetchPeriodsViaArchiveConnection(
     mainRpcEndpoint: string,
     periods: readonly SubnetPricePeriod[],
-): Promise<Record<SubnetPricePeriod, { prices: Record<string, number>; blockNumber: number } | null>> {
+): Promise<Record<SubnetPricePeriod, PriceBase | null>> {
     const chain = await getChainHandle(mainRpcEndpoint);
     const headerResult = (await chain.request('chain_getHeader', [])) as {
         number: string;
     } | null;
-    if (!headerResult?.number) return createEmptyPeriodFetchResult();
+    if (!headerResult?.number) return emptyBases();
 
     const currentBlock = parseInt(headerResult.number, 16);
     return withArchiveConnection(DEFAULT_ARCHIVE_ENDPOINT, async (send) => {
@@ -176,7 +172,7 @@ async function fetchPeriodsViaArchiveConnection(
                 async (period) => [period, await fetchPeriodViaArchive(send, chain, currentBlock, period)] as const,
             ),
         );
-        return { ...createEmptyPeriodFetchResult(), ...Object.fromEntries(entries) };
+        return { ...emptyBases(), ...Object.fromEntries(entries) };
     });
 }
 
@@ -184,7 +180,7 @@ async function fetchPeriodViaEndpoint(
     chain: ChainHandle,
     currentBlock: number,
     period: SubnetPricePeriod,
-): Promise<{ prices: Record<string, number>; blockNumber: number } | null> {
+): Promise<PriceBase | null> {
     try {
         const targetBlock = getTargetBlock(currentBlock, period);
         if (targetBlock === null) return null;
@@ -211,7 +207,7 @@ async function fetchPeriodViaArchive(
     chain: ChainHandle,
     currentBlock: number,
     period: SubnetPricePeriod,
-): Promise<{ prices: Record<string, number>; blockNumber: number } | null> {
+): Promise<PriceBase | null> {
     try {
         const targetBlock = getTargetBlock(currentBlock, period);
         if (targetBlock === null) return null;
@@ -245,20 +241,10 @@ function getTargetBlock(currentBlock: number, period: SubnetPricePeriod): number
     return currentBlock - offset;
 }
 
-function createEmptyPeriodPriceResult(): Record<SubnetPricePeriod, Record<string, number> | null> {
+function emptyBases(): Record<SubnetPricePeriod, PriceBase | null> {
     return Object.fromEntries(SUBNET_PRICE_PERIODS.map((period) => [period, null])) as Record<
         SubnetPricePeriod,
-        Record<string, number> | null
-    >;
-}
-
-function createEmptyPeriodFetchResult(): Record<
-    SubnetPricePeriod,
-    { prices: Record<string, number>; blockNumber: number } | null
-> {
-    return Object.fromEntries(SUBNET_PRICE_PERIODS.map((period) => [period, null])) as Record<
-        SubnetPricePeriod,
-        { prices: Record<string, number>; blockNumber: number } | null
+        PriceBase | null
     >;
 }
 

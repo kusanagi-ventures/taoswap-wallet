@@ -787,6 +787,15 @@ export interface SubnetMeta {
     taoInEmission: string;
     subnetVolume: string;
     isActive: boolean;
+    /** The chain's moving price of its alpha in TAO, zero until the subnet has one. */
+    movingPrice: number;
+    /** The block it took its number at: an earlier price under that number is another subnet's. */
+    registeredAt: number;
+    /** The alpha burned and the alpha the chain itself holds, in rao; null when unread. */
+    alphaBurned: string | null;
+    protocolAlpha: string | null;
+    /** The TAO the chain bought alpha with this block, beside what it injected, in rao; null when unread. */
+    excessTao: string | null;
 }
 
 /** Per-account balance entry in aggregate portfolio. */

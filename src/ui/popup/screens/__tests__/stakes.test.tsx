@@ -185,6 +185,8 @@ vi.mock('../../../components/icons', () => ({
     CheckIcon: () => <span data-testid="check-icon" />,
 }));
 
+const NO_FIGURES = { movingPrice: 0, registeredAt: 0, alphaBurned: '0', protocolAlpha: '0', excessTao: '0' };
+
 const MOCK_META: SubnetMeta[] = [
     {
         netuid: 0,
@@ -199,6 +201,7 @@ const MOCK_META: SubnetMeta[] = [
         taoInEmission: '0',
         subnetVolume: '0',
         isActive: true,
+        ...NO_FIGURES,
     },
     {
         netuid: 5,
@@ -213,6 +216,7 @@ const MOCK_META: SubnetMeta[] = [
         taoInEmission: '0',
         subnetVolume: '0',
         isActive: true,
+        ...NO_FIGURES,
     },
     {
         netuid: 18,
@@ -227,6 +231,7 @@ const MOCK_META: SubnetMeta[] = [
         taoInEmission: '0',
         subnetVolume: '0',
         isActive: true,
+        ...NO_FIGURES,
     },
 ];
 

@@ -4,6 +4,7 @@ import type { SubnetPricePeriod } from '../shared/subnet-discover';
 import { computeSubnetMarketCapTao } from '../shared/subnet-discover';
 import { getChainHandle, RUNTIME_APIS, RUNTIME_API_METHODS, STORAGE, PALLETS } from './chain';
 import type { ChainHandle } from './chain';
+import { getSubnetMetadataAll } from './subnet-metadata';
 import { decodeHex, decodeCompactU8Array } from '../shared/codec';
 import { debug, errDetail } from '../shared/logger';
 
@@ -12,10 +13,12 @@ interface CachedSubnetDetail {
     fetchedAt: number;
 }
 
-type SubnetDetailBaseData = Omit<
+type SubnetMarketFields = Pick<
     SubnetDetailData,
-    'priceTao' | 'selectedChangePeriod' | 'selectedChangePct' | 'emissionPct'
+    'priceTao' | 'marketCapTao' | 'selectedChangePeriod' | 'selectedChangePct' | 'emissionPct'
 >;
+
+type SubnetDetailBaseData = Omit<SubnetDetailData, keyof SubnetMarketFields>;
 
 export async function getSubnetDetail(
     netuid: number,
@@ -26,14 +29,32 @@ export async function getSubnetDetail(
     selectedChangePct: number | null,
     emissionPct: number | null,
 ): Promise<SubnetDetailData> {
+    const [base, marketCapTao] = await Promise.all([
+        readBaseData(netuid, rpcEndpoint, genesisHash),
+        readMarketCap(netuid, rpcEndpoint, currentPriceTao),
+    ]);
+    return { ...base, priceTao: currentPriceTao, marketCapTao, selectedChangePeriod, selectedChangePct, emissionPct };
+}
+
+/** Computed from the reading Discover takes its own from, so that both screens show one figure. */
+async function readMarketCap(netuid: number, rpcEndpoint: string, spotPriceTao: number | null): Promise<number | null> {
+    try {
+        const subnets = await getSubnetMetadataAll(rpcEndpoint, { figures: true });
+        const subnet = subnets.find((s) => s.netuid === netuid);
+        return subnet ? computeSubnetMarketCapTao(subnet, spotPriceTao) : null;
+    } catch (err) {
+        debug('[subnet-detail]', 'market cap read failed', errDetail(err));
+        return null;
+    }
+}
+
+async function readBaseData(netuid: number, rpcEndpoint: string, genesisHash: string): Promise<SubnetDetailBaseData> {
     const cacheKey = SUBNET_DETAIL_CACHE_KEY(genesisHash, netuid);
 
     try {
         const stored = await chrome.storage.local.get(cacheKey);
         const cached = stored[cacheKey] as CachedSubnetDetail | undefined;
-        if (cached && Date.now() - cached.fetchedAt < SUBNET_DETAIL_CACHE_TTL_MS) {
-            return withMarketFields(cached.data, currentPriceTao, selectedChangePeriod, selectedChangePct, emissionPct);
-        }
+        if (cached && Date.now() - cached.fetchedAt < SUBNET_DETAIL_CACHE_TTL_MS) return cached.data;
     } catch (err) {
         debug('[subnet-detail]', 'cache read failed', errDetail(err));
     }
@@ -47,8 +68,7 @@ export async function getSubnetDetail(
     } catch (err) {
         debug('[subnet-detail]', 'cache write failed', errDetail(err));
     }
-
-    return withMarketFields(baseData, currentPriceTao, selectedChangePeriod, selectedChangePct, emissionPct);
+    return baseData;
 }
 
 async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): Promise<SubnetDetailBaseData> {
@@ -74,10 +94,6 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
 
     const taoInPool = Number(taoInRao) / RAO_PER_TAO;
     const subnetVolume = Number(volumeRao) / RAO_PER_TAO;
-    const taoInStr = String(raw.taoIn ?? raw.tao_in ?? '0');
-    const alphaInStr = String(raw.alphaIn ?? raw.alpha_in ?? '0');
-    const alphaOutStr = String(raw.alphaOut ?? raw.alpha_out ?? '0');
-    const marketCapTao = computeSubnetMarketCapTao(taoInStr, alphaInStr, alphaOutStr);
 
     const tempo = Number(raw.tempo ?? 0);
 
@@ -115,7 +131,6 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
         logoUrl,
         description,
         taoInPool,
-        marketCapTao,
         subnetVolume,
         tempo,
         numUids,
@@ -126,22 +141,6 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
         ownerHotkey,
         ...ownerIdentity,
         links: { github, discord, website },
-    };
-}
-
-function withMarketFields(
-    data: SubnetDetailBaseData,
-    priceTao: number | null,
-    selectedChangePeriod: SubnetPricePeriod,
-    selectedChangePct: number | null,
-    emissionPct: number | null,
-): SubnetDetailData {
-    return {
-        ...data,
-        priceTao,
-        selectedChangePeriod,
-        selectedChangePct,
-        emissionPct,
     };
 }
 

@@ -6,7 +6,7 @@ const diskStore: Record<string, unknown> = {};
 const { mockChainHandle } = vi.hoisted(() => {
     const ch: any = {
         runtimeCall: vi.fn(),
-        getStorage: vi.fn(),
+        batchGetStorage: vi.fn(),
         request: vi.fn(),
         endpoint: 'wss://test',
         genesisHash: '0xgenesis',
@@ -24,8 +24,11 @@ vi.mock('../chain', () => ({
             getAllDynamicInfo: 'get_all_dynamic_info',
         },
     },
-    PALLETS: { SubtensorModule: 'SubtensorModule' },
-    STORAGE: { SubtensorModule: { SubnetExcessTao: 'SubnetExcessTao' } },
+    PALLETS: { AlphaAssets: 'AlphaAssets', SubtensorModule: 'SubtensorModule' },
+    STORAGE: {
+        AlphaAssets: { AlphaBurned: 'AlphaBurned' },
+        SubtensorModule: { SubnetExcessTao: 'SubnetExcessTao', SubnetProtocolAlpha: 'SubnetProtocolAlpha' },
+    },
 }));
 
 vi.mock('../../platform/storage', () => ({
@@ -60,6 +63,7 @@ function makeDiskEntry(override: Partial<{ endpoint: string; fetchedAt: number; 
                 taoInEmission: '0',
                 subnetVolume: '0',
                 isActive: true,
+                registeredAt: 1,
             },
         ],
         ...override,
@@ -71,6 +75,71 @@ describe('getSubnetMetadataAll', () => {
         clearSubnetMetadataCache();
         vi.clearAllMocks();
         for (const key of Object.keys(diskStore)) delete diskStore[key];
+        mockChainHandle.request.mockResolvedValue('0xhead');
+        mockChainHandle.batchGetStorage.mockImplementation(async (_pallet: string, _entry: string, keys: unknown[]) =>
+            keys.map(() => undefined),
+        );
+    });
+
+    const CHUTES = {
+        netuid: 64,
+        subnet_name: [67],
+        token_symbol: [67],
+        subnet_identity: null,
+        moving_price: 238_724_192n,
+        network_registered_at: 4_531_295n,
+    };
+
+    it('reads every figure of a subnet at one block', async () => {
+        configureRuntimeCall([CHUTES]);
+        mockChainHandle.batchGetStorage.mockImplementation(async (_pallet: string, entry: string) => [
+            { AlphaBurned: 280n, SubnetProtocolAlpha: 691n, SubnetExcessTao: 28n }[entry],
+        ]);
+
+        const subnets = await getSubnetMetadataAll('wss://test');
+        expect(subnets.find((s) => s.netuid === 64)).toMatchObject({
+            movingPrice: 238_724_192 / 2 ** 32,
+            registeredAt: 4_531_295,
+            alphaBurned: '280',
+            protocolAlpha: '691',
+            excessTao: '28',
+        });
+        expect(mockChainHandle.request).toHaveBeenCalledExactlyOnceWith('chain_getBlockHash', []);
+        const blocks = [mockChainHandle.runtimeCall, mockChainHandle.batchGetStorage].flatMap((read) =>
+            read.mock.calls.map((call: unknown[]) => call[3]),
+        );
+        expect(blocks).toEqual(['0xhead', '0xhead', '0xhead', '0xhead']);
+    });
+
+    it('leaves a figure it could not read unknown, and keeps the others', async () => {
+        configureRuntimeCall([CHUTES]);
+        mockChainHandle.batchGetStorage.mockImplementation(async (_pallet: string, entry: string) => {
+            if (entry === 'SubnetExcessTao') throw new Error('timeout');
+            return [5n];
+        });
+        const subnets = await getSubnetMetadataAll('wss://test');
+        expect(subnets.find((s) => s.netuid === 64)).toMatchObject({ alphaBurned: '5', excessTao: null });
+    });
+
+    it('takes figures from the network, and the disk only when it does not answer', async () => {
+        diskStore[STORAGE_KEYS.subnetMetadataCache] = makeDiskEntry();
+        configureRuntimeCall([CHUTES]);
+        const read = await getSubnetMetadataAll('wss://test', { figures: true });
+        expect(read.map((s) => s.netuid)).toEqual([0, 64]);
+
+        clearSubnetMetadataCache();
+        diskStore[STORAGE_KEYS.subnetMetadataCache] = makeDiskEntry();
+        mockChainHandle.runtimeCall.mockRejectedValueOnce(new Error('timeout'));
+        const kept = await getSubnetMetadataAll('wss://test', { figures: true });
+        expect(kept.map((s) => s.name)).toContain('CachedSubnet');
+    });
+
+    it('does not serve a copy written before the fields it reads', async () => {
+        const { registeredAt: _, ...former } = makeDiskEntry().data[0];
+        diskStore[STORAGE_KEYS.subnetMetadataCache] = makeDiskEntry({ data: [former] });
+        configureRuntimeCall([CHUTES]);
+        const subnets = await getSubnetMetadataAll('wss://test');
+        expect(subnets.map((s) => s.netuid)).toEqual([0, 64]);
     });
 
     it('parses top-level subnetName as number[] and identity logo as hex', async () => {
@@ -99,6 +168,11 @@ describe('getSubnetMetadataAll', () => {
             taoInEmission: '0',
             subnetVolume: '0',
             isActive: false,
+            movingPrice: 0,
+            registeredAt: 0,
+            alphaBurned: '0',
+            protocolAlpha: '0',
+            excessTao: '0',
         });
     });
 
@@ -308,7 +382,7 @@ describe('getSubnetMetadataAll', () => {
         await expect(getSubnetMetadataAll('wss://test')).rejects.toThrow('timeout');
     });
 
-    it('clearSubnetMetadataCache also clears bgRefreshPromises for test isolation', async () => {
+    it('clearSubnetMetadataCache also forgets the read under way for test isolation', async () => {
         diskStore[STORAGE_KEYS.subnetMetadataCache] = makeDiskEntry();
         configureRuntimeCall([{ netuid: 2, subnetName: [65], tokenSymbol: [65], subnetIdentity: {} }]);
         await getSubnetMetadataAll('wss://test');

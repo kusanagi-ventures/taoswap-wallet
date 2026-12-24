@@ -8,6 +8,8 @@ import type { SubnetMeta } from '../../../../../shared/types';
 import { debug, errDetail } from '../../../../../shared/logger';
 import { ROOT_SUBNET } from '../../../../../shared/constants';
 
+const NO_FIGURES = { movingPrice: 0, registeredAt: 0, alphaBurned: '0', protocolAlpha: '0', excessTao: '0' };
+
 const SUBNETS: SubnetMeta[] = [
     {
         netuid: 0,
@@ -22,6 +24,7 @@ const SUBNETS: SubnetMeta[] = [
         taoInEmission: '0',
         subnetVolume: '0',
         isActive: true,
+        ...NO_FIGURES,
     },
     {
         netuid: 1,
@@ -36,6 +39,7 @@ const SUBNETS: SubnetMeta[] = [
         taoInEmission: '0',
         subnetVolume: '0',
         isActive: true,
+        ...NO_FIGURES,
     },
     {
         netuid: 2,
@@ -50,6 +54,7 @@ const SUBNETS: SubnetMeta[] = [
         taoInEmission: '0',
         subnetVolume: '0',
         isActive: true,
+        ...NO_FIGURES,
     },
 ];
 

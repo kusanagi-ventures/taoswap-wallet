@@ -9,6 +9,7 @@
 
 export const PALLETS = {
     AdminUtils: 'AdminUtils',
+    AlphaAssets: 'AlphaAssets',
     HashedAccounts: 'HashedAccounts',
     Balances: 'Balances',
     SubtensorModule: 'SubtensorModule',
@@ -113,12 +114,16 @@ export const STORAGE = {
         TransferToggle: 'TransferToggle',
         IdentitiesV2: 'IdentitiesV2',
         SubnetExcessTao: 'SubnetExcessTao',
+        SubnetProtocolAlpha: 'SubnetProtocolAlpha',
         Owner: 'Owner',
         Lock: 'Lock',
         DecayingLock: 'DecayingLock',
         MinerCollateral: 'MinerCollateral',
         ColdkeyMinerCollateral: 'ColdkeyMinerCollateral',
         UnlockRate: 'UnlockRate',
+    },
+    AlphaAssets: {
+        AlphaBurned: 'AlphaBurned',
     },
     Multisig: {
         Multisigs: 'Multisigs',

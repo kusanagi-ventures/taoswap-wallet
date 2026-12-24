@@ -1,4 +1,5 @@
 import { RAO_PER_TAO, ROOT_SUBNET } from './constants';
+import type { SubnetMeta } from './types';
 
 export const SUBNET_PRICE_PERIODS = ['1h', '24h', '7d', '30d', '90d'] as const;
 export type SubnetPricePeriod = (typeof SUBNET_PRICE_PERIODS)[number];
@@ -14,7 +15,7 @@ export const SUBNET_PRICE_PERIOD_BLOCKS: Record<SubnetPricePeriod, number> = {
 };
 
 export const SUBNET_PRICE_PERIOD_TTL_MS: Record<SubnetPricePeriod, number> = {
-    '1h': 15 * 60 * 1000,
+    '1h': 5 * 60 * 1000,
     '24h': 60 * 60 * 1000,
     '7d': 6 * 60 * 60 * 1000,
     '30d': 12 * 60 * 60 * 1000,
@@ -38,11 +39,7 @@ export interface SubnetActivityInput {
     alphaIn: string | bigint | number | null | undefined;
 }
 
-export interface SubnetEmissionInput {
-    netuid: number;
-    taoInEmission: string | bigint | number | null | undefined;
-    excessTao: string | bigint | number | null | undefined;
-}
+type SubnetEmissionInput = Pick<SubnetMeta, 'netuid' | 'taoInEmission' | 'excessTao'>;
 
 export function isSubnetPricePeriod(value: unknown): value is SubnetPricePeriod {
     return typeof value === 'string' && (SUBNET_PRICE_PERIODS as readonly string[]).includes(value);
@@ -68,18 +65,24 @@ export function raoToTaoNumber(value: bigint): number {
     return Number(value) / RAO_PER_TAO;
 }
 
-export function computeSubnetMarketCapTao(
-    taoIn: string | bigint | number | null | undefined,
-    alphaIn: string | bigint | number | null | undefined,
-    alphaOut: string | bigint | number | null | undefined,
-): number | null {
-    const taoInRao = parseRao(taoIn);
-    const alphaInRao = parseRao(alphaIn);
-    const alphaOutRao = parseRao(alphaOut);
-    if (taoInRao === null || alphaInRao === null || alphaOutRao === null) return null;
-    if (alphaInRao === 0n) return 0;
-    const marketCapRao = (taoInRao * (alphaInRao + alphaOutRao)) / alphaInRao;
-    return raoToTaoNumber(marketCapRao);
+type SubnetMarketCapInput = Pick<
+    SubnetMeta,
+    'netuid' | 'alphaIn' | 'alphaOut' | 'alphaBurned' | 'protocolAlpha' | 'movingPrice'
+>;
+
+/**
+ * The alpha in circulation, so without what was burned or what the chain holds, at the chain's moving price, or at the
+ * spot price until the subnet has one. Root's alpha is TAO. Null when a part is unread.
+ */
+export function computeSubnetMarketCapTao(subnet: SubnetMarketCapInput, spotPriceTao: number | null): number | null {
+    const alphaOut = parseRao(subnet.alphaOut);
+    if (alphaOut === null) return null;
+    if (subnet.netuid === ROOT_SUBNET.netuid) return raoToTaoNumber(alphaOut);
+
+    const [alphaIn, burned, protocol] = [subnet.alphaIn, subnet.alphaBurned, subnet.protocolAlpha].map(parseRao);
+    const price = subnet.movingPrice > 0 ? subnet.movingPrice : spotPriceTao;
+    if (alphaIn === null || burned === null || protocol === null || price === null) return null;
+    return raoToTaoNumber(alphaIn + alphaOut - burned - protocol) * price;
 }
 
 export function computeTaoInPool(taoIn: string | bigint | number | null | undefined): number | null {
@@ -111,22 +114,21 @@ export function isActiveDiscoverSubnet(input: SubnetActivityInput): boolean {
     return taoIn > 0n || alphaIn > 0n;
 }
 
+/** Each subnet's share of the TAO emitted, injected and bought with, in percent; unknown when either part is. */
 export function computeSubnetEmissionPct(subnets: readonly SubnetEmissionInput[]): Map<number, number | null> {
     const emissions = new Map<number, bigint>();
-    let total = 0n;
+    let total: bigint | null = 0n;
 
-    for (const subnet of subnets) {
-        if (subnet.netuid === ROOT_SUBNET.netuid) continue;
-        const taoInEmission = parseRao(subnet.taoInEmission) ?? 0n;
-        const excessTao = parseRao(subnet.excessTao) ?? 0n;
-        const emission = taoInEmission + excessTao;
-        emissions.set(subnet.netuid, emission);
-        total += emission;
+    for (const { netuid, taoInEmission, excessTao } of subnets) {
+        if (netuid === ROOT_SUBNET.netuid) continue;
+        const injected = parseRao(taoInEmission);
+        const bought = parseRao(excessTao);
+        const emission = injected === null || bought === null ? null : injected + bought;
+        emissions.set(netuid, emission ?? 0n);
+        total = total === null || emission === null ? null : total + emission;
     }
 
-    const result = new Map<number, number | null>();
-    for (const [netuid, emission] of emissions) {
-        result.set(netuid, total === 0n ? null : (Number(emission) / Number(total)) * 100);
-    }
-    return result;
+    return new Map(
+        [...emissions].map(([netuid, emission]) => [netuid, total ? (Number(emission) / Number(total)) * 100 : null]),
+    );
 }

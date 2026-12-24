@@ -1,9 +1,10 @@
 import type { ControllerContext } from './context';
 import type { SubnetDiscoverEntry } from '../../shared/messages';
+import type { SubnetMeta } from '../../shared/types';
 import type { SubnetChangeMap } from '../../shared/subnet-discover';
 import { fetchAlphaPrices } from '../balance';
-import { fetchSubnetExcessTaoMap, getSubnetMetadataAll } from '../subnet-metadata';
-import { getHistoricalPricesByPeriodWithCache } from '../subnet-price-history';
+import { getSubnetMetadataAll } from '../subnet-metadata';
+import { getHistoricalPricesByPeriodWithCache, type PriceBase } from '../subnet-price-history';
 import { debug, errDetail } from '../../shared/logger';
 import {
     SUBNET_PRICE_PERIODS,
@@ -17,6 +18,21 @@ import {
     isActiveDiscoverSubnet,
 } from '../../shared/subnet-discover';
 
+/** A subnet's change since each base, unknown for a base older than the subnet itself. */
+function changesSince(
+    { netuid, registeredAt }: SubnetMeta,
+    priceTao: number | null,
+    bases: Record<SubnetPricePeriod, PriceBase | null>,
+): SubnetChangeMap {
+    const changePct = createEmptySubnetChangeMap();
+    for (const period of SUBNET_PRICE_PERIODS) {
+        const base = bases[period];
+        if (!base || registeredAt > base.blockNumber) continue;
+        changePct[period] = computePriceChangePct(priceTao, base.prices[String(netuid)]);
+    }
+    return changePct;
+}
+
 export async function getSubnetDiscover(
     ctx: ControllerContext,
     priorityPeriods?: readonly SubnetPricePeriod[],
@@ -28,9 +44,8 @@ export async function getSubnetDiscover(
 
     const periods = priorityPeriods ?? SUBNET_PRICE_PERIODS;
 
-    const [metadata, excessTaoMap, currentPrices, historicalPricesByPeriod] = await Promise.all([
-        getSubnetMetadataAll(rpcEndpoint),
-        fetchSubnetExcessTaoMap(rpcEndpoint),
+    const [metadata, currentPrices, bases] = await Promise.all([
+        getSubnetMetadataAll(rpcEndpoint, { figures: true }),
         fetchAlphaPrices(rpcEndpoint).catch((err): Record<string, number> => {
             debug('[discover]', 'fetchAlphaPrices failed', errDetail(err));
             return {};
@@ -41,32 +56,18 @@ export async function getSubnetDiscover(
     const active = metadata.filter((s) =>
         isActiveDiscoverSubnet({ netuid: s.netuid, tempo: s.tempo, taoIn: s.taoIn, alphaIn: s.alphaIn }),
     );
-    const emissionPctByNetuid = computeSubnetEmissionPct(
-        active.map((s) => ({
-            netuid: s.netuid,
-            taoInEmission: s.taoInEmission,
-            excessTao: excessTaoMap.get(s.netuid) ?? '0',
-        })),
-    );
+    const emissionPctByNetuid = computeSubnetEmissionPct(active);
 
     const entries: SubnetDiscoverEntry[] = active.map((s) => {
         const priceTao = currentPrices[String(s.netuid)] ?? null;
-        const changePct = createEmptySubnetChangeMap();
-        for (const period of SUBNET_PRICE_PERIODS) {
-            changePct[period] = computePriceChangePct(
-                priceTao,
-                historicalPricesByPeriod[period]?.[String(s.netuid)] ?? null,
-            );
-        }
-
         return {
             netuid: s.netuid,
             name: s.name,
             logoUrl: s.logoUrl || null,
             tokenSymbol: s.tokenSymbol,
             priceTao,
-            changePct,
-            marketCapTao: computeSubnetMarketCapTao(s.taoIn, s.alphaIn, s.alphaOut),
+            changePct: changesSince(s, priceTao, bases),
+            marketCapTao: computeSubnetMarketCapTao(s, priceTao),
             emissionPct: emissionPctByNetuid.get(s.netuid) ?? null,
             taoInPool: computeTaoInPool(s.taoIn),
             subnetVolume: computeSubnetVolume(s.subnetVolume),
@@ -83,7 +84,8 @@ export async function getDiscoverRemainingPrices(ctx: ControllerContext): Promis
     const rpcEndpoint = state.settings.network.rpcEndpoint;
     const genesisHash = state.settings.network.genesisHash;
 
-    const [currentPrices, historicalPricesByPeriod] = await Promise.all([
+    const [metadata, currentPrices, bases] = await Promise.all([
+        getSubnetMetadataAll(rpcEndpoint),
         fetchAlphaPrices(rpcEndpoint).catch((err): Record<string, number> => {
             debug('[discover]', 'fetchAlphaPrices failed (remaining)', errDetail(err));
             return {};
@@ -92,16 +94,9 @@ export async function getDiscoverRemainingPrices(ctx: ControllerContext): Promis
     ]);
 
     const result: Record<number, SubnetChangeMap> = {};
-    for (const [netuidStr, currentPrice] of Object.entries(currentPrices)) {
-        const netuid = Number(netuidStr);
-        const changePct = createEmptySubnetChangeMap();
-        for (const period of SUBNET_PRICE_PERIODS) {
-            changePct[period] = computePriceChangePct(
-                currentPrice,
-                historicalPricesByPeriod[period]?.[netuidStr] ?? null,
-            );
-        }
-        result[netuid] = changePct;
+    for (const subnet of metadata) {
+        const priceTao = currentPrices[String(subnet.netuid)];
+        if (priceTao !== undefined) result[subnet.netuid] = changesSince(subnet, priceTao, bases);
     }
 
     return result;

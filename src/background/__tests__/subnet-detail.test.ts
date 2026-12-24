@@ -37,8 +37,21 @@ vi.stubGlobal('chrome', {
     },
 });
 
+const { getSubnetMetadataAll } = vi.hoisted(() => ({ getSubnetMetadataAll: vi.fn() }));
+vi.mock('../subnet-metadata', () => ({ getSubnetMetadataAll }));
+
 import { getSubnetDetail } from '../subnet-detail';
 import { getChainHandle } from '../chain';
+
+/** Circulating alpha of 4, at a moving price of half a TAO. */
+const SUBNET_5 = {
+    netuid: 5,
+    alphaIn: '2000000000',
+    alphaOut: '3000000000',
+    alphaBurned: '600000000',
+    protocolAlpha: '400000000',
+    movingPrice: 0.5,
+};
 
 function configureMockChain(
     dynamicInfo: Record<string, unknown>,
@@ -57,6 +70,7 @@ describe('getSubnetDetail', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         for (const key of Object.keys(storageMock)) delete storageMock[key];
+        getSubnetMetadataAll.mockResolvedValue([SUBNET_5]);
     });
 
     it('fetches dynamic info and metagraph extras for a subnet', async () => {
@@ -84,7 +98,6 @@ describe('getSubnetDetail', () => {
                     subnetContact: null,
                     logoUrl: null,
                 },
-                movingPrice: '0x00000000000000000000000000000001',
             },
             {
                 numUids: 128,
@@ -112,7 +125,8 @@ describe('getSubnetDetail', () => {
         expect(result.tempo).toBe(360);
         expect(result.taoInPool).toBe(1);
         expect(result.subnetVolume).toBe(5);
-        expect(result.marketCapTao).toBe(2.5);
+        expect(result.marketCapTao).toBe(2);
+        expect(getSubnetMetadataAll).toHaveBeenCalledWith('wss://test', { figures: true });
         expect(result.numUids).toBe(128);
         expect(result.maxUids).toBe(256);
         expect(result.maxValidators).toBe(64);

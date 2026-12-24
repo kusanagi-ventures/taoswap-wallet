@@ -173,8 +173,8 @@ describe('getHistoricalPricesByPeriodWithCache', () => {
 
         const result = await getHistoricalPricesByPeriodWithCache('wss://test', GENESIS, ['1h', '24h', '30d', '90d']);
 
-        expect(result['1h']).toEqual({ '1': 0.5 });
-        expect(result['24h']).toEqual({ '1': 0.5 });
+        expect(result['1h']).toEqual({ blockNumber: 10_000 - 300, prices: { '1': 0.5 } });
+        expect(result['24h']).toEqual({ blockNumber: 10_000 - 7_200, prices: { '1': 0.5 } });
         expect(result['30d']).toBeNull();
         expect(result['90d']).toBeNull();
         expect(chainRequestMock.mock.calls.filter((call) => call[0] === 'chain_getHeader')).toHaveLength(1);
@@ -184,16 +184,19 @@ describe('getHistoricalPricesByPeriodWithCache', () => {
         expect(mockStorage[PRICE_CACHE_KEYS.historical(GENESIS, '90d')]).toBeUndefined();
     });
 
-    it('uses stale cache for a period when refresh fails', async () => {
-        mockStorage[PRICE_CACHE_KEYS.historical(GENESIS, '24h')] = {
-            fetchedAt: Date.now() - SUBNET_PRICE_PERIOD_TTL_MS['24h'] - 1,
-            blockNumber: 100,
-            prices: { '1': 0.25 },
-        };
+    it('keeps a base for a while when refresh fails, but never one that would pass for another period', async () => {
+        const saved = (age: number) => ({ fetchedAt: Date.now() - age, blockNumber: 100, prices: { '1': 0.25 } });
+        const ttl = SUBNET_PRICE_PERIOD_TTL_MS['24h'];
+        const key = PRICE_CACHE_KEYS.historical(GENESIS, '24h');
         chainRequestMock.mockRejectedValue(new Error('rpc unavailable'));
 
-        const result = await getHistoricalPricesByPeriodWithCache('wss://test', GENESIS, ['24h']);
+        mockStorage[key] = saved(ttl + 1);
+        const soon = await getHistoricalPricesByPeriodWithCache('wss://test', GENESIS, ['24h']);
+        expect(soon['24h']).toEqual({ blockNumber: 100, prices: { '1': 0.25 } });
 
-        expect(result['24h']).toEqual({ '1': 0.25 });
+        // Yesterday's base for "24h" is the price of two days ago.
+        mockStorage[key] = saved(2 * ttl + 1_000);
+        const later = await getHistoricalPricesByPeriodWithCache('wss://test', GENESIS, ['24h']);
+        expect(later['24h']).toBeNull();
     });
 });

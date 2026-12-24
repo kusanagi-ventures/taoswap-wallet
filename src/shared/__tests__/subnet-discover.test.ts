@@ -37,7 +37,7 @@ describe('subnet discover periods', () => {
 
     it('defines per-period historical cache TTLs', () => {
         expect(SUBNET_PRICE_PERIOD_TTL_MS).toEqual({
-            '1h': 15 * 60 * 1000,
+            '1h': 5 * 60 * 1000,
             '24h': 60 * 60 * 1000,
             '7d': 6 * 60 * 60 * 1000,
             '30d': 12 * 60 * 60 * 1000,
@@ -66,25 +66,30 @@ describe('parseRao', () => {
 });
 
 describe('computeSubnetMarketCapTao', () => {
-    it('computes taoIn * (alphaIn + alphaOut) / alphaIn in TAO', () => {
-        expect(computeSubnetMarketCapTao('1000000000', '2000000000', '3000000000')).toBe(2.5);
+    const subnet = {
+        netuid: 64,
+        alphaIn: '2000000000',
+        alphaOut: '10000000000',
+        alphaBurned: '1500000000',
+        protocolAlpha: '500000000',
+        movingPrice: 0.05,
+    };
+
+    it('prices the alpha in circulation, not what was burned or what the chain holds, at the moving price', () => {
+        expect(computeSubnetMarketCapTao(subnet, 0.08)).toBeCloseTo(0.5, 12);
     });
 
-    it('uses BigInt arithmetic for large RAO values', () => {
-        const taoIn = '9007199254740993000';
-        const alphaIn = '3000000000';
-        const alphaOut = '6000000000';
-        expect(computeSubnetMarketCapTao(taoIn, alphaIn, alphaOut)).toBe(27021597764.22298);
+    it('takes the spot price until the subnet has a moving one', () => {
+        expect(computeSubnetMarketCapTao({ ...subnet, movingPrice: 0 }, 0.08)).toBeCloseTo(0.8, 12);
+        expect(computeSubnetMarketCapTao({ ...subnet, movingPrice: 0 }, null)).toBeNull();
     });
 
-    it('returns zero when alphaIn is zero', () => {
-        expect(computeSubnetMarketCapTao('1000000000', '0', '3000000000')).toBe(0);
+    it('counts root by its alpha, which is TAO', () => {
+        expect(computeSubnetMarketCapTao({ ...subnet, netuid: 0, movingPrice: 0 }, null)).toBe(10);
     });
 
-    it('returns null for malformed inputs', () => {
-        expect(computeSubnetMarketCapTao('bad', '1', '1')).toBeNull();
-        expect(computeSubnetMarketCapTao('1', 'bad', '1')).toBeNull();
-        expect(computeSubnetMarketCapTao('1', '1', 'bad')).toBeNull();
+    it.each(['alphaIn', 'alphaOut', 'alphaBurned', 'protocolAlpha'] as const)('is unknown without %s', (part) => {
+        expect(computeSubnetMarketCapTao({ ...subnet, [part]: null }, 0.08)).toBeNull();
     });
 });
 
@@ -98,6 +103,17 @@ describe('computeSubnetEmissionPct', () => {
         expect(result.get(1)).toBe(75);
         expect(result.get(2)).toBe(25);
         expect(result.has(0)).toBe(false);
+    });
+
+    it('is unknown for all when what the chain bought could not be read', () => {
+        const result = computeSubnetEmissionPct([
+            { netuid: 1, taoInEmission: '8', excessTao: null },
+            { netuid: 2, taoInEmission: '192', excessTao: null },
+        ]);
+        expect([...result]).toEqual([
+            [1, null],
+            [2, null],
+        ]);
     });
 
     it('returns null shares when total emission is zero', () => {
