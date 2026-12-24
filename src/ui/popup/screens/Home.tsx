@@ -31,6 +31,7 @@ import {
     taoPriceInFiat,
 } from '../../lib/store';
 import { push } from '../../lib/navigate';
+import { pollWhileVisible } from '../../lib/poll-while-visible';
 import { openStakingEntry } from '../../lib/staking-navigation';
 import { truncateMiddle } from '../../lib/format';
 import { isWatchOnly, type VaultAccountPublicInfo, type ProxyRelationship } from '../../../shared/types';
@@ -108,10 +109,7 @@ export function Home() {
             return;
         }
         requestPortfolioRefresh(account.address, { force: true });
-        const interval = setInterval(() => {
-            requestPortfolioRefresh(account.address, { silent: true, force: true });
-        }, 30_000);
-        return () => clearInterval(interval);
+        return pollWhileVisible(() => requestPortfolioRefresh(account.address, { silent: true, force: true }), 30_000);
     }, [account?.address, rpcEndpoint]);
 
     useEffect(() => {

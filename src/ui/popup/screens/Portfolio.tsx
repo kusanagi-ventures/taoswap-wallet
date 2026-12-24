@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'preact/hooks';
 import { walletState, showBalances, toggleShowBalances, selectAccount, activeAccount } from '../../lib/store';
 import { sendMessage } from '../../lib/api';
+import { pollWhileVisible } from '../../lib/poll-while-visible';
 import { Header } from '../../components/Header';
 import { ContextMenu, type ContextMenuItem } from '../../components/ContextMenu';
 import { Identicon, OrbitSpinner, Tooltip, Badge } from '../../components/ui';
@@ -94,10 +95,10 @@ export function Portfolio() {
         setLoading(true);
         setData(null);
         void read();
-        const poll = setInterval(() => void read(), REFRESH_MS);
+        const stopPolling = pollWhileVisible(() => void read(), REFRESH_MS);
         return () => {
             cancelled = true;
-            clearInterval(poll);
+            stopPolling();
         };
     }, [addressesKey, state.network.rpcEndpoint]);
 

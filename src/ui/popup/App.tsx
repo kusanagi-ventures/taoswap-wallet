@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { currentScreen, isRootScreen, replace, replaceStack, switchTab, type ScreenName } from '../lib/navigate';
 import { walletState, updateState } from '../lib/store';
 import { sendMessage } from '../lib/api';
+import { pollWhileVisible } from '../lib/poll-while-visible';
 import { consumePendingReturnRoute, subscribeToPendingReturnRoute } from './lib/pendingReturnRoute';
 import { EXTERNAL_ROUTE_GUARD_BYPASS_SCREENS, resolveExternalRouteStack } from './lib/externalRouteStack';
 import { clearOnboarding } from './lib/onboardingFlow';
@@ -278,7 +279,7 @@ export function App() {
 
     useEffect(() => {
         let inFlight = false;
-        const interval = setInterval(async () => {
+        const poll = async () => {
             if (inFlight) return;
             inFlight = true;
             try {
@@ -289,8 +290,8 @@ export function App() {
             } finally {
                 inFlight = false;
             }
-        }, STATE_POLL_FALLBACK_MS);
-        return () => clearInterval(interval);
+        };
+        return pollWhileVisible(() => void poll(), STATE_POLL_FALLBACK_MS);
     }, []);
 
     useEffect(() => {

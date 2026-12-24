@@ -1,6 +1,7 @@
 import { sidesFromOperationNetuids } from './stakeSides';
 import { useState, useEffect, useCallback, useMemo } from 'preact/hooks';
 import { sendMessage } from '../../../lib/api';
+import { pollWhileVisible } from '../../../lib/poll-while-visible';
 import type { StakePositionEntry, SubnetMeta } from '../../../../shared/types';
 import type { StakingOperation } from './stakeSides';
 import {
@@ -155,8 +156,7 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
         };
 
         fetchPrices();
-        const interval = setInterval(fetchPrices, ALPHA_PRICE_POLL_MS);
-        return () => clearInterval(interval);
+        return pollWhileVisible(fetchPrices, ALPHA_PRICE_POLL_MS);
     }, []);
 
     // Balances batch: staking account, execution signer, optional relay

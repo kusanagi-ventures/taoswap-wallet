@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'preact/hooks'
 import { activeAccount, walletState, showBalances, displayCurrency } from '../../lib/store';
 import { openStakingEntry } from '../../lib/staking-navigation';
 import { sendMessage } from '../../lib/api';
+import { pollWhileVisible } from '../../lib/poll-while-visible';
 import { Header } from '../../components/Header';
 import { OrbitSpinner, Button, Identicon, Input, CopyButton, Badge, Tooltip } from '../../components/ui';
 import { AccountPickerSection } from '../../components/AccountPickerSection';
@@ -185,13 +186,13 @@ export function Stakes() {
     useEffect(() => {
         cancelRef.current?.();
         cancelRef.current = fetchData(false);
-        const intervalId = setInterval(() => {
+        const stopPolling = pollWhileVisible(() => {
             cancelRef.current?.();
             cancelRef.current = fetchData(true);
         }, POLL_INTERVAL_MS);
         return () => {
             cancelRef.current?.();
-            clearInterval(intervalId);
+            stopPolling();
         };
     }, [fetchData]);
 
