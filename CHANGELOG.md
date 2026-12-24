@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.6 (2026-12-25)
 
 - The signing screen lists every call of a request, whatever carries it, each amount and limit in its own unit, and names the account whose funds move.
 - Selling basket shares shows how many it takes and the least it brings, and closing a long with TAO of your balance shows the most it takes.
 - The review of a trade shows its limit price, and says so when a cost cannot be read.
 - Quotes, price limits and minimums follow the runtime's own arithmetic.
-- The wallet computes itself what a swap returns: the node no longer learns the subnet and the amount as they are typed.
+- The wallet computes itself what a swap returns: the node is no longer asked to quote the subnet and the amount as they are typed.
 - The node that prices an order no longer reads it: a fee is asked without its account, subnet, amount or limit.
 - An account whose locked alpha backs a long can sell and swap the alpha that stays free.
 - An amount can be typed or pasted with a comma or a point, its unit and its exponent.
@@ -14,7 +14,7 @@
 - Proxy and multisig screens show every deposit, taken or returned, and each delegate's own announcements.
 - The total counts reserved deposits and root dividends, and a balance that could not be read shows a dash.
 - Discover's market cap counts the alpha in circulation at the chain's moving price.
-- The extension opens at once when the node or TAO's price does not answer, and reads the chain only while it is shown.
+- The extension opens at once when the node or TAO's price does not answer, and refreshes balances, stakes and prices only while it is shown.
 - The wallet locks after the delay you chose, counted from your last action.
 
 ## 0.6.5 (2026-12-21)
