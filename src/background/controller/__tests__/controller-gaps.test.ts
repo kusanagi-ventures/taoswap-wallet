@@ -1616,11 +1616,15 @@ describe('WalletController method gaps', () => {
         /** The wallet unlocked long enough to note `announcements`, then what a worker born after its lock does on the alarm. */
         async function wakeLocked(
             announcements: never[],
-            { currentBlock = null, lock }: { currentBlock?: number | null; lock?: 'lock' | 'handleAutoLockAlarm' } = {},
+            {
+                currentBlock = null,
+                readHoursAgo = 0,
+                lock,
+            }: { currentBlock?: number | null; readHoursAgo?: number; lock?: 'lock' | 'handleAutoLockAlarm' } = {},
         ): Promise<void> {
             const unlocked = setupUnlockedForReconcile();
             unlocked.blockTimeSeconds = 12;
-            (unlocked as unknown as { currentBlock: number | null }).currentBlock = currentBlock;
+            Object.assign(unlocked, { currentBlock, currentBlockReadAt: Date.now() - readHoursAgo * 3_600_000 });
             unlocked.vault.unlockedState!.accounts = [makeAccount('mine', MINE)] as never;
             unlocked.vault.unlockedState!.pendingAnnouncements = announcements;
             if (lock) await unlocked[lock]();
@@ -1657,6 +1661,12 @@ describe('WalletController method gaps', () => {
         it('counts from the block of the announcement, not from when this wallet found it', async () => {
             await wakeLocked([announced(MINE, 7199, 1_000)], { currentBlock: 1_000 + 7200 - 300 });
             expect(minutesArmed()).toEqual([60]);
+        });
+
+        it('counts from when that block was read: the computer may have slept since', async () => {
+            const slept = { currentBlock: 1_000, readHoursAgo: 10, lock: 'handleAutoLockAlarm' as const };
+            await wakeLocked([announced(MINE, 7199, 1_000)], slept);
+            expect(minutesArmed()).toEqual([14 * 60]);
         });
 
         // The refresh that would have noted either may be under way when the wallet locks, its alarm spent.

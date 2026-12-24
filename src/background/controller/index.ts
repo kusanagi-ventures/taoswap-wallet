@@ -366,6 +366,8 @@ export class WalletController {
     private pendingVerified = false;
     /** Finalized block height from the last successful reconcile (countdown reference). */
     private currentBlock: number | null = null;
+    /** When `currentBlock` was read: a sleeping computer wakes hours past it. */
+    private currentBlockReadAt = 0;
     /** What local storage holds under `announcementReadyAt`, undefined until this worker wrote it. */
     private announcementReadyAt: number | null | undefined;
     /** Single-flight guard for reconcileActivePending. */
@@ -950,7 +952,10 @@ export class WalletController {
 
             this.verifiedMultisigOps = this.buildVerifiedSnapshot(opsMap, allMultisigAddresses);
             this.verifiedOpsCount = this.computeVerifiedOpsCount(afterOps.accounts);
-            if (finalized) this.currentBlock = finalized.number;
+            if (finalized) {
+                this.currentBlock = finalized.number;
+                this.currentBlockReadAt = Date.now();
+            }
             if (finalized || this.pendingVerified) this.pendingVerified = true;
 
             this.maybeNotifyAnnouncements(prevStatuses, afterOps.pendingAnnouncements);
@@ -1075,7 +1080,7 @@ export class WalletController {
             .filter((a) => a.status === 'pending' && findAccountByAddress(state.accounts, a.delegateAddress))
             .map((a) =>
                 this.currentBlock !== null && a.announcedAtBlock > 0
-                    ? Date.now() +
+                    ? this.currentBlockReadAt +
                       remainingBlocksUntilExecutable(a.announcedAtBlock, a.delay, this.currentBlock) * blockMs
                     : Date.parse(a.createdAt) + waitBlocksAfterAnnouncement(a.delay) * blockMs,
             );

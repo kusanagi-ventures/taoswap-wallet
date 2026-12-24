@@ -128,7 +128,7 @@ export function PureProxyDetails() {
     const passwordRef = useRef('');
     const operationIsLedgerRef = useRef(false);
     /** Of the controller that signed: another one may manage the Pure Proxy once its relations are read again. */
-    const sentRef = useRef({ awaitsApprovals: false, delay: 0 });
+    const sentRef = useRef({ awaitsApprovals: false, delay: 0, multisig: null as string | null });
     const operationIsDeviceRef = useRef(false);
 
     const { status: txOperation } = useTxOperationStatus({
@@ -500,7 +500,11 @@ export function PureProxyDetails() {
     const startDestroy = async (auth?: AuthResult) => {
         if (!detailId || !anyControllerAccount) return;
         operationIsLedgerRef.current = isLedgerSigner;
-        sentRef.current = { awaitsApprovals: awaitsOtherApprovals(anyControllerAccount), delay: controllerDelay };
+        sentRef.current = {
+            awaitsApprovals: awaitsOtherApprovals(anyControllerAccount),
+            delay: controllerDelay,
+            multisig: multisigController?.address ?? null,
+        };
         operationIsDeviceRef.current = isDeviceSignerFlag;
         setSubmittingInSheet(true);
         setLoading(true);
@@ -560,7 +564,11 @@ export function PureProxyDetails() {
     const startRevoke = async (auth?: AuthResult) => {
         if (!detailId || selectedDefs.length === 0 || !anyControllerAccount) return;
         operationIsLedgerRef.current = isLedgerSigner;
-        sentRef.current = { awaitsApprovals: awaitsOtherApprovals(anyControllerAccount), delay: controllerDelay };
+        sentRef.current = {
+            awaitsApprovals: awaitsOtherApprovals(anyControllerAccount),
+            delay: controllerDelay,
+            multisig: multisigController?.address ?? null,
+        };
         operationIsDeviceRef.current = isDeviceSignerFlag;
         setSubmittingInSheet(true);
         setLoading(true);
@@ -663,8 +671,8 @@ export function PureProxyDetails() {
         },
     };
 
-    const buildMultisigFooter = (onDone: () => void) =>
-        operationSuccess && anyControllerAccount && isMultisig(anyControllerAccount)
+    const buildMultisigFooter = (multisig: string | null, onDone: () => void) =>
+        operationSuccess && multisig
             ? {
                   secondaryActions: [
                       {
@@ -672,7 +680,7 @@ export function PureProxyDetails() {
                           variant: 'primary' as const,
                           fullWidth: true,
                           onClick: () => {
-                              selectAccount(anyControllerAccount.address);
+                              selectAccount(multisig);
                               switchTab('home');
                               push('multisig-details');
                           },
@@ -765,8 +773,8 @@ export function PureProxyDetails() {
             ? t('pureProxy.details.insufficientBalanceFallback')
             : operationError;
         const network = { genesisHash: state.network.genesisHash, rpcEndpoint: state.network.rpcEndpoint };
-        const footer = buildMultisigFooter(handleResultDone);
-        const { awaitsApprovals, delay } = sentRef.current;
+        const { awaitsApprovals, delay, multisig } = sentRef.current;
+        const footer = buildMultisigFooter(multisig, handleResultDone);
         const isDelayedAnnounce =
             operationSuccess && delay > 0 && (resultKind === 'destroy' || resultKind === 'revoke');
 

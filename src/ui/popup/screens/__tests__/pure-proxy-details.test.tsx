@@ -1037,6 +1037,7 @@ describe('PureProxyDetails — revocation by one of two controllers', () => {
         await waitFor(() => expect(screen.getByText('Proxy type(s) revoked')).toBeDefined());
         expect(screen.queryByText('Operation submitted')).toBeNull();
         expect(screen.queryByText('Revocation announced')).toBeNull();
+        expect(screen.queryByText('View pending operations')).toBeNull();
     });
 });
 
