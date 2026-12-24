@@ -144,6 +144,23 @@ describe('OperationDetailsPage', () => {
         expect(container.textContent).not.toContain('Operation succeeded');
     });
 
+    it('neither failed nor succeeded for a shielded operation nobody could read', async () => {
+        setSearch({
+            ...PARAMS,
+            variant: 'mevShield',
+            innerTxHash: '0xinner',
+            innerError: 'Not found.',
+            innerUnknown: true,
+        });
+        sendMessageMock.mockImplementation((action: string) =>
+            Promise.resolve(action === 'get_block_details' ? RESULT : { accounts: [] }),
+        );
+        const { container } = render(<OperationDetailsPage />);
+        await waitFor(() => expect(container.textContent).toContain('Status unavailable'));
+        expect(container.textContent).not.toContain('Operation failed');
+        expect(container.textContent).not.toContain('Operation succeeded');
+    });
+
     it.each(['executed', 'approval'] as const)(
         'renders actual authorization and exact generation for %s',
         async (execution) => {

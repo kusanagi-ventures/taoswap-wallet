@@ -26,6 +26,7 @@ import { Button, Identicon } from '../../components/ui';
 import { PickerDisplay, PickerTrigger } from '../../components/SurfaceButton';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
 import { hasPendingAddProxyAnnouncement } from './pure-proxy-announcements';
+import { AlertSheet } from '../../components/AlertSheet';
 import { BottomSheet } from '../../components/BottomSheet';
 import { DeviceErrorSheet } from '../../components/DeviceErrorSheet';
 import { TxProgressInline } from '../../components/TxProgressInline';
@@ -98,6 +99,8 @@ export function PureProxyAddType() {
     }, []);
     const [pureBalanceRao, setPureBalanceRao] = useState<string | null>(null);
     const [feeRao, setFeeRao] = useState<string | null>(null);
+    const [feeError, setFeeError] = useState(false);
+    const [feeRetryNonce, setFeeRetryNonce] = useState(0);
     const [depositRao, setDepositRao] = useState<string | null>(null);
     const [reserves, setReserves] = useState<MultisigReserves>({});
     const [controllerBalanceRao, setControllerBalanceRao] = useState<string | null>(null);
@@ -332,11 +335,10 @@ export function PureProxyAddType() {
     }, [multisigSignatoryAddress]);
 
     useEffect(() => {
-        if (!proxyType || !detailId || !anyControllerAccount || !validDelay || !proxyTypesReady) {
-            setFeeRao(null);
-            setDepositRao(null);
-            return;
-        }
+        setFeeRao(null);
+        setDepositRao(null);
+        setReserves({});
+        if (!proxyType || !detailId || !anyControllerAccount || !validDelay || !proxyTypesReady) return;
         let cancelled = false;
         clearDeviceError();
         const controllerAddr = anyControllerAccount.address;
@@ -367,17 +369,22 @@ export function PureProxyAddType() {
             })
             .catch(
                 catchDebug('[PureProxyAddType]', 'fee estimate (add proxy type) failed', () => {
-                    if (!cancelled) {
-                        setFeeRao(null);
-                        setDepositRao(null);
-                    }
+                    if (!cancelled) setFeeError(true);
                 }),
             );
 
         return () => {
             cancelled = true;
         };
-    }, [proxyType, parsedDelay, detailId, anyControllerAccount?.address, multisigSignatoryAddress, proxyTypesReady]);
+    }, [
+        proxyType,
+        parsedDelay,
+        detailId,
+        anyControllerAccount?.address,
+        multisigSignatoryAddress,
+        proxyTypesReady,
+        feeRetryNonce,
+    ]);
 
     useEffect(() => {
         if (!txOperation || !activeOperationId) return;
@@ -873,6 +880,31 @@ export function PureProxyAddType() {
                 </BottomSheet>,
                 document.body,
             )}
+
+            <AlertSheet
+                open={feeError}
+                onClose={() => setFeeError(false)}
+                tone="error"
+                title={t('common:announcement.feeEstimateFailedTitle')}
+                description={t('common:announcement.feeEstimateFailedDesc')}
+                actions={[
+                    {
+                        label: t('common:tryAgain'),
+                        variant: 'primary',
+                        onClick: () => {
+                            setFeeError(false);
+                            setFeeRetryNonce((n) => n + 1);
+                        },
+                    },
+                    {
+                        label: t('common:back'),
+                        onClick: () => {
+                            setFeeError(false);
+                            pop();
+                        },
+                    },
+                ]}
+            />
 
             {(errorCode !== null || txOperation?.dispatchOutcome === 'unknown') && (
                 <DeviceErrorSheet

@@ -222,6 +222,13 @@ export function safeJson(value: unknown): string {
 
 /** The arguments that hold a call, listed on its own once decoded. */
 const NESTED_CALL_ARGS: ReadonlySet<string> = new Set(['call', 'calls', 'main', 'fallback']);
+
+/** Which branch of `utility.if_else` a decoded call is, the second running only when the first fails; null for any other call. */
+export function innerCallRole({ section, method, innerCalls }: CallContext, index: number): string | null {
+    if (section !== 'utility' || method !== 'ifElse' || innerCalls?.length !== 2) return null;
+    return humanizeArgName(['main', 'fallback'][index]);
+}
+
 export const ARG_TRUNCATE = { head: 10, tail: 8 } as const;
 
 export interface FormattedArg {

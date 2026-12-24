@@ -38,6 +38,11 @@ describe('operation-details params (de)serialization', () => {
         expect(parseOperationDetailsParams(buildOperationDetailsQuery(params))).toEqual(params);
     });
 
+    it('keeps that the outcome of the inner transaction is unknown', () => {
+        const params = { ...BASE, innerError: 'Not found.', innerUnknown: true };
+        expect(parseOperationDetailsParams(buildOperationDetailsQuery(params))).toEqual(params);
+    });
+
     it('uses stable short query keys', () => {
         const query = new URLSearchParams(buildOperationDetailsQuery(BASE));
         expect(query.get(OPERATION_DETAILS_QUERY_KEYS.variant)).toBe('single');

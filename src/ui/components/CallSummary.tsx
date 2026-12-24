@@ -1,6 +1,6 @@
 import type { DecodedCallInfo } from '../../shared/messages';
 import { formatCallTechnicalLabel, summarizeCall, BATCH_METHOD_NAMES } from '../../shared/call-labels';
-import { formatCallArgs } from '../lib/format';
+import { formatCallArgs, innerCallRole } from '../lib/format';
 import { Badge, CopyButton, Identicon } from './ui';
 import { ChevronRightIcon } from './icons';
 import { useTranslation } from '../../i18n/useTranslation';
@@ -98,6 +98,7 @@ export function CallSummary({
                 <div class="call-summary__inner-calls">
                     {innerCalls.map((inner, i) => {
                         const preview = summarizeCall(inner);
+                        const role = innerCallRole(call, i);
                         return (
                             <button
                                 key={i}
@@ -108,7 +109,7 @@ export function CallSummary({
                                 onClick={() => onSelectInnerCall?.(inner)}
                                 disabled={!onSelectInnerCall}
                             >
-                                <span class="u-text-sm">{preview.label}</span>
+                                <span class="u-text-sm">{role ? `${role}: ${preview.label}` : preview.label}</span>
                                 <span class="inner-call-row__right">
                                     {preview.detail && <span class="inner-call-row__detail">{preview.detail}</span>}
                                     {onSelectInnerCall && <ChevronRightIcon size={14} color="var(--text-3)" />}

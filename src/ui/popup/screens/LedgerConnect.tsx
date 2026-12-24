@@ -57,16 +57,15 @@ export function LedgerConnect() {
 
     /** What a former try added before it failed on a later account. */
     const addedRef = useRef(new Set<string>());
+    const accountsBeforeRef = useRef(walletState.value.accounts.length);
 
     const addSelected = async () => {
         if (selectedAccounts.length === 0) return;
         setAdding(true);
         try {
-            const previousAccountCount = walletState.value.accounts.length;
-            let state = walletState.value;
             for (const account of selectedAccounts) {
                 if (addedRef.current.has(account.address)) continue;
-                state = await sendMessage('add_account_ledger', {
+                const state = await sendMessage('add_account_ledger', {
                     label: accountLabels[account.address] || defaultLedgerAccountLabel(account.accountIndex),
                     address: account.address,
                     publicKeyHex: account.publicKeyHex,
@@ -77,10 +76,11 @@ export function LedgerConnect() {
                     ledgerKeyHint: keyHint,
                 });
                 addedRef.current.add(account.address);
+                walletState.value = state;
             }
-            walletState.value = state;
-            markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
-            navigateToAccountByAddress(state.accounts, selectedAccounts[0]?.address);
+            const { accounts: held } = walletState.value;
+            markHomeFirstAccountTourPendingIfNeeded(accountsBeforeRef.current, held);
+            navigateToAccountByAddress(held, selectedAccounts[0]?.address);
         } catch (err) {
             debug('[LedgerConnect]', 'add ledger accounts failed', errDetail(err));
             setError((err as Error).message);

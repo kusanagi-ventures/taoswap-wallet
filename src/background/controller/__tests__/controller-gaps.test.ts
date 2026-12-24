@@ -1563,7 +1563,9 @@ describe('WalletController method gaps', () => {
         it('arms the alarm when an announcement is maturing (no popup)', () => {
             const controller = setupUnlockedForReconcile();
             stubConnected(controller, 0);
-            controller.vault.unlockedState!.pendingAnnouncements = [{ id: 'a1', status: 'pending' } as never];
+            controller.vault.unlockedState!.pendingAnnouncements = [
+                { id: 'a1', status: 'pending', delegateAddress: '5Outside' } as never,
+            ];
             controller.ensurePendingReconcileAlarm();
             expect(scheduleAlarm).toHaveBeenCalled();
         });
@@ -1600,37 +1602,64 @@ describe('WalletController method gaps', () => {
     });
 
     // The refresh of an open popup outlived the lock, and told of a transaction nobody had announced.
-    describe('the alarm a lock leaves', () => {
+    describe('the reminder of a locked wallet', () => {
         const MINE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
-        const locks: [string, (controller: WalletController) => Promise<unknown>][] = [
-            ['lock', (controller) => controller.lock()],
-            ['auto-lock', (controller) => controller.handleAutoLockAlarm()],
-        ];
-        const announced = (delegateAddress: string, delay: number, status = 'pending') =>
+        const announced = (delegateAddress: string, delay: number, announcedAtBlock = 0) =>
             ({
                 id: `${delegateAddress}${delay}`,
                 delegateAddress,
                 delay,
-                status,
+                announcedAtBlock,
+                status: 'pending',
                 createdAt: new Date().toISOString(),
             }) as never;
+        /** The wallet unlocked long enough to note `announcements`, then what a worker born after its lock does on the alarm. */
+        async function wakeLocked(announcements: never[], currentBlock: number | null = null): Promise<void> {
+            const unlocked = setupUnlockedForReconcile();
+            unlocked.blockTimeSeconds = 12;
+            (unlocked as unknown as { currentBlock: number | null }).currentBlock = currentBlock;
+            unlocked.vault.unlockedState!.accounts = [makeAccount('mine', MINE)] as never;
+            unlocked.vault.unlockedState!.pendingAnnouncements = announcements;
+            unlocked.ensurePendingReconcileAlarm();
+            vi.mocked(scheduleAlarm).mockClear();
+            await alarmOfLocked();
+        }
+        async function alarmOfLocked(): Promise<void> {
+            const controller = setupInitializedController();
+            controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
+            controller.vault.unlockedState = null as unknown as VaultUnlockedState;
+            await controller.handlePendingReconcileAlarm();
+        }
+        const minutesArmed = () => vi.mocked(scheduleAlarm).mock.calls.map(([, minutes]) => Math.round(minutes));
 
-        it.each(locks)('%s: none when nothing was announced from this wallet', async (_name, lock) => {
-            const controller = setupUnlockedForReconcile();
-            controller.vault.unlockedState!.pendingAnnouncements = [announced('5Outside', 10)];
-            await lock(controller);
-            expect(clearAlarm).toHaveBeenCalledWith(PENDING_RECONCILE_ALARM_NAME);
-            expect(scheduleAlarm).not.toHaveBeenCalledWith(PENDING_RECONCILE_ALARM_NAME, expect.anything());
+        it('says nothing and sleeps when nothing was announced from this wallet', async () => {
+            await wakeLocked([announced('5Outside', 10)]);
+            expect(minutesArmed()).toEqual([]);
+            expect(showNotification).not.toHaveBeenCalled();
         });
 
-        it.each(locks)('%s: one, for when the first of its transactions should be ready', async (_name, lock) => {
-            const controller = setupUnlockedForReconcile();
-            controller.blockTimeSeconds = 12;
-            controller.vault.unlockedState!.accounts = [makeAccount('mine', MINE)] as never;
-            controller.vault.unlockedState!.pendingAnnouncements = [announced(MINE, 7199), announced(MINE, 299)];
-            await lock(controller);
-            const [, minutes] = vi.mocked(scheduleAlarm).mock.calls.find(([n]) => n === PENDING_RECONCILE_ALARM_NAME)!;
-            expect(minutes).toBeCloseTo(60, 0);
+        it('waits for the first of its transactions, then tells of it once', async () => {
+            await wakeLocked([announced(MINE, 7199), announced(MINE, 299)]);
+            expect(minutesArmed()).toEqual([60]);
+            expect(showNotification).not.toHaveBeenCalled();
+
+            vi.useFakeTimers({ now: Date.now() + 61 * 60_000 });
+            await alarmOfLocked();
+            await alarmOfLocked();
+            vi.useRealTimers();
+            expect(showNotification).toHaveBeenCalledTimes(1);
+        });
+
+        it('counts from the block of the announcement, not from when this wallet found it', async () => {
+            await wakeLocked([announced(MINE, 7199, 1_000)], 1_000 + 7200 - 300);
+            expect(minutesArmed()).toEqual([60]);
+        });
+
+        it('forgets the time once nothing it announced is left', async () => {
+            await wakeLocked([announced(MINE, 299)]);
+            vi.mocked(scheduleAlarm).mockClear();
+            await wakeLocked([]);
+            expect(minutesArmed()).toEqual([]);
         });
     });
 
@@ -1646,6 +1675,7 @@ describe('WalletController method gaps', () => {
         });
 
         it('nudges once with a notification when locked and does not reconcile', async () => {
+            localStore[STORAGE_KEYS.announcementReadyAt] = Date.now() - 1;
             const controller = setupInitializedController();
             controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
             controller.vault.unlockedState = null as unknown as VaultUnlockedState;

@@ -20,7 +20,7 @@ import { Button, Badge, CopyButton, JsonSyntax, OrbitSpinner, Spinner } from '..
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CrossIcon, ExternalLinkIcon } from '../components/icons';
 import { sendMessage } from '../lib/api';
 import { useBlockDetails, type BlockDetailsQuery } from '../lib/useBlockDetails';
-import { decodeEra, formatCallArgs, truncateMiddle } from '../lib/format';
+import { decodeEra, formatCallArgs, innerCallRole, truncateMiddle } from '../lib/format';
 import { catchDebug, debug, errDetail, isVerboseLoggingEnabled, setVerbose } from '../../shared/logger';
 import { HASH_DISPLAY, getNetworkDisplayName } from '../../shared/constants';
 import { raoToTaoString } from '../../shared/utils';
@@ -126,7 +126,9 @@ function DecodedCallView({ call }: { call: DecodedCallInfo }) {
             ))}
             {call.innerCalls?.map((inner, index) => (
                 <div key={`inner-${index}`} class="u-mt-2 u-flex-col u-gap-1">
-                    <span class="detail-row__label">{i18n.t('common:operationDetails.innerCall')}</span>
+                    <span class="detail-row__label">
+                        {innerCallRole(call, index) ?? i18n.t('common:operationDetails.innerCall')}
+                    </span>
                     <DecodedCallView call={inner} />
                 </div>
             ))}
@@ -792,7 +794,9 @@ export function OperationDetailsPage() {
 
         // An envelope or a wrapper succeeds whatever becomes of the operation it carries.
         const overallTone = params.innerError
-            ? 'error'
+            ? params.innerUnknown
+                ? 'unknown'
+                : 'error'
             : resolveOverallTone(data, isExplorer ? undefined : params.txHash);
         const network = getNetworkDisplayName(params.rpcEndpoint);
 

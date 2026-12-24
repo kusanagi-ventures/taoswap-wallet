@@ -27,6 +27,23 @@ describe('CallSummary', () => {
         expect(container.querySelector('.call-summary__args')).toBeNull();
     });
 
+    it('names the branch each call of an if_else is, and the one that runs only if the other fails', () => {
+        const call = (method: string): DecodedCallInfo => ({ section: 'balances', method, args: [] });
+        const either: DecodedCallInfo = {
+            section: 'utility',
+            method: 'ifElse',
+            args: [
+                { name: 'main', value: '{}' },
+                { name: 'fallback', value: '{}' },
+            ],
+            innerCalls: [call('transferAll'), call('burn')],
+        };
+        const { container } = render(<CallSummary call={either} />);
+        const rows = [...container.querySelectorAll('.inner-call-row')].map((row) => row.textContent);
+        expect(rows[0]).toMatch(/^Main: /);
+        expect(rows[1]).toMatch(/^Fallback: /);
+    });
+
     it('keeps default arg label styling outside detail sheets', () => {
         const call: DecodedCallInfo = {
             section: 'balances',

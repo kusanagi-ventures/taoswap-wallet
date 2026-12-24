@@ -70,6 +70,7 @@ export interface WalletControllerContext extends ControllerContext {
 const WALLET_SCOPED_LOCAL_KEYS = [
     STORAGE_KEYS.multisigCallCache,
     STORAGE_KEYS.callDataShadow,
+    STORAGE_KEYS.announcementReadyAt,
     DEV_ACCOUNTS_STORAGE_KEY,
 ] as const;
 

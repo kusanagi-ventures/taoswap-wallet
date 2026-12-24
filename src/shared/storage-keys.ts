@@ -25,6 +25,8 @@ export const STORAGE_KEYS = {
     blockTimeSeconds: 'tao_wallet_block_time_seconds_v1',
     vaultV7Enabled: 'tao_wallet_vault_v7_enabled',
     unlockLockout: 'tao_wallet_unlock_lockout_v1',
+    /** When the first transaction this wallet announced should be ready, in ms: a locked wallet reads no announcement. */
+    announcementReadyAt: 'tao_wallet_announcement_ready_at_v1',
     minStakeRao: 'tao_wallet_min_stake_rao_v1',
     uiMode: 'ui_mode',
     language: 'tao_wallet_language',

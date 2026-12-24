@@ -13,6 +13,10 @@ import { OperationResultScreen } from '../OperationResultScreen';
 import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
 import { buildSingleResult, buildStakeResultProps } from '../../lib/result-builders';
 import { screenStack } from '../../lib/navigate';
+import type { TxOperationStatus } from '../../../shared/types';
+
+const openOperationDetailsTab = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/operation-details-tab', () => ({ openOperationDetailsTab }));
 
 vi.mock('../Header', () => ({
     Header: ({ title, showBack }: { title: string; showBack?: boolean }) => (
@@ -50,6 +54,31 @@ describe('OperationResultScreen', () => {
         );
         expect(container.querySelector('a.op-result-tx-link')).not.toBeNull();
         expect(container.querySelector('button[aria-label="Copy transaction hash"]')).not.toBeNull();
+    });
+
+    it.each([
+        ['unknown', true],
+        ['failure', undefined],
+    ] as const)('hands an outcome read as %s to the details page', async (dispatchOutcome, innerUnknown) => {
+        openOperationDetailsTab.mockClear();
+        render(
+            <OperationResultScreen
+                txOperation={{ dispatchOutcome } as TxOperationStatus}
+                {...buildSingleResult({
+                    headerTitle: 'Send',
+                    tone: 'error',
+                    title: 'Failed',
+                    txHash: TX_HASH,
+                    blockHash: TX_HASH,
+                    innerTxHash: TX_HASH,
+                    error: 'Not found.',
+                    network: NETWORK,
+                })}
+            />,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'View block details' }));
+        await vi.waitFor(() => expect(openOperationDetailsTab).toHaveBeenCalled());
+        expect(openOperationDetailsTab.mock.calls[0][0].innerUnknown).toBe(innerUnknown);
     });
 
     it('fires primary action onClick', () => {

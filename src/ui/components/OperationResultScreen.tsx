@@ -228,6 +228,10 @@ export function OperationResultScreen({
     };
 
     const hasInspect = model.inspect != null;
+    const inspect =
+        model.inspect && txOperation?.dispatchOutcome === 'unknown'
+            ? { ...model.inspect, innerUnknown: true }
+            : model.inspect;
     const hasFooter = primaryAction != null || (secondaryActions?.length ?? 0) > 0 || hasInspect;
     const buttonSize = footerButtonSize ?? (layout === 'wizard' ? 'sm' : undefined);
     const stackFooter = (secondaryActions?.length ?? 0) > 0 || hasInspect;
@@ -237,7 +241,7 @@ export function OperationResultScreen({
             {secondaryActions?.map((action, index) => (
                 <ActionButton key={`secondary-${index}`} action={action} size={buttonSize} />
             ))}
-            {model.inspect && <ViewBlockDetailsButton params={model.inspect} size={buttonSize} />}
+            {inspect && <ViewBlockDetailsButton params={inspect} size={buttonSize} />}
             {primaryAction && <ActionButton action={primaryAction} size={buttonSize} />}
         </>
     ) : null;

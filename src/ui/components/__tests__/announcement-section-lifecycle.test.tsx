@@ -137,13 +137,13 @@ function makeQrAccount(): VaultAccountPublicInfo {
     };
 }
 
-function makeMultisigAccount(): VaultAccountPublicInfo {
+function makeMultisigAccount(threshold = 2): VaultAccountPublicInfo {
     return {
         id: 'acct_msig',
         label: 'Treasury',
         address: MULTISIG,
         createdAt: '2024-01-01T00:00:00.000Z',
-        signer: { kind: KIND.multisig, threshold: 2, signatories: [OWNER, DELEGATE] },
+        signer: { kind: KIND.multisig, threshold, signatories: [OWNER, DELEGATE] },
     };
 }
 
@@ -263,6 +263,26 @@ describe('AnnouncementSection action lifecycle', () => {
 
         await waitFor(() => expect(events).toContain('api'));
         expect(events.slice(0, 2)).toEqual(['true', 'api']);
+    });
+
+    // A first approval leaves the announcement on the chain: "cancelled" told of a transaction that could still run.
+    it.each([
+        [2, 'Operation submitted'],
+        [1, 'Announcement cancelled'],
+    ])('titles a withdrawal through a multisig of threshold %i: %s', async (threshold, title) => {
+        const base = makeState();
+        walletState.value = {
+            ...base,
+            accounts: [...base.accounts, makeMultisigAccount(threshold)],
+            pendingAnnouncements: [makeAnnouncement({ delegateAddress: MULTISIG, multisigAddress: MULTISIG })],
+        };
+        const onResult = vi.fn();
+        const view = renderSection({ cancelMode: 'multisig', onResult });
+        await openAndSubmit('cancel');
+        await waitFor(() => expect(lifecycleControl.operationId).toBe('op-msig'));
+        lifecycleControl.txStatus = { phase: 'done', txHash: '0xtx', blockHash: '0xblock' };
+        await act(async () => view.rerender(<AnnouncementSection {...view.props} initialCurrentBlock={1012} />));
+        await waitFor(() => expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ title })));
     });
 
     it.each([

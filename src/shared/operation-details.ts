@@ -18,6 +18,7 @@ export const OPERATION_DETAILS_QUERY_KEYS = {
     blockNumber: 'num',
     innerTxHash: 'innerTx',
     innerError: 'innerError',
+    innerUnknown: 'innerUnknown',
     genesisHash: 'genesis',
     rpcEndpoint: 'rpc',
 } as const;
@@ -40,6 +41,8 @@ export interface OperationDetailsParams {
     innerTxHash?: string;
     /** Pure-proxy inner dispatch error, when the inner sub-call reverted. */
     innerError?: string;
+    /** `innerError` tells of an outcome that could not be read, not of a failure. */
+    innerUnknown?: boolean;
     /** Network context at operation time — used for explorer links and the RPC query. */
     genesisHash: string;
     rpcEndpoint: string;
@@ -57,6 +60,7 @@ export function buildOperationDetailsQuery(params: OperationDetailsParams): stri
     q.set(k.rpcEndpoint, params.rpcEndpoint);
     if (params.innerTxHash) q.set(k.innerTxHash, params.innerTxHash);
     if (params.innerError) q.set(k.innerError, params.innerError);
+    if (params.innerUnknown) q.set(k.innerUnknown, '1');
     return q.toString();
 }
 
@@ -94,5 +98,6 @@ export function parseOperationDetailsParams(search: string): OperationDetailsPar
         ...(blockNumber != null && Number.isFinite(blockNumber) ? { blockNumber } : {}),
         ...(innerTxHash ? { innerTxHash } : {}),
         ...(innerError ? { innerError } : {}),
+        ...(q.has(k.innerUnknown) ? { innerUnknown: true } : {}),
     };
 }

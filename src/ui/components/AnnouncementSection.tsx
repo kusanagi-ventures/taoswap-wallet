@@ -40,6 +40,7 @@ import {
     type SupportedAnnouncementActions,
 } from '../../domain/announcement-actions';
 import { accountAddressesEqual, findAccountByAddress } from '../../shared/identity';
+import { awaitsOtherApprovals } from '../../shared/multisig-utils';
 
 export interface AnnouncementOperationResult {
     operation?: import('../../shared/types').TxOperationStatus;
@@ -142,6 +143,8 @@ export function AnnouncementSection({
     const [ghostedIds, setGhostedIds] = useState<string[]>([]);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
     const [lastActionKind, setLastActionKind] = useState<'execute' | CancellationAction | null>(null);
+    /** The withdrawal sent is a first approval: its announcement stays until the other members approve. */
+    const awaitsApprovalsRef = useRef(false);
     const [executorBalanceRao, setExecutorBalanceRao] = useState<string | null | undefined>(undefined);
     const [transferQuote, setTransferQuote] = useState<PreparedTransferQuote>();
     const [actionFeeRao, setActionFeeRao] = useState<string | null>(null);
@@ -529,7 +532,9 @@ export function AnnouncementSection({
                 lastActionKind === 'reject'
                     ? i18n.t('common:announcement.successReject')
                     : lastActionKind === 'withdraw'
-                      ? i18n.t('common:announcement.successCancel')
+                      ? awaitsApprovalsRef.current
+                          ? i18n.t('accounts:multisig.initiate.resultTitle')
+                          : i18n.t('common:announcement.successCancel')
                       : i18n.t('common:announcement.successExecute');
             if (hash) {
                 onResult({
@@ -677,6 +682,7 @@ export function AnnouncementSection({
         try {
             let result;
             const actions = supportedActionsById.get(id);
+            awaitsApprovalsRef.current = action === 'withdraw' && awaitsOtherApprovals(activeMultisigAccount);
             if (action === 'reject') {
                 if (!actions?.reject) throw new Error('Direct announcement rejection is unavailable.');
                 result = await sendMessage('reject_announcement', {

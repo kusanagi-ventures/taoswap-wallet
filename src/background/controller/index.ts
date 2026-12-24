@@ -133,7 +133,7 @@ import {
     SoftwareSignerAdapter,
 } from '../signing';
 import { scheduleAlarm, clearAlarm, isAlarmArmed } from '../../platform/alarms';
-import { waitBlocksAfterAnnouncement } from '../../shared/proxy-timelock';
+import { remainingBlocksUntilExecutable, waitBlocksAfterAnnouncement } from '../../shared/proxy-timelock';
 import { showNotification } from '../../platform/notifications';
 import {
     getLocalStorageValue,
@@ -366,6 +366,8 @@ export class WalletController {
     private pendingVerified = false;
     /** Finalized block height from the last successful reconcile (countdown reference). */
     private currentBlock: number | null = null;
+    /** What local storage holds under `announcementReadyAt`, undefined until this worker wrote it. */
+    private announcementReadyAt: number | null | undefined;
     /** Single-flight guard for reconcileActivePending. */
     private reconcileInFlight: Promise<void> | null = null;
     /** Set when a reconcile is requested while one is already running (run once more after). */
@@ -461,6 +463,12 @@ export class WalletController {
             this.chainSync.register(regularProxySyncTask);
             this.chainSync.register(delegateProxyDiscoveryTask);
             this.ensurePendingReconcileAlarm();
+            // A restart of the browser may drop the alarm of a locked wallet.
+            if (this.vault.hasVault && this.vault.isLocked) {
+                await this.remindWhileLocked().catch((err) => {
+                    debug('[controller]', 'reminder of a locked wallet failed', errDetail(err));
+                });
+            }
             if (this.vault.unlockedState) {
                 await multisigOps.reconcileCallDataShadow(this).catch((err) => {
                     debug('[controller]', 'WAL reconciliation failed', errDetail(err));
@@ -597,7 +605,6 @@ export class WalletController {
     async handleAutoLockAlarm(): Promise<void> {
         if (!this.initialized) return;
         this.passwordRememberedAt = null;
-        this.armAlarmOfLock(this.vault.unlockedState);
         try {
             await Promise.all([
                 this.vault.handleAutoLockAlarm(),
@@ -1044,11 +1051,12 @@ export class WalletController {
      * Re-arms the single one-shot pending-reconcile alarm when there is a reason to keep
      * polling (a popup is connected to an UNLOCKED vault, an announcement is maturing, or a
      * pure-proxy setup is in progress); otherwise clears it. A locked wallet reads nothing:
-     * its alarm stays as `armAlarmOfLock` left it.
+     * its alarm follows `remindWhileLocked`.
      */
     ensurePendingReconcileAlarm(): void {
         const state = this.vault.unlockedState;
         if (!state) return;
+        this.noteAnnouncementReadyAt(state);
         const hasMaturingAnnouncement = (state.pendingAnnouncements ?? []).some((a) => a.status === 'pending');
         const hasPureProxySetup = (state.pendingOperations ?? []).some((o) => o.kind === KIND.pure_proxy_setup);
         const uiNeedsFreshness = this.broadcaster.connectedCount > 0;
@@ -1059,18 +1067,42 @@ export class WalletController {
         }
     }
 
-    /** Leaves a wallet that locks one alarm, for when the first transaction it announced should be ready, or none. */
-    private armAlarmOfLock(state: VaultUnlockedState | null): void {
-        const waitsMs = (state?.pendingAnnouncements ?? [])
-            .filter((a) => a.status === 'pending' && findAccountByAddress(state!.accounts, a.delegateAddress))
-            .map(
-                (a) =>
-                    Date.parse(a.createdAt) +
-                    waitBlocksAfterAnnouncement(a.delay) * this.blockTimeSeconds * 1000 -
-                    Date.now(),
+    /** Keeps, for a wallet that locks later, when the first transaction it announced should be ready. */
+    private noteAnnouncementReadyAt(state: VaultUnlockedState): void {
+        const blockMs = this.blockTimeSeconds * 1000;
+        const times = (state.pendingAnnouncements ?? [])
+            .filter((a) => a.status === 'pending' && findAccountByAddress(state.accounts, a.delegateAddress))
+            .map((a) =>
+                this.currentBlock !== null && a.announcedAtBlock > 0
+                    ? Date.now() +
+                      remainingBlocksUntilExecutable(a.announcedAtBlock, a.delay, this.currentBlock) * blockMs
+                    : Date.parse(a.createdAt) + waitBlocksAfterAnnouncement(a.delay) * blockMs,
             );
-        if (waitsMs.length === 0) void clearAlarm(PENDING_RECONCILE_ALARM_NAME);
-        else void scheduleAlarm(PENDING_RECONCILE_ALARM_NAME, Math.min(...waitsMs) / 60_000);
+        const readyAt = times.length > 0 ? Math.min(...times) : null;
+        if (readyAt === null && this.announcementReadyAt === null) return;
+        this.announcementReadyAt = readyAt;
+        void (
+            readyAt === null
+                ? removeLocalStorageValue(STORAGE_KEYS.announcementReadyAt)
+                : setLocalStorageValue(STORAGE_KEYS.announcementReadyAt, readyAt)
+        ).catch((err) => debug('[controller]', 'keep the time of the next announcement failed', errDetail(err)));
+    }
+
+    /** Wakes a locked wallet once, when the first transaction it announced should be ready, and never when it announced none. */
+    private async remindWhileLocked(): Promise<void> {
+        const readyAt = await getLocalStorageValue<number>(STORAGE_KEYS.announcementReadyAt);
+        if (readyAt === null) return;
+        const waitMs = readyAt - Date.now();
+        if (waitMs > 0) {
+            await scheduleAlarm(PENDING_RECONCILE_ALARM_NAME, waitMs / 60_000);
+            return;
+        }
+        await removeLocalStorageValue(STORAGE_KEYS.announcementReadyAt);
+        showNotification(
+            NOTIFICATION_ID_ANNOUNCEMENT_READY,
+            NOTIFICATION_TITLE,
+            'You may have a delayed transaction ready. Unlock your wallet to check.',
+        );
     }
 
     markMultisigOpRemoved(multisigAddress: string, callHash: string): void {
@@ -1093,15 +1125,7 @@ export class WalletController {
     async handlePendingReconcileAlarm(): Promise<void> {
         await this.init();
         if (!this.initialized || !this.vault.hasVault) return;
-        if (this.vault.isLocked) {
-            // The one alarm its lock left: nudge the user, and do not re-arm.
-            showNotification(
-                NOTIFICATION_ID_ANNOUNCEMENT_READY,
-                NOTIFICATION_TITLE,
-                'You may have a delayed transaction ready. Unlock your wallet to check.',
-            );
-            return;
-        }
+        if (this.vault.isLocked) return this.remindWhileLocked();
         await this.reconcileActivePending('passive');
     }
 
@@ -2090,7 +2114,6 @@ export class WalletController {
         return this.getPopupState();
     }
     async lock(): Promise<PopupState> {
-        this.armAlarmOfLock(this.vault.unlockedState);
         try {
             return await walletOps.lock(this);
         } finally {

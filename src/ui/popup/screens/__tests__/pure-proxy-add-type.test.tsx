@@ -135,6 +135,26 @@ describe('PureProxyAddType signature', () => {
         await vi.waitFor(() => expect(submit().disabled).toBe(false));
     });
 
+    it('drops the fee of the former call as soon as the call changes', async () => {
+        await chooseType(LEDGER, { balances: {}, estimate: {} });
+        await vi.waitFor(() => expect(submit().disabled).toBe(false));
+        sendMessageMock.mockImplementation((action?: string) =>
+            action?.startsWith('estimate') ? new Promise(() => {}) : Promise.resolve({}),
+        );
+        fireEvent.input(screen.getByDisplayValue('0'), { target: { value: '7' } });
+        await vi.waitFor(() => expect(submit().disabled).toBe(true));
+        expect(screen.queryByText('Transaction fee')).toBeNull();
+    });
+
+    it('tells of an estimate that failed, and asks again', async () => {
+        await chooseType(LEDGER, { balances: {}, estimate: null });
+        expect(await screen.findByText("Couldn't estimate fee")).toBeDefined();
+        sendMessageMock.mockImplementation(async () => ({ estimatedFeeRao: '100', depositRao: '33' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+        await vi.waitFor(() => expect(submit().disabled).toBe(false));
+        expect(screen.queryByText("Couldn't estimate fee")).toBeNull();
+    });
+
     // The chain only records a first approval: "added" sent its signer away while the others had nothing to approve in mind.
     it.each([
         [2, 'Operation submitted', 'Proxy type added'],

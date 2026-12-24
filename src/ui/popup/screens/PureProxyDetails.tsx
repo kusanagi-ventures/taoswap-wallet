@@ -127,6 +127,8 @@ export function PureProxyDetails() {
     const [destroyCosts, setDestroyCosts] = useState<PureProxyChangeCosts | null>(null);
     const passwordRef = useRef('');
     const operationIsLedgerRef = useRef(false);
+    /** Of the controller that signed: another one may manage the Pure Proxy once its relations are read again. */
+    const awaitsApprovalsRef = useRef(false);
     const operationIsDeviceRef = useRef(false);
 
     const { status: txOperation } = useTxOperationStatus({
@@ -498,6 +500,7 @@ export function PureProxyDetails() {
     const startDestroy = async (auth?: AuthResult) => {
         if (!detailId || !anyControllerAccount) return;
         operationIsLedgerRef.current = isLedgerSigner;
+        awaitsApprovalsRef.current = awaitsOtherApprovals(anyControllerAccount);
         operationIsDeviceRef.current = isDeviceSignerFlag;
         setSubmittingInSheet(true);
         setLoading(true);
@@ -557,6 +560,7 @@ export function PureProxyDetails() {
     const startRevoke = async (auth?: AuthResult) => {
         if (!detailId || selectedDefs.length === 0 || !anyControllerAccount) return;
         operationIsLedgerRef.current = isLedgerSigner;
+        awaitsApprovalsRef.current = awaitsOtherApprovals(anyControllerAccount);
         operationIsDeviceRef.current = isDeviceSignerFlag;
         setSubmittingInSheet(true);
         setLoading(true);
@@ -781,7 +785,7 @@ export function PureProxyDetails() {
             );
         }
 
-        if (awaitsOtherApprovals(anyControllerAccount)) {
+        if (awaitsApprovalsRef.current) {
             return (
                 <OperationResultScreen
                     txOperation={txOperation}

@@ -157,6 +157,25 @@ describe('LedgerConnect', () => {
         expect(inWallet.map((a) => a.address)).toEqual([LEDGER_ADDRESS, second.address]);
     });
 
+    it('opens an account a failed import had added, once the one that failed is unselected', async () => {
+        const known = { ...ledgerFlow.accounts[0], address: '5Known', accountIndex: 1 };
+        ledgerFlow.selectedAccounts = [...ledgerFlow.selectedAccounts, known];
+        sendMessageMock.mockImplementation(async (_action: string, { address }: { address: string }) => {
+            if (address !== known.address) return { accounts: [{ address }] };
+            ledgerFlow.selectedAccounts = ledgerFlow.selectedAccounts.slice(0, 1);
+            throw new Error('An account with this address already exists.');
+        });
+        render(<LedgerConnect />);
+        fireEvent.click(screen.getByRole('button', { name: 'Add 2 account(s)' }));
+        await vi.waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(2));
+        const add = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Add 1 account(s)' });
+        await vi.waitFor(() => expect(add().disabled).toBe(false));
+        fireEvent.click(add());
+        await vi.waitFor(() =>
+            expect(navigateToAccountByAddressMock).toHaveBeenCalledWith([{ address: LEDGER_ADDRESS }], LEDGER_ADDRESS),
+        );
+    });
+
     it('activates the first selected ledger account and routes home after adding', async () => {
         ledgerFlow.accountLabels = { [LEDGER_ADDRESS]: 'Ledger 0' };
         sendMessageMock.mockResolvedValue({ accounts: [{ address: LEDGER_ADDRESS }] });

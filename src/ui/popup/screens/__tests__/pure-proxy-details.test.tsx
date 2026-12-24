@@ -1001,6 +1001,43 @@ describe('PureProxyDetails — destruction through a multisig', () => {
     });
 });
 
+describe('PureProxyDetails — revocation by one of two controllers', () => {
+    it('stays revoked once the multisig left manages the Pure Proxy', async () => {
+        txHookTestState.terminalDone = { txHash: '0xdeadbeefcafe', blockHash: '0xblockabc' };
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload?: unknown) => {
+            if (/^estimate/.test(action)) return { estimatedFeeRao: '1' };
+            return action === 'revoke_pure_proxy_types_onchain' ? { operationId: 'op' } : base(action, payload);
+        });
+        const multisig = {
+            ...makeAccount(ADDR_CONTROLLER_2, 'Treasury'),
+            signer: { kind: KIND.multisig, threshold: 2, signatories: [ADDR_SIGNATORY] },
+        } as VaultAccountPublicInfo;
+        const accounts = [
+            makePureProxyAccount(ADDR_PURE, 'My Pure Proxy'),
+            makeLedgerAccount(ADDR_CONTROLLER, 'Alice'),
+            multisig,
+        ];
+        const ofAlice = makePureProxyRel(ADDR_PURE, ADDR_CONTROLLER, { id: 'r1', proxyType: 'Any', verified: true });
+        const ofMultisig = makePureProxyRel(ADDR_PURE, ADDR_CONTROLLER_2, {
+            id: 'r2',
+            proxyType: 'Any',
+            verified: true,
+        });
+        const meta = [metaEntry(ADDR_PURE, makePureProxyMeta())];
+        selectedProxyDetailId.value = ADDR_PURE;
+        walletState.value = makeState(accounts, [ofAlice, ofMultisig], meta);
+        render(<PureProxyDetails />);
+        fireEvent.click(document.querySelectorAll('.controller-card')[0]);
+        fireEvent.click(screen.getByText('Revoke (1)'));
+        fireEvent.click(within(screen.getByTestId('bottom-sheet')).getByText('Revoke'));
+        await screen.findByText('Proxy type(s) revoked');
+        walletState.value = makeState(accounts, [ofMultisig], meta);
+        await waitFor(() => expect(screen.getByText('Proxy type(s) revoked')).toBeDefined());
+        expect(screen.queryByText('Operation submitted')).toBeNull();
+    });
+});
+
 describe('PureProxyDetails — result completion', () => {
     /** Drive a destroy through to the result screen showing both hashes. */
     async function renderDestroyResult() {

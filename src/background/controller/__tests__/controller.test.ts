@@ -601,7 +601,7 @@ describe('WalletController init single-flight', () => {
 
         await Promise.all([controller.init(), controller.init(), controller.init()]);
 
-        expect(getLocalStorageValue).toHaveBeenCalledTimes(11);
+        expect(getLocalStorageValue).toHaveBeenCalledTimes(12);
         expect(getSessionStorageValue).toHaveBeenCalledTimes(9);
         // The chain minimum is restored here, because a chain sync is the only other thing that
         // sets it and the service worker restarts far more often than it syncs. With nothing
