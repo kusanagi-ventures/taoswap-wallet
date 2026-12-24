@@ -49,7 +49,7 @@ import {
     updateAnnouncementStatus,
     removeAccountFromVault,
 } from '../../domain/vault';
-import { createId, nowIso } from '../../shared/utils';
+import { createId } from '../../shared/utils';
 import { blake2AsU8a } from '@polkadot/util-crypto';
 import { hexToU8a, u8aToHex } from '@polkadot/util';
 import { debug, errDetail, catchDebug } from '../../shared/logger';
@@ -389,7 +389,10 @@ export async function reconcileAnnouncementsForDelegate(
                     delegateAddress,
                     proxyType: rel?.proxyType ?? 'Any',
                     status: reconciledAnnouncementStatus(height, delay, currentBlock, validFrom),
-                    createdAt: nowIso(),
+                    // Announced from elsewhere: the chain dates it by its block alone.
+                    createdAt: new Date(
+                        Date.now() - Math.max(0, currentBlock - height) * ctx.blockTimeSeconds * 1000,
+                    ).toISOString(),
                     confirmedOnChain: true,
                 });
             }

@@ -3,6 +3,7 @@
  */
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { options } from 'preact';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { KIND, type ProxyRelationship, type VaultAccountPublicInfo } from '../../../../shared/types';
 import { makePopupState } from '../../../../test-helpers/popup-state';
@@ -144,6 +145,24 @@ describe('PureProxyAddType signature', () => {
         fireEvent.input(screen.getByDisplayValue('0'), { target: { value: '7' } });
         await vi.waitFor(() => expect(submit().disabled).toBe(true));
         expect(screen.queryByText('Transaction fee')).toBeNull();
+    });
+
+    it('rests while the delay is empty', async () => {
+        await chooseType(LEDGER, { balances: {}, estimate: {} });
+        await vi.waitFor(() => expect(submit().disabled).toBe(false));
+        const renders = vi.fn();
+        const { diffed } = options;
+        options.diffed = (vnode) => {
+            renders();
+            diffed?.(vnode);
+        };
+        fireEvent.input(screen.getByDisplayValue('0'), { target: { value: '' } });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        renders.mockClear();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        options.diffed = diffed;
+        expect(renders).not.toHaveBeenCalled();
+        expect(submit().disabled).toBe(true);
     });
 
     it('tells of an estimate that failed, and asks again', async () => {

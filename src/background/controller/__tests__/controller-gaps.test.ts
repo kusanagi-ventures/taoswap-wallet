@@ -1614,13 +1614,17 @@ describe('WalletController method gaps', () => {
                 createdAt: new Date().toISOString(),
             }) as never;
         /** The wallet unlocked long enough to note `announcements`, then what a worker born after its lock does on the alarm. */
-        async function wakeLocked(announcements: never[], currentBlock: number | null = null): Promise<void> {
+        async function wakeLocked(
+            announcements: never[],
+            { currentBlock = null, lock }: { currentBlock?: number | null; lock?: 'lock' | 'handleAutoLockAlarm' } = {},
+        ): Promise<void> {
             const unlocked = setupUnlockedForReconcile();
             unlocked.blockTimeSeconds = 12;
             (unlocked as unknown as { currentBlock: number | null }).currentBlock = currentBlock;
             unlocked.vault.unlockedState!.accounts = [makeAccount('mine', MINE)] as never;
             unlocked.vault.unlockedState!.pendingAnnouncements = announcements;
-            unlocked.ensurePendingReconcileAlarm();
+            if (lock) await unlocked[lock]();
+            else unlocked.ensurePendingReconcileAlarm();
             vi.mocked(scheduleAlarm).mockClear();
             await alarmOfLocked();
         }
@@ -1651,16 +1655,21 @@ describe('WalletController method gaps', () => {
         });
 
         it('counts from the block of the announcement, not from when this wallet found it', async () => {
-            await wakeLocked([announced(MINE, 7199, 1_000)], 1_000 + 7200 - 300);
+            await wakeLocked([announced(MINE, 7199, 1_000)], { currentBlock: 1_000 + 7200 - 300 });
             expect(minutesArmed()).toEqual([60]);
         });
 
-        it('forgets the time once nothing it announced is left', async () => {
-            await wakeLocked([announced(MINE, 299)]);
-            vi.mocked(scheduleAlarm).mockClear();
-            await wakeLocked([]);
-            expect(minutesArmed()).toEqual([]);
-        });
+        // The refresh that would have noted either may be under way when the wallet locks, its alarm spent.
+        it.each(['lock', 'handleAutoLockAlarm'] as const)(
+            'knows at the lock (%s) what was announced last, and what was withdrawn',
+            async (lock) => {
+                await wakeLocked([announced(MINE, 299)], { lock });
+                expect(minutesArmed()).toEqual([60]);
+                vi.mocked(scheduleAlarm).mockClear();
+                await wakeLocked([], { lock });
+                expect(minutesArmed()).toEqual([]);
+            },
+        );
     });
 
     describe('handlePendingReconcileAlarm', () => {

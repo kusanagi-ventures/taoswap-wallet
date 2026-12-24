@@ -15,7 +15,11 @@ import { buildSingleResult, buildStakeResultProps } from '../../lib/result-build
 import { screenStack } from '../../lib/navigate';
 import type { TxOperationStatus } from '../../../shared/types';
 
-const openOperationDetailsTab = vi.hoisted(() => vi.fn());
+const { openOperationDetailsTab, sendMessage } = vi.hoisted(() => ({
+    openOperationDetailsTab: vi.fn(),
+    sendMessage: vi.fn(),
+}));
+vi.mock('../../lib/api', () => ({ sendMessage }));
 vi.mock('../../lib/operation-details-tab', () => ({ openOperationDetailsTab }));
 
 vi.mock('../Header', () => ({
@@ -79,6 +83,46 @@ describe('OperationResultScreen', () => {
         fireEvent.click(screen.getByRole('button', { name: 'View block details' }));
         await vi.waitFor(() => expect(openOperationDetailsTab).toHaveBeenCalled());
         expect(openOperationDetailsTab.mock.calls[0][0].innerUnknown).toBe(innerUnknown);
+    });
+
+    it.each([
+        ['success', undefined, ''],
+        ['failure', 'NotEnoughStake', 'NotEnoughStake'],
+        ['unknown', 'accounts:messageAuthority.verificationUnknown', 'The transaction outcome is unknown.'],
+    ] as const)('hands over the outcome it has just read again: %s', async (dispatchOutcome, error, told) => {
+        openOperationDetailsTab.mockClear();
+        const operation = {
+            operationId: 'op',
+            dispatchOutcome: 'unknown',
+            txHash: TX_HASH,
+            verificationContext: NETWORK,
+        } as TxOperationStatus;
+        sendMessage.mockResolvedValue({ ...operation, dispatchOutcome, error });
+        render(
+            <OperationResultScreen
+                txOperation={operation}
+                {...buildSingleResult({
+                    headerTitle: 'Send',
+                    tone: 'error',
+                    title: 'Failed',
+                    txHash: TX_HASH,
+                    blockHash: TX_HASH,
+                    innerTxHash: TX_HASH,
+                    error: 'Not found.',
+                    network: NETWORK,
+                })}
+            />,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Verify transaction again' }));
+        await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled());
+        await vi.waitFor(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'View block details' }));
+            await vi.waitFor(() => expect(openOperationDetailsTab).toHaveBeenCalled());
+            const params = openOperationDetailsTab.mock.lastCall![0];
+            expect(params.innerUnknown).toBe(dispatchOutcome === 'unknown' || undefined);
+            expect(params.innerError).toContain(told);
+            expect(params.innerError).not.toBe('Not found.');
+        });
     });
 
     it('fires primary action onClick', () => {

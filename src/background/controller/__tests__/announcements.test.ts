@@ -1795,7 +1795,7 @@ describe('announcementTargets', () => {
             mockChainHandle.getStorage.mockImplementation(async (_pallet: string, _entry: string, [by]: string[]) =>
                 by === OUTSIDE ? [[{ real: '5Real', call_hash: '0xdrain', height: 95 }], 0n] : [[], 0n],
             );
-            const ctx = { requireInitialized: vi.fn(), vault } as any;
+            const ctx = { requireInitialized: vi.fn(), blockTimeSeconds: 12, vault } as any;
             return (await refreshAnnouncements(ctx, { accountAddress: '5Real' })).announcements[0];
         };
 
@@ -1837,6 +1837,7 @@ describe('announcementTargets', () => {
         };
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => state,
                 unlockedState: state,
@@ -2122,6 +2123,7 @@ describe('refreshAnnouncements — on-chain discovery', () => {
 
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => ({
                     accounts: [makeAccount({ address: '5Real' })],
@@ -2146,6 +2148,8 @@ describe('refreshAnnouncements — on-chain discovery', () => {
         expect(result.announcements[0].description).toBe('');
         expect(result.announcements[0].proxyType).toBe('Staking');
         expect(result.announcements[0].delay).toBe(5);
+        // 20 blocks of 12 s before the one the wallet found it at.
+        expect((Date.now() - Date.parse(result.announcements[0].createdAt)) / 1000).toBeCloseTo(240, 0);
         expect(addPendingAnnouncement).toHaveBeenCalled();
     });
 
@@ -2162,6 +2166,7 @@ describe('refreshAnnouncements — on-chain discovery', () => {
 
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => ({
                     accounts: [makeAccount({ address: '5Real' })],
@@ -2245,6 +2250,7 @@ describe('refreshAnnouncements — on-chain discovery', () => {
 
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => ({
                     accounts: [makeAccount({ address: '5Real' })],
@@ -2323,6 +2329,7 @@ describe('refreshAnnouncements — on-chain discovery', () => {
 
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => ({
                     accounts: [makeAccount({ address: '5Real' })],
@@ -2969,6 +2976,7 @@ describe('refreshAnnouncements — genesis hash guard', () => {
 
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => ({
                     accounts: [makeAccount({ address: '5Real' })],
@@ -3014,6 +3022,7 @@ describe('refreshAnnouncements — call data a multisig delegate keeps (approved
         ]);
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => ({
                     accounts: [makeAccount({ address: input.delegate })],
@@ -3142,6 +3151,7 @@ describe('announcement upgrade invalidation', () => {
         };
         const ctx = {
             requireInitialized: vi.fn(),
+            blockTimeSeconds: 12,
             vault: {
                 requireUnlockedState: () => state,
                 patchAndPersistVault: vi.fn(async (fn: any) => fn({ updatedAt: '', networkData: {} })),

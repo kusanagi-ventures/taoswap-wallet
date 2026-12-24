@@ -604,6 +604,7 @@ export class WalletController {
 
     async handleAutoLockAlarm(): Promise<void> {
         if (!this.initialized) return;
+        this.ensurePendingReconcileAlarm();
         this.passwordRememberedAt = null;
         try {
             await Promise.all([
@@ -1051,7 +1052,7 @@ export class WalletController {
      * Re-arms the single one-shot pending-reconcile alarm when there is a reason to keep
      * polling (a popup is connected to an UNLOCKED vault, an announcement is maturing, or a
      * pure-proxy setup is in progress); otherwise clears it. A locked wallet reads nothing:
-     * its alarm follows `remindWhileLocked`.
+     * each lock leaves it this alarm, which `remindWhileLocked` then moves.
      */
     ensurePendingReconcileAlarm(): void {
         const state = this.vault.unlockedState;
@@ -1067,7 +1068,7 @@ export class WalletController {
         }
     }
 
-    /** Keeps, for a wallet that locks later, when the first transaction it announced should be ready. */
+    /** Keeps, for a locked wallet, when the first transaction it announced should be ready. */
     private noteAnnouncementReadyAt(state: VaultUnlockedState): void {
         const blockMs = this.blockTimeSeconds * 1000;
         const times = (state.pendingAnnouncements ?? [])
@@ -2114,6 +2115,7 @@ export class WalletController {
         return this.getPopupState();
     }
     async lock(): Promise<PopupState> {
+        this.ensurePendingReconcileAlarm();
         try {
             return await walletOps.lock(this);
         } finally {

@@ -57,6 +57,8 @@ import { resolveTranslation } from '../../../i18n/resolve-translation';
 
 type Stage = 'form' | 'result';
 
+const NO_RESERVES: MultisigReserves = {};
+
 export function PureProxyAddType() {
     const { t } = useTranslation('accounts');
     const [stage, setStage] = useState<Stage>('form');
@@ -102,7 +104,7 @@ export function PureProxyAddType() {
     const [feeError, setFeeError] = useState(false);
     const [feeRetryNonce, setFeeRetryNonce] = useState(0);
     const [depositRao, setDepositRao] = useState<string | null>(null);
-    const [reserves, setReserves] = useState<MultisigReserves>({});
+    const [reserves, setReserves] = useState<MultisigReserves>(NO_RESERVES);
     const [controllerBalanceRao, setControllerBalanceRao] = useState<string | null>(null);
     const [signatoryBalanceRao, setSignatoryBalanceRao] = useState<string | null>(null);
 
@@ -337,7 +339,7 @@ export function PureProxyAddType() {
     useEffect(() => {
         setFeeRao(null);
         setDepositRao(null);
-        setReserves({});
+        setReserves(NO_RESERVES);
         if (!proxyType || !detailId || !anyControllerAccount || !validDelay || !proxyTypesReady) return;
         let cancelled = false;
         clearDeviceError();

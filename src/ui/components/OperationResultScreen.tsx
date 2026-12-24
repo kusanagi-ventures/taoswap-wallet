@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import { TxVerificationStatus } from './TxVerificationStatus';
 /**
  * Full-screen operation result shell: Header + content + footer.
@@ -13,6 +14,7 @@ import { canGoBack } from '../lib/navigate';
 import { i18n } from '../../i18n';
 import { resolveTranslation } from '../../i18n/resolve-translation';
 import type { OperationDetailsParams } from '../../shared/operation-details';
+import type { TxOperationStatus } from '../../shared/types';
 import {
     buildHashRowsFromPrefetchedUrls,
     type OperationResultAction,
@@ -183,6 +185,7 @@ export function OperationResultScreen({
     layout = 'screen',
     footerButtonSize,
 }: OperationResultScreenProps) {
+    const [verified, setVerified] = useState<TxOperationStatus | null>(null);
     const resolvedShowBack = useNavStackBack ? canGoBack.value : showBack;
     const isNested = model.sections != null && model.sections.length > 0;
 
@@ -228,10 +231,14 @@ export function OperationResultScreen({
     };
 
     const hasInspect = model.inspect != null;
-    const inspect =
-        model.inspect && txOperation?.dispatchOutcome === 'unknown'
-            ? { ...model.inspect, innerUnknown: true }
-            : model.inspect;
+    // What this screen read again replaces the outcome the operation ended with.
+    const readAgain = verified?.operationId === txOperation?.operationId ? verified : null;
+    const inspect = model.inspect && {
+        ...model.inspect,
+        innerError:
+            model.inspect.innerError && resolveTranslation(readAgain ? readAgain.error : model.inspect.innerError),
+        innerUnknown: (readAgain ?? txOperation)?.dispatchOutcome === 'unknown' || undefined,
+    };
     const hasFooter = primaryAction != null || (secondaryActions?.length ?? 0) > 0 || hasInspect;
     const buttonSize = footerButtonSize ?? (layout === 'wizard' ? 'sm' : undefined);
     const stackFooter = (secondaryActions?.length ?? 0) > 0 || hasInspect;
@@ -252,7 +259,7 @@ export function OperationResultScreen({
                 <div class="wizard-step-scroll">
                     <div class="wizard-step-body">
                         {renderContent()}
-                        <TxVerificationStatus operation={txOperation} />
+                        <TxVerificationStatus operation={txOperation} onVerified={setVerified} />
                     </div>
                 </div>
                 {hasFooter && (
@@ -267,7 +274,7 @@ export function OperationResultScreen({
             <Header title={headerTitle} showBack={resolvedShowBack} onBack={onBack} />
             <div class="screen-content">
                 {renderContent()}
-                <TxVerificationStatus operation={txOperation} />
+                <TxVerificationStatus operation={txOperation} onVerified={setVerified} />
             </div>
             {hasFooter && <div class={`screen-footer${stackFooter ? ' u-flex-col u-gap-2' : ''}`}>{footer}</div>}
         </div>

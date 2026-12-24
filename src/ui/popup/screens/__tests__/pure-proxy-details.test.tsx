@@ -1022,6 +1022,7 @@ describe('PureProxyDetails — revocation by one of two controllers', () => {
         const ofMultisig = makePureProxyRel(ADDR_PURE, ADDR_CONTROLLER_2, {
             id: 'r2',
             proxyType: 'Any',
+            delay: 7200,
             verified: true,
         });
         const meta = [metaEntry(ADDR_PURE, makePureProxyMeta())];
@@ -1035,6 +1036,7 @@ describe('PureProxyDetails — revocation by one of two controllers', () => {
         walletState.value = makeState(accounts, [ofMultisig], meta);
         await waitFor(() => expect(screen.getByText('Proxy type(s) revoked')).toBeDefined());
         expect(screen.queryByText('Operation submitted')).toBeNull();
+        expect(screen.queryByText('Revocation announced')).toBeNull();
     });
 });
 

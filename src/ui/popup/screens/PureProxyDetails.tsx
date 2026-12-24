@@ -128,7 +128,7 @@ export function PureProxyDetails() {
     const passwordRef = useRef('');
     const operationIsLedgerRef = useRef(false);
     /** Of the controller that signed: another one may manage the Pure Proxy once its relations are read again. */
-    const awaitsApprovalsRef = useRef(false);
+    const sentRef = useRef({ awaitsApprovals: false, delay: 0 });
     const operationIsDeviceRef = useRef(false);
 
     const { status: txOperation } = useTxOperationStatus({
@@ -500,7 +500,7 @@ export function PureProxyDetails() {
     const startDestroy = async (auth?: AuthResult) => {
         if (!detailId || !anyControllerAccount) return;
         operationIsLedgerRef.current = isLedgerSigner;
-        awaitsApprovalsRef.current = awaitsOtherApprovals(anyControllerAccount);
+        sentRef.current = { awaitsApprovals: awaitsOtherApprovals(anyControllerAccount), delay: controllerDelay };
         operationIsDeviceRef.current = isDeviceSignerFlag;
         setSubmittingInSheet(true);
         setLoading(true);
@@ -560,7 +560,7 @@ export function PureProxyDetails() {
     const startRevoke = async (auth?: AuthResult) => {
         if (!detailId || selectedDefs.length === 0 || !anyControllerAccount) return;
         operationIsLedgerRef.current = isLedgerSigner;
-        awaitsApprovalsRef.current = awaitsOtherApprovals(anyControllerAccount);
+        sentRef.current = { awaitsApprovals: awaitsOtherApprovals(anyControllerAccount), delay: controllerDelay };
         operationIsDeviceRef.current = isDeviceSignerFlag;
         setSubmittingInSheet(true);
         setLoading(true);
@@ -766,8 +766,9 @@ export function PureProxyDetails() {
             : operationError;
         const network = { genesisHash: state.network.genesisHash, rpcEndpoint: state.network.rpcEndpoint };
         const footer = buildMultisigFooter(handleResultDone);
+        const { awaitsApprovals, delay } = sentRef.current;
         const isDelayedAnnounce =
-            operationSuccess && controllerDelay > 0 && (resultKind === 'destroy' || resultKind === 'revoke');
+            operationSuccess && delay > 0 && (resultKind === 'destroy' || resultKind === 'revoke');
 
         if (!operationSuccess) {
             return (
@@ -785,7 +786,7 @@ export function PureProxyDetails() {
             );
         }
 
-        if (awaitsApprovalsRef.current) {
+        if (awaitsApprovals) {
             return (
                 <OperationResultScreen
                     txOperation={txOperation}
@@ -810,7 +811,7 @@ export function PureProxyDetails() {
                     {...buildAnnouncementResult({
                         headerTitle: t('pureProxy.details.screenTitle'),
                         title: titles.announcedTitle,
-                        message: formatDelayedProxyResultMessage(controllerDelay, walletState.value.blockTimeSeconds),
+                        message: formatDelayedProxyResultMessage(delay, walletState.value.blockTimeSeconds),
                         txHash: resultTxHash || undefined,
                         blockHash: resultBlockHash,
                         network,
