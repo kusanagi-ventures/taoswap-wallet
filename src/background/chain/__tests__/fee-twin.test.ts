@@ -144,12 +144,17 @@ describe('feeTwin', () => {
         expect(expectTwin(sale(0)).args).toEqual({ hotkey: NOBODY, netuid: 0, limit_price: undefined });
     });
 
-    it('tells a sale of no share of a basket, which the chain refuses for next to nothing, from any other', () => {
-        const sale = (shares?: bigint) =>
-            buildCall(parsed, 'SubtensorModule', 'redeem_basket', { hotkey: HOTKEY, shares, min_tao_out: 0n });
+    it('says nothing of a sale of basket shares but whether it takes them all, a missing minimum included', () => {
         const fund = [toHex(decodeAddress(HOTKEY)).slice(2)];
-        const sold = (shares?: bigint) => expectTwin(sale(shares), fund).args.shares;
-        expect([sold(AMOUNT), sold(1n), sold(0n), sold()]).toEqual([1n, 1n, 0n, undefined]);
+        const twin = (shares: bigint | undefined, min_tao_out: bigint) => {
+            const sale = { hotkey: HOTKEY, shares, min_tao_out };
+            return expectTwin(buildCall(parsed, 'SubtensorModule', 'redeem_basket', sale), fund).args;
+        };
+        const part = { hotkey: HOTKEY, shares: 1n, min_tao_out: 1n };
+        for (const minimum of [AMOUNT, 0n]) {
+            expect(twin(AMOUNT, minimum)).toEqual(part);
+            expect(twin(undefined, minimum)).toEqual({ ...part, shares: undefined });
+        }
     });
 
     it('goes through a batch with the refund of a relay, and through a proxy', () => {

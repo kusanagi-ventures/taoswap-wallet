@@ -67,11 +67,11 @@ interface Call {
     value: { type: string; value: Record<string, unknown> };
 }
 
-/** A value blank in as many bytes, a variant under its own name. A number reads 1 and zero stays 0: a sale declares another
- *  weight on root, and next to none for no share of a basket. */
+/** A value blank in as many bytes, a variant under its own name. An amount reads 1, since the chain prices the sale of no
+ *  share of a basket at next to nothing, and so does a subnet; root stays 0: a sale declares another weight there. */
 function blank(value: unknown): unknown {
     if (typeof value === 'string') return value.startsWith('0x') ? `0x${'0'.repeat(value.length - 2)}` : ZERO_ACCOUNT;
-    if (typeof value === 'bigint') return value > 1n ? 1n : value;
+    if (typeof value === 'bigint') return 1n;
     if (typeof value === 'boolean') return false;
     if (typeof value === 'number') return Math.min(value, 1);
     if (value instanceof Uint8Array) return new Uint8Array(value.length);

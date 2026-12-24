@@ -118,7 +118,7 @@ export interface ChainHandle {
     /** Decode the `method` field from a SignerPayloadJSON. Sync. */
     decodeCallFromPayload(payload: SignerPayloadJSON): RawDecodedCall;
 
-    /** Decode call data with recursive inner call extraction (batch, proxy, multisig). Sync. */
+    /** Decode call data and every call its arguments hold, run at once or stored for later. Sync. */
     decodeCallRecursive(callDataHex: string): RawDecodedCall;
 
     /** Decode a module dispatch error from metadata. Sync. */

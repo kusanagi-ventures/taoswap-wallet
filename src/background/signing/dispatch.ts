@@ -84,6 +84,9 @@ export interface DispatchOutcome {
     execution?: 'executed' | 'approval';
 }
 
+/** The pallets whose calls run the one they hold within the same extrinsic. */
+const DISPATCHES_AT_ONCE: ReadonlySet<string> = new Set(['multisig', 'proxy', 'sudo', 'utility']);
+
 /** Positive, extrinsic-scoped evidence. Absence of an error is never success. */
 export function verifyDispatchOutcome(
     events: InclusionEvent[],
@@ -180,7 +183,8 @@ export function verifyDispatchOutcome(
             } else if (!['as_derivative', 'with_weight'].includes(method) || node.innerCalls?.length !== 1)
                 return false;
         }
-        return (node.innerCalls ?? []).every(check);
+        // Any other pallet stores the call it holds: this extrinsic has no event of it.
+        return !DISPATCHES_AT_ONCE.has(pallet) || (node.innerCalls ?? []).every(check);
     };
     return check(call) ? { outcome: 'success', execution: approval ? 'approval' : 'executed' } : { outcome: 'unknown' };
 }

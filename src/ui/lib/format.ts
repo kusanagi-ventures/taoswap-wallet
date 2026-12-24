@@ -320,8 +320,8 @@ export function formatCallArgs(
     const result: FormattedArg[] = [];
     const listsNestedCalls = Boolean(callContext?.innerCalls?.length);
     for (const arg of args) {
-        // The calls it holds are listed on their own once decoded.
-        if (listsNestedCalls && CALL_ARGS.includes(arg.name)) continue;
+        // The calls it holds are listed on their own once decoded, and an option it leaves out says nothing of them.
+        if (listsNestedCalls && (CALL_ARGS.includes(arg.name) || arg.value === '')) continue;
         const lendingAmount = lendingAmountName(callContext?.section, arg.name);
         if (callContext && lendingAmount && /^\d+$/.test(arg.value)) {
             const shown = formatLendingAmount(callContext.method, lendingAmount, BigInt(arg.value));
@@ -385,6 +385,11 @@ export function formatCallArgs(
         }
     }
     return result;
+}
+
+/** Whether a call has arguments to print beside the calls it holds. */
+export function hasOwnArgs(call: DecodedCallInfo): boolean {
+    return formatCallArgs(call.args, undefined, call).length > 0;
 }
 
 /** Decode a Substrate era hex value into a human-readable lifetime description. */

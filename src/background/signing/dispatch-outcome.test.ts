@@ -74,6 +74,13 @@ describe('positive scoped dispatch evidence', () => {
         expect(outcome(cancel).outcome).toBe('unknown');
         expect(outcome(cancel, event('multisig', 'MultisigCancelled')).outcome).toBe('success');
     });
+    it('asks no evidence of a call that is stored for later', () => {
+        const batch: RawDecodedCall = { palletName: 'Utility', methodName: 'batch_all', args: { calls: [] } };
+        const create = { palletName: 'Crowdloan', methodName: 'create', args: {}, innerCalls: [batch] };
+        expect(verifyDispatchOutcome([success], 3, create, chain).outcome).toBe('success');
+        const sudo = { ...create, palletName: 'Sudo', methodName: 'sudo' };
+        expect(verifyDispatchOutcome([success], 3, sudo, chain).outcome).toBe('unknown');
+    });
     it('distinguishes a multisig approval from execution', () => {
         expect(verifyDispatchOutcome([event('multisig', 'NewMultisig'), success], 3, multisig, chain)).toEqual({
             outcome: 'success',

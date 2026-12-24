@@ -198,6 +198,20 @@ describe('OperationDetailsSheet', () => {
         expect(screen.getByTestId('inner-calls-sheet').getAttribute('data-count')).toBe('2');
     });
 
+    it('lists the own arguments of a call that holds others, and no empty card for a batch', () => {
+        const inner: DecodedCallInfo = { section: 'balances', method: 'transfer', args: [] };
+        const drawn = (call: DecodedCallInfo) => {
+            render(<OperationDetailsSheet {...BASE_PROPS} decodedCall={call} />);
+            const own = screen.queryByTestId('call-summary') !== null;
+            expect(screen.getByTestId('inner-calls-sheet')).toBeDefined();
+            cleanup();
+            return own;
+        };
+        const args = [{ name: 'threshold', value: '2' }];
+        expect(drawn({ section: 'multisig', method: 'asMulti', args, innerCalls: [inner] })).toBe(true);
+        expect(drawn({ section: 'utility', method: 'batchAll', args: [], innerCalls: [inner] })).toBe(false);
+    });
+
     it('renders call data as a truncated value with a visible copy button', () => {
         const fullHex = '0x' + 'ab'.repeat(40);
         const { container } = render(<OperationDetailsSheet {...BASE_PROPS} callDataHex={fullHex} />);

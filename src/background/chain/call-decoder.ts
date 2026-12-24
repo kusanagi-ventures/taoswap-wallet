@@ -53,7 +53,8 @@ export function decodeCall(parsed: ParsedMetadata, callDataHex: string): RawDeco
     const { codec } = parsed.builder.buildCall(pallet.name, methodName);
     let args: Record<string, unknown>;
     try {
-        args = codec.dec(argBytes);
+        // A call without arguments decodes to nothing.
+        args = codec.dec(argBytes) ?? {};
     } catch {
         throw new CallDecodeError('args_failed');
     }
@@ -85,7 +86,7 @@ export function decodeCallRecursive(
     return raw;
 }
 
-/** The calls that the arguments of a call hold, alone or listed, whatever carries them: a wrapper the runtime adds opens too. */
+/** The calls that the arguments of a call hold, alone or listed, whatever carries them, run at once or stored for later. */
 function extractInnerCalls(args: Record<string, unknown>, depth: number, maxDepth: number): RawDecodedCall[] {
     if (depth > maxDepth) return [];
     return CALL_ARGS.flatMap((name) => args[name] ?? [])

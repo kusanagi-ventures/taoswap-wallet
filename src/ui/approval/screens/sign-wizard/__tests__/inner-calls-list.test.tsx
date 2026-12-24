@@ -158,6 +158,24 @@ describe('InnerCallsList', () => {
         });
     });
 
+    it('gives the own arguments of a call beside the one it holds', async () => {
+        sendMessageMock.mockResolvedValue({
+            section: 'crowdloan',
+            method: 'create',
+            args: [
+                { name: 'deposit', value: '10000000000' },
+                { name: 'call', value: 'Balances(transfer_keep_alive(...))' },
+                { name: 'targetAddress', value: 'nobody' },
+            ],
+            innerCalls: [MOCK_INNER_CALLS[0]],
+        });
+        const { container } = render(<Read />);
+        await waitFor(() => screen.getByText('This call contains nested extrinsics'));
+        const own = [...container.querySelectorAll('.data-summary__row')].map((row) => row.textContent);
+        expect(own).toEqual([expect.stringMatching(/^Deposit1000000/), 'Target addressnobody']);
+        expect(container.querySelectorAll('.inner-calls-preview-row')).toHaveLength(1);
+    });
+
     it('gives the arguments of a call that holds no other', async () => {
         sendMessageMock.mockResolvedValue({
             section: 'proxy',

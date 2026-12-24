@@ -55,7 +55,7 @@ import { hasCapability } from '../../../domain/capabilities';
 import { getLinkedPureProxies, getLinkedRegularProxies, formatProxyBadge } from '../../../domain/proxy';
 import { SignatoryPicker } from '../components/SignatoryPicker';
 import { isValidSS58Address as isValidSS58, raoToTaoString, taoStringToRao } from '../../../shared/utils';
-import { formatStakingLimit, truncateMiddle, resolveAddressLabel } from '../../lib/format';
+import { formatStakingLimit, hasOwnArgs, truncateMiddle, resolveAddressLabel } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../../lib/useQrSigningFlow';
@@ -1248,9 +1248,10 @@ export function MultisigInitiate() {
                                         size="sm"
                                     />
                                 </div>
-                                {decodedCallData && (decodedCallData.innerCalls?.length ?? 0) === 0 && (
-                                    <CallSummary call={decodedCallData} presentation="data-summary" />
-                                )}
+                                {decodedCallData &&
+                                    (!decodedCallData.innerCalls?.length || hasOwnArgs(decodedCallData)) && (
+                                        <CallSummary call={decodedCallData} presentation="data-summary" />
+                                    )}
                             </>
                         )}
                         {operationType === 'kill_pure_proxy' &&

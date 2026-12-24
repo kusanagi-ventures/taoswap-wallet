@@ -219,6 +219,7 @@ describe('formatCallArgs', () => {
         const args = [
             { name: 'real', value: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY' },
             { name: 'call', value: 'Balances(transfer_keep_alive(...))' },
+            { name: 'forceProxyType', value: '' },
         ];
         const wrapper = { section: 'proxy', method: 'proxy' };
         const labels = (innerCalls: unknown[]) =>

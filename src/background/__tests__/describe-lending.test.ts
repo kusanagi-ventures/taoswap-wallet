@@ -234,6 +234,15 @@ describe('payments of a transaction', () => {
             expect(decode(carrier)).toEqual([carrier.value.type, 'transfer_keep_alive']);
     });
 
+    it('reads a call without arguments, which decodes to nothing', () => {
+        const remove = toHex(buildCall(runtime, 'Proxy', 'remove_proxies', undefined as never));
+        expect(chain.decodeCallRecursive(remove)).toEqual({
+            palletName: 'Proxy',
+            methodName: 'remove_proxies',
+            args: {},
+        });
+    });
+
     it('knows by its name every argument of the runtime that holds a call, and no other', () => {
         type Field = { name: string; typeName: string };
         const { pallets, lookup } = runtime.unified;

@@ -7,6 +7,7 @@ import { CallSummary } from './CallSummary';
 import { InnerCallsSheet } from './InnerCallsSheet';
 import { Badge, Button, CopyButton, HighlightedJsonBlock } from './ui';
 import { formatProxyBadge } from '../../domain/proxy';
+import { hasOwnArgs } from '../lib/format';
 import { useTranslation } from '../../i18n/useTranslation';
 import { DataSummary, DataSummaryRow } from './DataSummary';
 
@@ -91,15 +92,11 @@ export function OperationDetailsSheet({
 
     const hasBadgeRow = !!proxyBadge || mevShield === true;
     const hasInnerCalls = (decodedCall?.innerCalls?.length ?? 0) > 0;
+    const hasOwnRows = !!decodedCall && (!hasInnerCalls || hasOwnArgs(decodedCall));
     const hasStructuredData =
         !!operationLabel || hasBadgeRow || rows.length > 0 || !!decodedCall || !!callDataHex || !!callHash;
     const hasDetailRows =
-        rows.length > 0 ||
-        (!!decodedCall && !hasInnerCalls) ||
-        !!callDataHex ||
-        !!callHash ||
-        decodedCallLoading ||
-        !!decodedCallError;
+        rows.length > 0 || hasOwnRows || !!callDataHex || !!callHash || decodedCallLoading || !!decodedCallError;
 
     const tabOptions = [
         { value: 'details' as Tab, label: t('callExplorer.showDetails') },
@@ -180,7 +177,7 @@ export function OperationDetailsSheet({
                                         <DataSummaryRow label={t('callExplorer.decoding')} variant="note" />
                                     )}
                                     {decodedCallError && <DataSummaryRow label={decodedCallError} variant="note" />}
-                                    {decodedCall && !hasInnerCalls && (
+                                    {decodedCall && hasOwnRows && (
                                         <CallSummary
                                             call={decodedCall}
                                             hideHeaderBadge={!!operationLabel}
