@@ -91,24 +91,12 @@ export async function isPureProxyOf(rpcEndpoint: string, address: string, meta: 
     }
 }
 
-/** Proxy pallet consts used for deposit math (shape is stable; generated types may omit fields). */
-export type ProxyDepositConsts = {
-    proxyDepositBase: { toString(): string };
-    proxyDepositFactor: { toString(): string };
-};
-
-export type AnnouncementDepositConsts = {
-    announcementDepositBase: { toString(): string };
-    announcementDepositFactor: { toString(): string };
-};
-
-export async function getAnnouncementDepositInfo(
-    rpcEndpoint: string,
-): Promise<{ depositBase: bigint; depositFactor: bigint }> {
-    const chain = await getChainHandle(rpcEndpoint);
-    const depositBase = chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.AnnouncementDepositBase) as bigint;
-    const depositFactor = chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.AnnouncementDepositFactor) as bigint;
-    return { depositBase, depositFactor };
+/** What the pallet asks for a list of proxies: a base, and a factor for each. */
+export function readProxyDepositConsts(chain: ChainHandle): { depositBase: bigint; depositFactor: bigint } {
+    return {
+        depositBase: chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.ProxyDepositBase) as bigint,
+        depositFactor: chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.ProxyDepositFactor) as bigint,
+    };
 }
 
 export interface ChainProxyEntry {
@@ -1134,7 +1122,7 @@ export async function estimateKillPureProxyFee(
     creationHeight: number,
     creationExtrinsicIndex: number,
     authorizationProfile?: CryptoProfile,
-): Promise<{ partialFeeRao: string }> {
+): Promise<{ partialFeeRao: string; depositRefundRao: string }> {
     trackCallStart();
     try {
         const chain = await getChainHandle(rpcEndpoint);
@@ -1158,7 +1146,8 @@ export async function estimateKillPureProxyFee(
             'Kill Pure Proxy fee estimation',
             authorizationProfile,
         );
-        return { partialFeeRao: fee.toString() };
+        const { depositBase, depositFactor } = readProxyDepositConsts(chain);
+        return { partialFeeRao: fee.toString(), depositRefundRao: (depositBase + depositFactor).toString() };
     } finally {
         trackCallEnd();
     }

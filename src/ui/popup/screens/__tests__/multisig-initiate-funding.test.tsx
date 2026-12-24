@@ -243,6 +243,7 @@ interface FeePreview {
     multisigFreeBalanceRao?: string;
     signatoryFreeBalanceRao?: string;
     operationalAddress?: string;
+    multisigDepositRao?: string;
     announcementDepositRao?: string;
 }
 
@@ -324,7 +325,6 @@ function setPreview(preview: FeePreview): void {
         }
         if (action === 'get_alpha_prices') return { prices: {} };
         if (action === 'estimate_multisig_fee') return preview;
-        if (action === 'get_multisig_deposit_info') return { depositBase: '10', depositFactor: '5' };
         if (action === 'start_multisig_operation') return { operationId: 'operation-1' };
         return {};
     });
@@ -345,7 +345,7 @@ async function renderConfirm({
 }) {
     walletState.value = makeState(threshold, kind, delayedProxy);
     selectedAddress.value = MULTISIG;
-    setPreview(preview);
+    setPreview(threshold > 1 ? { multisigDepositRao: '20', ...preview } : preview);
     if (delayedProxy) newOperationPureProxy.value = PROXY;
 
     render(<MultisigInitiate />);
@@ -778,6 +778,7 @@ it('retains the full rotating recipient and backend prepared quote through separ
     selectedAddress.value = MULTISIG;
     setPreview({
         estimatedFeeRao: '10',
+        multisigDepositRao: '20',
         operationalFreeBalanceRao: '2000000000',
         multisigFreeBalanceRao: '2000000000',
         signatoryFreeBalanceRao: '1000',

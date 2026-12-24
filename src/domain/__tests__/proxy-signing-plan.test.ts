@@ -7,6 +7,8 @@ import {
     buildProxySigningPlan,
     enrichRelationshipsWithEligibility,
     findPureProxyController,
+    findPureProxyManager,
+    preferredRelation,
     findAllPureProxyControllers,
     findBestDelegateForReal,
     findBestProxiedForDelegate,
@@ -172,6 +174,27 @@ describe('resolveSignPayloadExecution', () => {
             SIGNER_MISSING_ERRORS.pureProxyControllerMissing,
         );
     });
+});
+
+describe('findPureProxyManager', () => {
+    it('takes a delayed Any over an immediate narrower type, which could not manage the proxy', () => {
+        const staking = pureRel({ id: 'staking', realAddress: ADDR_PURE, proxyType: 'Staking', delay: 0 });
+        const any = pureRel({ id: 'any', realAddress: ADDR_PURE, proxyType: 'Any', delay: 100 });
+        const manager = findPureProxyManager(ADDR_PURE, [delegateAcc()], [staking, any]);
+        expect(manager?.proxyFor).toEqual({ realAddress: ADDR_PURE, proxyType: 'Any', delay: 100 });
+        expect(findPureProxyManager(ADDR_PURE, [delegateAcc()], [staking])).toBeNull();
+    });
+});
+
+it('prefers a relation that acts at once, then Any, then the shortest delay', () => {
+    const relations = [
+        { proxyType: 'Any', delay: 7_200 },
+        { proxyType: 'Staking', delay: 10 },
+        { proxyType: 'Any', delay: 100 },
+    ];
+    expect(preferredRelation(relations)).toBe(relations[2]);
+    expect(preferredRelation([...relations, { proxyType: 'Staking', delay: 0 }])?.delay).toBe(0);
+    expect(preferredRelation([])).toBeUndefined();
 });
 
 describe('findPureProxyController', () => {

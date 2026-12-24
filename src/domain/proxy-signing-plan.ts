@@ -134,6 +134,19 @@ export function findPureProxyController(
     return bestMatch;
 }
 
+/** The controller that may change a pure proxy itself, its types or its end: the chain takes these from `Any` alone. */
+export function findPureProxyManager(
+    pureAddress: string,
+    accounts: readonly (VaultAccount | VaultAccountPublicInfo)[],
+    relationships: readonly ProxyRelationship[],
+): ReturnType<typeof findPureProxyController> {
+    return findPureProxyController(
+        pureAddress,
+        accounts,
+        relationships.filter((r) => r.proxyType === WALLET_MANAGED_PURE_PROXY_TYPE),
+    );
+}
+
 /** Returns ALL pure proxy relationships for a given pure address (including delay > 0). */
 export function findAllPureProxyControllers(
     signingAddress: string,
@@ -163,6 +176,14 @@ export function findAllPureProxyControllers(
 function proxyPriority(proxyType: string, delay: number): number {
     const isAny = proxyType === WALLET_MANAGED_PURE_PROXY_TYPE;
     return delay === 0 ? (isAny ? 0 : 1) : isAny ? 2 : 3;
+}
+
+/** Of these relations, the one to act through: at once before delayed, `Any` before narrower, then the shortest delay. */
+export function preferredRelation<T extends { proxyType: string; delay: number }>(
+    relations: readonly T[],
+): T | undefined {
+    const rank = (r: T) => proxyPriority(r.proxyType, r.delay);
+    return [...relations].sort((a, b) => rank(a) - rank(b) || a.delay - b.delay)[0];
 }
 
 /**

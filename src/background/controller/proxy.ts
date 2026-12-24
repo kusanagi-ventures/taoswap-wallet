@@ -50,7 +50,7 @@ import { toHex, fromHex } from '@polkadot-api/utils';
 import { getProxyFilterData } from '../proxy-filter';
 import { debug, errDetail, catchDebug } from '../../shared/logger';
 import { persistAnnouncementAfterSend } from './extrinsic';
-import { findPureProxyController } from '../../domain/proxy-signing-plan';
+import { findPureProxyManager } from '../../domain/proxy-signing-plan';
 import {
     addPureProxyAccount,
     removeAccountFromVault,
@@ -665,7 +665,7 @@ export async function estimateProxyFee(
             creationExtrinsicIndex,
             getFeeAuthorizationProfile(ctx, payload.delegateAddress),
         );
-        return { estimatedFeeRao: result.partialFeeRao };
+        return { estimatedFeeRao: result.partialFeeRao, depositRefundRao: result.depositRefundRao };
     }
 
     throw new Error(`Unknown proxy fee estimation kind: ${kind}`);
@@ -905,7 +905,7 @@ export async function killPureProxyOnChain(
 
     await ctx.vault.ensurePureProxyCached(pureProxyAddress, state.settings.network.rpcEndpoint);
     const freshState = ctx.vault.requireUnlockedState();
-    const controllerRes = findPureProxyController(pureProxyAddress, freshState.accounts, freshState.proxyRelationships);
+    const controllerRes = findPureProxyManager(pureProxyAddress, freshState.accounts, freshState.proxyRelationships);
     if (!controllerRes) throw new Error('Cannot destroy: no controller found for this Pure Proxy.');
     const controllerAddress = controllerRes.controllerAddress;
 
@@ -1123,10 +1123,8 @@ export async function revokePureProxyTypesOnChain(
     const defs = payload.definitions;
     if (!defs?.length) throw new Error('No proxy type definitions provided.');
 
-    const controllerRes = findPureProxyController(pureAddr, state.accounts, state.proxyRelationships);
-    if (!controllerRes || controllerRes.proxyFor.proxyType !== WALLET_MANAGED_PURE_PROXY_TYPE) {
-        throw new Error('No Any-type controller found for this Pure Proxy.');
-    }
+    const controllerRes = findPureProxyManager(pureAddr, state.accounts, state.proxyRelationships);
+    if (!controllerRes) throw new Error('No Any-type controller found for this Pure Proxy.');
     const ctrlAcct = state.accounts.find((a) => a.address === controllerRes.controllerAddress);
     if (!ctrlAcct) throw new Error('Controller account not found in wallet.');
     if (isMultisigHelper(ctrlAcct)) throw new Error('Multisig controllers cannot sign directly.');
@@ -1233,10 +1231,8 @@ export async function addProxyTypeToPureProxy(
     const proxyType = assertString(payload.proxyType, 'Proxy type');
     const delay = payload.delay ?? 0;
 
-    const controllerRes = findPureProxyController(pureAddr, state.accounts, state.proxyRelationships);
-    if (!controllerRes || controllerRes.proxyFor.proxyType !== WALLET_MANAGED_PURE_PROXY_TYPE) {
-        throw new Error('No Any-type controller found for this Pure Proxy.');
-    }
+    const controllerRes = findPureProxyManager(pureAddr, state.accounts, state.proxyRelationships);
+    if (!controllerRes) throw new Error('No Any-type controller found for this Pure Proxy.');
     const ctrlAcct = state.accounts.find((a) => a.address === controllerRes.controllerAddress);
     if (!ctrlAcct) throw new Error('Controller account not found in wallet.');
     if (isMultisigHelper(ctrlAcct)) throw new Error('Multisig controllers cannot sign directly.');

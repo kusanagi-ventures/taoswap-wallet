@@ -55,6 +55,38 @@ describe('when the wallet locks', () => {
     });
 });
 
+describe('when another window switches the network', () => {
+    const on = (genesisHash: string) => {
+        const state = makePopupState({ hasVault: true, isLocked: false });
+        return { ...state, network: { ...state.network, genesisHash } };
+    };
+    beforeEach(() => {
+        sendMessageMock.mockReset().mockImplementation(() => new Promise(() => undefined));
+    });
+    afterEach(() => {
+        cleanup();
+        screenStack.value = ['loading'];
+    });
+
+    it.each([
+        ['multisig-initiate', 'home'],
+        ['settings-network', 'settings-network'],
+    ] as const)('takes %s to %s', async (screen, then) => {
+        walletState.value = on('0xa');
+        screenStack.value = ['home', screen];
+        const { container } = render(<App />);
+        const shown = () => container.querySelector('.app-shell')?.getAttribute('data-screen');
+        await waitFor(() => expect(shown()).toBe(screen));
+
+        walletState.value = { ...on('0xa'), autoLockMinutes: 7 };
+        await Promise.resolve();
+        expect(shown()).toBe(screen);
+
+        walletState.value = on('0xb');
+        await waitFor(() => expect(shown()).toBe(then));
+    });
+});
+
 describe('opening the popup', () => {
     beforeEach(() => {
         sendMessageMock.mockReset();

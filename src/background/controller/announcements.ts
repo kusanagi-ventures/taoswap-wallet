@@ -4,7 +4,13 @@ import { getFeeAuthorizationProfile, withFeeAuthorization } from './context';
  * Background controller: delayed proxy announcement lifecycle (refresh, execute, cancel).
  */
 import { requirePermissionCoordinator, type ControllerContext } from './context';
-import type { NetworkConfig, PendingAnnouncement, PureProxyHoldings } from '../../shared/types';
+import type {
+    NetworkConfig,
+    PendingAnnouncement,
+    PureProxyHoldings,
+    ProxyRelationship,
+    VaultAccountPublicInfo,
+} from '../../shared/types';
 import { KIND, POST_EXECUTE_ACTION, resolveSignerKind } from '../../shared/types';
 import type {
     RefreshAnnouncementsPayload,
@@ -104,28 +110,60 @@ function requireCurrentAnnouncementAfterAuth(
     return current;
 }
 
-/**
- * Derives the delegate address used to query chain announcements for a given account.
- * Pure proxies use their controller relationship; multisigs and regular accounts use their own address.
- * Extracted for reuse in the reconcile fan-out deduplication.
- */
-export function resolveAnnouncementDelegate(
-    account: { address: string; signer: { kind: string } },
-    proxyRelationships: readonly { kind: string; realAddress: string; delegateAddress: string }[],
-): string {
-    if (account.signer.kind === KIND.pure_proxy) {
-        const controllerRel = proxyRelationships.find(
-            (r) => r.kind === KIND.pure_proxy && accountAddressesEqual(r.realAddress, account.address),
-        );
-        if (controllerRel) return controllerRel.delegateAddress;
-    }
-    return account.address;
-}
-
 interface AnnouncementReconcileTarget {
     delegateAddress: string;
     exactAnnouncementIds?: readonly string[];
     discoverUnknown: boolean;
+    /** Discover only what the delegate announced for one of these accounts. */
+    realAddresses?: readonly string[];
+}
+
+/** Who announces for an account: a pure proxy's controller, any other account itself. */
+function announcingDelegate(
+    account: Pick<VaultAccountPublicInfo, 'address' | 'signer'>,
+    proxyRelationships: readonly ProxyRelationship[],
+): string {
+    if (account.signer.kind !== KIND.pure_proxy) return account.address;
+    const controller = proxyRelationships.find(
+        (r) => r.kind === KIND.pure_proxy && accountAddressesEqual(r.realAddress, account.address),
+    );
+    return controller?.delegateAddress ?? account.address;
+}
+
+/**
+ * The delegates whose announcements concern `accounts`: each account's own, and those of whoever waits a delay to act for one of
+ * them, since that delay is its time to reject. A delegate read only for a `stored` announcement brings in no other.
+ */
+export function announcementTargets(
+    accounts: ReadonlyArray<Pick<VaultAccountPublicInfo, 'address' | 'signer'>>,
+    proxyRelationships: readonly ProxyRelationship[],
+    stored: readonly PendingAnnouncement[],
+): AnnouncementReconcileTarget[] {
+    const targets = new Map<string, AnnouncementReconcileTarget>();
+    const keyOf = (address: string) => canonicalizeAccountAddress(address) ?? address;
+    const discover = (delegateAddress: string, realAddress: string) => {
+        const known = targets.get(keyOf(delegateAddress));
+        if (accountAddressesEqual(delegateAddress, realAddress)) {
+            targets.set(keyOf(delegateAddress), { delegateAddress, discoverUnknown: true });
+        } else if (!known || known.realAddresses) {
+            const realAddresses = [...new Set([...(known?.realAddresses ?? []), realAddress])];
+            targets.set(keyOf(delegateAddress), { delegateAddress, discoverUnknown: true, realAddresses });
+        }
+    };
+    for (const account of accounts) discover(announcingDelegate(account, proxyRelationships), account.address);
+    for (const { delegateAddress, realAddress, delay } of proxyRelationships) {
+        if (delay > 0 && findAccountByAddress(accounts, realAddress)) discover(delegateAddress, realAddress);
+    }
+    for (const { id, delegateAddress } of stored) {
+        const known = targets.get(keyOf(delegateAddress));
+        if (known?.discoverUnknown) continue;
+        targets.set(keyOf(delegateAddress), {
+            delegateAddress: known?.delegateAddress ?? delegateAddress,
+            exactAnnouncementIds: [...new Set([...(known?.exactAnnouncementIds ?? []), id])],
+            discoverUnknown: false,
+        });
+    }
+    return [...targets.values()];
 }
 
 /** A missing metadata entry identifies old runtimes; a failed read never does. */
@@ -294,6 +332,7 @@ export async function reconcileAnnouncementsForDelegate(
     if (target.discoverUnknown) {
         for (const entry of onChainEntries) {
             const normalizedReal = entry.real;
+            if (target.realAddresses?.every((address) => !accountAddressesEqual(address, normalizedReal))) continue;
             const callHash = entry.call_hash;
             const key = announcementKey(normalizedReal, callHash);
 
@@ -413,38 +452,15 @@ export async function refreshAnnouncements(
     const currentBlock = finalized?.number ?? 0;
     if (!isCurrentNetwork()) return { announcements: [], currentBlock, removedIds: [] };
 
-    const canonicalDelegate = resolveAnnouncementDelegate(account, state.proxyRelationships);
-    const delegateKey = (address: string) => canonicalizeAccountAddress(address) ?? address;
-    const targetsByDelegate = new Map<string, AnnouncementReconcileTarget>([
-        [delegateKey(canonicalDelegate), { delegateAddress: canonicalDelegate, discoverUnknown: true }],
-    ]);
-    for (const announcement of state.pendingAnnouncements) {
-        if (
-            !accountAddressesEqual(announcement.realAddress, account.address) ||
-            accountAddressesEqual(announcement.delegateAddress, canonicalDelegate)
-        ) {
-            continue;
-        }
-        const key = delegateKey(announcement.delegateAddress);
-        const existing = targetsByDelegate.get(key);
-        if (existing?.exactAnnouncementIds?.includes(announcement.id)) continue;
-        if (existing?.exactAnnouncementIds) {
-            targetsByDelegate.set(key, {
-                ...existing,
-                exactAnnouncementIds: [...existing.exactAnnouncementIds, announcement.id],
-            });
-        } else {
-            targetsByDelegate.set(key, {
-                delegateAddress: announcement.delegateAddress,
-                exactAnnouncementIds: [announcement.id],
-                discoverUnknown: false,
-            });
-        }
-    }
+    const targets = announcementTargets(
+        [account],
+        state.proxyRelationships,
+        state.pendingAnnouncements.filter((ann) => accountAddressesEqual(ann.realAddress, account.address)),
+    );
 
     const announcementsById = new Map<string, PendingAnnouncement>();
     const removedIds = new Set<string>();
-    for (const target of targetsByDelegate.values()) {
+    for (const target of targets) {
         if (!isCurrentNetwork()) return { announcements: [], currentBlock, removedIds: [] };
         const result = await reconcileAnnouncementsForDelegate(ctx, target, finalized, isCurrentNetwork);
         if (!isCurrentNetwork()) return { announcements: [], currentBlock, removedIds: [] };

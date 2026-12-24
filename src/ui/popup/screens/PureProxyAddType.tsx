@@ -38,11 +38,13 @@ import { useDeviceError } from '../../lib/useDeviceError';
 import { isPureProxy, isMultisig, isDeviceSigner, isLedger, isQrSigner, KIND } from '../../../shared/types';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
 import { proxyTypeDescription } from '../../lib/proxy-type-description';
+import { multisigReserveItems, type MultisigReserves } from '../../lib/multisig-reserve-items';
+import type { EstimateFeeResult } from '../../../shared/messages';
 import { raoToTaoString } from '../../../shared/utils';
 import { BalanceSpinner } from '../../components/BalanceSpinner';
 import { FeeBreakdown, DepositLabel } from '../../components/FeeBreakdown';
 import { DelayInput } from '../../components/DelayInput';
-import { WALLET_MANAGED_PURE_PROXY_TYPE } from '../../../domain/proxy';
+import { managingController } from '../lib/managingController';
 import { WarningCallout } from '../../components/WarningCallout';
 import { ChevronDownIcon } from '../../components/icons';
 import { SignatoryPicker } from '../components/SignatoryPicker';
@@ -96,6 +98,7 @@ export function PureProxyAddType() {
     const [pureBalanceRao, setPureBalanceRao] = useState<string | null>(null);
     const [feeRao, setFeeRao] = useState<string | null>(null);
     const [depositRao, setDepositRao] = useState<string | null>(null);
+    const [reserves, setReserves] = useState<MultisigReserves>({});
     const [controllerBalanceRao, setControllerBalanceRao] = useState<string | null>(null);
     const [signatoryBalanceRao, setSignatoryBalanceRao] = useState<string | null>(null);
 
@@ -129,8 +132,8 @@ export function PureProxyAddType() {
     }, [accounts, detailId, state.proxyRelationships]);
 
     const anyControllerEntry = useMemo(
-        () => controllerRelations.find((c) => c.relationship.proxyType === WALLET_MANAGED_PURE_PROXY_TYPE) ?? null,
-        [controllerRelations],
+        () => managingController(detailId, controllerRelations, accounts),
+        [detailId, controllerRelations, accounts],
     );
     const anyControllerAccount = anyControllerEntry?.account ?? null;
     const controllerDelay = anyControllerEntry?.relationship.delay ?? 0;
@@ -337,7 +340,7 @@ export function PureProxyAddType() {
         clearDeviceError();
         const controllerAddr = anyControllerAccount.address;
 
-        const feePromise =
+        const feePromise: Promise<EstimateFeeResult & MultisigReserves> =
             anyControllerAccount && isMultisig(anyControllerAccount) && multisigSignatoryAddress
                 ? sendMessage('estimate_multisig_fee', {
                       multisigAddress: controllerAddr,
@@ -345,26 +348,21 @@ export function PureProxyAddType() {
                       operationType: 'add_proxy_type' as const,
                       params: { delegateAddress: controllerAddr, proxyType, delay: parsedDelay },
                       viaPureProxy: detailId,
-                  }).then((r) => ({
-                      estimatedFeeRao: r.estimatedFeeRao,
-                      depositRao: r.announcementDepositRao ?? null,
-                  }))
+                  })
                 : sendMessage('estimate_proxy_fee', {
                       kind: 'add-pure-type' as const,
                       realAddress: detailId,
                       delegateAddress: controllerAddr,
                       proxyType,
                       delay: parsedDelay,
-                  }).then((r) => ({
-                      estimatedFeeRao: r.estimatedFeeRao,
-                      depositRao: r.depositRao ?? null,
-                  }));
+                  });
 
         void feePromise
             .then((feeResult) => {
                 if (cancelled) return;
                 setFeeRao(feeResult.estimatedFeeRao);
-                setDepositRao(feeResult.depositRao);
+                setDepositRao(feeResult.depositRao ?? null);
+                setReserves(feeResult);
             })
             .catch(
                 catchDebug('[PureProxyAddType]', 'fee estimate (add proxy type) failed', () => {
@@ -728,6 +726,7 @@ export function PureProxyAddType() {
                             : {})}
                         items={[
                             { label: t('pureProxy.addType.feeLabel'), amountRao: feeRao, type: 'fee' },
+                            ...multisigReserveItems(reserves),
                             ...(depositRao && depositRao !== '0'
                                 ? [
                                       {

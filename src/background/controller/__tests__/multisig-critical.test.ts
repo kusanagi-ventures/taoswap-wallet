@@ -915,31 +915,45 @@ describe('buildInnerCallHex -- kill_pure_proxy', () => {
 // ── buildInnerCallHex — transfer_pure_proxy_ownership ─────────────
 
 describe('buildInnerCallHex -- transfer_pure_proxy_ownership', () => {
-    it('returns raw batchAll(addProxy, removeProxy) via ChainHandle', () => {
-        const addCallData = new Uint8Array([1, 2]);
-        const removeCallData = new Uint8Array([3, 4]);
-        const batchCallData = new Uint8Array([5, 6, 7]);
-        let callCount = 0;
-        const mockChain = {
-            buildCall: vi.fn(() => {
-                callCount++;
-                return callCount === 1 ? addCallData : removeCallData;
-            }),
-            buildBatchAll: vi.fn(() => batchCallData),
+    const MULTISIG = '5Multisig';
+    const held = [
+        { delegate: MULTISIG, proxyType: 'Any', delay: 7_200 },
+        { delegate: '5Kept', proxyType: 'Staking', delay: 0 },
+        { delegate: MULTISIG, proxyType: 'Transfer', delay: 0 },
+    ];
+    const transfer = (definitions: typeof held) => {
+        const calls: unknown[][] = [];
+        const chain = {
+            buildCall: (_pallet: string, method: string, args: unknown[]) => calls.push([method, ...args]) && args,
+            buildBatchAll: () => new Uint8Array([5, 6, 7]),
         } as unknown as ChainHandle;
-
-        const result = buildInnerCallHex(mockChain, 'transfer_pure_proxy_ownership', {
+        const hex = buildInnerCallHex(chain, 'transfer_pure_proxy_ownership', {
             pureProxyAddress: '5Pure',
             newOwnerAddress: '5NewOwner',
-            proxyType: 'Any',
-            delay: 10,
-            multisigAddress: '5Multisig',
+            multisigAddress: MULTISIG,
+            definitions,
         });
+        return { hex, calls };
+    };
 
-        expect(result).toBe('0x' + Buffer.from(batchCallData).toString('hex'));
-        expect(mockChain.buildCall).toHaveBeenCalledWith('Proxy', 'add_proxy', ['5NewOwner', 'Any', 0]);
-        expect(mockChain.buildCall).toHaveBeenCalledWith('Proxy', 'remove_proxy', ['5Multisig', 'Any', 10]);
-        expect(mockChain.buildBatchAll).toHaveBeenCalledWith([addCallData, removeCallData]);
+    it("moves every grant of the multisig with its delay, and nobody else's", () => {
+        const { hex, calls } = transfer(held);
+        expect(hex).toBe('0x050607');
+        expect(calls).toEqual([
+            ['add_proxy', '5NewOwner', 'Any', 7_200],
+            ['remove_proxy', MULTISIG, 'Any', 7_200],
+            ['add_proxy', '5NewOwner', 'Transfer', 0],
+            ['remove_proxy', MULTISIG, 'Transfer', 0],
+        ]);
+    });
+
+    it('grants nothing twice, which the chain would refuse', () => {
+        const { calls } = transfer([...held, { delegate: '5NewOwner', proxyType: 'Transfer', delay: 0 }]);
+        expect(calls.filter(([method]) => method === 'add_proxy')).toEqual([['add_proxy', '5NewOwner', 'Any', 7_200]]);
+    });
+
+    it('refuses for a multisig that controls nothing', () => {
+        expect(() => transfer(held.slice(1, 2))).toThrow('not a controller');
     });
 });
 

@@ -92,8 +92,10 @@ export function FeeBreakdown({
         );
     }
 
-    const totalRao = items.reduce((sum, item) => {
-        if (item.type === 'info' || !item.amountRao || item.excludeFromTotal) return sum;
+    /** What is given back is no cost. */
+    const costs = items.filter((item) => item.type !== 'info' && item.type !== 'refund');
+    const totalRao = costs.reduce((sum, item) => {
+        if (!item.amountRao || item.excludeFromTotal) return sum;
         try {
             return sum + BigInt(item.amountRao);
         } catch (err) {
@@ -102,8 +104,7 @@ export function FeeBreakdown({
         }
     }, 0n);
 
-    const feeItems = items.filter((i) => i.type !== 'info');
-    const showTotal = feeItems.length > 1;
+    const showTotal = costs.length > 1;
 
     return (
         <DataSummary class={`fee-summary${onAction ? ' fee-summary--interactive' : ''}`} {...interactiveProps}>

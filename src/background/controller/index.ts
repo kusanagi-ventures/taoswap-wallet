@@ -913,45 +913,14 @@ export class WalletController {
             const finalized = await getFinalizedBlockHeader(rpcEndpoint);
             if (!isCurrentNetwork()) return;
 
-            // Reconcile the union of canonical account delegates and backend-tracked delegates
-            // against one finalized snapshot. Stored-only delegates are identity-scoped so an
-            // external delegate cannot import unrelated on-chain announcements into this vault.
+            // Every delegate is read against one finalized snapshot.
             if (finalized) {
-                const targetsByDelegate = new Map<
-                    string,
-                    {
-                        delegateAddress: string;
-                        exactAnnouncementIds?: string[];
-                        discoverUnknown: boolean;
-                    }
-                >();
-                const delegateKey = (address: string) => canonicalizeAccountAddress(address) ?? address;
-                for (const account of state.accounts) {
-                    const delegate = announcementOps.resolveAnnouncementDelegate(account, state.proxyRelationships);
-                    const key = delegateKey(delegate);
-                    if (!targetsByDelegate.has(key)) {
-                        targetsByDelegate.set(key, { delegateAddress: delegate, discoverUnknown: true });
-                    }
-                }
-                for (const announcement of state.pendingAnnouncements) {
-                    const key = delegateKey(announcement.delegateAddress);
-                    const existing = targetsByDelegate.get(key);
-                    if (existing?.discoverUnknown) continue;
-                    if (existing) {
-                        const exactAnnouncementIds = existing.exactAnnouncementIds;
-                        if (exactAnnouncementIds && !exactAnnouncementIds.includes(announcement.id)) {
-                            exactAnnouncementIds.push(announcement.id);
-                        }
-                    } else {
-                        targetsByDelegate.set(key, {
-                            delegateAddress: announcement.delegateAddress,
-                            exactAnnouncementIds: [announcement.id],
-                            discoverUnknown: false,
-                        });
-                    }
-                }
                 const announcementResults = await mapWithConcurrency(
-                    [...targetsByDelegate.values()],
+                    announcementOps.announcementTargets(
+                        state.accounts,
+                        state.proxyRelationships,
+                        state.pendingAnnouncements,
+                    ),
                     PENDING_RECONCILE_CONCURRENCY,
                     async (target) =>
                         announcementOps.reconcileAnnouncementsForDelegate(this, target, finalized, isCurrentNetwork),
@@ -1526,6 +1495,10 @@ export class WalletController {
         const vault = this.vault.requireUnlockedState();
         return fetchSubnetMetadata(vault.settings.network.rpcEndpoint);
     }
+    assertShownNetwork(genesisHash: string | undefined): void {
+        if (this.vault.requireUnlockedState().settings.network.genesisHash !== genesisHash)
+            throw new Error('accounts:messageAuthority.changed');
+    }
     async getProxyTypes(): Promise<Array<{ name: string; index: number; deprecated: boolean }>> {
         this.requireInitialized();
         const vault = this.vault.requireUnlockedState();
@@ -1658,9 +1631,6 @@ export class WalletController {
         payload: GetAllMultisigPendingOpsPayload,
     ): Promise<Record<string, PendingMultisigOp[]>> {
         return multisigOps.getAllMultisigPendingOps(this, payload);
-    }
-    async getMultisigDepositInfo(): Promise<{ depositBase: string; depositFactor: string }> {
-        return multisigOps.getMultisigDepositInfo(this);
     }
     async estimateMultisigFee(payload: EstimateMultisigFeePayload): Promise<
         EstimateFeeResult & {

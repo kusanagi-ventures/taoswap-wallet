@@ -4,6 +4,7 @@
 import { webext } from '../../platform/browser';
 import type { ApiResponse, PopupAction, PopupActionResultMap } from '../../shared/messages';
 import { RPC_TIMEOUT_MS } from '../../shared/constants';
+import { walletState } from './store';
 
 const NOT_RESPONDING_ERROR = 'Extension is not responding. Please reload the extension.';
 
@@ -47,6 +48,7 @@ export async function sendMessage<A extends PopupAction>(
         scope: 'popup',
         action,
         payload,
+        genesisHash: walletState.value.network.genesisHash,
     })) as ApiResponse<PopupActionResultMap[A]>;
 
     if (!response) {

@@ -257,6 +257,7 @@ vi.mock('../../../components/BalanceSpinner', () => ({
 }));
 
 vi.mock('../../../components/FeeBreakdown', () => ({
+    InfoLabel: ({ text }: { text: string }) => <span>{text}</span>,
     FeeBreakdown: ({
         items,
         headerRow,
@@ -769,6 +770,31 @@ describe('PureProxyDetails — Destroy Pure Proxy (ContextMenu)', () => {
         fireEvent.click(destroyItem);
         const bottomSheet = await screen.findByTestId('bottom-sheet');
         expect(bottomSheet.getAttribute('data-title')).toBe('Destroy Pure Proxy');
+    });
+
+    it('tells what a destruction through a multisig reserves, and to whom the deposit goes back', async () => {
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload?: unknown) =>
+            action === 'estimate_multisig_fee'
+                ? { estimatedFeeRao: '1', multisigDepositRao: '196000000', depositRefundRao: '93000000' }
+                : base(action, payload),
+        );
+        const multisig = {
+            ...makeAccount(ADDR_CONTROLLER_2, 'Treasury'),
+            signer: { kind: KIND.multisig, threshold: 2, signatories: [ADDR_CONTROLLER] },
+        } as VaultAccountPublicInfo;
+        selectedProxyDetailId.value = ADDR_PURE;
+        walletState.value = makeState(
+            [makePureProxyAccount(ADDR_PURE, 'My Pure Proxy'), makeAccount(ADDR_CONTROLLER, 'Alice'), multisig],
+            [makePureProxyRel(ADDR_PURE, ADDR_CONTROLLER_2, { proxyType: 'Any', verified: true })],
+            [metaEntry(ADDR_PURE, makePureProxyMeta())],
+        );
+        render(<PureProxyDetails />);
+        fireEvent.click(screen.getByTestId('context-menu-toggle'));
+        fireEvent.click(screen.getByText('Destroy Pure Proxy'));
+        const sheet = within(await screen.findByTestId('bottom-sheet'));
+        expect(await sheet.findByText('deposit: 196000000')).toBeDefined();
+        expect(sheet.getByText('Deposit returned to Alice: 93000000')).toBeDefined();
     });
 
     it('tells everything that would be lost, and destroys only once told to give it up', async () => {

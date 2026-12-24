@@ -81,6 +81,7 @@ import { BalanceSpinner } from '../../components/BalanceSpinner';
 import { WarningCallout } from '../../components/WarningCallout';
 import { filterDecimalInput, filterIntegerInput } from '../../lib/input-filters';
 import { proxyTypeDescription } from '../../lib/proxy-type-description';
+import { multisigReserveItems } from '../../lib/multisig-reserve-items';
 import { ChevronDownIcon, WarningTriangleIcon } from '../../components/icons';
 import { catchDebug, debug, errDetail } from '../../../shared/logger';
 import { useStakingQuote } from './stake/useStakingQuote';
@@ -150,7 +151,7 @@ function deriveFundingDecision({
     operationType,
     amountTao,
     estimatedFeeRao,
-    depositRao,
+    multisigDepositRao,
     operationalFreeBalanceRao,
     signatoryFreeBalanceRao,
     announcementDepositRao,
@@ -160,7 +161,7 @@ function deriveFundingDecision({
     operationType: MultisigOperationType;
     amountTao: string;
     estimatedFeeRao: string;
-    depositRao: string;
+    multisigDepositRao: string | undefined;
     operationalFreeBalanceRao: string | undefined;
     signatoryFreeBalanceRao: string | null;
     announcementDepositRao: string | undefined;
@@ -205,13 +206,14 @@ function deriveFundingDecision({
     }
 
     const feeRao = parseFundingRao(estimatedFeeRao, 'estimated fee');
-    const multisigDepositRao = threshold > 1 ? parseFundingRao(depositRao, 'multisig deposit') : 0n;
+    const unread = threshold > 1 && multisigDepositRao === undefined;
+    const reserveRao = unread ? null : parseFundingRao(multisigDepositRao ?? '0', 'multisig deposit');
     let signatoryBlocker: FundingBlocker | null = null;
-    if (signatoryFreeBalanceRao === null || feeRao === null || multisigDepositRao === null) {
+    if (signatoryFreeBalanceRao === null || feeRao === null || reserveRao === null) {
         signatoryBlocker = { account: 'signatory', balanceRao: null };
     } else {
         const freeRao = parseFundingRao(signatoryFreeBalanceRao, 'signatory free balance');
-        const requiredRao = feeRao + multisigDepositRao;
+        const requiredRao = feeRao + reserveRao;
         if (freeRao === null) {
             signatoryBlocker = { account: 'signatory', balanceRao: null, requiredRao };
         } else if (freeRao < requiredRao) {
@@ -277,7 +279,7 @@ export function MultisigInitiate() {
     const [password, setPassword] = useState('');
     const [estimatedFeeRao, setEstimatedFeeRao] = useState<string>('0');
     const [announcementDepositRao, setAnnouncementDepositRao] = useState<string | undefined>(undefined);
-    const [depositInfo, setDepositInfo] = useState<{ depositBase: string; depositFactor: string } | null>(null);
+    const [multisigDepositRao, setMultisigDepositRao] = useState<string | undefined>(undefined);
     const [loading, setLoading] = useState(false);
     const [operationalFreeBalanceRao, setOperationalFreeBalanceRao] = useState<string | undefined>(undefined);
     const [multisigFreeBalanceRao, setMultisigFreeBalanceRao] = useState<string | undefined>(undefined);
@@ -792,21 +794,18 @@ export function MultisigInitiate() {
         setLoading(true);
         const requestKey = feeRequestKey.current;
         try {
-            const [feeResult, depositResult] = await Promise.all([
-                sendMessage('estimate_multisig_fee', {
-                    multisigAddress: multisigAccount.address,
-                    signatoryAddress: selectedSignatory,
-                    operationType,
-                    params: buildParams(),
-                    viaPureProxy:
-                        operationType === 'kill_pure_proxy'
-                            ? killPureProxyTarget.value?.address
-                            : hasAnyProxy && viaPureProxy && selectedPureProxy
-                              ? selectedPureProxy
-                              : undefined,
-                }),
-                sendMessage('get_multisig_deposit_info'),
-            ]);
+            const feeResult = await sendMessage('estimate_multisig_fee', {
+                multisigAddress: multisigAccount.address,
+                signatoryAddress: selectedSignatory,
+                operationType,
+                params: buildParams(),
+                viaPureProxy:
+                    operationType === 'kill_pure_proxy'
+                        ? killPureProxyTarget.value?.address
+                        : hasAnyProxy && viaPureProxy && selectedPureProxy
+                          ? selectedPureProxy
+                          : undefined,
+            });
             if (requestKey !== feeRequestKey.current) return;
             approvedRequestKey.current = requestKey;
             setTransferQuote(feeResult.transferQuote);
@@ -820,7 +819,7 @@ export function MultisigInitiate() {
             setMultisigFreeBalanceRao(feeResult.multisigFreeBalanceRao);
             setSignatoryFreeBalanceRao(feeResult.signatoryFreeBalanceRao ?? null);
             setOperationalAddress(feeResult.operationalAddress ?? multisigAccount.address);
-            setDepositInfo(depositResult);
+            setMultisigDepositRao(feeResult.multisigDepositRao);
             setStage('confirm');
         } catch (err) {
             debug('[MultisigInitiate]', 'estimate fee / deposit for multisig operation failed', errDetail(err));
@@ -830,11 +829,6 @@ export function MultisigInitiate() {
         }
     };
 
-    const depositRao =
-        transferQuote?.multisigDepositRao ??
-        (depositInfo
-            ? (BigInt(depositInfo.depositBase) + BigInt(threshold) * BigInt(depositInfo.depositFactor)).toString()
-            : '0');
     const fundingDecision = useMemo(
         () =>
             deriveFundingDecision({
@@ -842,7 +836,7 @@ export function MultisigInitiate() {
                 operationType,
                 amountTao,
                 estimatedFeeRao,
-                depositRao,
+                multisigDepositRao,
                 operationalFreeBalanceRao,
                 signatoryFreeBalanceRao,
                 announcementDepositRao,
@@ -853,7 +847,7 @@ export function MultisigInitiate() {
             operationType,
             amountTao,
             estimatedFeeRao,
-            depositRao,
+            multisigDepositRao,
             operationalFreeBalanceRao,
             signatoryFreeBalanceRao,
             announcementDepositRao,
@@ -1361,35 +1355,7 @@ export function MultisigInitiate() {
                                 amountRao: estimatedFeeRao,
                                 type: 'fee',
                             },
-                            ...(threshold > 1
-                                ? [
-                                      {
-                                          label: (
-                                              <InfoLabel
-                                                  text={t('multisig.initiate.depositMultisig')}
-                                                  tooltip={t('multisig.initiate.depositMultisigTooltip')}
-                                              />
-                                          ),
-                                          amountRao: depositRao,
-                                          type: 'deposit' as const,
-                                      },
-                                  ]
-                                : []),
-                            ...(announcementDepositRao
-                                ? [
-                                      {
-                                          label: (
-                                              <InfoLabel
-                                                  text={t('multisig.initiate.depositAnnouncement')}
-                                                  tooltip={t('multisig.initiate.depositAnnouncementTooltip')}
-                                              />
-                                          ),
-                                          amountRao: announcementDepositRao,
-                                          type: 'deposit' as const,
-                                          excludeFromTotal: threshold > 1,
-                                      },
-                                  ]
-                                : []),
+                            ...multisigReserveItems({ multisigDepositRao, announcementDepositRao }),
                         ]}
                     />
 

@@ -18,6 +18,7 @@ export {
     evaluateProxyCallCapability,
     evaluateProxyCondition,
     hasProxyPermissionData,
+    proxyCallContext,
     PROXY_CALL_CAPABILITY,
     PROXY_CONDITION_KIND,
     PROXY_CONDITION_RUNTIME_KEY,

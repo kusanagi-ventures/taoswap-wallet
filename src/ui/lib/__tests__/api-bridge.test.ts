@@ -3,6 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendMessage } from '../api';
+import { walletState } from '../store';
 import { LEDGER_ERROR } from '../../../shared/ledger-errors';
 import { RPC_TIMEOUT_MS } from '../../../shared/constants';
 
@@ -36,6 +37,7 @@ describe('ui/lib/api sendMessage', () => {
                 channel: 'tao-wallet',
                 scope: 'popup',
                 action: 'get_state',
+                genesisHash: walletState.value.network.genesisHash,
             }),
         );
     });

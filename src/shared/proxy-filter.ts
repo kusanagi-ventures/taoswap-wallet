@@ -1,4 +1,5 @@
 import { debug, errDetail } from './logger';
+import type { DecodedCallInfo } from './messages';
 
 export interface ProxyFilterCall {
     palletName: string;
@@ -262,6 +263,18 @@ export function createProxyCapabilityChecker(
             : null;
     return (proxyType: string) =>
         evaluateProxyCallCapability(filters, proxyType, call, conditionContext) !== PROXY_CALL_CAPABILITY.denied;
+}
+
+/** What a condition on a call reads of it: its arguments and, for a wrapper, the call it carries. */
+export function proxyCallContext({
+    args,
+    innerCalls,
+}: Pick<DecodedCallInfo, 'args'> & Partial<DecodedCallInfo>): ProxyFilterCallContext {
+    const nested = innerCalls?.[0];
+    return {
+        args: Object.fromEntries(args.map(({ name, value }) => [name, value])),
+        ...(nested ? { nestedCall: { palletName: nested.section, callName: nested.method } } : {}),
+    };
 }
 
 export function assertApprovalProxyForAllowed(

@@ -36,7 +36,9 @@ import type {
     NetworkScopedData,
     PendingAnnouncement,
     PendingMultisigOp,
+    ProxyRelationship,
     VaultPlaintext,
+    VaultUnlockedState,
 } from '../../shared/types';
 import type { PureProxyMeta } from '../../shared/types';
 import {
@@ -52,6 +54,7 @@ import { InnerDispatchError } from '../signing';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { buildProgressCallback } from './tx-ops';
 import {
+    decodeCallInfo,
     persistAnnouncementFromApproval,
     prepareTransferQuote,
     prepareAnnouncementReserve,
@@ -63,7 +66,7 @@ import { buildTxMessages, MULTISIG_FUNDING_ERROR_MESSAGES, TX_WEIGHT_ERROR_MESSA
 import {
     getOtherSignatories,
     getPendingMultisigOps,
-    getMultisigDepositInfo as getMultisigDepositInfoRpc,
+    getMultisigDepositInfo,
     calculateMultisigDeposit,
     estimateMultisigFee as estimateMultisigFeeRpc,
     buildAsMultiExtrinsic,
@@ -84,7 +87,7 @@ import {
     assertNothingLost,
     estimateControlTransferFee,
     queryChainProxies,
-    getAnnouncementDepositInfo,
+    readProxyDepositConsts,
 } from '../proxy-chain';
 import {
     addMultisigAccountToVault,
@@ -102,6 +105,8 @@ import {
     removePendingAnnouncement,
 } from '../../domain/vault';
 import { hasCapability } from '../../domain/capabilities';
+import { preferredRelation } from '../../domain/proxy-signing-plan';
+import { createProxyCapabilityChecker, getProxyFilterData, proxyCallContext } from '../proxy-filter';
 import {
     assertWalletManagedPureProxyType,
     getLinkedPureProxies,
@@ -375,17 +380,53 @@ export async function getAllMultisigPendingOps(
     return opsMap;
 }
 
-/** Returns deposit constants for multisig extrinsics. */
-export async function getMultisigDepositInfo(
-    ctx: ControllerContext,
-): Promise<{ depositBase: string; depositFactor: string }> {
-    ctx.requireInitialized();
-    const state = ctx.vault.requireUnlockedState();
-    const info = await getMultisigDepositInfoRpc(state.settings.network.rpcEndpoint);
-    return {
-        depositBase: info.depositBase.toString(),
-        depositFactor: info.depositFactor.toString(),
-    };
+/** What changes a pure proxy itself, which the chain takes from its `Any` controllers alone. */
+const PURE_PROXY_MANAGEMENT: ReadonlySet<MultisigOperationType> = new Set([
+    'kill_pure_proxy',
+    'transfer_pure_proxy_ownership',
+    'add_proxy_type',
+    'revoke_proxy_type',
+]);
+
+/** The relation a multisig acts through for another account: of those whose type allows the operation, the preferred one. */
+async function relationToActThrough(
+    state: VaultUnlockedState,
+    multisigAddress: string,
+    realAddress: string,
+    operationType: MultisigOperationType,
+    params: MultisigOperationParams,
+): Promise<ProxyRelationship> {
+    const held = state.proxyRelationships.filter(
+        (r) =>
+            (r.kind === KIND.proxy || r.kind === KIND.pure_proxy) &&
+            accountAddressesEqual(r.realAddress, realAddress) &&
+            accountAddressesEqual(r.delegateAddress, multisigAddress),
+    );
+    if (held.length === 0) throw new Error('Proxy relationship not found.');
+
+    let allows = (proxyType: string): boolean => proxyType === WALLET_MANAGED_PURE_PROXY_TYPE;
+    if (!PURE_PROXY_MANAGEMENT.has(operationType)) {
+        const { rpcEndpoint } = state.settings.network;
+        const chain = await getChainHandle(rpcEndpoint);
+        const { filters } = await getProxyFilterData(chain, rpcEndpoint);
+        // A transfer's own call waits for its quote, which waits for this relation.
+        const call =
+            operationType === 'transfer'
+                ? {
+                      section: 'balances',
+                      method: 'transferKeepAlive',
+                      args: [{ name: 'value', value: assertString(params.amountRao, 'Amount') }],
+                  }
+                : decodeCallInfo(chain, buildInnerCallHex(chain, operationType, params)).info;
+        allows = createProxyCapabilityChecker(
+            filters,
+            call && { palletName: call.section, callName: call.method },
+            call ? proxyCallContext(call) : undefined,
+        );
+    }
+    const relation = preferredRelation(held.filter((r) => allows(r.proxyType)));
+    if (!relation) throw new Error(`Proxy type "${held[0].proxyType}" is not allowed for this call.`);
+    return relation;
 }
 
 async function prepareMultisigTransferQuote(
@@ -395,14 +436,14 @@ async function prepareMultisigTransferQuote(
 ) {
     const state = ctx.vault.requireUnlockedState();
     const proxy = payload.viaPureProxy
-        ? state.proxyRelationships.find(
-              (r) =>
-                  (r.kind === KIND.proxy || r.kind === KIND.pure_proxy) &&
-                  accountAddressesEqual(r.realAddress, payload.viaPureProxy!) &&
-                  accountAddressesEqual(r.delegateAddress, payload.multisigAddress),
+        ? await relationToActThrough(
+              state,
+              payload.multisigAddress,
+              payload.viaPureProxy,
+              payload.operationType,
+              payload.params,
           )
         : undefined;
-    if (payload.viaPureProxy && !proxy) throw new Error('Proxy relationship not found.');
     return prepareTransferQuote(
         ctx,
         {
@@ -427,6 +468,7 @@ export async function estimateMultisigFee(
         signatoryFreeBalanceRao?: string;
         multisigFreeBalanceRao?: string;
         operationalAddress?: string;
+        multisigDepositRao?: string;
         announcementDepositRao?: string;
     }
 > {
@@ -454,6 +496,7 @@ export async function estimateMultisigFee(
             operationalFreeBalanceRao: balances[transferQuote.fundsOwner]?.toString(),
             signatoryFreeBalanceRao: balances[signatoryAddress]?.toString(),
             multisigFreeBalanceRao: balances[multisigAddress]?.toString(),
+            multisigDepositRao: transferQuote.multisigDepositRao,
             announcementDepositRao: transferQuote.announcementDepositRao,
         };
     }
@@ -463,35 +506,35 @@ export async function estimateMultisigFee(
     let announcementDepositRao: string | undefined;
 
     if (payload.viaPureProxy) {
-        const pureRel = state.proxyRelationships.find(
-            (r) =>
-                (r.kind === KIND.pure_proxy || r.kind === KIND.proxy) &&
-                r.delegateAddress === multisigAddress &&
-                r.realAddress === payload.viaPureProxy,
+        const relation = await relationToActThrough(
+            state,
+            multisigAddress,
+            payload.viaPureProxy,
+            payload.operationType,
+            payload.params,
         );
-        if (pureRel) {
-            const innerCallBytes = fromHex(innerCallHex.startsWith('0x') ? innerCallHex.slice(2) : innerCallHex);
-            const proxyCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, [
-                pureRel.realAddress,
-                pureRel.proxyType,
-                innerCallBytes,
-            ]);
-            innerCallHex = toHex(proxyCallData);
+        const innerCallBytes = fromHex(innerCallHex.startsWith('0x') ? innerCallHex.slice(2) : innerCallHex);
+        const proxyCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, [
+            relation.realAddress,
+            relation.proxyType,
+            innerCallBytes,
+        ]);
+        innerCallHex = toHex(proxyCallData);
 
-            if (pureRel.delay > 0) {
-                const annConsts = await getAnnouncementDepositInfo(state.settings.network.rpcEndpoint);
-                announcementDepositRao = (annConsts.depositBase + annConsts.depositFactor).toString();
-            }
+        if (relation.delay > 0) {
+            const head = (await chain.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
+            announcementDepositRao = (await prepareAnnouncementReserve(chain, multisigAddress, head, false)).toString();
         }
     }
 
     const operationalAddress = payload.viaPureProxy ?? multisigAddress;
+    const threshold = account.signer.kind === KIND.multisig ? account.signer.threshold : 1;
 
-    const [result, balances] = await Promise.all([
+    const [result, balances, multisigDeposit] = await Promise.all([
         estimateMultisigFeeRpc(
             state.settings.network.rpcEndpoint,
             signatoryAddress,
-            account.signer.kind === KIND.multisig ? account.signer.threshold : 1,
+            threshold,
             account.signer.kind === KIND.multisig ? account.signer.signatories : [],
             innerCallHex,
             getFeeAuthorizationProfile(ctx, signatoryAddress),
@@ -500,6 +543,7 @@ export async function estimateMultisigFee(
             [...new Set([signatoryAddress, operationalAddress, multisigAddress])],
             state.settings.network.rpcEndpoint,
         ),
+        threshold > 1 ? getMultisigDepositInfo(state.settings.network.rpcEndpoint) : null,
     ]);
 
     const signatoryFreeBalanceRao =
@@ -515,8 +559,36 @@ export async function estimateMultisigFee(
         signatoryFreeBalanceRao,
         multisigFreeBalanceRao,
         operationalAddress,
+        ...pureProxyDeposits(chain, payload.operationType, payload.params),
+        ...(multisigDeposit
+            ? {
+                  multisigDepositRao: calculateMultisigDeposit(
+                      multisigDeposit.depositBase,
+                      multisigDeposit.depositFactor,
+                      threshold,
+                  ).toString(),
+              }
+            : {}),
         announcementDepositRao,
     };
+}
+
+/** What a change of a pure proxy reserves on it, or gives back. */
+function pureProxyDeposits(
+    chain: ChainHandle,
+    operationType: MultisigOperationType,
+    { definitions }: MultisigOperationParams,
+): Pick<EstimateFeeResult, 'depositRao' | 'depositRefundRao'> {
+    if (!PURE_PROXY_MANAGEMENT.has(operationType)) return {};
+    const { depositBase, depositFactor } = readProxyDepositConsts(chain);
+    switch (operationType) {
+        case 'kill_pure_proxy':
+            return { depositRefundRao: (depositBase + depositFactor).toString() };
+        case 'revoke_proxy_type':
+            return { depositRefundRao: (depositFactor * BigInt(definitions?.length ?? 0)).toString() };
+        default:
+            return { depositRao: depositFactor.toString() };
+    }
 }
 
 export async function estimateMultisigActionFee(
@@ -652,14 +724,14 @@ export async function startMultisigOperation(
 
     let viaPureProxyConfig: { address: string; proxyType: string; delay: number } | null = null;
     if (payload.viaPureProxy) {
-        const pureRel = state.proxyRelationships.find(
-            (r) =>
-                (r.kind === KIND.pure_proxy || r.kind === KIND.proxy) &&
-                r.delegateAddress === multisigAddress &&
-                r.realAddress === payload.viaPureProxy,
+        const { realAddress, proxyType, delay } = await relationToActThrough(
+            state,
+            multisigAddress,
+            payload.viaPureProxy,
+            payload.operationType,
+            payload.params,
         );
-        if (!pureRel) throw new Error('Proxy relationship not found.');
-        viaPureProxyConfig = { address: pureRel.realAddress, proxyType: pureRel.proxyType, delay: pureRel.delay };
+        viaPureProxyConfig = { address: realAddress, proxyType, delay };
     }
 
     const needsAuth = signerBehaviorByKind(signatoryAccount.signer.kind).needsAuth;
@@ -679,18 +751,18 @@ export async function startMultisigOperation(
         : undefined;
 
     if (viaPureProxyConfig && viaPureProxyConfig.delay > 0) {
+        const chain = await getChainHandle(state.settings.network.rpcEndpoint);
         if (threshold === 1) {
-            const annConsts = await getAnnouncementDepositInfo(state.settings.network.rpcEndpoint);
-            const maxAnnDeposit = annConsts.depositBase + annConsts.depositFactor;
+            const head = (await chain.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
+            const deposit = await prepareAnnouncementReserve(chain, multisigAddress, head, false);
             const multisigBalances = await fetchBalances([multisigAddress], state.settings.network.rpcEndpoint);
             const multisigFreeRao = multisigBalances[multisigAddress] ?? 0n;
-            if (multisigFreeRao < maxAnnDeposit) {
+            if (multisigFreeRao < deposit) {
                 throw new Error(
-                    `Multisig has insufficient free balance for the announcement deposit (${raoToTaoString(multisigFreeRao)} TAO free, ${raoToTaoString(maxAnnDeposit)} TAO required).`,
+                    `Multisig has insufficient free balance for the announcement deposit (${raoToTaoString(multisigFreeRao)} TAO free, ${raoToTaoString(deposit)} TAO required).`,
                 );
             }
         }
-        const chain = await getChainHandle(state.settings.network.rpcEndpoint);
         const precomputedHex =
             transferQuote?.innerCallHex ?? buildInnerCallHex(chain, payload.operationType, payload.params);
         const precomputedBytes = fromHex(precomputedHex.startsWith('0x') ? precomputedHex.slice(2) : precomputedHex);
@@ -968,10 +1040,7 @@ export async function transferPureProxyOwnership(
     const newOwner = assertString(payload.newOwnerAddress, 'New owner address');
     const signatoryAddress = assertString(payload.signatoryAddress, 'Signatory address');
 
-    const rel = state.proxyRelationships.find(
-        (r) => r.kind === KIND.pure_proxy && r.realAddress === pureAddress && r.delegateAddress === multisigAddress,
-    );
-    if (!rel) throw new Error('Multisig is not a controller of this Pure Proxy.');
+    const delegates = await queryChainProxies(state.settings.network.rpcEndpoint, pureAddress);
 
     return startMultisigOperation(ctx, {
         multisigAddress,
@@ -981,8 +1050,7 @@ export async function transferPureProxyOwnership(
             pureProxyAddress: pureAddress,
             newOwnerAddress: newOwner,
             multisigAddress,
-            proxyType: rel.proxyType,
-            delay: rel.delay,
+            definitions: delegates.map(({ delegate, proxyType, delay }) => ({ delegate, proxyType, delay })),
         },
         viaPureProxy: pureAddress,
         password: payload.password,
@@ -1096,15 +1164,24 @@ export function buildInnerCallHex(
         }
         case 'transfer_pure_proxy_ownership': {
             const newOwner = assertString(params.newOwnerAddress, 'New owner address');
-            const controllerProxyType = assertString(params.proxyType, 'Proxy type');
-            const controllerDelay = Number(params.delay ?? 0);
-            const addCall = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.add_proxy, [newOwner, controllerProxyType, 0]);
-            const removeCall = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, [
-                assertString(params.multisigAddress, 'Multisig address'),
-                controllerProxyType,
-                controllerDelay,
-            ]);
-            return toCallDataHex(chain.buildBatchAll([addCall, removeCall]));
+            const multisigAddress = assertString(params.multisigAddress, 'Multisig address');
+            const delegates = params.definitions ?? [];
+            const alreadyHas = ({ proxyType, delay }: { proxyType: string; delay: number }) =>
+                delegates.some(
+                    (d) =>
+                        accountAddressesEqual(d.delegate, newOwner) && d.proxyType === proxyType && d.delay === delay,
+                );
+            // Each one is granted before it is given up, so the account reserves one deposit more at most.
+            const calls = delegates
+                .filter((d) => accountAddressesEqual(d.delegate, multisigAddress))
+                .flatMap((d) => [
+                    ...(alreadyHas(d)
+                        ? []
+                        : [chain.buildCall(PALLETS.Proxy, CALLS.Proxy.add_proxy, [newOwner, d.proxyType, d.delay])]),
+                    chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, [multisigAddress, d.proxyType, d.delay]),
+                ]);
+            if (calls.length === 0) throw new Error('Multisig is not a controller of this Pure Proxy.');
+            return toCallDataHex(chain.buildBatchAll(calls));
         }
         case 'add_proxy_type': {
             const delegateAddress = assertString(params.delegateAddress, 'Delegate address');

@@ -288,7 +288,7 @@ describe('FeeBreakdown', () => {
             />,
         );
 
-        expect(container.querySelectorAll('.data-summary__value--amount')).toHaveLength(3);
+        expect(container.querySelectorAll('.data-summary__value--amount')).toHaveLength(2);
         expect(container.querySelector('.data-summary__value--danger')?.textContent).toBe('1.2%');
         expect(container.querySelector('[class*="u-color-"]')).toBeNull();
     });
@@ -303,6 +303,19 @@ describe('FeeBreakdown', () => {
         expect(chip).not.toBeNull();
         expect(chip?.textContent).toContain('Fee from staked alpha');
         expect(screen.queryByText('0 TAO')).toBeNull();
+    });
+
+    it('leaves what is given back out of the total cost', () => {
+        const { container } = render(
+            <FeeBreakdown
+                items={[
+                    { label: 'Fee', amountRao: '200000', type: 'fee' },
+                    { label: 'Deposit', amountRao: '68000000', type: 'deposit' },
+                    { label: 'Refund', amountRao: '196000000', type: 'refund' },
+                ]}
+            />,
+        );
+        expect(container.querySelector('.data-summary__row--total')?.textContent).toContain('0.0682 TAO');
     });
 
     it('excludes excludeFromTotal items from total row', () => {

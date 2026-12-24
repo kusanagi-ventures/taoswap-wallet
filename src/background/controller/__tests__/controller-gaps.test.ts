@@ -1664,6 +1664,14 @@ describe('WalletController method gaps', () => {
         });
     });
 
+    it('assertShownNetwork refuses what was reviewed on another network', () => {
+        const controller = setupUnlockedForReconcile();
+        const { genesisHash } = controller.vault.unlockedState!.settings.network;
+        expect(() => controller.assertShownNetwork(genesisHash)).not.toThrow();
+        expect(() => controller.assertShownNetwork('0xother')).toThrow('accounts:messageAuthority.changed');
+        expect(() => controller.assertShownNetwork(undefined)).toThrow('accounts:messageAuthority.changed');
+    });
+
     describe('recoverPureProxySetups', () => {
         function seedSetupOp(controller: WalletController): void {
             controller.vault.unlockedState!.pendingOperations = [

@@ -66,7 +66,6 @@ import {
     type AnnounceMetadata,
 } from '../proxy-chain';
 import { decodeCallInfo, persistAnnouncementFromApproval, type DecodeCallInfoResult } from './extrinsic';
-import type { DecodedCallInfo } from '../../shared/messages';
 import {
     findPureProxyController,
     resolveSignPayloadExecution,
@@ -104,6 +103,7 @@ import {
 import {
     assertApprovalProxyForAllowed,
     createProxyCapabilityChecker,
+    proxyCallContext,
     EMPTY_PROXY_FILTERS,
     type ProxyFilterCallContext,
     type ProxyFilterInfo,
@@ -322,19 +322,6 @@ async function resolveApprovalProxyCapabilityChecker(
     return buildProxyCapabilityChecker(chain, rpcEndpoint, request.decodedCall, request.conditionContext ?? undefined);
 }
 
-function buildConditionContextFromDecoded(decoded: DecodedCallInfo | undefined): ProxyFilterCallContext | null {
-    if (!decoded) return null;
-    const args: Record<string, string> = {};
-    for (const arg of decoded.args) {
-        args[arg.name] = arg.value;
-    }
-    const nested = decoded.innerCalls?.[0];
-    return {
-        args,
-        ...(nested ? { nestedCall: { palletName: nested.section, callName: nested.method } } : {}),
-    };
-}
-
 function isAlreadyProxyApprovalCall(
     decodedCall: { palletName: string; callName: string | null } | null | undefined,
     methodHex: string,
@@ -390,7 +377,7 @@ export async function enrichSignPayloadApprovalRecord(
                 enriched = true;
             }
             if (record.conditionContext === undefined) {
-                record.conditionContext = buildConditionContextFromDecoded(decoded);
+                record.conditionContext = decoded ? proxyCallContext(decoded) : null;
                 enriched = true;
             }
         }

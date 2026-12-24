@@ -19,7 +19,7 @@ const getLocalStorageValueMock = vi.fn(async () => null);
 const setLocalStorageValueMock = vi.fn(async () => undefined);
 const debugMock = vi.fn();
 const fetchBalancesMock = vi.fn();
-const getAnnouncementDepositInfoMock = vi.fn();
+const getProxyFilterDataMock = vi.fn();
 const assertNothingLostMock = vi.fn();
 
 vi.mock('../../../shared/logger', async (importOriginal) => {
@@ -46,9 +46,13 @@ vi.mock('../../proxy-chain', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
-        getAnnouncementDepositInfo: getAnnouncementDepositInfoMock,
         assertNothingLost: assertNothingLostMock,
     };
+});
+
+vi.mock('../../proxy-filter', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return { ...actual, getProxyFilterData: getProxyFilterDataMock };
 });
 
 vi.mock('../../chain/transport', async (importOriginal) => {
@@ -257,18 +261,22 @@ function makeChain(accountData: { free: bigint; reserved: bigint; frozen: bigint
             if (name === 'ExistentialDeposit') return 10n;
             if (name === 'DepositBase') return 100n;
             if (name === 'DepositFactor') return 20n;
+            if (name === 'AnnouncementDepositBase') return 40n;
+            if (name === 'AnnouncementDepositFactor') return 10n;
             throw new Error(`Unexpected constant ${name}`);
         }),
-        getStorage: vi.fn(async (pallet: string) =>
-            pallet === 'Multisig'
-                ? { when: { height: 7, index: 2 }, depositor: SIGNATORY, deposit: 0n }
-                : {
-                      nonce: 3,
-                      consumers: 0,
-                      providers: 1,
-                      sufficients: 0,
-                      data: accountData,
-                  },
+        getStorage: vi.fn(async (pallet: string): Promise<unknown> =>
+            pallet === 'Proxy'
+                ? undefined
+                : pallet === 'Multisig'
+                  ? { when: { height: 7, index: 2 }, depositor: SIGNATORY, deposit: 0n }
+                  : {
+                        nonce: 3,
+                        consumers: 0,
+                        providers: 1,
+                        sufficients: 0,
+                        data: accountData,
+                    },
         ),
         getFeeEstimate: vi.fn(async () => 5n),
         getSignerPayload: vi.fn(async () => ({ payload: FINAL_PAYLOAD })),
@@ -291,7 +299,7 @@ describe('multisig funding pre-sign enforcement', () => {
         vi.clearAllMocks();
         getLocalStorageValueMock.mockResolvedValue(null);
         fetchBalancesMock.mockResolvedValue({ [MULTISIG]: 0n });
-        getAnnouncementDepositInfoMock.mockResolvedValue({ depositBase: 40n, depositFactor: 10n });
+        getProxyFilterDataMock.mockResolvedValue({ specVersion: 1, types: [], filters: [] });
     });
 
     it.each(['software', 'ledger', 'qr_signer'] as const)(
@@ -826,6 +834,120 @@ describe('multisig funding pre-sign enforcement', () => {
                 password: 'StrongPass123!',
             }),
         ).rejects.toThrow('insufficient free balance for the announcement deposit');
+    });
+
+    it('asks a second announcement only for what it adds to the deposit', async () => {
+        const { startMultisigOperation } = await import('../multisig');
+        const chain = makeChain({ free: 1_000n, reserved: 0n, frozen: 0n });
+        const read = chain.getStorage.getMockImplementation()!;
+        chain.getStorage.mockImplementation(async (pallet: string) =>
+            pallet === 'Proxy' ? [[{ real: 'x', call_hash: '0x1', height: 1 }], 50n] : read(pallet),
+        );
+        getChainHandleMock.mockResolvedValue(chain);
+        signAndSendExtrinsicMock.mockResolvedValue({ txHash: '0xtx' });
+        const operation = {
+            multisigAddress: MULTISIG,
+            signatoryAddress: SIGNATORY,
+            operationType: 'raw' as const,
+            params: { callDataHex: '0x0500' },
+            viaPureProxy: `0x${'77'.repeat(32)}`,
+            password: 'StrongPass123!',
+        };
+
+        fetchBalancesMock.mockResolvedValue({ [MULTISIG]: 9n });
+        await expect(startMultisigOperation(makeContext('software', 1, true).ctx, operation)).rejects.toThrow(
+            'announcement deposit',
+        );
+        fetchBalancesMock.mockResolvedValue({ [MULTISIG]: 10n });
+        await expect(startMultisigOperation(makeContext('software', 1, true).ctx, operation)).resolves.toEqual({
+            operationId: 'operation-1',
+        });
+    });
+
+    describe('of its relations for one account, acts through one the chain accepts', () => {
+        const REAL = `0x${'77'.repeat(32)}`;
+        const relation = (proxyType: string, delay: number) => ({
+            id: `${proxyType}:${delay}`,
+            kind: KIND.pure_proxy,
+            delegateAddress: MULTISIG,
+            realAddress: REAL,
+            proxyType,
+            delay,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            realPaysFee: false,
+        });
+        const run = async (
+            relations: ReturnType<typeof relation>[],
+            operationType: 'raw' | 'kill_pure_proxy' | 'add_proxy_type',
+            params: Record<string, unknown>,
+        ) => {
+            const { startMultisigOperation } = await import('../multisig');
+            const chain = makeChain({ free: 1_000n, reserved: 0n, frozen: 0n });
+            chain.decodeCallRecursive.mockReturnValue({
+                palletName: 'SubtensorModule',
+                methodName: 'add_stake_limit',
+                args: {},
+            } as never);
+            getChainHandleMock.mockResolvedValue(chain);
+            signAndSendExtrinsicMock.mockResolvedValue({ txHash: '0xtx' });
+            const { ctx } = makeContext('software');
+            ctx.vault.requireUnlockedState().proxyRelationships = relations as never;
+            await startMultisigOperation(ctx, {
+                multisigAddress: MULTISIG,
+                signatoryAddress: SIGNATORY,
+                operationType,
+                params,
+                viaPureProxy: REAL,
+                password: 'StrongPass123!',
+            });
+            await vi.waitFor(() => expect(signAndSendExtrinsicMock).toHaveBeenCalled());
+            const wrapper = chain.buildCall.mock.calls.find(
+                ([, method]) => method === 'proxy' || method === 'announce',
+            );
+            return wrapper as unknown as [string, string, unknown[]];
+        };
+
+        beforeEach(() => {
+            getProxyFilterDataMock.mockResolvedValue({
+                specVersion: 1,
+                types: [],
+                filters: [
+                    {
+                        proxyType: 'Staking',
+                        mode: 'Allow',
+                        calls: [{ palletName: 'subtensorModule', callName: 'addStakeLimit' }],
+                    },
+                    { proxyType: 'Transfer', mode: 'Allow', calls: [{ palletName: 'balances', callName: '*' }] },
+                ],
+            });
+        });
+
+        it('announces a destruction through its delayed Any, never through an immediate narrower type', async () => {
+            const kill = { pureAddress: REAL, spawner: SIGNATORY, proxyType: 'Any' };
+            const [, method] = await run([relation('Staking', 0), relation('Any', 100)], 'kill_pure_proxy', {
+                ...kill,
+                spawnerIndex: 0,
+                creationHeight: 1,
+                creationExtrinsicIndex: 1,
+            });
+            expect(method).toBe('announce');
+        });
+
+        it('stakes at once through the type that may stake', async () => {
+            const relations = [relation('Any', 100), relation('Transfer', 0), relation('Staking', 0)];
+            const [, method, args] = await run(relations, 'raw', { callDataHex: '0x0500' });
+            expect(method).toBe('proxy');
+            expect(args[1]).toBe('Staking');
+        });
+
+        it('signs nothing the chain would refuse once every signatory approved', async () => {
+            await expect(run([relation('Transfer', 0)], 'raw', { callDataHex: '0x0500' })).rejects.toThrow(
+                'Proxy type "Transfer" is not allowed',
+            );
+            const type = { delegateAddress: SIGNATORY, proxyType: 'Staking', delay: 0 };
+            await expect(run([relation('Staking', 0)], 'add_proxy_type', type)).rejects.toThrow('"Staking"');
+            expect(signAndSendExtrinsicMock).not.toHaveBeenCalled();
+        });
     });
 
     it('preserves delayed-proxy relationship validation', async () => {

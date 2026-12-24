@@ -1,5 +1,6 @@
 import type { PrepareRecipientRegistrationPayload, SubmitRecipientRegistrationPayload } from '../shared/messages';
 import type { PrepareMessageAuthorityPayload, SubmitMessageAuthorityPayload } from '../shared/messages';
+import type { PopupSigningAction } from '../shared/messages';
 /**
  * Service worker module: index.
  */
@@ -376,7 +377,6 @@ const PASSIVE_ACTIONS = new Set([
     'get_multisig_pending_ops',
     'get_all_multisig_pending_ops',
     'refresh_pending',
-    'get_multisig_deposit_info',
     'get_tx_operation_status',
     'prepare_message_authority',
     'prepare_recipient_registration',
@@ -487,7 +487,6 @@ const POPUP_ROUTES: Partial<Record<PopupAction, PopupRouteHandler>> = {
     derive_multisig_preview: (p) => controller.deriveMultisigPreview(p as DeriveMultisigPreviewPayload),
     get_multisig_pending_ops: (p) => controller.getMultisigPendingOps(p as GetMultisigPendingOpsPayload),
     get_all_multisig_pending_ops: (p) => controller.getAllMultisigPendingOps(p as GetAllMultisigPendingOpsPayload),
-    get_multisig_deposit_info: () => controller.getMultisigDepositInfo(),
     start_multisig_operation: (p) => controller.startMultisigOperation(p as StartMultisigOperationPayload),
     approve_multisig_operation: (p) => controller.approveMultisigOperation(p as ApproveMultisigOperationPayload),
     cancel_multisig_operation: (p) => controller.cancelMultisigOperation(p as CancelMultisigOperationPayload),
@@ -686,6 +685,39 @@ const POPUP_ROUTES: Partial<Record<PopupAction, PopupRouteHandler>> = {
     },
 };
 
+/** Every action that signs for the chain: one reviewed on another network than the wallet's is refused. */
+const SIGNS_ON_SHOWN_NETWORK: Record<PopupSigningAction, true> = {
+    submit_recipient_registration: true,
+    submit_message_authority: true,
+    start_send_tao: true,
+    start_multisig_operation: true,
+    approve_multisig_operation: true,
+    cancel_multisig_operation: true,
+    submit_custom_extrinsic: true,
+    create_proxy_onchain: true,
+    revoke_proxy_onchain: true,
+    batch_revoke_proxies_onchain: true,
+    revoke_pure_proxy_types_onchain: true,
+    add_proxy_type_to_pure_proxy: true,
+    create_pure_proxy_onchain: true,
+    kill_pure_proxy_onchain: true,
+    transfer_pure_proxy_ownership: true,
+    create_multisig_with_pure_proxy: true,
+    add_pure_proxy_to_multisig: true,
+    attach_pure_proxy_to_multisig: true,
+    execute_announcement: true,
+    cancel_announcement: true,
+    reject_announcement: true,
+    cancel_announcement_multisig: true,
+    start_stake: true,
+    start_unstake: true,
+    start_swap_stake: true,
+    start_transfer_stake: true,
+    start_lock_stake: true,
+    start_move_lock: true,
+    start_set_perpetual_lock: true,
+};
+
 async function handlePopupMessage(
     message: Extract<BackgroundMessage, { scope: 'popup' }>,
     sender: ExtensionMessageSender,
@@ -706,6 +738,7 @@ async function handlePopupMessage(
 
     const handler = POPUP_ROUTES[message.action];
     if (!handler) return fail(`Unsupported popup action: ${(message as { action: string }).action}`);
+    if (message.action in SIGNS_ON_SHOWN_NETWORK) controller.assertShownNetwork(message.genesisHash);
     return ok(await handler(message.payload, sender));
 }
 

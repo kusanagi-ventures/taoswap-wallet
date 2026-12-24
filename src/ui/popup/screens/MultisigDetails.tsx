@@ -31,6 +31,7 @@ import { navigateToAccount } from '../../lib/account-navigation';
 import { sendMessage } from '../../lib/api';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { debug, errDetail } from '../../../shared/logger';
+import type { PopupActionResultMap } from '../../../shared/messages';
 import type { LendingPosition, MultisigSigner, VaultAccountPublicInfo } from '../../../shared/types';
 import { isDeviceSigner, isMultisig, isQrSigner, KIND } from '../../../shared/types';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
@@ -44,6 +45,7 @@ import {
 } from '../../components/icons';
 import { WarningCallout } from '../../components/WarningCallout';
 import { FeeBreakdown } from '../../components/FeeBreakdown';
+import { DataSummary } from '../../components/DataSummary';
 import { hasCapability } from '../../../domain/capabilities';
 import { EMPTY_PENDING_OPS } from '../../../shared/multisig-utils';
 import { buildMultisigOverviewContextMenuItems } from '../../lib/multisig-overview-context-menu';
@@ -53,7 +55,8 @@ import {
     getLinkedRegularProxies,
     formatProxyBadge,
 } from '../../../domain/proxy';
-import { truncateMiddle } from '../../lib/format';
+import { resolveAddressLabel, truncateMiddle } from '../../lib/format';
+import { multisigReserveItems } from '../../lib/multisig-reserve-items';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { AccountMetricRow } from '../../components/AccountMetricRow';
 import { formatBalanceMetricFromRao, formatStakedMetricFromPortfolio } from '../../lib/account-metric-display';
@@ -101,7 +104,7 @@ export function MultisigDetails() {
     const [proxyAddressesWithPendingOps, setProxyAddressesWithPendingOps] = useState<Set<string>>(new Set());
     const [transferOwnershipTarget, setTransferOwnershipTarget] = useState<string | null>(null);
     const [transferRecipient, setTransferRecipient] = useState<string | null>(null);
-    const [transferFeeRao, setTransferFeeRao] = useState<string | null>(null);
+    const [transferCosts, setTransferCosts] = useState<PopupActionResultMap['estimate_multisig_fee'] | null>(null);
     const [transferPassword, setTransferPassword] = useState('');
     const [transferLoading, setTransferLoading] = useState(false);
     const [transferOperationId, setTransferOperationId] = useState<string | null>(null);
@@ -308,10 +311,21 @@ export function MultisigDetails() {
         }
     }, [transferOwnershipTarget]);
 
+    const transferGrants = (state.proxyRelationships ?? []).filter(
+        (r) => r.kind === KIND.pure_proxy && r.realAddress === transferOwnershipTarget,
+    );
+    const movedGrants = transferGrants.filter((r) => r.delegateAddress === multisigAccount?.address);
+    const keptGrants = transferGrants.filter(
+        (r) => r.delegateAddress !== multisigAccount?.address && r.delegateAddress !== transferRecipient,
+    );
+    /** It reserves one deposit more for as long as both controllers are in. */
+    const pureLacksDeposit =
+        transferCosts?.depositRao !== undefined &&
+        transferCosts.operationalFreeBalanceRao !== undefined &&
+        BigInt(transferCosts.operationalFreeBalanceRao) < BigInt(transferCosts.depositRao);
+
     useEffect(() => {
         if (!transferRecipient || !transferOwnershipTarget || !transferSignatory || !multisigAccount) return;
-        const entry = pureProxyEntries.find((e) => e.account.address === transferOwnershipTarget);
-        if (!entry) return;
         let cancelled = false;
         void sendMessage('estimate_multisig_fee', {
             multisigAddress: multisigAccount.address,
@@ -320,23 +334,32 @@ export function MultisigDetails() {
             params: {
                 pureProxyAddress: transferOwnershipTarget,
                 newOwnerAddress: transferRecipient,
-                proxyType: entry.relationship.proxyType,
-                delay: entry.relationship.delay,
                 multisigAddress: multisigAccount.address,
+                definitions: transferGrants.map((r) => ({
+                    delegate: r.delegateAddress,
+                    proxyType: r.proxyType,
+                    delay: r.delay,
+                })),
             },
             viaPureProxy: transferOwnershipTarget,
         })
             .then((r) => {
-                if (!cancelled) setTransferFeeRao(r.estimatedFeeRao);
+                if (!cancelled) setTransferCosts(r);
             })
             .catch((err) => {
                 debug('[MultisigDetails]', 'estimate_multisig_fee failed', errDetail(err));
-                if (!cancelled) setTransferFeeRao(null);
+                if (!cancelled) setTransferCosts(null);
             });
         return () => {
             cancelled = true;
         };
-    }, [transferRecipient, transferOwnershipTarget, transferSignatory, multisigAccount?.address]);
+    }, [
+        transferRecipient,
+        transferOwnershipTarget,
+        transferSignatory,
+        multisigAccount?.address,
+        transferGrants.length,
+    ]);
 
     const handleTransferOwnership = async (auth?: AuthResult) => {
         if (!transferSignatory || !transferRecipient || !transferOwnershipTarget || !multisigAccount) return;
@@ -531,7 +554,7 @@ export function MultisigDetails() {
             setTransferOwnershipTarget(null);
             setTransferSignatory(null);
             setTransferRecipient(null);
-            setTransferFeeRao(null);
+            setTransferCosts(null);
             setTransferPassword('');
             setTransferResult(null);
             refreshOps();
@@ -1082,7 +1105,7 @@ export function MultisigDetails() {
                     setTransferOwnershipTarget(null);
                     setTransferSignatory(null);
                     setTransferRecipient(null);
-                    setTransferFeeRao(null);
+                    setTransferCosts(null);
                     setTransferPassword('');
                     setTransferLoading(false);
                     setTransferOperationId(null);
@@ -1153,16 +1176,39 @@ export function MultisigDetails() {
                                     <TruncatedAddress address={transferRecipient} class="account-address" />
                                 </div>
                             </div>
-                            {transferFeeRao && (
+                            <div class="sheet-text">{t('multisig.details.ownershipMoves')}</div>
+                            <DataSummary>
+                                {movedGrants.map((r) => (
+                                    <Badge key={r.id} variant="proxy">
+                                        {formatProxyBadge(r.proxyType, r.delay)}
+                                    </Badge>
+                                ))}
+                            </DataSummary>
+                            {keptGrants.length > 0 && (
+                                <WarningCallout
+                                    messages={[
+                                        t('multisig.details.ownershipKept', {
+                                            accounts: [...new Set(keptGrants.map((r) => r.delegateAddress))]
+                                                .map((address) => resolveAddressLabel(address, state.accounts))
+                                                .join(', '),
+                                        }),
+                                    ]}
+                                />
+                            )}
+                            {transferCosts && (
                                 <FeeBreakdown
                                     items={[
                                         {
                                             label: t('multisig.details.transactionFee'),
-                                            amountRao: transferFeeRao,
+                                            amountRao: transferCosts.estimatedFeeRao,
                                             type: 'fee',
                                         },
+                                        ...multisigReserveItems(transferCosts),
                                     ]}
                                 />
+                            )}
+                            {pureLacksDeposit && (
+                                <WarningCallout messages={[t('pureProxy.addType.insufficientPure')]} />
                             )}
                             {(() => {
                                 const sigAcc = state.accounts.find((a) => a.address === transferSignatory);
@@ -1205,7 +1251,7 @@ export function MultisigDetails() {
                                                     variant={sigAcc ? signerButtonVariant(sigAcc) : 'primary'}
                                                     disabled={
                                                         transferLoading ||
-                                                        !transferFeeRao ||
+                                                        !transferCosts ||
                                                         (!sigIsDevice && !transferPassword.trim())
                                                     }
                                                     onClick={() => handleTransferOwnership()}
@@ -1221,7 +1267,7 @@ export function MultisigDetails() {
                                                     disabled={transferLoading}
                                                     onClick={() => {
                                                         setTransferRecipient(null);
-                                                        setTransferFeeRao(null);
+                                                        setTransferCosts(null);
                                                         setTransferPassword('');
                                                     }}
                                                 >

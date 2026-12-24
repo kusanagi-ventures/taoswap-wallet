@@ -155,7 +155,7 @@ vi.mock('../../../shared/ledger-errors', () => ({
 }));
 
 import { u8aToHex } from '@polkadot/util';
-import type { PendingAnnouncement, VaultAccountPublicInfo } from '../../../shared/types';
+import { KIND, type PendingAnnouncement, type VaultAccountPublicInfo } from '../../../shared/types';
 import { ANNOUNCEMENT_GRACE_PERIOD_MS, UNKNOWN_CALL_DESCRIPTION } from '../../../shared/constants';
 import {
     addPendingAnnouncement,
@@ -1708,6 +1708,85 @@ describe('refreshAnnouncements — stored-only targets derived from the requeste
             expect.objectContaining({ id: second.id, status: 'ready' }),
         ]);
         expect(patchAndPersistVault).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('announcementTargets', () => {
+    const OUTSIDE = '5Outside';
+    const relation = (realAddress: string, delegateAddress: string, delay: number, kind: string = KIND.proxy) =>
+        ({ kind, realAddress, delegateAddress, delay, proxyType: 'Transfer' }) as never;
+    const targetsOf = async (
+        accounts: VaultAccountPublicInfo[],
+        relations: never[],
+        stored: PendingAnnouncement[] = [],
+    ) => (await import('../announcements')).announcementTargets(accounts, relations, stored);
+
+    it('follows whoever waits a delay to act for an account, for that account alone', async () => {
+        const targets = await targetsOf(
+            [makeAccount({ address: '5Real' }), makeAccount({ address: '5Other' })],
+            [
+                relation('5Real', OUTSIDE, 7_200),
+                relation('5Other', OUTSIDE, 100),
+                relation('5Real', '5AtOnce', 0),
+                relation('5NotMine', '5Stranger', 7_200),
+                relation('5Real', '5Other', 7_200),
+            ],
+        );
+
+        expect(targets).toEqual([
+            { delegateAddress: '5Real', discoverUnknown: true },
+            { delegateAddress: '5Other', discoverUnknown: true },
+            { delegateAddress: OUTSIDE, discoverUnknown: true, realAddresses: ['5Real', '5Other'] },
+        ]);
+    });
+
+    it("reads an outside controller for its pure proxy alone, the wallet's own whole", async () => {
+        const pure = makeAccount({ address: '5Pure', signer: { kind: KIND.pure_proxy } });
+        const held = [relation('5Pure', '5Controller', 0, KIND.pure_proxy)];
+
+        expect(await targetsOf([pure], held)).toEqual([
+            { delegateAddress: '5Controller', discoverUnknown: true, realAddresses: ['5Pure'] },
+        ]);
+        expect(await targetsOf([pure, makeAccount({ address: '5Controller' })], held)).toEqual([
+            { delegateAddress: '5Controller', discoverUnknown: true },
+        ]);
+    });
+
+    it('takes from an outside delegate only what it announced for the account', async () => {
+        const { refreshAnnouncements } = await import('../announcements');
+        const state = {
+            accounts: [makeAccount({ address: '5Real' })],
+            pendingAnnouncements: [],
+            proxyRelationships: [relation('5Real', OUTSIDE, 10)],
+            settings: { network: { rpcEndpoint: 'wss://test', genesisHash: '0xgenesis' } },
+        };
+        const ctx = {
+            requireInitialized: vi.fn(),
+            vault: {
+                requireUnlockedState: () => state,
+                unlockedState: state,
+                patchAndPersistVault: vi.fn(async (mutate: any) => mutate(state)),
+            },
+        } as any;
+        mockWsRpcCall.mockResolvedValueOnce({ number: '0x64' });
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, _entry: string, [delegate]: string[]) =>
+            delegate === OUTSIDE
+                ? [
+                      [
+                          { real: '5Real', call_hash: '0xdrain', height: 95 },
+                          { real: '5Foreign', call_hash: '0xforeign', height: 70 },
+                      ],
+                      0n,
+                  ]
+                : [[], 0n],
+        );
+
+        const { announcements } = await refreshAnnouncements(ctx, { accountAddress: '5Real' });
+
+        expect(announcements).toEqual([
+            expect.objectContaining({ realAddress: '5Real', delegateAddress: OUTSIDE, callHash: '0xdrain', delay: 10 }),
+        ]);
+        expect(announcements[0].status).toBe('pending');
     });
 });
 

@@ -47,7 +47,7 @@ const controllerMock = {
     importKeyJson: vi.fn(),
     deriveMultisigPreview: vi.fn(() => ({ address: '5MultisigPreview' })),
     getMultisigPendingOps: vi.fn(async () => []),
-    getMultisigDepositInfo: vi.fn(async () => ({ depositBase: '132000000', depositFactor: '32000000' })),
+    assertShownNetwork: vi.fn(),
     startMultisigOperation: vi.fn(async () => ({ operationId: 'txop_1' })),
     approveMultisigOperation: vi.fn(async () => ({ operationId: 'txop_2' })),
     cancelMultisigOperation: vi.fn(async () => ({ operationId: 'txop_3' })),
@@ -662,11 +662,6 @@ describe('background routing and sender/message validation', () => {
         );
         await callHandler(
             handler,
-            { channel: 'tao-wallet', scope: 'popup', action: 'get_multisig_deposit_info' },
-            sender,
-        );
-        await callHandler(
-            handler,
             {
                 channel: 'tao-wallet',
                 scope: 'popup',
@@ -730,11 +725,34 @@ describe('background routing and sender/message validation', () => {
         expect(controllerMock.deriveMultisigPreview).toHaveBeenCalled();
         expect(controllerMock.addMultisigAccount).toHaveBeenCalled();
         expect(controllerMock.getMultisigPendingOps).toHaveBeenCalled();
-        expect(controllerMock.getMultisigDepositInfo).toHaveBeenCalled();
         expect(controllerMock.estimateMultisigFee).toHaveBeenCalled();
         expect(controllerMock.startMultisigOperation).toHaveBeenCalled();
         expect(controllerMock.approveMultisigOperation).toHaveBeenCalled();
         expect(controllerMock.cancelMultisigOperation).toHaveBeenCalled();
+    });
+
+    it('signs only on the network the popup shows', async () => {
+        const handler = await loadMessageHandler();
+        const sender = { id: 'ext-id', url: 'chrome-extension://ext-id//ui/popup/index.html' };
+        const send = (action: string) =>
+            callHandler(
+                handler,
+                { channel: 'tao-wallet', scope: 'popup', action, payload: {}, genesisHash: '0xa' },
+                sender,
+            );
+        controllerMock.startMultisigOperation.mockClear();
+        controllerMock.assertShownNetwork.mockImplementationOnce(() => {
+            throw new Error('accounts:messageAuthority.changed');
+        });
+
+        expect(await send('start_multisig_operation')).toMatchObject({ ok: false });
+        expect(controllerMock.startMultisigOperation).not.toHaveBeenCalled();
+        expect(await send('start_multisig_operation')).toMatchObject({ ok: true });
+        expect(controllerMock.assertShownNetwork).toHaveBeenLastCalledWith('0xa');
+
+        controllerMock.assertShownNetwork.mockClear();
+        await send('estimate_multisig_fee');
+        expect(controllerMock.assertShownNetwork).not.toHaveBeenCalled();
     });
 
     it('routes add_watch_only_account to controller', async () => {

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { RenameInput } from '../../components/RenameInput';
 import { pop, push, switchTab } from '../../lib/navigate';
 import { navigateToAccount } from '../../lib/account-navigation';
+import type { EstimateFeeResult } from '../../../shared/messages';
 import { sendMessage } from '../../lib/api';
 import {
     walletState,
@@ -15,7 +16,9 @@ import {
     destroyPureProxyOnOpen,
     selectAccount,
 } from '../../lib/store';
-import { truncateMiddle } from '../../lib/format';
+import { resolveAddressLabel, truncateMiddle } from '../../lib/format';
+import { multisigReserveItems, type MultisigReserves } from '../../lib/multisig-reserve-items';
+import { managingController } from '../lib/managingController';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { POST_EXECUTE_SYNC_DELAY_MS, FINNEY_GENESIS_HASH } from '../../../shared/constants';
 import { openTaoswapPortfolio } from '../../lib/external-links';
@@ -70,6 +73,7 @@ import { i18n } from '../../../i18n';
 import { useTranslation } from '../../../i18n/useTranslation';
 type Stage = 'details' | 'result';
 type ResultKind = 'destroy' | 'revoke';
+type PureProxyChangeCosts = EstimateFeeResult & MultisigReserves;
 
 export function PureProxyDetails() {
     const { t } = useTranslation('accounts');
@@ -117,9 +121,8 @@ export function PureProxyDetails() {
     const [editValue, setEditValue] = useState('');
     const [submittingInSheet, setSubmittingInSheet] = useState(false);
     const [syncCompleted, setSyncCompleted] = useState(false);
-    const [revokeFeeRao, setRevokeFeeRao] = useState<string | null>(null);
-    const [revokeDepositRefundRao, setRevokeDepositRefundRao] = useState<string | null>(null);
-    const [destroyFeeRao, setDestroyFeeRao] = useState<string | null>(null);
+    const [revokeCosts, setRevokeCosts] = useState<PureProxyChangeCosts | null>(null);
+    const [destroyCosts, setDestroyCosts] = useState<PureProxyChangeCosts | null>(null);
     const passwordRef = useRef('');
     const operationIsLedgerRef = useRef(false);
     const operationIsDeviceRef = useRef(false);
@@ -159,8 +162,8 @@ export function PureProxyDetails() {
     }, [accounts, detailId, state.proxyRelationships]);
 
     const anyControllerEntry = useMemo(
-        () => controllerRelations.find((c) => c.relationship.proxyType === WALLET_MANAGED_PURE_PROXY_TYPE) ?? null,
-        [controllerRelations],
+        () => managingController(detailId, controllerRelations, accounts),
+        [detailId, controllerRelations, accounts],
     );
     const anyControllerAccount = anyControllerEntry?.account ?? null;
     const controllerDelay = anyControllerEntry?.relationship.delay ?? 0;
@@ -302,8 +305,7 @@ export function PureProxyDetails() {
 
     useEffect(() => {
         if (!showRevokeSheet || selectedDefs.length === 0 || !detailId || !anyControllerAccount) {
-            setRevokeFeeRao(null);
-            setRevokeDepositRefundRao(null);
+            setRevokeCosts(null);
             return;
         }
         let cancelled = false;
@@ -313,7 +315,7 @@ export function PureProxyDetails() {
             delay: d.relationship.delay,
         }));
 
-        const feePromise =
+        const feePromise: Promise<PureProxyChangeCosts> =
             anyControllerAccount && isMultisig(anyControllerAccount) && multisigSignatoryAddress
                 ? sendMessage('estimate_multisig_fee', {
                       multisigAddress: anyControllerAccount.address,
@@ -321,32 +323,21 @@ export function PureProxyDetails() {
                       operationType: 'revoke_proxy_type' as const,
                       params: { definitions: defs },
                       viaPureProxy: detailId,
-                  }).then((r) => ({
-                      feeRao: r.estimatedFeeRao,
-                      refundRao: null as string | null,
-                  }))
+                  })
                 : sendMessage('estimate_proxy_fee', {
                       kind: 'revoke-pure-types' as const,
                       realAddress: detailId,
                       delegateAddress: anyControllerAccount.address,
                       definitions: defs,
-                  }).then((r) => ({
-                      feeRao: r.estimatedFeeRao,
-                      refundRao: r.depositRefundRao ?? null,
-                  }));
+                  });
 
         void feePromise
             .then((result) => {
-                if (cancelled) return;
-                setRevokeFeeRao(result.feeRao);
-                setRevokeDepositRefundRao(result.refundRao);
+                if (!cancelled) setRevokeCosts(result);
             })
             .catch(
                 catchDebug('[PureProxyDetails]', 'estimate revoke proxy type fee failed', () => {
-                    if (!cancelled) {
-                        setRevokeFeeRao(null);
-                        setRevokeDepositRefundRao(null);
-                    }
+                    if (!cancelled) setRevokeCosts(null);
                 }),
             );
         return () => {
@@ -356,12 +347,12 @@ export function PureProxyDetails() {
 
     useEffect(() => {
         if (!showDestroySheet || !detailId || !anyControllerAccount || !meta) {
-            setDestroyFeeRao(null);
+            setDestroyCosts(null);
             return;
         }
         let cancelled = false;
 
-        const feePromise =
+        const feePromise: Promise<PureProxyChangeCosts> =
             anyControllerAccount && isMultisig(anyControllerAccount) && multisigSignatoryAddress
                 ? sendMessage('estimate_multisig_fee', {
                       multisigAddress: anyControllerAccount.address,
@@ -376,7 +367,7 @@ export function PureProxyDetails() {
                           creationExtrinsicIndex: meta.creationExtrinsicIndex,
                       },
                       viaPureProxy: detailId,
-                  }).then((r) => r.estimatedFeeRao)
+                  })
                 : sendMessage('estimate_proxy_fee', {
                       kind: 'kill-pure' as const,
                       realAddress: detailId,
@@ -385,15 +376,15 @@ export function PureProxyDetails() {
                       spawnerIndex: meta.spawnerIndex,
                       creationHeight: meta.creationHeight,
                       creationExtrinsicIndex: meta.creationExtrinsicIndex,
-                  }).then((r) => r.estimatedFeeRao);
+                  });
 
         void feePromise
-            .then((fee) => {
-                if (!cancelled) setDestroyFeeRao(fee);
+            .then((costs) => {
+                if (!cancelled) setDestroyCosts(costs);
             })
             .catch(
                 catchDebug('[PureProxyDetails]', 'estimate destroy/kill pure fee failed', () => {
-                    if (!cancelled) setDestroyFeeRao(null);
+                    if (!cancelled) setDestroyCosts(null);
                 }),
             );
         return () => {
@@ -1220,10 +1211,26 @@ export function PureProxyDetails() {
                             />
                         </>
                     )}
-                    {destroyFeeRao && !announcementCount && (
+                    {destroyCosts && !announcementCount && (
                         <FeeBreakdown
                             items={[
-                                { label: t('pureProxy.details.transactionFee'), amountRao: destroyFeeRao, type: 'fee' },
+                                {
+                                    label: t('pureProxy.details.transactionFee'),
+                                    amountRao: destroyCosts.estimatedFeeRao,
+                                    type: 'fee',
+                                },
+                                ...multisigReserveItems(destroyCosts),
+                                ...(destroyCosts.depositRefundRao && meta
+                                    ? [
+                                          {
+                                              label: t('pureProxy.details.depositReturnedTo', {
+                                                  account: resolveAddressLabel(meta.spawner, accounts, 6, 4),
+                                              }),
+                                              amountRao: destroyCosts.depositRefundRao,
+                                              type: 'refund' as const,
+                                          },
+                                      ]
+                                    : []),
                             ]}
                         />
                     )}
@@ -1313,15 +1320,20 @@ export function PureProxyDetails() {
                             />
                         </>
                     )}
-                    {revokeFeeRao && (
+                    {revokeCosts && (
                         <FeeBreakdown
                             items={[
-                                { label: t('pureProxy.details.transactionFee'), amountRao: revokeFeeRao, type: 'fee' },
-                                ...(revokeDepositRefundRao && revokeDepositRefundRao !== '0'
+                                {
+                                    label: t('pureProxy.details.transactionFee'),
+                                    amountRao: revokeCosts.estimatedFeeRao,
+                                    type: 'fee',
+                                },
+                                ...multisigReserveItems(revokeCosts),
+                                ...(revokeCosts.depositRefundRao && revokeCosts.depositRefundRao !== '0'
                                     ? [
                                           {
                                               label: t('pureProxy.details.depositRefund'),
-                                              amountRao: revokeDepositRefundRao,
+                                              amountRao: revokeCosts.depositRefundRao,
                                               type: 'refund' as const,
                                           },
                                       ]

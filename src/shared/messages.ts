@@ -99,7 +99,6 @@ export type PopupAction =
     | 'derive_multisig_preview'
     | 'get_multisig_pending_ops'
     | 'get_all_multisig_pending_ops'
-    | 'get_multisig_deposit_info'
     | 'start_multisig_operation'
     | 'approve_multisig_operation'
     | 'cancel_multisig_operation'
@@ -218,7 +217,14 @@ export interface PopupMessage {
     scope: 'popup';
     action: PopupAction;
     payload?: unknown;
+    /** The network of the screen that sends it. */
+    genesisHash?: string;
 }
+
+/** The popup actions that sign for the chain. */
+export type PopupSigningAction = {
+    [A in PopupAction]: PopupActionResultMap[A] extends StartSendTaoResult ? A : never;
+}[PopupAction];
 
 /** Message from the content script to the service worker. */
 export interface ContentMessage {
@@ -467,7 +473,9 @@ export interface EstimateFeeResult {
     pureCreationQuote?: PureProxyCreationQuote;
     transferQuote?: PreparedTransferQuote;
     estimatedFeeRao: string;
+    /** What the account acted for reserves. */
     depositRao?: string;
+    /** What it gets back; of a pure proxy destroyed, what its spawner does. */
     depositRefundRao?: string;
     /** Extra tx fee when creating a pure proxy with “real pays fee” (second `proxy.proxy` + `setRealPaysFee`). */
     realPaysFeeEstimateRao?: string;
@@ -902,6 +910,7 @@ export interface MultisigOperationParams {
     multisigAddress?: string;
     delay?: number;
     delegateAddress?: string;
+    /** To revoke; for an ownership transfer, every delegate the pure proxy has. */
     definitions?: Array<{ delegate: string; proxyType: string; delay: number }>;
 }
 
@@ -1670,11 +1679,12 @@ export type PopupActionResultMap = {
     derive_multisig_preview: DeriveMultisigPreviewResult;
     get_multisig_pending_ops: PendingMultisigOp[];
     get_all_multisig_pending_ops: Record<string, PendingMultisigOp[]>;
-    get_multisig_deposit_info: { depositBase: string; depositFactor: string };
     start_multisig_operation: StartSendTaoResult;
     approve_multisig_operation: StartSendTaoResult;
     cancel_multisig_operation: StartSendTaoResult;
     estimate_multisig_fee: EstimateFeeResult & {
+        /** Reserved on the signatory who opens the operation, absent when it runs at once. */
+        multisigDepositRao?: string;
         operationalFreeBalanceRao?: string;
         signatoryFreeBalanceRao?: string;
         multisigFreeBalanceRao?: string;

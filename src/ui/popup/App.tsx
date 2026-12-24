@@ -2,7 +2,7 @@
  * Root React tree for the popup.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { currentScreen, isRootScreen, replace, replaceStack, type ScreenName } from '../lib/navigate';
+import { currentScreen, isRootScreen, replace, replaceStack, switchTab, type ScreenName } from '../lib/navigate';
 import { walletState, updateState } from '../lib/store';
 import { sendMessage } from '../lib/api';
 import { consumePendingReturnRoute, subscribeToPendingReturnRoute } from './lib/pendingReturnRoute';
@@ -265,6 +265,14 @@ export function App() {
             replace('unlock');
         }
     }, [state.hasVault, state.isLocked]);
+
+    const network = useRef<string | null>(null);
+    useEffect(() => {
+        // Switched from another window: what was typed or reviewed here was meant for the former network.
+        const switched = network.current !== null && network.current !== state.network.genesisHash;
+        network.current = state.hasVault ? state.network.genesisHash : null;
+        if (switched && !isRootScreen(screen) && !screen.startsWith('settings')) switchTab('home');
+    }, [state.hasVault, state.network.genesisHash]);
 
     useEffect(() => subscribeToStateUpdates(updateState), []);
 
