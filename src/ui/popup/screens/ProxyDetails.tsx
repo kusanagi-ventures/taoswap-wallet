@@ -194,7 +194,7 @@ export function ProxyDetails() {
             .then((result) => {
                 if (cancelled) return;
                 const raw = result[realAccount.address];
-                setHeroBalanceRao(raw === null || raw === undefined ? '0' : raw);
+                setHeroBalanceRao(raw ?? null);
             })
             .catch(
                 catchDebug('[ProxyDetails]', 'get_account_balances for hero failed', () => {
@@ -587,6 +587,7 @@ export function ProxyDetails() {
                     title: announcementResult.title,
                     txHash: announcementResult.txHash,
                     blockHash: announcementResult.blockHash,
+                    innerTxHash: announcementResult.innerTxHash,
                     error: announcementResult.error,
                     network,
                     onDone: () => setAnnouncementResult(null),

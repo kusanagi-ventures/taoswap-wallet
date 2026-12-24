@@ -193,6 +193,9 @@ export function StakeConfirmStep() {
         return derived.subnetDisplay(derived.destNetuid)?.tokenSymbol || ALPHA_SYMBOL;
     })();
 
+    const limitPriceUnit =
+        derived.operation === 'swap' ? `${buyingTokenSymbol}/${sellingTokenSymbol}` : ROOT_SUBNET.tokenSymbol;
+
     const confirmQuote = state.confirmQuote;
     const priceImpact = confirmQuote?.priceImpact ?? null;
     const destPriceImpact = confirmQuote?.destPriceImpact ?? null;
@@ -382,7 +385,7 @@ export function StakeConfirmStep() {
                               label: i18n.t('staking:details.limitPrice'),
                               value: formatReviewAmount(
                                   derived.confirmLimitPrice,
-                                  ROOT_SUBNET.tokenSymbol,
+                                  limitPriceUnit,
                                   derived.confirmLimitPrice,
                               ),
                           },
@@ -582,7 +585,9 @@ export function StakeConfirmStep() {
                     derived.operation === 'swap' || derived.operation === 'transfer' ? derived.destNetuid : null
                 }
                 amountRao={confirmAmountRao}
+                amountUnit={sellingTokenSymbol ?? ROOT_SUBNET.tokenSymbol}
                 limitPrice={derived.confirmLimitPrice}
+                limitPriceUnit={limitPriceUnit}
                 slippagePercent={derived.slippagePercent}
                 routePresentation={confirmRoutePresentation}
                 mevShield={derived.effectiveMevShield}
@@ -638,7 +643,9 @@ interface StakingDetailsAdapterProps {
     netuid: number | null;
     destNetuid?: number | null;
     amountRao: string;
+    amountUnit: string;
     limitPrice: string;
+    limitPriceUnit: string;
     slippagePercent: number;
     routePresentation: StakingConfirmRoutePresentation;
     mevShield: boolean;
@@ -665,7 +672,7 @@ function StakingDetailsSheetAdapter(props: StakingDetailsAdapterProps) {
     }>(() => {
         let amountDisplay: string;
         try {
-            amountDisplay = `${raoToTaoString(BigInt(props.amountRao))} ${ROOT_SUBNET.tokenName}`;
+            amountDisplay = `${raoToTaoString(BigInt(props.amountRao))} ${props.amountUnit}`;
         } catch (err) {
             debug('[StakingDetailsAdapter]', 'format amount failed', errDetail(err));
             amountDisplay = `${props.amountRao} ${t('details.unitRao')}`;
@@ -673,7 +680,7 @@ function StakingDetailsSheetAdapter(props: StakingDetailsAdapterProps) {
 
         let limitPriceDisplay: string;
         try {
-            limitPriceDisplay = `${raoToTaoString(BigInt(props.limitPrice))} ${ROOT_SUBNET.tokenName}`;
+            limitPriceDisplay = `${raoToTaoString(BigInt(props.limitPrice))} ${props.limitPriceUnit}`;
         } catch (err) {
             debug('[StakingDetailsAdapter]', 'format limit price failed', errDetail(err));
             limitPriceDisplay = props.limitPrice;

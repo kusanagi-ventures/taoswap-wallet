@@ -336,7 +336,7 @@ export function PendingAnnouncements({
                                 }
                             }}
                         >
-                            {callDataSaving ? tc('multisigOp.buttonSaving') : tc('multisigOp.buttonSave')}
+                            {callDataSaving ? tc('multisigOp.buttonSaving') : tc('save')}
                         </Button>
                     </div>
                 }

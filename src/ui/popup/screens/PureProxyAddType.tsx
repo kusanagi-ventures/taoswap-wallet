@@ -36,6 +36,7 @@ import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../../lib/useQrSigningFlow';
 import { useDeviceError } from '../../lib/useDeviceError';
 import { isPureProxy, isMultisig, isDeviceSigner, isLedger, isQrSigner, KIND } from '../../../shared/types';
+import { awaitsOtherApprovals } from '../../../shared/multisig-utils';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
 import { proxyTypeDescription } from '../../lib/proxy-type-description';
 import { multisigReserveItems, type MultisigReserves } from '../../lib/multisig-reserve-items';
@@ -274,7 +275,7 @@ export function PureProxyAddType() {
             .then((result) => {
                 if (cancelled) return;
                 const raw = result[pureProxyAccount.address];
-                setPureBalanceRao(raw === null || raw === undefined ? '0' : raw);
+                setPureBalanceRao(raw ?? null);
             })
             .catch(
                 catchDebug('[PureProxyAddType]', 'get_account_balances for pure failed', () => {
@@ -296,7 +297,7 @@ export function PureProxyAddType() {
             .then((result) => {
                 if (cancelled) return;
                 const raw = result[anyControllerAccount.address];
-                setControllerBalanceRao(raw === null || raw === undefined ? '0' : raw);
+                setControllerBalanceRao(raw ?? null);
             })
             .catch(
                 catchDebug('[PureProxyAddType]', 'get_account_balances for controller failed', () => {
@@ -318,7 +319,7 @@ export function PureProxyAddType() {
             .then((result) => {
                 if (cancelled) return;
                 const raw = result[multisigSignatoryAddress];
-                setSignatoryBalanceRao(raw === null || raw === undefined ? '0' : raw);
+                setSignatoryBalanceRao(raw ?? null);
             })
             .catch(
                 catchDebug('[PureProxyAddType]', 'get_account_balances for signatory failed', () => {
@@ -408,7 +409,8 @@ export function PureProxyAddType() {
     }, [txOperation, activeOperationId]);
 
     const startAddType = async (auth?: AuthResult) => {
-        if (!detailId || !proxyType || !validDelay || !proxyTypesReady || !anyControllerAccount) return;
+        if (!detailId || !proxyType || !validDelay || !proxyTypesReady || !anyControllerAccount || feeRao === null)
+            return;
         operationIsLedgerRef.current = isLedgerSigner;
         operationIsDeviceRef.current = isDeviceSignerFlag;
         setLoading(true);
@@ -531,6 +533,25 @@ export function PureProxyAddType() {
                         title: t('pureProxy.addType.resultFailed'),
                         network,
                         error: operationError || undefined,
+                        ...multisigFooter,
+                    })}
+                />
+            );
+        }
+
+        if (awaitsOtherApprovals(anyControllerAccount)) {
+            return (
+                <OperationResultScreen
+                    txOperation={txOperation}
+                    {...buildSingleResult({
+                        headerTitle: t('pureProxy.addType.headerTitle'),
+                        tone: 'success',
+                        title: t('multisig.initiate.resultTitle'),
+                        message: t('multisig.initiate.resultMessage'),
+                        txHash: resultTxHash || undefined,
+                        blockHash: resultBlockHash,
+                        network,
+                        details: [{ value: detailSubtitle }],
                         ...multisigFooter,
                     })}
                 />
@@ -750,7 +771,7 @@ export function PureProxyAddType() {
                     />
                 )}
 
-                {showAuth && proxyType && !balanceBlocked && (
+                {showAuth && proxyType && feeRao !== null && !balanceBlocked && (
                     <AuthConfirm
                         onAuth={(auth) => startAddType(auth)}
                         password={password}
@@ -797,6 +818,7 @@ export function PureProxyAddType() {
                             !!announcementDuplicate ||
                             (showAuth && !password.trim()) ||
                             loading ||
+                            feeRao === null ||
                             balanceBlocked
                         }
                         onClick={() => void startAddType()}

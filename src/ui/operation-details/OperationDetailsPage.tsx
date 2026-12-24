@@ -117,7 +117,7 @@ function StatusHero({ tone }: { tone: 'success' | 'error' | 'unknown' | 'approva
 /* ── Decoded call ── */
 
 function DecodedCallView({ call }: { call: DecodedCallInfo }) {
-    const args = formatCallArgs(call.args, undefined, { section: call.section, method: call.method });
+    const args = formatCallArgs(call.args, undefined, call);
     return (
         <>
             <DetailRow label={i18n.t('common:operationDetails.call')} value={`${call.section}.${call.method}`} />
@@ -790,7 +790,10 @@ export function OperationDetailsPage() {
             );
         }
 
-        const overallTone = resolveOverallTone(data, isExplorer ? undefined : params.txHash);
+        // An envelope or a wrapper succeeds whatever becomes of the operation it carries.
+        const overallTone = params.innerError
+            ? 'error'
+            : resolveOverallTone(data, isExplorer ? undefined : params.txHash);
         const network = getNetworkDisplayName(params.rpcEndpoint);
 
         return (

@@ -28,6 +28,8 @@ export function BalanceCard({ address, showBalances }: BalanceCardProps) {
     const price = taoPriceInFiat.value;
     const fiatCurrency = p?.fiatCurrency ?? walletState.value.fiatCurrency;
     const suffix = mode === 'tao' ? 'TAO' : fiatCurrency.toUpperCase();
+    // Below one TAO, two decimals would print 0.00 for a balance that is not nothing.
+    const decimals = total !== null && total < 1 ? 4 : 2;
     const rateTooltip =
         price !== null ? `TAO/${fiatCurrency.toUpperCase()} ${formatFiat(1, price, fiatCurrency)}` : undefined;
 
@@ -44,7 +46,7 @@ export function BalanceCard({ address, showBalances }: BalanceCardProps) {
             {/* Hero balance */}
             <div class="u-text-center" aria-live="polite">
                 <div class="u-lh-tight u-text-xxxl u-role-amount balance-hero-value">
-                    {maskedValue(showBalances, total, price, loading, mode, fiatCurrency, false, 2)}{' '}
+                    {maskedValue(showBalances, total, price, loading, mode, fiatCurrency, false, decimals)}{' '}
                     <Tooltip
                         text={rateTooltip ?? ''}
                         position="bottom"

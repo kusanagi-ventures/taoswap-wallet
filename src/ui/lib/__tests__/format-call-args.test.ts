@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCallArgs, MAX_ARG_VALUE_LENGTH } from '../format';
+import { formatCallArgs } from '../format';
 import { resolveAmountUnit } from '../../../shared/call-labels';
 
 describe('resolveAmountUnit', () => {
@@ -185,9 +185,23 @@ describe('formatCallArgs', () => {
         expect(result[0].value).toContain('...');
     });
 
-    it('skips arg values longer than MAX_ARG_VALUE_LENGTH', () => {
-        const result = formatCallArgs([{ name: 'data', value: 'x'.repeat(MAX_ARG_VALUE_LENGTH + 1) }]);
-        expect(result).toEqual([]);
+    // Dropped without a word, it left the approval of a long remark or identity looking complete.
+    it('shows an argument however long it is, cut, with the whole of it to copy', () => {
+        const value = 'x'.repeat(5_000);
+        const [row] = formatCallArgs([{ name: 'data', value }]);
+        expect(row).toMatchObject({ kind: 'plain', rawValue: value, value: 'xxxxxxxxxx...xxxxxxxx' });
+    });
+
+    it('leaves a nested call to its own row once it is decoded, and shows it when it is not', () => {
+        const args = [
+            { name: 'real', value: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY' },
+            { name: 'call', value: 'Balances(transfer_keep_alive(...))' },
+        ];
+        const wrapper = { section: 'proxy', method: 'proxy' };
+        const labels = (innerCalls: unknown[]) =>
+            formatCallArgs(args, undefined, { ...wrapper, innerCalls }).map(({ rawValue }) => rawValue);
+        expect(labels([{}])).toEqual([args[0].value]);
+        expect(labels([])).toEqual(args.map(({ value }) => value));
     });
 
     it('humanizes arg names', () => {

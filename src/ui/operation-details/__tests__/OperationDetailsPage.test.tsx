@@ -134,6 +134,16 @@ describe('OperationDetailsPage', () => {
         });
     });
 
+    it('says failed for a shielded operation whose envelope succeeded', async () => {
+        setSearch({ ...PARAMS, variant: 'mevShield', innerTxHash: '0xinner', innerError: 'NotEnoughStake' });
+        sendMessageMock.mockImplementation((action: string) =>
+            Promise.resolve(action === 'get_block_details' ? RESULT : { accounts: [] }),
+        );
+        const { container } = render(<OperationDetailsPage />);
+        await waitFor(() => expect(container.textContent).toContain('Operation failed'));
+        expect(container.textContent).not.toContain('Operation succeeded');
+    });
+
     it.each(['executed', 'approval'] as const)(
         'renders actual authorization and exact generation for %s',
         async (execution) => {

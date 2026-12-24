@@ -451,6 +451,7 @@ export function MultisigDetails() {
                     title: announcementResult.title,
                     txHash: announcementResult.txHash,
                     blockHash: announcementResult.blockHash,
+                    innerTxHash: announcementResult.innerTxHash,
                     error: announcementResult.error,
                     network,
                     onDone: () => setAnnouncementResult(null),

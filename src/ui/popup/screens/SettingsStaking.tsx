@@ -46,7 +46,7 @@ export function SettingsStaking() {
         let cancelled = false;
         void sendMessage('get_account_balances', { addresses: [prefs.personalRelayAddress] })
             .then((r) => {
-                if (!cancelled) setRelayBalanceRao(String(r[prefs.personalRelayAddress!] ?? '0'));
+                if (!cancelled) setRelayBalanceRao(r[prefs.personalRelayAddress!] ?? null);
             })
             .catch(catchDebug('[SettingsStaking]', 'get relay account balance failed'));
         return () => {

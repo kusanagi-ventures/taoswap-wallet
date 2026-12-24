@@ -570,7 +570,15 @@ export function AnnouncementSection({
                         : lastActionKind === 'withdraw'
                           ? i18n.t('common:announcement.failedCancel')
                           : i18n.t('common:announcement.failedExecute');
-                onResult({ status: 'error', title, txHash, blockHash, error: opError, operation: txOperation });
+                onResult({
+                    status: 'error',
+                    title,
+                    txHash,
+                    blockHash,
+                    innerTxHash: txOperation.innerTxHash,
+                    error: opError,
+                    operation: txOperation,
+                });
             } else {
                 setShowAuthSheet(false);
                 setAuthPassword('');

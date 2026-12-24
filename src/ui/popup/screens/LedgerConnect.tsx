@@ -1,7 +1,7 @@
 /**
  * Popup screen: LedgerConnect.
  */
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { sendMessage } from '../../lib/api';
 import { walletState } from '../../lib/store';
 import { navigateToAccountByAddress } from '../../lib/account-navigation';
@@ -55,6 +55,9 @@ export function LedgerConnect() {
     const connectLedgerTitle = i18n.t('onboarding:titles.connectLedger');
     const chooseLedgerAccountsTitle = i18n.t('onboarding:titles.chooseLedgerAccounts');
 
+    /** What a former try added before it failed on a later account. */
+    const addedRef = useRef(new Set<string>());
+
     const addSelected = async () => {
         if (selectedAccounts.length === 0) return;
         setAdding(true);
@@ -62,6 +65,7 @@ export function LedgerConnect() {
             const previousAccountCount = walletState.value.accounts.length;
             let state = walletState.value;
             for (const account of selectedAccounts) {
+                if (addedRef.current.has(account.address)) continue;
                 state = await sendMessage('add_account_ledger', {
                     label: accountLabels[account.address] || defaultLedgerAccountLabel(account.accountIndex),
                     address: account.address,
@@ -72,6 +76,7 @@ export function LedgerConnect() {
                     ledgerDeviceName: deviceName,
                     ledgerKeyHint: keyHint,
                 });
+                addedRef.current.add(account.address);
             }
             walletState.value = state;
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);

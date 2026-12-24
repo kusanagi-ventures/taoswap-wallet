@@ -50,6 +50,19 @@ describe('BalanceCard — a price that comes after the balances', () => {
     });
 });
 
+describe('BalanceCard — small balances', () => {
+    it.each([
+        [0.004, '0.0040 TAO'],
+        [12.345, '12.35 TAO'],
+        [0, '0 TAO'],
+    ])('%d reads %s', (available, text) => {
+        setPortfolio(5);
+        portfolio.value = { ...portfolio.value!, available };
+        const { container } = render(<BalanceCard address={ADDR} showBalances />);
+        expect(container.querySelector('.balance-hero-value')?.textContent).toBe(text);
+    });
+});
+
 describe('BalanceCard — rate tooltip', () => {
     it('exposes the stable home balance tour target', () => {
         setPortfolio(5);

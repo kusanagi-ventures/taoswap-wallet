@@ -165,7 +165,7 @@ export function AddressField({
         void sendMessage('get_account_balances', { addresses: [resolvedAddress] })
             .then((r) => {
                 if (cancelled) return;
-                const val = String(r[resolvedAddress] ?? '0');
+                const val = r[resolvedAddress] ?? null;
                 setBalanceRao(val);
                 balanceCallbackRef.current?.(val);
             })

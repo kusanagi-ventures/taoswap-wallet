@@ -109,6 +109,30 @@ describe('Pending — real multisig announcement actions', () => {
         expect(sendMessageMock.mock.calls.some(([action]) => action === 'cancel_announcement_multisig')).toBe(false);
     });
 
+    it('offers to verify a withdrawal whose outcome the chain has not told', async () => {
+        const answer = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string) =>
+            action === 'get_tx_operation_status'
+                ? {
+                      operationId: 'op_withdraw',
+                      phase: 'error',
+                      error: 'accounts:messageAuthority.verificationUnknown',
+                      txHash: `0x${'ab'.repeat(32)}`,
+                      dispatchOutcome: 'unknown',
+                      verificationContext: {},
+                  }
+                : answer(action),
+        );
+        walletState.value = makeRealMultisigAnnouncementState();
+        render(<Pending />);
+        fireEvent.click(await screen.findByText('Cancel'));
+        await screen.findByText('Withdraw announcement');
+        fireEvent.input(screen.getByPlaceholderText('Enter wallet password'), { target: { value: 'secret' } });
+        fireEvent.click(screen.getByText('Withdraw announcement'));
+        await screen.findByText('Cancel failed');
+        expect(screen.getByRole('button', { name: 'Verify transaction again' })).toBeDefined();
+    });
+
     it("lists another account's announcement the wallet can only watch, as its badge counts it", async () => {
         const state = makeRealMultisigAnnouncementState();
         const [announcement] = state.pendingAnnouncements;

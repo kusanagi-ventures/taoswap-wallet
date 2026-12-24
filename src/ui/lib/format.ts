@@ -220,7 +220,8 @@ export function safeJson(value: unknown): string {
 
 /* ── Call arg formatting ── */
 
-export const MAX_ARG_VALUE_LENGTH = 200;
+/** The arguments that hold a call, listed on its own once decoded. */
+const NESTED_CALL_ARGS: ReadonlySet<string> = new Set(['call', 'calls', 'main', 'fallback']);
 export const ARG_TRUNCATE = { head: 10, tail: 8 } as const;
 
 export interface FormattedArg {
@@ -233,6 +234,7 @@ export interface FormattedArg {
 export interface CallContext {
     section: string;
     method: string;
+    innerCalls?: readonly unknown[];
 }
 
 /** No buy-back can cost every TAO there will be: a caller without a limit sends the largest integer. */
@@ -306,8 +308,9 @@ export function formatCallArgs(
     callContext?: CallContext,
 ): FormattedArg[] {
     const result: FormattedArg[] = [];
+    const listsNestedCalls = Boolean(callContext?.innerCalls?.length);
     for (const arg of args) {
-        if (arg.value.length > MAX_ARG_VALUE_LENGTH) continue;
+        if (listsNestedCalls && NESTED_CALL_ARGS.has(arg.name)) continue;
         const lendingAmount = lendingAmountName(callContext?.section, arg.name);
         if (callContext && lendingAmount && /^\d+$/.test(arg.value)) {
             const shown = formatLendingAmount(callContext.method, lendingAmount, BigInt(arg.value));

@@ -3,7 +3,7 @@
  */
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { KIND, type ProxyRelationship, type VaultAccountPublicInfo } from '../../../../shared/types';
 import { makePopupState } from '../../../../test-helpers/popup-state';
 import { initLanguage } from '../../../../i18n';
@@ -11,6 +11,10 @@ import { selectedProxyDetailId, walletState } from '../../../lib/store';
 
 const { sendMessageMock } = vi.hoisted(() => ({ sendMessageMock: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ sendMessage: sendMessageMock }));
+const DONE = { phase: 'done', txHash: '0xdead', blockHash: '0xbeef' };
+vi.mock('../../../lib/useTxOperationStatus', () => ({
+    useTxOperationStatus: ({ operationId }: { operationId?: string }) => ({ status: operationId ? DONE : null }),
+}));
 
 import { PureProxyAddType } from '../PureProxyAddType';
 
@@ -28,7 +32,11 @@ const account = (address: string, label: string, signer: VaultAccountPublicInfo[
 
 async function chooseType(
     controller: VaultAccountPublicInfo['signer'],
-    { delay = 0, balances, estimate }: { delay?: number; balances: Record<string, string>; estimate: object },
+    {
+        delay = 0,
+        balances,
+        estimate,
+    }: { delay?: number; balances: Record<string, string | null>; estimate: object | null },
 ): Promise<void> {
     const relation: ProxyRelationship = {
         id: 'rel',
@@ -54,9 +62,14 @@ async function chooseType(
     sendMessageMock.mockImplementation(async (action: string, payload?: { addresses?: string[] }) => {
         if (action === 'get_proxy_types') return [{ name: 'Staking', index: 5, deprecated: false }];
         if (action === 'get_account_balances')
-            return Object.fromEntries(payload!.addresses!.map((address) => [address, balances[address] ?? '10000']));
-        if (action === 'estimate_proxy_fee' || action === 'estimate_multisig_fee')
+            return Object.fromEntries(
+                payload!.addresses!.map((address) => [address, address in balances ? balances[address] : '10000']),
+            );
+        if (action === 'estimate_proxy_fee' || action === 'estimate_multisig_fee') {
+            if (!estimate) throw new Error('no answer');
             return { estimatedFeeRao: '100', depositRao: '33', ...estimate };
+        }
+        if (/^(start_multisig_operation|add_proxy_type_to_pure_proxy)$/.test(action)) return { operationId: 'op' };
         return walletState.value;
     });
     render(<PureProxyAddType />);
@@ -97,5 +110,45 @@ describe('PureProxyAddType payer', () => {
 
         await chooseType(signer, { balances: { [SIGNATORY]: '1599' }, estimate: { multisigDepositRao: '1500' } });
         expect(await screen.findByText(/^Signatory has .* TAO/)).toBeDefined();
+    });
+
+    it('calls no balance insufficient that could not be read', async () => {
+        await chooseType({ kind: KIND.software }, { balances: { [CONTROLLER]: null, [PURE]: null }, estimate: {} });
+        await screen.findByText('Transaction fee');
+        expect(screen.queryByText(/insufficient/i)).toBeNull();
+        expect(screen.queryByText('0 TAO')).toBeNull();
+    });
+});
+
+describe('PureProxyAddType signature', () => {
+    const submit = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Sign & Submit' });
+    const LEDGER = { kind: KIND.ledger } as VaultAccountPublicInfo['signer'];
+
+    it('waits for the fee', async () => {
+        await chooseType(LEDGER, { balances: {}, estimate: null });
+        await Promise.resolve();
+        expect(submit().disabled).toBe(true);
+        cleanup();
+        sendMessageMock.mockClear();
+
+        await chooseType(LEDGER, { balances: {}, estimate: {} });
+        await vi.waitFor(() => expect(submit().disabled).toBe(false));
+    });
+
+    // The chain only records a first approval: "added" sent its signer away while the others had nothing to approve in mind.
+    it.each([
+        [2, 'Operation submitted', 'Proxy type added'],
+        [1, 'Proxy type added', 'Operation submitted'],
+    ])('through a multisig of threshold %i says %s', async (threshold, said, unsaid) => {
+        const signer = { kind: KIND.multisig, threshold, signatories: [SIGNATORY, OTHER_SIGNATORY] };
+        await chooseType(signer, { balances: {}, estimate: {} });
+        walletState.value = {
+            ...walletState.value,
+            accounts: walletState.value.accounts.map((a) => (a.address === SIGNATORY ? { ...a, signer: LEDGER } : a)),
+        };
+        await vi.waitFor(() => expect(submit().disabled).toBe(false));
+        fireEvent.click(submit());
+        expect((await screen.findAllByText(said)).length).toBeGreaterThan(0);
+        expect(screen.queryByText(unsaid)).toBeNull();
     });
 });

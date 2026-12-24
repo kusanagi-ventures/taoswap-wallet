@@ -108,6 +108,27 @@ describe('result-builders', () => {
         );
     });
 
+    // The envelope of a shielded operation succeeds whatever becomes of what it carried: its details said "Operation succeeded".
+    it('opens the details of a failed shielded operation on the failure', () => {
+        const failed = {
+            headerTitle: 'Multisig operation',
+            status: 'error',
+            title: 'Failed',
+            txHash: TX_HASH,
+            blockHash: BLOCK_HASH,
+            error: 'NotEnoughStake',
+            network: FINNEY_NETWORK,
+            onDone: () => undefined,
+        } as const;
+        expect(buildCallbackResult({ ...failed, innerTxHash: '0xinner' }).model.inspect).toMatchObject({
+            variant: 'mevShield',
+            innerTxHash: '0xinner',
+            innerError: 'NotEnoughStake',
+        });
+        expect(buildCallbackResult(failed).model.inspect).toMatchObject({ variant: 'single' });
+        expect(buildCallbackResult(failed).model.inspect).not.toHaveProperty('innerError');
+    });
+
     it('buildCallbackResult and buildBatchResult handle success/error paths', () => {
         const onDone = () => undefined;
         const success = buildCallbackResult({

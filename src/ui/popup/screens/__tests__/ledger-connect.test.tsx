@@ -94,6 +94,7 @@ afterEach(() => {
             watchOnly: false,
         },
     ];
+    ledgerFlow.selectedAccounts = [...ledgerFlow.accounts];
     ledgerFlow.accountLabels = {};
     ledgerFlow.devices = [{ vendorId: 1, productId: 2, productName: 'Ledger Nano' }];
 });
@@ -132,6 +133,28 @@ describe('LedgerConnect', () => {
         render(<LedgerConnect />);
 
         expect(await screen.findByText('Ledger 0')).toBeTruthy();
+    });
+
+    it('takes up a failed import at the account it failed on', async () => {
+        const second = { ...ledgerFlow.accounts[0], address: '5Second', accountIndex: 1 };
+        ledgerFlow.selectedAccounts = [...ledgerFlow.selectedAccounts, second];
+        const inWallet: { address: string }[] = [];
+        let refuses = true;
+        sendMessageMock.mockImplementation(async (_action: string, { address }: { address: string }) => {
+            if (inWallet.some((a) => a.address === address)) throw new Error('This account already exists.');
+            if (address === second.address && refuses) throw new Error('storage failed');
+            inWallet.push({ address });
+            return { accounts: [...inWallet] };
+        });
+        render(<LedgerConnect />);
+        const add = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Add 2 account(s)' });
+        fireEvent.click(add());
+        await vi.waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(add().disabled).toBe(false));
+        refuses = false;
+        fireEvent.click(add());
+        await vi.waitFor(() => expect(navigateToAccountByAddressMock).toHaveBeenCalled());
+        expect(inWallet.map((a) => a.address)).toEqual([LEDGER_ADDRESS, second.address]);
     });
 
     it('activates the first selected ledger account and routes home after adding', async () => {

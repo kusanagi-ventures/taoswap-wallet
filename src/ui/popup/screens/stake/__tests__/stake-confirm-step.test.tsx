@@ -76,7 +76,13 @@ vi.mock('../../../../components/WarningIndicator', () => ({
     },
 }));
 vi.mock('../../../../components/WizardSteps', () => ({ WizardSteps: () => null }));
-vi.mock('../../../../components/OperationDetailsSheet', () => ({ OperationDetailsSheet: () => null }));
+let sheetRows: { label: string; value: string }[] = [];
+vi.mock('../../../../components/OperationDetailsSheet', () => ({
+    OperationDetailsSheet: ({ rows }: { rows: typeof sheetRows }) => {
+        sheetRows = rows;
+        return null;
+    },
+}));
 vi.mock('../../../../components/icons', () => ({
     ChevronLeftIcon: () => null,
     ArrowDownIcon: () => null,
@@ -229,6 +235,33 @@ describe('StakeConfirmStep review route', () => {
         expect(detailGroups.find(({ title }) => title === 'source')?.items[0].value).toBe(
             'All positions (2 positions)',
         );
+    });
+});
+
+describe('StakeConfirmStep units', () => {
+    it.each([
+        ['stake', 7, null, '90 τ', '0.5 τ'],
+        ['unstake', 7, null, '90 γ', '0.5 τ'],
+        ['swap', 7, 9, '90 γ', '0.5 δ/γ'],
+        ['swap', 7, 0, '90 γ', '0.5 τ/γ'],
+    ] as const)('%s from SN%s to SN%s sells %s at %s', (operation, netuid, destNetuid, sold, limit) => {
+        wizard = createWizard(1);
+        wizard.state.confirmQuote = { ...wizard.state.confirmQuote!, limitPriceRao: '500000000' };
+        const symbols: Record<number, string> = { 0: 'τ', 7: 'γ', 9: 'δ' };
+        wizard.derived = {
+            ...wizard.derived,
+            operation,
+            usingMoveStake: false,
+            selectedNetuid: netuid,
+            destNetuid,
+            confirmLimitPrice: '500000000',
+            subnetDisplay: (id: number | null) => ({ name: '', tokenSymbol: symbols[id ?? 0], logoUrl: '' }),
+        } as typeof wizard.derived;
+        render(<StakeConfirmStep />);
+        const row = (label: string) => sheetRows.find((r) => r.label === label)?.value;
+        expect([row('Amount'), row('Limit Price')]).toEqual([sold, limit]);
+        const pricing = detailGroups.find(({ title }) => title === 'pricing')?.items ?? [];
+        expect(pricing.find(({ label }) => label === 'Limit Price')?.value).toBe(limit);
     });
 });
 

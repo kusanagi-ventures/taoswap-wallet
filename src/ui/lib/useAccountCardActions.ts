@@ -32,7 +32,7 @@ export function useAccountCardActions(account: VaultAccountPublicInfo | null | u
             .then((result) => {
                 if (cancelled) return;
                 const raw = result[account.address];
-                setHeroBalanceRao(raw === null || raw === undefined ? '0' : raw);
+                setHeroBalanceRao(raw ?? null);
             })
             .catch(
                 catchDebug(logTag, 'get_account_balances for hero failed', () => {

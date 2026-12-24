@@ -252,6 +252,7 @@ export function Pending() {
         if (announcementResult.viaMevShield) {
             return (
                 <OperationResultScreen
+                    txOperation={announcementResult.operation}
                     {...buildNestedResult({
                         headerTitle: MULTISIG_OP_COPY.multisigOperationTitle,
                         variant: 'mevShield',
@@ -273,12 +274,14 @@ export function Pending() {
         }
         return (
             <OperationResultScreen
+                txOperation={announcementResult.operation}
                 {...buildCallbackResult({
                     headerTitle: MULTISIG_OP_COPY.multisigOperationTitle,
                     status: announcementResult.status,
                     title: announcementResult.title,
                     txHash: announcementResult.txHash,
                     blockHash: announcementResult.blockHash,
+                    innerTxHash: announcementResult.innerTxHash,
                     error: announcementResult.error,
                     network,
                     doneLabel: MULTISIG_OP_COPY.done,
@@ -296,6 +299,7 @@ export function Pending() {
         if (executeResult.status === 'error') {
             return (
                 <OperationResultScreen
+                    txOperation={executeResult.operation}
                     {...buildErrorResult({
                         headerTitle: MULTISIG_OP_COPY.multisigOperationTitle,
                         tone: 'error',
@@ -313,6 +317,7 @@ export function Pending() {
         if (executeResult.viaPureProxy) {
             return (
                 <OperationResultScreen
+                    txOperation={executeResult.operation}
                     {...buildNestedResult({
                         headerTitle: MULTISIG_OP_COPY.multisigOperationTitle,
                         variant: 'pureProxy',
@@ -328,6 +333,7 @@ export function Pending() {
 
         return (
             <OperationResultScreen
+                txOperation={executeResult.operation}
                 {...buildSingleResult({
                     headerTitle: MULTISIG_OP_COPY.multisigOperationTitle,
                     tone: 'success',

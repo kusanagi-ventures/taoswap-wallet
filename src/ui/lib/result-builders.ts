@@ -225,6 +225,7 @@ export function buildSingleResult(params: {
     network: ResultNetworkContext;
     details?: OperationResultDetail[];
     error?: string;
+    innerTxHash?: string;
     primaryAction?: OperationResultAction;
     secondaryActions?: OperationResultAction[];
 }): OperationResultScreenProps {
@@ -236,10 +237,12 @@ export function buildSingleResult(params: {
         details: params.details,
         error: params.error,
         inspect: buildInspectParams({
-            variant: 'single',
+            variant: params.innerTxHash ? 'mevShield' : 'single',
             network: params.network,
             txHash: params.txHash,
             blockHash: params.blockHash,
+            innerTxHash: params.innerTxHash,
+            innerError: params.innerTxHash && params.error,
         }),
     });
 }
@@ -272,6 +275,7 @@ export function buildErrorResult(params: {
     network: ResultNetworkContext;
     details?: OperationResultDetail[];
     error?: string;
+    innerTxHash?: string;
     primaryAction?: OperationResultAction;
     secondaryActions?: OperationResultAction[];
 }): OperationResultScreenProps {
@@ -458,6 +462,8 @@ export function buildCallbackResult(params: {
     title: string;
     txHash?: string;
     blockHash?: string;
+    /** The transaction a shielded operation carried: its envelope succeeds whatever becomes of it. */
+    innerTxHash?: string;
     error?: string;
     network: ResultNetworkContext;
     onDone: () => void;
@@ -488,6 +494,7 @@ export function buildCallbackResult(params: {
         txHash: params.txHash,
         blockHash: params.blockHash,
         network: params.network,
+        innerTxHash: params.innerTxHash,
         error: params.error,
         primaryAction: doneAction,
     });

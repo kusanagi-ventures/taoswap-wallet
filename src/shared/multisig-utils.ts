@@ -14,6 +14,11 @@ export const EMPTY_PENDING_OPS: PendingMultisigOp[] = [];
 /** Stable empty map for `state.pendingMultisigOps ?? EMPTY_PENDING_OPS_MAP` fallbacks (same identity rule as above). */
 export const EMPTY_PENDING_OPS_MAP: Record<string, PendingMultisigOp[]> = {};
 
+/** True when one approval only submits an operation of this account: the chain runs it once enough signatories have approved. */
+export function awaitsOtherApprovals(account: VaultAccountPublicInfo | null | undefined): boolean {
+    return account?.signer.kind === KIND.multisig && (account.signer as MultisigSigner).threshold > 1;
+}
+
 export function filterActionableOps(
     ops: PendingMultisigOp[],
     localSignatoryAddresses: string[],

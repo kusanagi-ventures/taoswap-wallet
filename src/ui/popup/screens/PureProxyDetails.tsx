@@ -55,6 +55,7 @@ import {
     KIND,
 } from '../../../shared/types';
 import type { PopupState, PureProxyHoldings } from '../../../shared/types';
+import { awaitsOtherApprovals } from '../../../shared/multisig-utils';
 import { resolveUiErrorMessage } from '../../lib/error-message';
 import { AccountMetricRow } from '../../components/AccountMetricRow';
 import { formatBalanceMetricFromRao } from '../../lib/account-metric-display';
@@ -292,7 +293,7 @@ export function PureProxyDetails() {
             .then((result) => {
                 if (cancelled) return;
                 const raw = result[pureProxyAccount.address];
-                setPureBalanceRao(raw === null || raw === undefined ? '0' : raw);
+                setPureBalanceRao(raw ?? null);
             })
             .catch(
                 catchDebug('[PureProxyDetails]', 'get_account_balances for pure failed', () => {
@@ -742,6 +743,7 @@ export function PureProxyDetails() {
                       title: announcementResult.title,
                       txHash: announcementResult.txHash,
                       blockHash: announcementResult.blockHash,
+                      innerTxHash: announcementResult.innerTxHash,
                       network,
                       error: announcementResult.error,
                       primaryAction: {
@@ -773,6 +775,24 @@ export function PureProxyDetails() {
                         title: titles.failed,
                         network,
                         error: errorMsg || undefined,
+                        ...footer,
+                    })}
+                />
+            );
+        }
+
+        if (awaitsOtherApprovals(anyControllerAccount)) {
+            return (
+                <OperationResultScreen
+                    txOperation={txOperation}
+                    {...buildSingleResult({
+                        headerTitle: t('pureProxy.details.screenTitle'),
+                        tone: 'success',
+                        title: t('multisig.initiate.resultTitle'),
+                        message: t('multisig.initiate.resultMessage'),
+                        txHash: resultTxHash || undefined,
+                        blockHash: resultBlockHash,
+                        network,
                         ...footer,
                     })}
                 />

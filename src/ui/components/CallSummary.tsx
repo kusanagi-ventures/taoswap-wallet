@@ -31,14 +31,14 @@ export function CallSummary({
 }: CallSummaryProps) {
     const { t } = useTranslation('common');
     const label = formatCallTechnicalLabel(call.section, call.method);
-    const formattedArgs = formatCallArgs(call.args, accounts, { section: call.section, method: call.method });
+    const formattedArgs = formatCallArgs(call.args, accounts, call);
     const innerCalls = call.innerCalls ?? EMPTY_INNER_CALLS;
     const isBatch = call.section === 'utility' && BATCH_METHOD_NAMES.has(call.method);
     const renderArgValue = (arg: (typeof formattedArgs)[number]) => (
         <>
             {arg.kind === 'address' && looksLikeSS58(arg.rawValue) && <Identicon address={arg.rawValue} size={16} />}
             {arg.value}
-            {arg.kind === 'address' && (
+            {(arg.kind === 'address' || (arg.kind === 'plain' && arg.value !== arg.rawValue)) && (
                 <CopyButton text={arg.rawValue} ariaLabel={t('common:copyAria', { label: arg.label })} size="sm" />
             )}
         </>

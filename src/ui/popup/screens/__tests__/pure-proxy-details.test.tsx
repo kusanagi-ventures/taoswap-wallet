@@ -969,6 +969,38 @@ describe('PureProxyDetails — Destroy Pure Proxy (ContextMenu)', () => {
     });
 });
 
+describe('PureProxyDetails — destruction through a multisig', () => {
+    it.each([
+        [2, 'Operation submitted', 'Pure Proxy destroyed'],
+        [1, 'Pure Proxy destroyed', 'Operation submitted'],
+    ])('of threshold %i says %s after one approval', async (threshold, said, unsaid) => {
+        txHookTestState.terminalDone = { txHash: '0xdeadbeefcafe', blockHash: '0xblockabc' };
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload?: unknown) => {
+            if (action === 'estimate_multisig_fee') return { estimatedFeeRao: '1' };
+            return action === 'start_multisig_operation' ? { operationId: 'op' } : base(action, payload);
+        });
+        const multisig = {
+            ...makeAccount(ADDR_CONTROLLER_2, 'Treasury'),
+            signer: { kind: KIND.multisig, threshold, signatories: [ADDR_SIGNATORY] },
+        } as VaultAccountPublicInfo;
+        selectedProxyDetailId.value = ADDR_PURE;
+        walletState.value = makeState(
+            [makePureProxyAccount(ADDR_PURE, 'My Pure Proxy'), makeLedgerAccount(ADDR_SIGNATORY, 'Alice'), multisig],
+            [makePureProxyRel(ADDR_PURE, ADDR_CONTROLLER_2, { proxyType: 'Any', verified: true })],
+            [metaEntry(ADDR_PURE, makePureProxyMeta())],
+        );
+        render(<PureProxyDetails />);
+        fireEvent.click(screen.getByTestId('context-menu-toggle'));
+        fireEvent.click(screen.getByText('Destroy Pure Proxy'));
+        const destroy = () => within(screen.getByTestId('bottom-sheet')).getByText('Destroy Pure Proxy');
+        await waitFor(() => expect(destroy().closest('button')?.disabled).toBe(false));
+        fireEvent.click(destroy());
+        await waitFor(() => expect(screen.getAllByText(said).length).toBeGreaterThan(0));
+        expect(screen.queryByText(unsaid)).toBeNull();
+    });
+});
+
 describe('PureProxyDetails — result completion', () => {
     /** Drive a destroy through to the result screen showing both hashes. */
     async function renderDestroyResult() {
