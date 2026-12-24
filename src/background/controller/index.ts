@@ -746,15 +746,6 @@ export class WalletController {
             : this.vault.hasVault
               ? [...this.vault.getAccountsPublicMetadataForUi(), ...devAccounts]
               : [...devAccounts];
-        const proxyFilterCache = getProxyFilterCache();
-        let proxyFilter: PopupState['proxyFilter'];
-        if (
-            state &&
-            proxyFilterCache &&
-            isProxyFilterCacheValid(proxyFilterCache, state.settings.network.genesisHash)
-        ) {
-            proxyFilter = proxyFilterCache.data;
-        }
 
         return {
             hasVault: this.vault.hasVault,
@@ -781,7 +772,6 @@ export class WalletController {
             })(),
             enabledDevAccounts: [...this.enabledDevAccounts],
             proxyRelationships: this.vault.getCachedProxyRelationships(),
-            proxyFilter,
             pendingAnnouncements: state?.pendingAnnouncements ?? [],
             pureProxyMetas: state?.pureProxyMetas ?? [],
             pureProxyChainStatuses: state

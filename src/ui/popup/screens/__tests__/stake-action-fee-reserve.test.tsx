@@ -197,7 +197,7 @@ function setupSendMessage() {
                     accounts: walletStateSig.value.accounts,
                     proxyRelationships: walletStateSig.value.proxyRelationships,
                     pureProxyChainStatuses: walletStateSig.value.pureProxyChainStatuses,
-                    proxyFilter: walletStateSig.value.proxyFilter,
+                    proxyFilter: stakingProxyFilter(),
                 }),
             );
         if (action === 'get_account_balances')
@@ -223,7 +223,6 @@ beforeEach(async () => {
         accounts: [SOFTWARE_ACCOUNT],
         proxyRelationships: [],
         pureProxyChainStatuses: {},
-        proxyFilter: stakingProxyFilter(),
         network: { ...DEFAULT_NETWORK, genesisHash: FINNEY_GENESIS_HASH },
         stakingPreferences: { ...DEFAULT_STAKING_PREFERENCES, relayEnabled: true, compensateRelayFee: true },
     };
@@ -262,7 +261,6 @@ describe('StakeAction fee reserve', () => {
             accounts: [SOFTWARE_ACCOUNT, delegateAccount()],
             proxyRelationships: [proxyRelationship({ id: 'proxy_real_any', proxyType: 'Any' })],
             pureProxyChainStatuses: {},
-            proxyFilter: stakingProxyFilter(),
         };
         setupSendMessage();
 

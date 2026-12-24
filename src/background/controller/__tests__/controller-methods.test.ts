@@ -533,31 +533,6 @@ describe('WalletController.getPopupState', () => {
         expect(state.accounts).toHaveLength(2);
     });
 
-    it('returns proxyFilter only from cache scoped to the current genesisHash', () => {
-        const controller = setupUnlockedController([{ id: 'a1', label: 'Acc 1', address: '5Addr1' }]);
-        setProxyFilterCache(
-            {
-                specVersion: 100,
-                types: [{ name: 'Any', index: 0, deprecated: false }],
-                filters: [{ proxyType: 'Any', mode: 'AllowAll', calls: [] }],
-            },
-            DEFAULT_NETWORK.genesisHash,
-        );
-
-        expect(controller.getPopupState().proxyFilter?.types).toEqual([{ name: 'Any', index: 0, deprecated: false }]);
-
-        setProxyFilterCache(
-            {
-                specVersion: 100,
-                types: [{ name: 'Staking', index: 8, deprecated: false }],
-                filters: [{ proxyType: 'Staking', mode: 'Allow', calls: [] }],
-            },
-            '0xother-chain',
-        );
-
-        expect(controller.getPopupState().proxyFilter).toBeUndefined();
-    });
-
     it('returns cached proxyRelationships when locked', () => {
         const cachedRels: ProxyRelationship[] = [
             {

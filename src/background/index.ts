@@ -443,7 +443,8 @@ const POPUP_ROUTES: Partial<Record<PopupAction, PopupRouteHandler>> = {
             lastPriceFetchAt = Date.now();
             controller.refreshTaoPrice();
         }
-        await controller.ensureProxyFilterData().catch((err) => {
+        // Never awaited: the state is all local, and Settings must open when the node does not answer.
+        controller.ensureProxyFilterData().catch((err) => {
             debug('[bg]', 'warm-up proxy filter failed', errDetail(err));
         });
         return controller.getPopupState();

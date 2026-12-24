@@ -4,7 +4,6 @@
 import type { CryptoProfile, Recovery } from '../domain/subtensor-crypto/types';
 import type { AuthenticatorType } from './constants';
 import type { LendingAmountName, LendingCallName, LendingSide } from './lending';
-import type { CachedProxyFilterData } from './proxy-filter';
 import type { TranslatableString } from './translatable';
 
 export const KIND = {
@@ -691,7 +690,6 @@ export interface PopupState {
     pendingPureProxySetup?: { multisigAddress: string; pureAddress: string } | null;
     enabledDevAccounts: string[];
     proxyRelationships: ProxyRelationship[];
-    proxyFilter?: CachedProxyFilterData;
     pendingAnnouncements: PendingAnnouncement[];
     pureProxyMetas: PureProxyMetaEntry[];
     pureProxyChainStatuses?: Record<string, PureProxyChainStatus>;

@@ -307,6 +307,17 @@ describe('background routing and sender/message validation', () => {
         expect(res).toMatchObject({ ok: true });
     });
 
+    it('opens the popup without waiting for a node that does not answer', async () => {
+        const handler = await loadMessageHandler();
+        controllerMock.ensureProxyFilterData.mockReturnValueOnce(new Promise(() => {}));
+        const res = await callHandler(
+            handler,
+            { channel: 'tao-wallet', scope: 'popup', action: 'get_state' },
+            { id: 'ext-id', url: 'chrome-extension://ext-id//ui/popup/index.html' },
+        );
+        expect(res).toMatchObject({ ok: true });
+    });
+
     it('does not re-apply the stored mode over a switch back to the popup', async () => {
         const handler = await loadMessageHandler();
         const { webext } = await import('../../platform/browser');

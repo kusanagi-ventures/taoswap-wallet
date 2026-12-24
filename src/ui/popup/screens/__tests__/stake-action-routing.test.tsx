@@ -16,6 +16,7 @@ import {
     type MultisigOperationType,
 } from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES, SUBTENSOR_MODULE_PALLET } from '../../../../shared/constants';
+import type { CachedProxyFilterData } from '../../../../shared/proxy-filter';
 import type { PopupState, TxOperationStatus } from '../../../../shared/types';
 import { buildStakingExecutionModel } from '../../../../domain/staking-proxy-routes';
 import { ADDR_DELEGATE, delegateAccount } from '../stake/__tests__/staking-action-proxy-fixtures';
@@ -402,6 +403,29 @@ function proxyRelationship(overrides: Partial<ProxyRelationship> = {}): ProxyRel
     };
 }
 
+const STAKING_PROXY_FILTER: CachedProxyFilterData = {
+    specVersion: 1,
+    types: [
+        { name: 'Any', index: 0, deprecated: false },
+        { name: 'Staking', index: 8, deprecated: false },
+        { name: 'Registration', index: 9, deprecated: false },
+    ],
+    filters: [
+        { proxyType: 'Any', mode: 'AllowAll', calls: [] },
+        {
+            proxyType: 'Staking',
+            mode: 'Allow',
+            calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: '*' }],
+        },
+        {
+            proxyType: 'Registration',
+            mode: 'Allow',
+            calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: 'register' }],
+        },
+    ],
+};
+let proxyFilter = STAKING_PROXY_FILTER;
+
 function setupAccounts(
     accounts: VaultAccountPublicInfo[],
     activeAddr: string,
@@ -414,6 +438,7 @@ function setupAccounts(
         alphaAmountRao: string;
     }> = [],
 ) {
+    proxyFilter = STAKING_PROXY_FILTER;
     const active = accounts.find((a) => a.address === activeAddr) ?? null;
     activeAccountSig.value = active;
     walletStateSig.value = {
@@ -421,27 +446,6 @@ function setupAccounts(
         accounts,
         proxyRelationships,
         pureProxyChainStatuses: {},
-        proxyFilter: {
-            specVersion: 1,
-            types: [
-                { name: 'Any', index: 0, deprecated: false },
-                { name: 'Staking', index: 8, deprecated: false },
-                { name: 'Registration', index: 9, deprecated: false },
-            ],
-            filters: [
-                { proxyType: 'Any', mode: 'AllowAll', calls: [] },
-                {
-                    proxyType: 'Staking',
-                    mode: 'Allow',
-                    calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: '*' }],
-                },
-                {
-                    proxyType: 'Registration',
-                    mode: 'Allow',
-                    calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: 'register' }],
-                },
-            ],
-        },
     };
     sendMessageMock.mockImplementation((action: string, payload?: unknown) => {
         if (action === 'get_staking_execution_model')
@@ -451,7 +455,7 @@ function setupAccounts(
                     accounts: walletStateSig.value.accounts,
                     proxyRelationships: walletStateSig.value.proxyRelationships,
                     pureProxyChainStatuses: walletStateSig.value.pureProxyChainStatuses,
-                    proxyFilter: walletStateSig.value.proxyFilter,
+                    proxyFilter,
                 }),
             );
         if (action === 'get_account_balances') return Promise.resolve({ [activeAddr]: '1000000000' });
@@ -1868,12 +1872,9 @@ describe('Transfer Stake review route reconciliation', () => {
     it.each(['proxy', 'act_on_behalf'] as const)('invalidates a retained but non-executable %s route', async (kind) => {
         const { current } = await mountReview(kind, { proxyType: 'Staking' });
         act(() => {
-            walletStateSig.value = {
-                ...walletStateSig.value,
-                proxyFilter: {
-                    ...walletStateSig.value.proxyFilter!,
-                    filters: [{ proxyType: 'Staking', mode: 'Allow', calls: [] }],
-                },
+            proxyFilter = {
+                ...STAKING_PROXY_FILTER,
+                filters: [{ proxyType: 'Staking', mode: 'Allow', calls: [] }],
             };
             current().retryStakingExecutionModel();
         });
