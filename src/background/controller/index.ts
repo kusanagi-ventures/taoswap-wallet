@@ -94,7 +94,6 @@ import { getChainHandle } from '../chain';
 import { getActionableMultisigs, countActionableOps } from '../../shared/multisig-utils';
 import { initChainUtilsFromMetadata } from '../chain-utils';
 import { _getCache as getProxyFilterCache, getProxyFilterData, isProxyFilterCacheValid } from '../proxy-filter';
-import { PROXY_TYPE_DESCRIPTIONS } from '../../domain/proxy';
 import { fetchLocksForPositions, fetchStakeAvailability, fetchUnlockRate, fetchLocksWithHotkeys } from '../lock-state';
 import type {
     AccountSigningKey,
@@ -1527,15 +1526,12 @@ export class WalletController {
         const vault = this.vault.requireUnlockedState();
         return fetchSubnetMetadata(vault.settings.network.rpcEndpoint);
     }
-    async getProxyTypes(): Promise<Array<{ name: string; index: number; deprecated: boolean; label: string }>> {
+    async getProxyTypes(): Promise<Array<{ name: string; index: number; deprecated: boolean }>> {
         this.requireInitialized();
         const vault = this.vault.requireUnlockedState();
         const chain = await getChainHandle(vault.settings.network.rpcEndpoint);
         const filterData = await getProxyFilterData(chain, vault.settings.network.rpcEndpoint);
-        return filterData.types.map((t) => ({
-            ...t,
-            label: PROXY_TYPE_DESCRIPTIONS[t.name] ?? t.name,
-        }));
+        return filterData.types;
     }
     async getAlphaPrices() {
         return stakingOps.getAlphaPrices(this);

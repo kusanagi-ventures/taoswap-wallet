@@ -200,7 +200,7 @@ vi.mock('../../../lib/useDecodeCallData', () => ({
 }));
 
 vi.mock('../stake/useStakingQuote', () => ({
-    useStakingQuote: () => ({ limitPriceRao: '1' }),
+    useStakingQuote: () => ({ limitPriceRao: '4960000' }),
 }));
 
 vi.mock('../stake/StakingSlippageControl', () => ({ StakingSlippageControl: () => null }));
@@ -611,6 +611,43 @@ describe('MultisigInitiate preliminary funding', () => {
         expect(screen.queryByTestId('funding-warning')).toBeNull();
         expect(screen.queryByTestId('balance-alert')).toBeNull();
         expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false');
+    });
+
+    it.each([1, 2])(
+        'reads a sale of alpha in alpha, never against the free TAO, at threshold %i',
+        async (threshold) => {
+            await renderConfirm({
+                threshold,
+                operation: 'unstake',
+                preview: {
+                    estimatedFeeRao: '10',
+                    operationalFreeBalanceRao: '0',
+                    multisigFreeBalanceRao: '0',
+                    signatoryFreeBalanceRao: '30',
+                },
+            });
+
+            expect(screen.queryByTestId('funding-warning')).toBeNull();
+            expect(screen.queryByTestId('balance-alert')).toBeNull();
+            expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false');
+            expect(screen.getByText('1 Alpha')).toBeDefined();
+            expect(screen.getByText('0.00496 TAO/Alpha')).toBeDefined();
+        },
+    );
+
+    it('reads a stake in TAO', async () => {
+        await renderConfirm({
+            operation: 'stake',
+            preview: {
+                estimatedFeeRao: '10',
+                operationalFreeBalanceRao: '1000000000',
+                multisigFreeBalanceRao: '0',
+                signatoryFreeBalanceRao: '30',
+            },
+        });
+
+        expect(screen.getByText('1 TAO')).toBeDefined();
+        expect(screen.getByText('0.00496 TAO/Alpha')).toBeDefined();
     });
 
     it('keeps threshold-one transfer insufficiency blocking', async () => {

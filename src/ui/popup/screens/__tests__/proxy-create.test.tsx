@@ -238,7 +238,7 @@ beforeEach(() => {
     addProxyViaMultisig.value = null;
     createProxyLockedReal.value = false;
     sendMessageMock.mockImplementation(async (action: string) => {
-        if (action === 'get_proxy_types') return [{ name: 'Any', label: 'Full access', deprecated: false }];
+        if (action === 'get_proxy_types') return [{ name: 'Any', deprecated: false }];
         if (action === 'get_account_balances') return {};
         if (action === 'query_chain_proxies') return { proxies: [] };
         return {};

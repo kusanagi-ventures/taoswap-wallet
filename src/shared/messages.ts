@@ -1773,7 +1773,7 @@ export type PopupActionResultMap = {
     relay_sign_ready: null;
     cancel_relay_signing: null;
     retry_wrapper_signing: { ok: boolean; fallbackToConfirm?: boolean };
-    get_proxy_types: Array<{ name: string; index: number; deprecated: boolean; label: string }>;
+    get_proxy_types: Array<{ name: string; index: number; deprecated: boolean }>;
     get_position_locks: Record<number, LockInfo>;
     get_stake_availability: Record<number, SubnetStakeAvailability>;
     start_lock_stake: StartStakeResult;

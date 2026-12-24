@@ -10,7 +10,8 @@ import { Badge, Button, Checkbox, CopyButton, Identicon, Input } from '../../com
 import { PickerTrigger, RadioRow } from '../../components/SurfaceButton';
 import { ToggleRow } from '../../components/ToggleRow';
 import { i18n } from '../../../i18n';
-import { ROOT_SUBNET } from '../../../shared/constants';
+import { ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
+import { resolveAmountUnit } from '../../../shared/call-labels';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
 import { BottomSheet } from '../../components/BottomSheet';
@@ -51,15 +52,10 @@ import {
 } from '../../../shared/types';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
 import { hasCapability } from '../../../domain/capabilities';
-import {
-    getLinkedPureProxies,
-    getLinkedRegularProxies,
-    formatProxyBadge,
-    PROXY_TYPE_DESCRIPTIONS,
-} from '../../../domain/proxy';
+import { getLinkedPureProxies, getLinkedRegularProxies, formatProxyBadge } from '../../../domain/proxy';
 import { SignatoryPicker } from '../components/SignatoryPicker';
 import { isValidSS58Address as isValidSS58, raoToTaoString, taoStringToRao } from '../../../shared/utils';
-import { truncateMiddle, resolveAddressLabel } from '../../lib/format';
+import { formatStakingLimit, truncateMiddle, resolveAddressLabel } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../../lib/useQrSigningFlow';
@@ -84,6 +80,7 @@ import { buildSingleResult } from '../../lib/result-builders';
 import { BalanceSpinner } from '../../components/BalanceSpinner';
 import { WarningCallout } from '../../components/WarningCallout';
 import { filterDecimalInput, filterIntegerInput } from '../../lib/input-filters';
+import { proxyTypeDescription } from '../../lib/proxy-type-description';
 import { ChevronDownIcon, WarningTriangleIcon } from '../../components/icons';
 import { catchDebug, debug, errDetail } from '../../../shared/logger';
 import { useStakingQuote } from './stake/useStakingQuote';
@@ -96,8 +93,6 @@ import {
 } from './stake/stakingSafety';
 
 type Stage = 'form' | 'confirm' | 'result';
-
-const PROXY_TYPE_SEPARATOR = ' \u2014 ';
 
 const MULTISIG_SLIPPAGE_DESCRIPTOR: LimitPriceDescriptor = {
     available: false,
@@ -153,7 +148,6 @@ function parseRequestedRao(value: string): bigint | null {
 function deriveFundingDecision({
     threshold,
     operationType,
-    unstakeAll,
     amountTao,
     estimatedFeeRao,
     depositRao,
@@ -164,7 +158,6 @@ function deriveFundingDecision({
 }: {
     threshold: number;
     operationType: MultisigOperationType;
-    unstakeAll: boolean;
     amountTao: string;
     estimatedFeeRao: string;
     depositRao: string;
@@ -176,16 +169,11 @@ function deriveFundingDecision({
     const warnings: FundingWarning[] = [];
     let operationalBlocker: FundingBlocker | null = null;
 
-    const checksFutureOperationalBalance = operationType === 'transfer' || operationType === 'stake';
-    const checksLegacyOperationalAmount =
-        operationType !== 'raw' &&
-        operationType !== 'transferStake' &&
-        operationType !== 'swapStake' &&
-        operationType !== 'kill_pure_proxy' &&
-        !(operationType === 'unstake' && unstakeAll);
+    /** Every other operation moves alpha, or nothing a free balance pays for. */
+    const spendsTao = operationType === 'transfer' || operationType === 'stake';
 
     if (threshold > 1) {
-        if (checksFutureOperationalBalance) {
+        if (spendsTao) {
             if (operationalFreeBalanceRao === undefined) {
                 operationalBlocker = { account: 'operational', balanceRao: null };
             } else {
@@ -204,7 +192,7 @@ function deriveFundingDecision({
         }
     } else if (operationalFreeBalanceRao === undefined) {
         operationalBlocker = { account: 'operational', balanceRao: null };
-    } else if (checksLegacyOperationalAmount) {
+    } else if (spendsTao) {
         const freeRao = parseFundingRao(operationalFreeBalanceRao, 'operational free balance');
         const requestedRao = parseRequestedRao(amountTao);
         if (freeRao !== null && requestedRao !== null && freeRao < requestedRao) {
@@ -527,8 +515,8 @@ export function MultisigInitiate() {
     const OPERATION_DESCS: Record<MultisigOperationType, string> = {
         transfer: 'Send TAO to another address',
         stake: 'Delegate TAO to a hotkey on a subnet',
-        unstake: 'Remove staked TAO from a hotkey',
-        transferStake: 'Transfer staked TAO to another coldkey',
+        unstake: 'Sell staked alpha back to TAO',
+        transferStake: 'Send staked alpha to another coldkey',
         swapStake: 'Swap staked alpha between subnets',
         raw: 'Execute a custom runtime call (advanced)',
         kill_pure_proxy: 'Permanently remove a Pure Proxy from the network',
@@ -602,6 +590,29 @@ export function MultisigInitiate() {
             : `${slippagePercent}% slippage`
         : t('multisig.initiate.priceProtectionUnavailable');
     const requiresLimitPrice = supportsStakingLimitPrice;
+
+    const stakingCall = {
+        callName:
+            operationType === 'stake'
+                ? 'addStakeLimit'
+                : operationType === 'swapStake'
+                  ? 'swapStakeLimit'
+                  : 'removeStakeLimit',
+        netuid: parsedNetuid ?? NaN,
+        destinationNetuid: operationType === 'swapStake' ? (parsedDestNetuid ?? NaN) : undefined,
+    };
+    const amountUnit =
+        operationType === 'transfer'
+            ? ROOT_SUBNET.tokenName
+            : resolveAmountUnit(
+                  SUBTENSOR_MODULE_PALLET,
+                  stakingCall.callName,
+                  [{ name: 'netuid', value: String(parsedNetuid) }],
+                  'amount',
+              );
+    const limitText = supportsStakingLimitPrice
+        ? formatStakingLimit({ ...stakingCall, limitPriceRao: stakingLimitPrice })
+        : t('multisig.initiate.priceProtectionUnavailable');
 
     const buildParams = (): Record<string, unknown> => {
         if (operationType === 'transfer') {
@@ -829,7 +840,6 @@ export function MultisigInitiate() {
             deriveFundingDecision({
                 threshold,
                 operationType,
-                unstakeAll,
                 amountTao,
                 estimatedFeeRao,
                 depositRao,
@@ -841,7 +851,6 @@ export function MultisigInitiate() {
         [
             threshold,
             operationType,
-            unstakeAll,
             amountTao,
             estimatedFeeRao,
             depositRao,
@@ -1102,16 +1111,12 @@ export function MultisigInitiate() {
                                     <span class="account-label u-color-2 u-text-xs">
                                         {operationType === 'unstake' && unstakeAll
                                             ? t('multisig.initiate.amountAll')
-                                            : `${amountTao} ${ROOT_SUBNET.tokenName}`}
+                                            : `${amountTao} ${amountUnit}`}
                                     </span>
                                 </div>
                                 <div class="u-flex u-items-center u-justify-between">
                                     <span class="card-role-label">{t('multisig.initiate.labelLimitPrice')}</span>
-                                    <span class="account-label u-color-2 u-text-xs">
-                                        {supportsStakingLimitPrice
-                                            ? stakingLimitPrice
-                                            : t('multisig.initiate.priceProtectionUnavailable')}
-                                    </span>
+                                    <span class="account-label u-color-2 u-text-xs">{limitText}</span>
                                 </div>
                                 {supportsStakingAllowPartial && (
                                     <div class="u-flex u-items-center u-justify-between">
@@ -1182,7 +1187,7 @@ export function MultisigInitiate() {
                                 <div class="u-flex u-items-center u-justify-between">
                                     <span class="card-role-label">{i18n.t('common:labelAmount')}</span>
                                     <span class="account-label u-color-2 u-text-xs">
-                                        {`${amountTao} ${ROOT_SUBNET.tokenName}`}
+                                        {`${amountTao} ${amountUnit}`}
                                     </span>
                                 </div>
                             </>
@@ -1214,16 +1219,12 @@ export function MultisigInitiate() {
                                 <div class="u-flex u-items-center u-justify-between">
                                     <span class="card-role-label">{i18n.t('common:labelAmount')}</span>
                                     <span class="account-label u-color-2 u-text-xs">
-                                        {`${amountTao} ${ROOT_SUBNET.tokenName}`}
+                                        {`${amountTao} ${amountUnit}`}
                                     </span>
                                 </div>
                                 <div class="u-flex u-items-center u-justify-between">
                                     <span class="card-role-label">{t('multisig.initiate.labelLimitPrice')}</span>
-                                    <span class="account-label u-color-2 u-text-xs">
-                                        {supportsStakingLimitPrice
-                                            ? stakingLimitPrice
-                                            : t('multisig.initiate.priceProtectionUnavailable')}
-                                    </span>
+                                    <span class="account-label u-color-2 u-text-xs">{limitText}</span>
                                 </div>
                                 {supportsStakingAllowPartial && (
                                     <div class="u-flex u-items-center u-justify-between">
@@ -1297,13 +1298,9 @@ export function MultisigInitiate() {
                                         </div>
                                         <div class="u-flex u-items-center u-justify-between">
                                             <span class="card-role-label">{t('multisig.initiate.labelProxyType')}</span>
-                                            <span class="account-label u-color-2 u-text-xs">
-                                                {d.proxyType}
-                                                {PROXY_TYPE_DESCRIPTIONS[d.proxyType]
-                                                    ? `${PROXY_TYPE_SEPARATOR}${PROXY_TYPE_DESCRIPTIONS[d.proxyType]}`
-                                                    : ''}
-                                            </span>
+                                            <span class="account-label u-color-2 u-text-xs">{d.proxyType}</span>
                                         </div>
+                                        <div class="option-desc">{proxyTypeDescription(d.proxyType)}</div>
                                         <div class="u-flex u-items-center u-justify-between">
                                             <span class="card-role-label">{t('multisig.initiate.labelDelay')}</span>
                                             <span class="account-label u-color-2 u-text-xs">
@@ -1951,10 +1948,9 @@ export function MultisigInitiate() {
                         )}
                         {!(operationType === 'unstake' && unstakeAll) && (
                             <Input
-                                label={i18n.t('common:labelAmountTao')}
+                                label={`${i18n.t('common:labelAmount')} (${amountUnit})`}
                                 placeholder={t('multisig.initiate.placeholderAmount')}
                                 value={amountTao}
-                                startIcon={<span class="u-color-3 u-text-base">{ROOT_SUBNET.tokenSymbol}</span>}
                                 onInput={(e: Event) => filterDecimalInput(e, setAmountTao)}
                             />
                         )}

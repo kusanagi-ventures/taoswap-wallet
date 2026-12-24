@@ -31,30 +31,6 @@ export function assertWalletManagedPureProxyType(proxyType: string): void {
 }
 
 /**
- * UI descriptions only for known non-deprecated proxy types.
- * Runtime API / metadata remains the source of truth for available proxy types.
- */
-export const PROXY_TYPE_DESCRIPTIONS: Record<string, string> = {
-    Any: 'Full access — can perform any operation',
-    Owner: 'Manage subnet identity and settings',
-    NonCritical: 'Everything except critical operations',
-    NonTransfer: 'Everything except token transfers',
-    NonFungible: 'Everything except tokens and registrations',
-    Staking: 'Add, remove, swap, and move stake',
-    Registration: 'Register neurons on subnets',
-    Transfer: 'Transfer TAO between accounts',
-    SmallTransfer: 'Transfer small amounts of TAO',
-    ChildKeys: 'Manage child key relationships',
-    SudoUncheckedSetCode: 'Runtime code updates',
-    SwapHotkey: 'Swap hotkeys',
-    SubnetLeaseBeneficiary: 'Subnet management and configuration',
-    RootClaim: 'Root claim operations',
-    BasketTrading: 'Rebalance a validator’s own beta basket',
-    Validate: 'Manage validator weights, serving endpoints, EVM key association, and commitments',
-    Weights: 'Set, commit, and reveal weights only',
-};
-
-/**
  * Stable prefix for chain-sourced pure proxy relationship IDs.
  * Used by VaultManager and preflight helpers to build deterministic relationship IDs
  * so that the same on-chain delegation always maps to the same ID.

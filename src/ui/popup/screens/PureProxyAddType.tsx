@@ -37,6 +37,7 @@ import { useQrSigningFlow } from '../../lib/useQrSigningFlow';
 import { useDeviceError } from '../../lib/useDeviceError';
 import { isPureProxy, isMultisig, isDeviceSigner, isLedger, isQrSigner, KIND } from '../../../shared/types';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
+import { proxyTypeDescription } from '../../lib/proxy-type-description';
 import { raoToTaoString } from '../../../shared/utils';
 import { BalanceSpinner } from '../../components/BalanceSpinner';
 import { FeeBreakdown, DepositLabel } from '../../components/FeeBreakdown';
@@ -66,7 +67,7 @@ export function PureProxyAddType() {
     const [resultTxHash, setResultTxHash] = useState('');
     const [resultBlockHash, setResultBlockHash] = useState<string | undefined>(undefined);
     const [showTypePicker, setShowTypePicker] = useState(false);
-    const [fetchedTypes, setFetchedTypes] = useState<Array<{ name: string; label: string }> | null>(null);
+    const [fetchedTypes, setFetchedTypes] = useState<string[] | null>(null);
     const [proxyTypesError, setProxyTypesError] = useState('');
 
     useEffect(() => {
@@ -75,7 +76,7 @@ export function PureProxyAddType() {
             .then((types) => {
                 if (cancelled) return;
                 const active = types.filter((t) => !t.deprecated);
-                setFetchedTypes(active.map((t) => ({ name: t.name, label: t.label })));
+                setFetchedTypes(active.map((t) => t.name));
                 setProxyTypesError('');
                 if (active.length > 0 && !active.some((t) => t.name === proxyType)) {
                     setProxyType(active[0].name);
@@ -572,7 +573,7 @@ export function PureProxyAddType() {
         );
     }
 
-    const sortedTypes = fetchedTypes ? [...fetchedTypes].sort((a, b) => a.name.localeCompare(b.name)) : [];
+    const sortedTypes = fetchedTypes ? [...fetchedTypes].sort((a, b) => a.localeCompare(b)) : [];
 
     return (
         <div class="screen-body">
@@ -648,7 +649,7 @@ export function PureProxyAddType() {
                                 <ChevronDownIcon size={16} color="var(--text-3)" />
                             </PickerTrigger>
                             <div class="hint-text" style={{ marginTop: 'var(--sp-micro)' }}>
-                                {fetchedTypes.find((t) => t.name === proxyType)?.label ?? ''}
+                                {proxyTypeDescription(proxyType)}
                             </div>
                         </>
                     )}
@@ -805,24 +806,24 @@ export function PureProxyAddType() {
                 >
                     <div class="u-flex-col u-gap-1">
                         {sortedTypes.map((entry) => {
-                            const isSelected = proxyType === entry.name;
+                            const isSelected = proxyType === entry;
                             const existingDelays = controllerRelations
-                                .filter((c) => c.relationship.proxyType === entry.name)
+                                .filter((c) => c.relationship.proxyType === entry)
                                 .map((c) => c.relationship.delay);
                             return (
                                 <button
-                                    key={entry.name}
+                                    key={entry}
                                     type="button"
                                     ref={isSelected ? selectedTypeRef : undefined}
                                     onClick={() => {
-                                        setProxyType(entry.name);
+                                        setProxyType(entry);
                                         setShowTypePicker(false);
                                     }}
                                     class={`controller-card${isSelected ? ' controller-card--selected' : ''}`}
                                 >
                                     <div class="u-flex-1 u-min-w-0">
-                                        <div class="account-label">{entry.name}</div>
-                                        <div class="account-address">{entry.label}</div>
+                                        <div class="account-label">{entry}</div>
+                                        <div class="option-desc">{proxyTypeDescription(entry)}</div>
                                     </div>
                                     {existingDelays.length > 0 && (
                                         <span

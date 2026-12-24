@@ -34,12 +34,7 @@ import { useDeviceError } from '../../lib/useDeviceError';
 import { DeviceErrorSheet } from '../../components/DeviceErrorSheet';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import { buildErrorResult, buildSingleResult } from '../../lib/result-builders';
-import {
-    WALLET_MANAGED_PURE_PROXY_TYPE,
-    PROXY_TYPE_DESCRIPTIONS,
-    getMultisigBoundPureAddresses,
-    formatProxyBadge,
-} from '../../../domain/proxy';
+import { WALLET_MANAGED_PURE_PROXY_TYPE, getMultisigBoundPureAddresses, formatProxyBadge } from '../../../domain/proxy';
 import {
     BUTTON_LABEL_SIGNING,
     BUTTON_LABEL_SIGN_LEDGER,
@@ -63,6 +58,7 @@ import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
 import type { MultisigSigner, ProxyRelationship } from '../../../shared/types';
 import { DelayInput } from '../../components/DelayInput';
 import { isSoftwareSigningReady } from '../../lib/transaction-signing-ready';
+import { proxyTypeDescription } from '../../lib/proxy-type-description';
 import { BalanceAlertSheet } from '../../components/BalanceAlertSheet';
 import { raoToTaoString } from '../../../shared/utils';
 import { SegmentedControl } from '../../components/SegmentedControl';
@@ -764,7 +760,7 @@ export function PureProxyCreate() {
                             <label class="form-label">{t('pureProxy.create.proxyTypeLabel')}</label>
                             <PickerDisplay surface="control" class="u-justify-between">
                                 <div class="account-label">{proxyType}</div>
-                                <div class="account-address">{PROXY_TYPE_DESCRIPTIONS[proxyType] ?? ''}</div>
+                                <div class="account-address">{proxyTypeDescription(proxyType)}</div>
                             </PickerDisplay>
                             <div class="hint-text u-mt-1">{t('pureProxy.create.proxyTypeHint')}</div>
                         </div>
@@ -977,9 +973,7 @@ export function PureProxyCreate() {
                                                     <span class="u-role-medium u-text-sm">
                                                         {formatProxyBadge(t.type, t.delay)}
                                                     </span>
-                                                    <span class="option-desc">
-                                                        {PROXY_TYPE_DESCRIPTIONS[t.type] ?? ''}
-                                                    </span>
+                                                    <span class="option-desc">{proxyTypeDescription(t.type)}</span>
                                                 </div>
                                             ))
                                         ) : msSelectedPureProxy ? (

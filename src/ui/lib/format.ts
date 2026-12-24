@@ -275,7 +275,12 @@ function acceptsAnyPrice(callName: string, limitPriceRao: bigint): boolean {
 }
 
 /** The worst price a staking call accepts, in the unit it is quoted in, or that it accepts any. */
-export function formatStakingLimit({ callName, netuid, destinationNetuid, limitPriceRao }: DecodedStakingInfo): string {
+export function formatStakingLimit({
+    callName,
+    netuid,
+    destinationNetuid,
+    limitPriceRao,
+}: Pick<DecodedStakingInfo, 'callName' | 'netuid' | 'destinationNetuid' | 'limitPriceRao'>): string {
     const rao = limitPriceRao == null ? null : BigInt(limitPriceRao);
     if (rao === null || acceptsAnyPrice(callName, rao)) return i18n.t('approval:sign.anyPrice');
     const args = [
