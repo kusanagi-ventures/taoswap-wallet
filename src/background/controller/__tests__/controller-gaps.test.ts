@@ -1670,7 +1670,7 @@ describe('WalletController method gaps', () => {
                 {
                     id: 'op1',
                     kind: KIND.pure_proxy_setup,
-                    data: { pureAddress: '5Pure', multisigAddress: '5Ms', meta: {} },
+                    data: { pureAddress: '5Pure', multisigAddress: '5Ms', controllerAddress: '5Owner', meta: {} },
                 } as never,
             ];
         }
@@ -1691,10 +1691,28 @@ describe('WalletController method gaps', () => {
             expect(patchSpy).toHaveBeenCalled();
         });
 
-        it('leaves the op untouched when the multisig is not a delegate on-chain', async () => {
+        it('clears the op when its creator handed the account to another', async () => {
             const controller = setupUnlockedForReconcile();
             seedSetupOp(controller);
             vi.mocked(queryChainProxies).mockResolvedValueOnce([{ delegate: '5Other' } as never]);
+            const patchSpy = vi
+                .spyOn(controller.vault, 'patchAndPersistVault')
+                .mockResolvedValue(undefined as unknown as never);
+
+            await (
+                controller as unknown as { recoverPureProxySetups: (h: string) => Promise<void> }
+            ).recoverPureProxySetups('0xfinalized');
+
+            expect(patchSpy).toHaveBeenCalled();
+        });
+
+        it.each([
+            ['its creator still controls it alone', [{ delegate: '5Owner' }]],
+            ['the chain names no delegate yet', []],
+        ])('leaves the op untouched while %s', async (_, delegates) => {
+            const controller = setupUnlockedForReconcile();
+            seedSetupOp(controller);
+            vi.mocked(queryChainProxies).mockResolvedValueOnce(delegates as never);
             const patchSpy = vi
                 .spyOn(controller.vault, 'patchAndPersistVault')
                 .mockResolvedValue(undefined as unknown as never);

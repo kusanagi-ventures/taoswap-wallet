@@ -212,6 +212,7 @@
     "multisig.importInfo3": "체인에서 Pure Proxy 제거 가능 (Proxy 메타데이터가 포함됨)",
     "multisig.importSuccessTitle": "가져오기 성공",
     "multisig.importSuccessDesc": "네트워크 {{network}}의 데이터가 가져와졌습니다. 이 네트워크로 전환하여 가져온 모든 계정과 설정을 확인하세요.",
+    "multisig.importLeftOut": "추가되지 않았습니다. 주소가 Pure Proxy 생성 정보와 일치하지 않습니다. 이 설정을 공유한 사람에게 확인하기 전에는 아무것도 보내지 마세요:",
     "multisig.importPassphrasePlaceholder": "내보내기 시 사용한 암호 입력",
     "multisig.importDone": "완료",
     "multisig.importButton": "가져오기",

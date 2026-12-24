@@ -212,6 +212,7 @@
     "multisig.importInfo3": "チェーンからPure Proxyを削除する機能（Proxyメタデータが含まれます）",
     "multisig.importSuccessTitle": "インポート成功",
     "multisig.importSuccessDesc": "ネットワーク {{network}} のデータがインポートされました。このネットワークに切り替えて、インポートされたすべてのアカウントと設定を確認してください。",
+    "multisig.importLeftOut": "追加されませんでした。アドレスが Pure Proxy の作成内容と一致しません。この設定を共有した相手に確認するまで、何も送らないでください:",
     "multisig.importPassphrasePlaceholder": "エクスポート時に使用したパスフレーズを入力",
     "multisig.importDone": "完了",
     "multisig.importButton": "インポート",

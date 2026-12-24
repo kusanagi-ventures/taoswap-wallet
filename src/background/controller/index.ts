@@ -1017,7 +1017,11 @@ export class WalletController {
             if (!isCurrentNetwork() || this.vault.unlockedState?.settings.network.genesisHash !== genesisHash) break;
             try {
                 const delegates = await queryChainProxies(rpcEndpoint, op.data.pureAddress, finalizedHash);
-                if (!delegates.some((d) => d.delegate === op.data.multisigAddress)) continue;
+                // Settled once the multisig is in, or once its creator handed it to another or left it.
+                const holds = (address: string) => delegates.some((d) => d.delegate === address);
+                if (delegates.length === 0 || (!holds(op.data.multisigAddress) && holds(op.data.controllerAddress))) {
+                    continue;
+                }
                 if (!isCurrentNetwork() || this.vault.unlockedState?.settings.network.genesisHash !== genesisHash) {
                     break;
                 }
@@ -1734,7 +1738,7 @@ export class WalletController {
     }
     async importMultisigSetup(
         payload: ImportMultisigSetupPayload,
-    ): Promise<{ state: PopupState; importedForNetwork?: string }> {
+    ): Promise<{ state: PopupState; importedForNetwork?: string; leftOut?: string[] }> {
         return multisigOps.importMultisigSetup(this, payload);
     }
 

@@ -212,6 +212,7 @@
     "multisig.importInfo3": "Возможность удалить чистые Proxy из цепочки (метаданные Proxy включены)",
     "multisig.importSuccessTitle": "Импорт выполнен",
     "multisig.importSuccessDesc": "Данные импортированы для сети {{network}}. Переключитесь на неё, чтобы увидеть всё.",
+    "multisig.importLeftOut": "Не добавлено: адрес не соответствует параметрам создания Pure Proxy. Ничего туда не отправляйте, пока не спросите того, кто поделился этой настройкой:",
     "multisig.importPassphrasePlaceholder": "Парольная фраза из экспорта",
     "multisig.importDone": "Готово",
     "multisig.importButton": "Импортировать",

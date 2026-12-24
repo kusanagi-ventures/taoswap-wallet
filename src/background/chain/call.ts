@@ -1,5 +1,5 @@
 /**
- * Call encoding: buildCall, buildBatchAll, flattenBatch.
+ * Call encoding: buildCall, buildBatchAll, buildBatch, flattenBatch.
  *
  * All call encoding goes through this module — no direct codec usage elsewhere.
  *
@@ -211,24 +211,21 @@ export function buildCall(parsed: ParsedMetadata, pallet: string, method: string
 }
 
 /**
- * Compose multiple already-encoded calls into a single Utility.batch_all call.
+ * Compose multiple already-encoded calls into a single Utility batch, `batch_all` or `batch`.
  * Each call in the array is raw SCALE call data (with pallet+method prefix).
  *
  * Internally decodes each call to structured PAPI format for correct encoding.
  */
-export function buildBatchAll(parsed: ParsedMetadata, calls: Uint8Array[]): Uint8Array {
+function composeBatch(parsed: ParsedMetadata, method: 'batch_all' | 'batch', calls: Uint8Array[]): Uint8Array {
     if (calls.length === 0) {
-        throw new Error('buildBatchAll: calls array must not be empty');
+        throw new Error(`${method}: calls array must not be empty`);
     }
 
     const callTypeId = getCallTypeId(parsed);
     const callCodec = parsed.builder.buildDefinition(callTypeId);
     const structuredCalls = calls.map((c) => callCodec.dec(c));
 
-    const { codec: batchCodec, location: batchLoc } = parsed.builder.buildCall(
-        PALLETS.Utility,
-        CALLS.Utility.batch_all,
-    );
+    const { codec: batchCodec, location: batchLoc } = parsed.builder.buildCall(PALLETS.Utility, CALLS.Utility[method]);
 
     const encodedArgs = batchCodec.enc({ calls: structuredCalls });
     const batchCallData = new Uint8Array(2 + encodedArgs.length);
@@ -236,6 +233,16 @@ export function buildBatchAll(parsed: ParsedMetadata, calls: Uint8Array[]): Uint
     batchCallData[1] = batchLoc[1];
     batchCallData.set(encodedArgs, 2);
     return batchCallData;
+}
+
+/** Every call or none: one refused undoes those before it. */
+export function buildBatchAll(parsed: ParsedMetadata, calls: Uint8Array[]): Uint8Array {
+    return composeBatch(parsed, 'batch_all', calls);
+}
+
+/** In order, stopping at the first one refused: those before it stay done. */
+export function buildBatch(parsed: ParsedMetadata, calls: Uint8Array[]): Uint8Array {
+    return composeBatch(parsed, 'batch', calls);
 }
 
 /**

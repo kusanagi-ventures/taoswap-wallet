@@ -212,6 +212,7 @@
     "multisig.importInfo3": "能够从链上移除Pure Proxy（包含代理元数据）",
     "multisig.importSuccessTitle": "导入成功",
     "multisig.importSuccessDesc": "已为网络 {{network}} 导入数据。切换到此网络以查看所有导入的账户和设置。",
+    "multisig.importLeftOut": "未添加：该地址与 Pure Proxy 的创建信息不符。在向分享此设置的人确认之前，请勿向其转账：",
     "multisig.importPassphrasePlaceholder": "输入导出时使用的密码短语",
     "multisig.importDone": "完成",
     "multisig.importButton": "导入",

@@ -1728,7 +1728,8 @@ export type PopupActionResultMap = {
     verify_multisig_pure_proxy: VerifyMultisigPureProxyResult;
     remove_pure_proxy_record: PopupState;
     export_multisig_setup: { encryptedData: string };
-    import_multisig_setup: { state: PopupState; importedForNetwork?: string };
+    /** `leftOut`: the pure proxies the setup named whose address its creation terms do not make. */
+    import_multisig_setup: { state: PopupState; importedForNetwork?: string; leftOut?: string[] };
     get_account_balances: Record<string, string | null>;
     get_portfolio_aggregate: PortfolioAggregate;
     get_block_details: BlockDetailsResult;

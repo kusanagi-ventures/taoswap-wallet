@@ -99,6 +99,9 @@ export interface ChainHandle {
     /** Compose multiple calls into a Utility.batch_all call. Sync. */
     buildBatchAll(calls: Uint8Array[]): Uint8Array;
 
+    /** Compose multiple calls into a Utility.batch call, which stops at the first one refused. Sync. */
+    buildBatch(calls: Uint8Array[]): Uint8Array;
+
     /**
      * If `existingCallData` is already a Utility.batch_all, splice `extraCallData`
      * into its call list (prepend or append). Otherwise wrap both in a new batch_all.

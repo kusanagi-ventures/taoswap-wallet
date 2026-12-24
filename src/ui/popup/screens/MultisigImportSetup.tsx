@@ -19,6 +19,8 @@ export function MultisigImportSetup() {
     const [error, setError] = useState<string | null>(null);
     const [passphrase, setPassphrase] = useState('');
     const [importedForNetwork, setImportedForNetwork] = useState<string | null>(null);
+    const [leftOut, setLeftOut] = useState<string[]>([]);
+    const imported = importedForNetwork !== null || leftOut.length > 0;
 
     const trimmedData = encryptedData.trim();
     const canImport = trimmedData.startsWith(PREFIX) && passphrase.trim().length > 0;
@@ -34,8 +36,9 @@ export function MultisigImportSetup() {
             });
             updateState(result.state);
 
-            if (result.importedForNetwork) {
-                setImportedForNetwork(result.importedForNetwork);
+            if (result.importedForNetwork || result.leftOut) {
+                setImportedForNetwork(result.importedForNetwork ?? null);
+                setLeftOut(result.leftOut ?? []);
                 return;
             }
 
@@ -71,13 +74,25 @@ export function MultisigImportSetup() {
                     </div>
                 </div>
 
-                {importedForNetwork ? (
+                {imported ? (
                     <div class="u-flex-col u-gap-4">
                         <div class="u-text-xs u-color-2 u-p-3 u-bg-2 u-r-md  u-lh-relaxed">
                             <div class="u-role-primary u-mb-1 u-color-1 u-text-sm">
                                 {t('multisig.importSuccessTitle')}
                             </div>
-                            <div>{t('multisig.importSuccessDesc', { network: importedForNetwork })}</div>
+                            {importedForNetwork && (
+                                <div>{t('multisig.importSuccessDesc', { network: importedForNetwork })}</div>
+                            )}
+                            {leftOut.length > 0 && (
+                                <div>
+                                    {t('multisig.importLeftOut')}
+                                    {leftOut.map((address) => (
+                                        <div key={address} class="u-role-address">
+                                            {address}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </div>
                 ) : (
@@ -107,7 +122,7 @@ export function MultisigImportSetup() {
                 )}
             </div>
             <div class="screen-footer">
-                {importedForNetwork ? (
+                {imported ? (
                     <Button fullWidth variant="secondary" onClick={() => switchTab('home')}>
                         {t('multisig.importDone')}
                     </Button>

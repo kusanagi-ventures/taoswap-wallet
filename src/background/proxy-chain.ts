@@ -14,6 +14,7 @@ import type {
     PendingAnnouncement,
     PureProxyChainDelegate,
     PureProxyHoldings,
+    PureProxyMeta,
 } from '../shared/types';
 import { trackCallStart, trackCallEnd } from './chain/transport';
 import { getProxyFilterData, getProxyTypeIndex } from './proxy-filter';
@@ -74,6 +75,20 @@ export function derivePureProxyAddress(
 
     const hash = blake2AsU8a(payload, 256);
     return encodeAddress(hash, BITTENSOR_SS58_PREFIX);
+}
+
+/** Whether `address` is the pure proxy these creation terms make: anyone can write terms beside an account of their own. */
+export async function isPureProxyOf(rpcEndpoint: string, address: string, meta: PureProxyMeta): Promise<boolean> {
+    const chain = await getChainHandle(rpcEndpoint);
+    await getProxyFilterData(chain, rpcEndpoint);
+    try {
+        const { spawner, proxyType, spawnerIndex, creationHeight, creationExtrinsicIndex } = meta;
+        return (
+            derivePureProxyAddress(spawner, proxyType, spawnerIndex, creationHeight, creationExtrinsicIndex) === address
+        );
+    } catch {
+        return false;
+    }
 }
 
 /** Proxy pallet consts used for deposit math (shape is stable; generated types may omit fields). */
@@ -833,6 +848,23 @@ export async function estimateCreatePureProxyFee(
     }
 }
 
+/**
+ * Calls a pure proxy makes on itself, in one `proxy`. Its `batch` stops at the first one the chain refuses, so a controller listed
+ * after the one that replaces it leaves only once that one is in. A `batch_all` would be refused inside another.
+ */
+export function buildPureProxyCalls(
+    chain: ChainHandle,
+    pureAddress: string,
+    proxyType: string,
+    calls: Uint8Array[],
+): Uint8Array {
+    return chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, {
+        real: { Id: pureAddress },
+        force_proxy_type: proxyType,
+        call: chain.buildBatch(calls),
+    });
+}
+
 export async function estimateControlTransferFee(
     rpcEndpoint: string,
     controllerAddress: string,
@@ -853,28 +885,20 @@ export async function estimateControlTransferFee(
             dest: { Id: pureAddress },
             value: transferAmount,
         });
-        const addProxyInnerCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.add_proxy, {
-            delegate: { Id: multisigAddress },
-            proxy_type: proxyType,
-            delay,
-        });
-        const addProxyWrapped = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, {
-            real: { Id: pureAddress },
-            force_proxy_type: proxyType,
-            call: addProxyInnerCallData,
-        });
-        const removeProxyInnerCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, {
-            delegate: { Id: controllerAddress },
-            proxy_type: proxyType,
-            delay,
-        });
-        const removeProxyWrapped = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, {
-            real: { Id: pureAddress },
-            force_proxy_type: proxyType,
-            call: removeProxyInnerCallData,
-        });
+        const handover = buildPureProxyCalls(chain, pureAddress, proxyType, [
+            chain.buildCall(PALLETS.Proxy, CALLS.Proxy.add_proxy, {
+                delegate: { Id: multisigAddress },
+                proxy_type: proxyType,
+                delay,
+            }),
+            chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, {
+                delegate: { Id: controllerAddress },
+                proxy_type: proxyType,
+                delay,
+            }),
+        ]);
 
-        const batchCallData = chain.buildBatchAll([transferCallData, addProxyWrapped, removeProxyWrapped]);
+        const batchCallData = chain.buildBatchAll([transferCallData, handover]);
         const fee = await estimateFeeForCallData(
             chain,
             batchCallData,

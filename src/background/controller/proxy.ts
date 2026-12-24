@@ -41,6 +41,7 @@ import {
     parsePureCreatedEvent,
     fetchPureCreatedEventAtBlock,
     derivePureProxyAddress,
+    isPureProxyOf,
     buildProxyCallDataOrAnnounce,
     buildRealPaysFeeOptInCallData,
 } from '../proxy-chain';
@@ -1094,6 +1095,9 @@ export async function importPureProxy(
         creationHeight: payload.meta.creationHeight ?? 0,
         creationExtrinsicIndex: payload.meta.creationExtrinsicIndex ?? 0,
     };
+    if (!(await isPureProxyOf(state.settings.network.rpcEndpoint, pureAddr, meta))) {
+        throw new Error('Pure Proxy metadata does not match its address.');
+    }
 
     await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((vault) => {
         const { vault: withPure } = addPureProxyAccount(vault, pureAddr, meta, payload.label);

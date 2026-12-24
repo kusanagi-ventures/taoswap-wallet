@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toHex } from '@polkadot-api/utils';
 import { encodeAddress } from '@polkadot/util-crypto';
 import { parseMetadataHex } from '../chain/metadata';
-import { buildCall } from '../chain/call';
-import { decodeCall } from '../chain/call-decoder';
+import { buildBatch, buildBatchAll, buildCall } from '../chain/call';
+import { decodeCall, decodeCallRecursive } from '../chain/call-decoder';
+import type { RawDecodedCall } from '../chain/types';
 import { CRYPTO_PROFILES, type CryptoProfile } from '../../domain/subtensor-crypto/types';
 import {
     estimateCreatePureProxyFee,
@@ -57,6 +58,8 @@ beforeEach(() => {
         request: async () => block,
         getStorage: storage,
         buildCall: (p: string, m: string, a: unknown) => buildCall(parsed, p, m, a),
+        buildBatch: (calls: Uint8Array[]) => buildBatch(parsed, calls),
+        buildBatchAll: (calls: Uint8Array[]) => buildBatchAll(parsed, calls),
         getSignerPayload: async (call: Uint8Array) => ({ payload: { method: toHex(call), address: owner } }),
         getFeeEstimate: async () => 10n,
         getConstant: (_p: string, name: string) =>
@@ -196,6 +199,47 @@ describe('pure controller uses reviewed call and rechecks policy', () => {
     });
 });
 
+/** A call's names, those it carries inside: `batch_all(transfer_keep_alive, proxy(batch(add_proxy, remove_proxy)))`. */
+function shape(call: RawDecodedCall): string {
+    const inner = (call.innerCalls ?? []).map(shape).join(', ');
+    return inner ? `${call.methodName}(${inner})` : call.methodName;
+}
+const shapeOf = (callData: Uint8Array) => shape(decodeCallRecursive(parsed, toHex(callData)));
+
+describe('handing a pure proxy over to a multisig', () => {
+    const pure = encodeAddress(new Uint8Array(32).fill(3), 42);
+    const held = [
+        { proxyType: 'Any', delay: 0 },
+        { proxyType: 'Staking', delay: 7 },
+        { proxyType: 'Any', delay: 100 },
+    ];
+
+    it('is one ordered proxy: the multisig in first, the controller out last', async () => {
+        const { buildAttachProxyCall } = await import('../controller/multisig');
+        const call = buildAttachProxyCall(mocks.chain, held, owner, pure, target);
+        expect(shapeOf(call)).toBe(
+            'proxy(batch(add_proxy, add_proxy, add_proxy, remove_proxy, remove_proxy, remove_proxy))',
+        );
+        const steps = decodeCallRecursive(parsed, toHex(call)).innerCalls![0].innerCalls!.map(({ args }) => {
+            const { delegate, proxy_type, delay } = args as Record<string, { value?: string; type?: string }>;
+            return [delegate.value === target ? 'in' : 'out', proxy_type.type, Number(delay)];
+        });
+        expect(steps).toEqual([
+            ['in', 'Any', 0],
+            ['in', 'Staking', 7],
+            ['in', 'Any', 100],
+            ['out', 'Staking', 7],
+            ['out', 'Any', 100],
+            ['out', 'Any', 0],
+        ]);
+    });
+
+    it('needs a controller that can act at once', async () => {
+        const { buildAttachProxyCall } = await import('../controller/multisig');
+        expect(() => buildAttachProxyCall(mocks.chain, held.slice(1), owner, pure, target)).toThrow('delay = 0');
+    });
+});
+
 describe('two-step protected setup', () => {
     it.each([false, true])(
         'rejects incompatible target before signing and preserves recovery after step one (compatible=%s)',
@@ -213,9 +257,11 @@ describe('two-step protected setup', () => {
                 ],
                 settings: { network: { rpcEndpoint: 'rpc', genesisHash: 'genesis' } },
             };
+            const earlier = { id: 'earlier', kind: 'pure_proxy_setup', data: { pureAddress: '5Earlier' } };
             let vault = {
                 settings: state.settings,
-                networkData: { genesis: { pendingOperations: [] } },
+                accounts: [],
+                networkData: { genesis: { pendingOperations: [earlier], pureProxyMetas: [] } },
             } as unknown as import('../../shared/types').VaultPlaintext;
             const persist = vi.fn(async (patch: (v: typeof vault) => { patched: typeof vault }) => {
                 vault = patch(vault).patched;
@@ -224,12 +270,12 @@ describe('two-step protected setup', () => {
                 requireInitialized: vi.fn(),
                 verifyAuthForTransaction: vi.fn(),
                 vault: { requireUnlockedState: () => state, unlockedState: state, patchAndPersistVault: persist },
+                permissionCoordinator: { patchVaultAndRefreshProjection: persist },
                 createAdapterFromUnlockedState: () => ({ signerKind: 'dev', signingTimeoutMs: 1000 }),
                 createTxOperation: async () => ({ operationId: 'operation' }),
                 updateTxOperation: updates,
             } as unknown as import('../controller/context').ControllerContext;
             if (compatible) {
-                mocks.chain.buildBatchAll = () => new Uint8Array([0, 0]);
                 execution.submit.mockResolvedValueOnce({
                     txHash: 'tx1',
                     blockNumber: '10',
@@ -271,7 +317,23 @@ describe('two-step protected setup', () => {
                 );
             } else {
                 expect(execution.submit).toHaveBeenCalledTimes(2);
+                expect(shapeOf(execution.submit.mock.calls[1][2] as Uint8Array)).toBe(
+                    'batch_all(transfer_keep_alive, proxy(batch(add_proxy, remove_proxy)))',
+                );
+                // Step two failed: the account stays in reach of its controller, and another setup under way keeps its record.
+                expect(vault.accounts).toEqual([
+                    expect.objectContaining({ address: pure, signer: { kind: 'pure_proxy' } }),
+                ]);
+                expect(vault.networkData.genesis.pureProxyMetas).toEqual([
+                    expect.objectContaining({
+                        address: pure,
+                        spawner: owner,
+                        creationHeight: 10,
+                        creationExtrinsicIndex: 2,
+                    }),
+                ]);
                 expect(vault.networkData.genesis.pendingOperations).toEqual([
+                    earlier,
                     expect.objectContaining({
                         kind: 'pure_proxy_setup',
                         data: expect.objectContaining({

@@ -212,6 +212,7 @@
     "multisig.importInfo3": "Poder quitar Pure Proxies de la cadena (se incluyen sus metadatos)",
     "multisig.importSuccessTitle": "Importación exitosa",
     "multisig.importSuccessDesc": "Datos importados para la red {{network}}. Cambia a ella para verlo todo.",
+    "multisig.importLeftOut": "No se ha añadido, porque la dirección no corresponde a la creación del Pure Proxy. No envíe nada allí antes de preguntar a quien compartió esta configuración:",
     "multisig.importPassphrasePlaceholder": "Contraseña usada al exportar",
     "multisig.importDone": "Hecho",
     "multisig.importButton": "Importar",

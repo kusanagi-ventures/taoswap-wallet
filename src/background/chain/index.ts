@@ -13,6 +13,7 @@ import { createDisposableClient, getClient, ensureTransportAlive } from './trans
 import { fetchAndParseMetadata, parseMetadataHex, type ParsedMetadata } from './metadata';
 import {
     buildCall as buildCallImpl,
+    buildBatch as buildBatchImpl,
     buildBatchAll as buildBatchAllImpl,
     flattenBatch as flattenBatchImpl,
 } from './call';
@@ -147,6 +148,10 @@ function createChainHandle(
 
         buildBatchAll(calls: Uint8Array[]): Uint8Array {
             return buildBatchAllImpl(parsed, calls);
+        },
+
+        buildBatch(calls: Uint8Array[]): Uint8Array {
+            return buildBatchImpl(parsed, calls);
         },
 
         flattenBatch(existingCallData: Uint8Array, extraCallData: Uint8Array, prepend?: boolean): Uint8Array {

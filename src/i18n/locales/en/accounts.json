@@ -212,6 +212,7 @@
     "multisig.importInfo3": "Ability to remove Pure Proxies from chain (proxy metadata is included)",
     "multisig.importSuccessTitle": "Import successful",
     "multisig.importSuccessDesc": "Data was imported for network {{network}}. Switch to this network to see all imported accounts and settings.",
+    "multisig.importLeftOut": "Not added, because the address does not match how the Pure Proxy was created. Send nothing there before you have asked who shared this setup:",
     "multisig.importPassphrasePlaceholder": "Enter the passphrase used during export",
     "multisig.importDone": "Done",
     "multisig.importButton": "Import",

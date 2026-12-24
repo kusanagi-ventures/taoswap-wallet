@@ -48,6 +48,7 @@ export const CALLS = {
     },
     Utility: {
         batch_all: 'batch_all',
+        batch: 'batch',
     },
     Proxy: {
         proxy: 'proxy',

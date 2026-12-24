@@ -41,7 +41,18 @@ vi.mock('../../multisig-sharing', async (importOriginal) => {
     return { ...actual, decryptMultisigSetup: vi.fn() };
 });
 
+vi.mock('../../chain', async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    getChainHandle: vi.fn(async () => ({})),
+}));
+vi.mock('../../proxy-filter', async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    getProxyFilterData: vi.fn(),
+    getProxyTypeIndex: () => 0,
+}));
+
 import { decryptMultisigSetup } from '../../multisig-sharing';
+import { derivePureProxyAddress } from '../../proxy-chain';
 
 const SIGNER_A = `0x${'11'.repeat(32)}`;
 const SIGNER_B = `0x${'22'.repeat(32)}`;
@@ -57,7 +68,9 @@ const sampleMeta: PureProxyMeta = {
     creationExtrinsicIndex: 1,
 };
 
-const PURE_ADDR = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
+const PURE_ADDR = derivePureProxyAddress(sampleMeta.spawner, 'Any', 0, 100, 1);
+/** An ordinary account a co-signatory shares under the terms of a pure proxy. */
+const NOT_PURE = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 
 function createMockContext(genesisHash: string): {
     ctx: ControllerContext;
@@ -207,6 +220,32 @@ describe('importMultisigSetup network scoping', () => {
 
         const vault = getVault();
         expect(getNetworkDataForHash(vault, CURRENT_HASH).pureProxyMetas).toHaveLength(1);
+    });
+
+    it('takes a shared pure proxy only when its creation makes its address, and names the others', async () => {
+        const shared = { label: 'Treasury', proxyType: 'Any', delay: 0 };
+        const corrupted = { ...sampleMeta, spawnerIndex: null as unknown as number, spawner: 'x' };
+        for (const known of [false, true]) {
+            const { ctx, getVault } = createMockContext(CURRENT_HASH);
+            if (known) {
+                const signer = { kind: KIND.multisig, signatories: [SIGNER_A, SIGNER_B], threshold: 2 };
+                (ctx.vault.requireUnlockedState().accounts as unknown[]).push({ address: MULTISIG_ADDR, signer });
+            }
+            mockDecrypt({
+                genesisHash: CURRENT_HASH,
+                linkedPureProxies: [
+                    { ...shared, address: NOT_PURE, meta: sampleMeta },
+                    { ...shared, address: PURE_ADDR, meta: sampleMeta },
+                    { ...shared, address: SIGNER_B, meta: corrupted },
+                ],
+            });
+
+            const result = await importMultisigSetup(ctx, { encryptedData: 'taomsig:v1:mock:data', passphrase: 'x' });
+
+            expect(result.leftOut).toEqual([NOT_PURE, SIGNER_B]);
+            const pures = getVault().accounts.filter((a) => a.signer.kind === KIND.pure_proxy);
+            expect(pures.map((a) => a.address)).toEqual([PURE_ADDR]);
+        }
     });
 
     it('returns importedForNetwork when networks differ', async () => {

@@ -78,6 +78,9 @@ import {
     parsePureCreatedEvent,
     estimateCreatePureProxyFee,
     assertPureCreationQuote,
+    assertPureProxySetupCompatible,
+    buildPureProxyCalls,
+    isPureProxyOf,
     assertNothingLost,
     estimateControlTransferFee,
     queryChainProxies,
@@ -2115,70 +2118,31 @@ export async function estimatePureProxySetupFee(
 }
 
 /**
- * Builds the proxy-level calls for attaching a pure proxy to a multisig:
- *   1. addProxy for ALL controller types → multisig
- *   2. removeProxy for non-Any types from controller
- *   3. removeProxy for extra Any entries (delay > 0) from controller
- *   4. removeProxy for Any(delay=0) LAST — maintains execution capability throughout batch
+ * The call that hands a pure proxy over to a multisig, in this order (`buildPureProxyCalls`): every type of its controller to the
+ * multisig, then the controller's own out, its `Any` without delay last.
  *
- * Throws if no Any(delay=0) entry exists.
+ * Throws if the controller has no such `Any`.
  */
-function buildAttachProxyCalls(
+export function buildAttachProxyCall(
     chain: ChainHandle,
     controllerTypes: Array<{ proxyType: string; delay: number }>,
     controllerAddress: string,
     pureProxyAddress: string,
     multisigAddress: string,
-): Uint8Array[] {
-    const anyZeroEntry = controllerTypes.find((e) => e.proxyType === WALLET_MANAGED_PURE_PROXY_TYPE && e.delay === 0);
-    if (!anyZeroEntry) {
+): Uint8Array {
+    const lastOut = controllerTypes.find((e) => e.proxyType === WALLET_MANAGED_PURE_PROXY_TYPE && e.delay === 0);
+    if (!lastOut) {
         throw new Error(`Controller must have '${WALLET_MANAGED_PURE_PROXY_TYPE}' proxy type with delay = 0.`);
     }
-
-    const extraAnyEntries = controllerTypes.filter(
-        (e) => e.proxyType === WALLET_MANAGED_PURE_PROXY_TYPE && e !== anyZeroEntry,
-    );
-    const nonAnyTypes = controllerTypes.filter((e) => e.proxyType !== WALLET_MANAGED_PURE_PROXY_TYPE);
-
-    const wrapInProxy = (innerCall: Uint8Array): Uint8Array =>
-        chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, [
-            pureProxyAddress,
-            WALLET_MANAGED_PURE_PROXY_TYPE,
-            innerCall,
-        ]);
-
-    return [
-        ...controllerTypes.map((entry) =>
-            wrapInProxy(
-                chain.buildCall(PALLETS.Proxy, CALLS.Proxy.add_proxy, [multisigAddress, entry.proxyType, entry.delay]),
-            ),
+    const others = controllerTypes.filter((e) => e !== lastOut);
+    return buildPureProxyCalls(chain, pureProxyAddress, WALLET_MANAGED_PURE_PROXY_TYPE, [
+        ...controllerTypes.map((e) =>
+            chain.buildCall(PALLETS.Proxy, CALLS.Proxy.add_proxy, [multisigAddress, e.proxyType, e.delay]),
         ),
-        ...nonAnyTypes.map((entry) =>
-            wrapInProxy(
-                chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, [
-                    controllerAddress,
-                    entry.proxyType,
-                    entry.delay,
-                ]),
-            ),
+        ...[...others, lastOut].map((e) =>
+            chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, [controllerAddress, e.proxyType, e.delay]),
         ),
-        ...extraAnyEntries.map((entry) =>
-            wrapInProxy(
-                chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, [
-                    controllerAddress,
-                    entry.proxyType,
-                    entry.delay,
-                ]),
-            ),
-        ),
-        wrapInProxy(
-            chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, [
-                controllerAddress,
-                WALLET_MANAGED_PURE_PROXY_TYPE,
-                0,
-            ]),
-        ),
-    ];
+    ]);
 }
 
 /** Fee estimate for attaching an existing pure proxy to a multisig (transfer-only, no creation). */
@@ -2214,18 +2178,13 @@ export async function estimateAttachPureProxyFee(
     const needed = factor * BigInt(controllerTypes.length + 1);
     const transferAmount = needed > ed ? needed : ed;
 
-    const proxyCalls = buildAttachProxyCalls(
-        chain,
-        controllerTypes,
-        controllerAddress,
-        pureProxyAddress,
-        multisigAddress,
-    );
+    await assertPureProxySetupCompatible(chain, pureProxyAddress, multisigAddress);
+    const handover = buildAttachProxyCall(chain, controllerTypes, controllerAddress, pureProxyAddress, multisigAddress);
     const transferCall = chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
         pureProxyAddress,
         transferAmount,
     ]);
-    const batchCallData = chain.buildBatchAll([transferCall, ...proxyCalls]);
+    const batchCallData = chain.buildBatchAll([transferCall, handover]);
 
     const { payload: signerPayload } = await chain.getSignerPayload(batchCallData, controllerAddress);
     const fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, signerPayload));
@@ -2379,9 +2338,9 @@ export async function exportMultisigSetup(
 export async function importMultisigSetup(
     ctx: ControllerContext,
     payload: ImportMultisigSetupPayload,
-): Promise<{ state: PopupState; importedForNetwork?: string }> {
+): Promise<{ state: PopupState; importedForNetwork?: string; leftOut?: string[] }> {
     ctx.requireInitialized();
-    let state = ctx.vault.requireUnlockedState();
+    const state = ctx.vault.requireUnlockedState();
 
     const encryptedData = assertString(payload.encryptedData, 'Encrypted data');
     const passphrase = assertString(payload.passphrase, 'Passphrase');
@@ -2394,6 +2353,13 @@ export async function importMultisigSetup(
     const isSignatory = shared.signatories.some((s) => localAddresses.has(s));
     if (!isSignatory) throw new Error('You are not a signatory of this multisig. Import rejected.');
 
+    const pureProxies = shared.linkedPureProxies ?? [];
+    const proven = await Promise.all(
+        pureProxies.map((pp) => isPureProxyOf(state.settings.network.rpcEndpoint, pp.address, pp.meta)),
+    );
+    const linkedPureProxies = pureProxies.filter((_, i) => proven[i]);
+    const leftOut = pureProxies.filter((_, i) => !proven[i]).map((pp) => pp.address);
+
     const existingMultisig = state.accounts.find((a) => a.address === multisigAddress);
     if (!existingMultisig) {
         await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((v) => {
@@ -2402,9 +2368,9 @@ export async function importMultisigSetup(
 
             let patched = addMultisigAccountToVault(v, shared.signatories, shared.threshold, shared.label);
 
-            if (shared.linkedPureProxies?.length) {
+            if (linkedPureProxies.length) {
                 patched = withGenesisHash(patched, effectiveHash);
-                for (const pp of shared.linkedPureProxies) {
+                for (const pp of linkedPureProxies) {
                     if (!patched.accounts.some((a) => a.address === pp.address)) {
                         patched = addPureProxyAccount(patched, pp.address, pp.meta, pp.label).vault;
                     }
@@ -2415,13 +2381,13 @@ export async function importMultisigSetup(
             return { patched, result: undefined };
         });
     } else {
-        if (shared.linkedPureProxies?.length) {
+        if (linkedPureProxies.length) {
             await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((v) => {
                 const originalHash = v.settings.network.genesisHash;
                 const effectiveHash = targetHash || originalHash;
 
                 let patched = withGenesisHash(v, effectiveHash);
-                for (const pp of shared.linkedPureProxies!) {
+                for (const pp of linkedPureProxies) {
                     if (!patched.accounts.some((a) => a.address === pp.address)) {
                         patched = addPureProxyAccount(patched, pp.address, pp.meta, pp.label).vault;
                     }
@@ -2482,7 +2448,7 @@ export async function importMultisigSetup(
     const currentHash = popupState.network.genesisHash;
     const importedForNetwork =
         targetHash && targetHash !== currentHash ? shared.networkName || 'Unknown network' : undefined;
-    return { state: popupState, importedForNetwork };
+    return { state: popupState, importedForNetwork, ...(leftOut.length > 0 ? { leftOut } : {}) };
 }
 
 async function runTwoStepPureProxySetup(
@@ -2550,12 +2516,12 @@ async function runTwoStepPureProxySetup(
             creationExtrinsicIndex: pureEvent.extrinsicIndex ?? 0,
         };
 
-        await ctx.vault.patchAndPersistVault((vault) => {
-            let v = vault;
-            const stale = getNetworkData(v).pendingOperations.find((o) => o.kind === KIND.pure_proxy_setup);
-            if (stale) v = removePendingOperation(v, stale.id);
+        // In the wallet as soon as it exists: whatever stops step 2, its controller finds it there to attach or destroy.
+        const setupId = createId('op');
+        await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((vault) => {
+            const v = addPureProxyAccount(vault, pureAddress, meta, params.pureProxyLabel).vault;
             const patched = addPendingOperation(v, {
-                id: createId('op'),
+                id: setupId,
                 kind: KIND.pure_proxy_setup,
                 data: {
                     multisigAddress: params.multisigAddress,
@@ -2592,8 +2558,7 @@ async function runTwoStepPureProxySetup(
         ]);
         const step2CallData = chain.buildBatchAll([
             chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [pureAddress, transferAmount]),
-            chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, [pureAddress, params.proxyType, addProxyCall]),
-            chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, [pureAddress, params.proxyType, removeProxyCall]),
+            buildPureProxyCalls(chain, pureAddress, params.proxyType, [addProxyCall, removeProxyCall]),
         ]);
 
         const step2Result = await signAndSendExtrinsic(
@@ -2606,10 +2571,7 @@ async function runTwoStepPureProxySetup(
         );
 
         await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((v) => {
-            let p = addPureProxyAccount(v, pureAddress, meta, params.pureProxyLabel).vault;
-            const opId = getNetworkData(p).pendingOperations.find((o) => o.kind === KIND.pure_proxy_setup)?.id;
-            p = opId ? removePendingOperation(p, opId) : p;
-            return { patched: p, result: undefined };
+            return { patched: removePendingOperation(v, setupId), result: undefined };
         });
 
         await ctx.updateTxOperation(operationId, {
@@ -2665,25 +2627,23 @@ async function runAttachPureProxy(
         const freeBalance = BigInt(accountInfo.data.free.toString());
         const needsTransfer = freeBalance < transferAmount;
 
-        const proxyCalls = buildAttachProxyCalls(
+        await assertPureProxySetupCompatible(chain, params.pureProxyAddress, params.multisigAddress);
+        const handover = buildAttachProxyCall(
             chain,
             controllerTypes,
             params.controllerAddress,
             params.pureProxyAddress,
             params.multisigAddress,
         );
-        const calls: Uint8Array[] = [];
-        if (needsTransfer) {
-            calls.push(
-                chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
-                    params.pureProxyAddress,
-                    transferAmount,
-                ]),
-            );
-        }
-        calls.push(...proxyCalls);
-
-        const batchCallData = chain.buildBatchAll(calls);
+        const batchCallData = needsTransfer
+            ? chain.buildBatchAll([
+                  chain.buildCall(PALLETS.Balances, CALLS.Balances.transfer_keep_alive, [
+                      params.pureProxyAddress,
+                      transferAmount,
+                  ]),
+                  handover,
+              ])
+            : handover;
 
         const result = await signAndSendExtrinsic(
             params.network.rpcEndpoint,
