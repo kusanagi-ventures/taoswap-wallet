@@ -23,7 +23,7 @@ If the wallet is locked, unlock it first. Unlocking does not connect the site au
 
 Read the decoded transaction or message, requesting site, selected account, amount, destination, and any warning. If the wallet cannot find a valid signer, controller, or signatory, the request stops here.
 
-A request that opens a short or a long shows the subnet, the collateral it locks, what it borrows, and the least its trade may bring. A request that closes a short shows the most its buy-back may cost. A request sent through a proxy also names the account that holds the position. A batch lists every transaction it contains.
+A request that opens a short or a long shows the subnet, the collateral it locks, what it borrows, and the least its trade may bring. A request that closes one shows the most it may cost: the buy-back of a short, or the TAO your balance adds to a long that no longer repays what it borrowed. A request that redeems basket shares shows the validator, how many shares it takes, and the least the sale may bring. A request sent through a proxy also names the account that holds the position. A batch lists every transaction it contains, and a multisig, a proxy or any other call that carries a transaction shows it too.
 
 ### Sign As
 

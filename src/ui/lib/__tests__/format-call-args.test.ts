@@ -152,6 +152,29 @@ describe('formatCallArgs', () => {
             value: 'No limit',
             rawValue: '18446744073709551615',
         });
+        expect(only('closeBuyLongV2', 'maxTaoIn', '1500000000')).toMatchObject({
+            label: 'Your balance adds at most',
+            value: '1.5 TAO',
+        });
+    });
+
+    it('counts the shares of a basket that a sale takes, or says it takes them all', () => {
+        const sale = (shares: string) =>
+            formatCallArgs(
+                [
+                    { name: 'hotkey', value: '5abc' },
+                    { name: 'shares', value: shares },
+                    { name: 'minTaoOut', value: '1234000000' },
+                ],
+                undefined,
+                { section: 'subtensorModule', method: 'redeemBasket' },
+            ).map(({ label, value }) => [label, value]);
+        expect(sale('2953337271')).toEqual([
+            ['Hotkey', '5abc'],
+            ['Shares', '2,953,337,271'],
+            ['Sale brings at least', '1.234 TAO'],
+        ]);
+        expect(sale('')[1]).toEqual(['Shares', 'All']);
     });
 
     it('says in words a sale of the whole position and a trade without a price limit', () => {

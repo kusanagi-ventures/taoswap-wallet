@@ -5,6 +5,7 @@ import type { DecodedCallInfo } from '../../shared/messages';
 
 import { formatExtrinsicIndexDecimal, isImmortalEra, raoToTaoString, truncateMiddle } from '../../shared/utils';
 import {
+    CALL_ARGS,
     isRaoField,
     isAddressField,
     humanizeArgName,
@@ -220,9 +221,6 @@ export function safeJson(value: unknown): string {
 
 /* ── Call arg formatting ── */
 
-/** The arguments that hold a call, listed on its own once decoded. */
-const NESTED_CALL_ARGS: ReadonlySet<string> = new Set(['call', 'calls', 'main', 'fallback']);
-
 /** Which branch of `utility.if_else` a decoded call is, the second running only when the first fails; null for any other call. */
 export function innerCallRole({ section, method, innerCalls }: CallContext, index: number): string | null {
     if (section !== 'utility' || method !== 'ifElse' || innerCalls?.length !== 2) return null;
@@ -247,6 +245,12 @@ export interface CallContext {
 /** No buy-back can cost every TAO there will be: a caller without a limit sends the largest integer. */
 const TAO_SUPPLY_RAO = 21_000_000n * BigInt(RAO_PER_TAO);
 
+/** The amounts that one lending call uses otherwise than the others: a long closed at a loss buys nothing back. */
+const LENDING_LABELS_BY_CALL: Readonly<Record<string, string>> = {
+    'openShortWithRootStake.collateral': 'approval:sign.lendingRootCollateral',
+    'closeBuyLongV2.max_tao_in': 'approval:sign.lendingBalanceAdds',
+};
+
 /** An amount of the lending call `method` as its signer reads it, in its own unit. */
 export function formatLendingAmount(
     method: string,
@@ -254,10 +258,9 @@ export function formatLendingAmount(
     rao: bigint,
 ): { label: string; amount: string; unit: string } {
     const { label, unit } = LENDING_AMOUNTS[name];
-    const onRootStake = method === 'openShortWithRootStake' && name === 'collateral';
     const unlimited = name === 'max_tao_in' && rao >= TAO_SUPPLY_RAO;
     return {
-        label: i18n.t(onRootStake ? 'approval:sign.lendingRootCollateral' : label),
+        label: i18n.t(LENDING_LABELS_BY_CALL[`${method}.${name}`] ?? label),
         amount: unlimited ? i18n.t('approval:sign.lendingNoLimit') : raoToTaoString(rao),
         unit: unlimited ? '' : unit,
     };
@@ -317,7 +320,8 @@ export function formatCallArgs(
     const result: FormattedArg[] = [];
     const listsNestedCalls = Boolean(callContext?.innerCalls?.length);
     for (const arg of args) {
-        if (listsNestedCalls && NESTED_CALL_ARGS.has(arg.name)) continue;
+        // The calls it holds are listed on their own once decoded.
+        if (listsNestedCalls && CALL_ARGS.includes(arg.name)) continue;
         const lendingAmount = lendingAmountName(callContext?.section, arg.name);
         if (callContext && lendingAmount && /^\d+$/.test(arg.value)) {
             const shown = formatLendingAmount(callContext.method, lendingAmount, BigInt(arg.value));
@@ -329,7 +333,21 @@ export function formatCallArgs(
             });
             continue;
         }
-        const label = humanizeArgName(arg.name);
+        const ofBasketSale = callContext?.section === SUBTENSOR_MODULE_PALLET && callContext.method === 'redeemBasket';
+        if (ofBasketSale && arg.name === 'shares' && /^\d*$/.test(arg.value)) {
+            result.push({
+                label: humanizeArgName(arg.name),
+                // The chain sells every share when none is counted.
+                value: arg.value ? BigInt(arg.value).toLocaleString('en-US') : i18n.t('approval:sign.amountAll'),
+                rawValue: arg.value,
+                kind: 'amount',
+            });
+            continue;
+        }
+        const label =
+            ofBasketSale && arg.name === 'minTaoOut'
+                ? i18n.t(LENDING_AMOUNTS.min_tao_out.label)
+                : humanizeArgName(arg.name);
         const isRao = callContext?.section !== LENDING_SECTION && isRaoField(arg.name) && /^\d*$/.test(arg.value);
         const inWords = isRao && callContext ? stakingExtreme(callContext, arg.name, arg.value) : null;
         if (isAddressField(arg.name)) {

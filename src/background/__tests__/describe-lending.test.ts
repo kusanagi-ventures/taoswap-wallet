@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { toHex } from '@polkadot-api/utils';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CALL_ARGS } from '../../shared/call-labels';
 import type { ChainHandle, RawDecodedCall } from '../chain';
 import { buildCall } from '../chain/call';
 import { decodeCall, decodeCallRecursive } from '../chain/call-decoder';
@@ -99,6 +100,11 @@ describe('lending calls of a transaction', () => {
             },
         ],
         ['close_buy_long', { netuid: 14 }, { callName: 'closeBuyLong', amounts: [] }],
+        [
+            'close_buy_long_v2',
+            { netuid: 14, max_tao_in: 1_500_000_000n },
+            { callName: 'closeBuyLongV2', amounts: [{ name: 'max_tao_in', rao: '1500000000' }] },
+        ],
         [
             'open_long',
             LONG,
@@ -218,5 +224,26 @@ describe('payments of a transaction', () => {
         expect(decode(deep)).toEqual([...Array(9).fill('batch_all'), 'transfer_keep_alive']);
         const either = call('Utility', 'if_else', { main: transfer, fallback: allowDeath });
         expect(decode(either)).toEqual(['if_else', 'transfer_keep_alive', 'transfer_allow_death']);
+        const others = { other_signatories: [HOTKEY], call: transfer };
+        const max_weight = { ref_time: 1n, proof_size: 1n };
+        for (const carrier of [
+            call('Multisig', 'as_multi_safe', { threshold: 2, ...others, maybe_timepoint: undefined, max_weight }),
+            call('Multisig', 'as_multi_threshold_1_safe', others),
+            call('Utility', 'as_safe_derivative', { index: 0, call: transfer }),
+        ])
+            expect(decode(carrier)).toEqual([carrier.value.type, 'transfer_keep_alive']);
+    });
+
+    it('knows by its name every argument of the runtime that holds a call, and no other', () => {
+        type Field = { name: string; typeName: string };
+        const { pallets, lookup } = runtime.unified;
+        const fields = pallets.flatMap(({ calls }) => {
+            const type = (calls as unknown as { type: number } | undefined)?.type;
+            const variants = type === undefined ? [] : (lookup[type].def.value as unknown as { fields: Field[] }[]);
+            return variants.flatMap((variant) => variant.fields);
+        });
+        const holdACall = fields.filter(({ typeName }) => typeName.includes('RuntimeCall'));
+        expect(holdACall.length).toBeGreaterThan(20);
+        expect(fields.filter(({ name }) => CALL_ARGS.includes(name))).toEqual(holdACall);
     });
 });

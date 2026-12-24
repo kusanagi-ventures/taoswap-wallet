@@ -355,6 +355,14 @@ describe('TransactionCard lending', () => {
         expect(text).not.toContain('collateral');
     });
 
+    it('says what the balance adds to a long that no longer repays itself', () => {
+        const amounts: Lending['amounts'] = [{ name: 'max_tao_in', rao: '1500000000' }];
+        const text = draw({ callName: 'closeBuyLongV2', netuid: 14, amounts });
+        expect(text).toContain('Close longSN14');
+        expect(text).toContain('Your balance adds at most1.5 TAO');
+        expect(text).not.toContain('Buy-back');
+    });
+
     it('keeps every amount in the compact card of the last step', () => {
         const text = draw(SHORT, { compact: true });
         expect(text).toContain('Collateral you lock64.192931325 TAO');

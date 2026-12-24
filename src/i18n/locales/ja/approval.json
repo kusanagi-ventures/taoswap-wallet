@@ -234,6 +234,7 @@
     "sign.lendingMinTaoOut": "売却代金の下限",
     "sign.lendingMinAlphaOut": "購入量の下限",
     "sign.lendingMaxTaoIn": "買い戻し額の上限",
+    "sign.lendingBalanceAdds": "残高からの追加額の上限",
     "sign.anyPrice": "制限なし",
     "sign.lendingNoLimit": "上限なし",
     "sign.lendingShortRisk": "値上がりで担保をすべて失うことがあります。",

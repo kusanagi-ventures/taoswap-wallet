@@ -234,6 +234,7 @@
     "sign.lendingMinTaoOut": "La vente rapporte au moins",
     "sign.lendingMinAlphaOut": "L'achat rapporte au moins",
     "sign.lendingMaxTaoIn": "Le rachat coûte au plus",
+    "sign.lendingBalanceAdds": "Votre solde ajoute au plus",
     "sign.anyPrice": "Sans limite",
     "sign.lendingNoLimit": "Sans limite",
     "sign.lendingShortRisk": "Si le prix monte, la garantie peut être perdue.",

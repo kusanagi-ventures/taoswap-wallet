@@ -234,6 +234,7 @@
     "sign.lendingMinTaoOut": "Продажа даст не меньше",
     "sign.lendingMinAlphaOut": "Покупка даст не меньше",
     "sign.lendingMaxTaoIn": "Выкуп стоит не больше",
+    "sign.lendingBalanceAdds": "С баланса уйдёт не больше",
     "sign.anyPrice": "Без лимита",
     "sign.lendingNoLimit": "Без лимита",
     "sign.lendingShortRisk": "Если цена вырастет, залог можно потерять.",

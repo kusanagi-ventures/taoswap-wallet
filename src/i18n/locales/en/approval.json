@@ -234,6 +234,7 @@
     "sign.lendingMinTaoOut": "Sale brings at least",
     "sign.lendingMinAlphaOut": "Purchase brings at least",
     "sign.lendingMaxTaoIn": "Buy-back costs at most",
+    "sign.lendingBalanceAdds": "Your balance adds at most",
     "sign.anyPrice": "No limit",
     "sign.lendingNoLimit": "No limit",
     "sign.lendingShortRisk": "If the price rises, you can lose this collateral.",

@@ -90,6 +90,15 @@ describe('getHumanLabel', () => {
         expect(getHumanLabel('foo', 'bar')).toBeNull();
     });
 
+    it.each([
+        ['subtensorModule', 'redeemBasket', 'Redeem basket shares'],
+        ['subtensorModule', 'stakeIntoBasket', 'Buy basket shares'],
+        ['lending', 'closeBuyLongV2', 'Close long'],
+        ['multisig', 'asMultiSafe', 'Multisig approve'],
+    ])('names %s.%s', (section, method, label) => {
+        expect(getHumanLabel(section, method)).toBe(label);
+    });
+
     it('is case-insensitive via lowercase key', () => {
         expect(getHumanLabel('balances', 'transferKeepAlive')).toBe('Transfer TAO');
     });
@@ -133,6 +142,25 @@ describe('summarizeCall', () => {
         expect(summarizeCall({ section: 'subtensorModule', method: 'removeStake', args }).detail).toBe('All');
         const moved = args.map((arg) => (arg.name === 'amount_unstaked' ? { ...arg, name: 'alpha_amount' } : arg));
         expect(summarizeCall({ section: 'subtensorModule', method: 'moveStake', args: moved }).detail).toMatch(/^18/);
+    });
+
+    it('says how many basket shares a sale takes, never what it must bring as their amount', () => {
+        const sale = (shares: string) =>
+            summarizeCall({
+                section: 'subtensorModule',
+                method: 'redeemBasket',
+                args: [
+                    { name: 'hotkey', value: '5abc' },
+                    { name: 'shares', value: shares },
+                    { name: 'minTaoOut', value: '1234000000' },
+                ],
+            });
+        expect(sale('2953337271')).toEqual({
+            label: 'Redeem basket shares',
+            detail: '2,953,337,271 shares',
+            party: '5abc',
+        });
+        expect(sale('').detail).toBe('All');
     });
 
     it('returns label with amount for stake', () => {

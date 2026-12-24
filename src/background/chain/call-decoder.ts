@@ -6,11 +6,10 @@
 import type { ParsedMetadata } from './metadata';
 import { type RawDecodedCall, type SignerPayloadJSON, CallDecodeError } from './types';
 import { fromHex } from '@polkadot-api/utils';
-import { PALLETS, MAX_DECODE_DEPTH } from './pallets';
-import { isProxyWrapperCall } from './wrapper-calls';
+import { CALL_ARGS } from '../../shared/call-labels';
+import { MAX_DECODE_DEPTH } from './pallets';
 
 export const BATCH_METHODS = new Set(['batch_all', 'batch', 'force_batch']);
-const MULTISIG_INNER_CALL_METHODS = new Set(['as_multi', 'as_multi_threshold_1']);
 
 /**
  * Decode a SCALE-encoded call data hex string into pallet name, method name, and args.
@@ -70,8 +69,8 @@ export function decodeCallFromPayload(parsed: ParsedMetadata, payload: SignerPay
 }
 
 /**
- * Decode call data with recursive inner call extraction for wrapper calls
- * (batch, proxy, multisig). Inner calls are populated from PAPI's decoded enum args.
+ * Decode call data with recursive inner call extraction for the calls that carry others.
+ * Inner calls are populated from PAPI's decoded enum args.
  */
 export function decodeCallRecursive(
     parsed: ParsedMetadata,
@@ -79,53 +78,19 @@ export function decodeCallRecursive(
     maxDepth = MAX_DECODE_DEPTH,
 ): RawDecodedCall {
     const raw = decodeCall(parsed, callDataHex);
-    const innerCalls = extractInnerCalls(raw.palletName, raw.methodName, raw.args, 1, maxDepth);
+    const innerCalls = extractInnerCalls(raw.args, 1, maxDepth);
     if (innerCalls.length > 0) {
         return { ...raw, innerCalls };
     }
     return raw;
 }
 
-function extractInnerCalls(
-    palletName: string,
-    methodName: string,
-    args: Record<string, unknown>,
-    depth: number,
-    maxDepth: number,
-): RawDecodedCall[] {
+/** The calls that the arguments of a call hold, alone or listed, whatever carries them: a wrapper the runtime adds opens too. */
+function extractInnerCalls(args: Record<string, unknown>, depth: number, maxDepth: number): RawDecodedCall[] {
     if (depth > maxDepth) return [];
-
-    if (palletName === PALLETS.Utility && BATCH_METHODS.has(methodName)) {
-        const calls = args.calls;
-        if (Array.isArray(calls)) {
-            return calls
-                .map((c) => papiEnumToRawDecodedCall(c, depth, maxDepth))
-                .filter((c): c is RawDecodedCall => c !== null);
-        }
-    }
-
-    if (palletName === PALLETS.Utility && ['dispatch_as', 'as_derivative', 'with_weight'].includes(methodName)) {
-        return singleInnerCall(args.call, depth, maxDepth);
-    }
-    if (palletName === PALLETS.Utility && methodName === 'if_else') {
-        return [...singleInnerCall(args.main, depth, maxDepth), ...singleInnerCall(args.fallback, depth, maxDepth)];
-    }
-    if (isProxyWrapperCall(palletName, methodName)) {
-        return singleInnerCall(args.call, depth, maxDepth);
-    }
-    if (palletName === PALLETS.Multisig && MULTISIG_INNER_CALL_METHODS.has(methodName)) {
-        return singleInnerCall(args.call, depth, maxDepth);
-    }
-
-    return [];
-}
-
-function singleInnerCall(callArg: unknown, depth: number, maxDepth: number): RawDecodedCall[] {
-    if (callArg && typeof callArg === 'object' && 'type' in callArg) {
-        const decoded = papiEnumToRawDecodedCall(callArg as PapiEnumCall, depth, maxDepth);
-        return decoded ? [decoded] : [];
-    }
-    return [];
+    return CALL_ARGS.flatMap((name) => args[name] ?? [])
+        .map((call) => papiEnumToRawDecodedCall(call as PapiEnumCall, depth, maxDepth))
+        .filter((call): call is RawDecodedCall => call !== null);
 }
 
 interface PapiEnumCall {
@@ -148,7 +113,7 @@ export function papiEnumToRawDecodedCall(
     const methodName = (innerEnum as PapiEnumCall).type;
     const argsObj = ((innerEnum as unknown as { value: unknown }).value ?? {}) as Record<string, unknown>;
 
-    const innerCalls = extractInnerCalls(palletName, methodName, argsObj, depth + 1, maxDepth);
+    const innerCalls = extractInnerCalls(argsObj, depth + 1, maxDepth);
 
     return {
         palletName,

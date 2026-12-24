@@ -44,6 +44,7 @@ export const LENDING_CALLS = {
         onHotkey: true,
     },
     closeBuyLong: { side: 'long', opens: false, amounts: [], onHotkey: false },
+    closeBuyLongV2: { side: 'long', opens: false, amounts: ['max_tao_in'], onHotkey: false },
     openLong: { side: 'borrow', opens: true, amounts: ['collateral_alpha', 'lifted_tao'], onHotkey: true },
     closeLong: { side: 'borrow', opens: false, amounts: [], onHotkey: false },
 } as const satisfies Record<string, LendingCall>;

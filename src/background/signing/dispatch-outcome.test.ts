@@ -64,6 +64,16 @@ describe('positive scoped dispatch evidence', () => {
             'unknown',
         );
     });
+    it('reads a multisig of the safe derivation as any other', () => {
+        const safe = { ...multisig, methodName: 'as_multi_safe' };
+        const outcome = (call: RawDecodedCall, ...events: InclusionEvent[]) =>
+            verifyDispatchOutcome([...events, success], 3, call, chain);
+        expect(outcome(safe, event('multisig', 'NewMultisig'))).toEqual({ outcome: 'success', execution: 'approval' });
+        expect(outcome(safe).outcome).toBe('unknown');
+        const cancel = { ...safe, methodName: 'cancel_as_multi_safe', innerCalls: undefined };
+        expect(outcome(cancel).outcome).toBe('unknown');
+        expect(outcome(cancel, event('multisig', 'MultisigCancelled')).outcome).toBe('success');
+    });
     it('distinguishes a multisig approval from execution', () => {
         expect(verifyDispatchOutcome([event('multisig', 'NewMultisig'), success], 3, multisig, chain)).toEqual({
             outcome: 'success',

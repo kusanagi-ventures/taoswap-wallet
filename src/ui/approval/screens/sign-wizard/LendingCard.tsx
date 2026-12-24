@@ -13,6 +13,7 @@ const CALL_LABEL_KEYS: Record<LendingCallName, string> = {
     closeShort: 'sign.lendingCloseShort',
     openBuyLong: 'sign.lendingOpenLong',
     closeBuyLong: 'sign.lendingCloseLong',
+    closeBuyLongV2: 'sign.lendingCloseLong',
     openLong: 'sign.lendingBorrow',
     closeLong: 'sign.lendingRepay',
 };

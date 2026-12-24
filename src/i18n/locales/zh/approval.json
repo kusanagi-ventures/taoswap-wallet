@@ -234,6 +234,7 @@
     "sign.lendingMinTaoOut": "卖出至少所得",
     "sign.lendingMinAlphaOut": "买入至少所得",
     "sign.lendingMaxTaoIn": "买回最多花费",
+    "sign.lendingBalanceAdds": "余额最多补入",
     "sign.anyPrice": "无限制",
     "sign.lendingNoLimit": "无上限",
     "sign.lendingShortRisk": "价格上涨时，您可能失去全部抵押品。",

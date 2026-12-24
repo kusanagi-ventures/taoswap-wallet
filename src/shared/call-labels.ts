@@ -33,6 +33,9 @@ export const CALL_LABELS: Record<string, string> = {
     'subtensormodule.setperpetuallock': 'Set perpetual lock',
     'subtensormodule.registerlimit': 'Register (limit)',
     'subtensormodule.claimroot': 'Claim root',
+    'subtensormodule.claimrootwithhotkey': 'Claim root',
+    'subtensormodule.stakeintobasket': 'Buy basket shares',
+    'subtensormodule.redeembasket': 'Redeem basket shares',
     'subtensormodule.setrootclaimtype': 'Set root claim type',
     'utility.batch': 'Batch',
     'utility.batchall': 'Batch all',
@@ -42,6 +45,10 @@ export const CALL_LABELS: Record<string, string> = {
     'multisig.asmulti': 'Multisig approve',
     'multisig.approveasmulti': 'Multisig approve',
     'multisig.cancelasmulti': 'Multisig cancel',
+    'multisig.asmultithreshold1safe': 'Multisig execute',
+    'multisig.asmultisafe': 'Multisig approve',
+    'multisig.approveasmultisafe': 'Multisig approve',
+    'multisig.cancelasmultisafe': 'Multisig cancel',
     'proxy.proxy': 'Proxy call',
     'proxy.addproxy': 'Add proxy',
     'proxy.removeproxy': 'Remove proxy',
@@ -58,6 +65,7 @@ export const CALL_LABELS: Record<string, string> = {
     'lending.closeshort': 'Close short',
     'lending.openbuylong': 'Open long',
     'lending.closebuylong': 'Close long',
+    'lending.closebuylongv2': 'Close long',
     'lending.openlong': 'Borrow TAO',
     'lending.closelong': 'Repay TAO',
 };
@@ -71,6 +79,9 @@ export function getHumanLabel(section: string, method: string): string | null {
 }
 
 export const BATCH_METHOD_NAMES: ReadonlySet<string> = new Set(['batch', 'batchAll', 'forceBatch']);
+
+/** The arguments that hold a call in every pallet, in the order they run. */
+export const CALL_ARGS: readonly string[] = ['calls', 'call', 'main', 'fallback'];
 
 /** `section.method (Human Label)` — for technical-yet-readable display. */
 export function formatCallLabel(key: string): string {
@@ -246,12 +257,15 @@ const PARTY_FIELDS = [
     'hotkey',
 ];
 
-/** The one amount a preview shows: never a price, and of a lending call its collateral, the others being a debt and bounds. */
+/** What a trade must respect, never what it moves. */
+const BOUND_FIELDS: ReadonlySet<string> = new Set(['limit_price', 'min_tao_out']);
+
+/** The one amount a preview shows: never a bound, and of a lending call its collateral, the others being a debt and bounds. */
 function previewedAmount({ section, method, args }: DecodedCallInfo): { value: string; unit: string } | null {
     for (const { name, value } of args) {
         const lending = lendingAmountName(section, name);
         if (lending?.startsWith('collateral')) return { value, unit: LENDING_AMOUNTS[lending].unit };
-        if (section === LENDING_SECTION || !isRaoField(name) || toSnakeCase(name) === 'limit_price') continue;
+        if (section === LENDING_SECTION || !isRaoField(name) || BOUND_FIELDS.has(toSnakeCase(name))) continue;
         return { value, unit: resolveAmountUnit(section, method, args, name) };
     }
     return null;
@@ -267,6 +281,11 @@ export function summarizeCall(call: DecodedCallInfo): CallPreview {
     const innerCalls = call.innerCalls ?? [];
     if (call.section === 'utility' && BATCH_METHOD_NAMES.has(call.method) && innerCalls.length > 0) {
         return { label, detail: `${innerCalls.length} call${innerCalls.length === 1 ? '' : 's'}`, party };
+    }
+
+    const shares = call.method === 'redeemBasket' ? call.args.find(({ name }) => name === 'shares')?.value : undefined;
+    if (shares !== undefined && /^\d*$/.test(shares)) {
+        return { label, detail: shares ? `${BigInt(shares).toLocaleString('en-US')} shares` : 'All', party };
     }
 
     const amount = previewedAmount(call);

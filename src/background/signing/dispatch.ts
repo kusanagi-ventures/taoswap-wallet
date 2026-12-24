@@ -146,7 +146,8 @@ export function verifyDispatchOutcome(
     let approval = false;
     const check = (node: RawDecodedCall): boolean => {
         const pallet = node.palletName.toLowerCase();
-        const method = node.methodName;
+        // The safe derivation of a multisig has the same calls and events under names of its own.
+        const method = pallet === 'multisig' ? node.methodName.replace(/_safe$/, '') : node.methodName;
         if (pallet === 'multisig') {
             if (method === 'as_multi_threshold_1' && node.innerCalls?.length !== 1) return false;
             if (method === 'cancel_as_multi') return take('multisig.MultisigCancelled');
