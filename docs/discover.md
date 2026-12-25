@@ -34,7 +34,7 @@ Select a subnet to open **Subnet Details**. Depending on the data published for 
 - GitHub;
 - Discord.
 
-If a subnet does not provide a link or metadata field, the wallet leaves it out.
+The wallet leaves out a field that the subnet does not provide, and a link that does not lead to the site its badge names.
 
 ## Start staking from a subnet
 

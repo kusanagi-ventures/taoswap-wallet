@@ -24,6 +24,8 @@
 - A subnet's page shows a dash for the validators and miners it could not count, and counts them again at the next opening.
 - The review of a purchase or a sale names your available TAO, not the root subnet.
 - A rotating account is quoted the fee it pays: its registration counts in its first transaction alone.
+- The badges of a subnet and of its owner open only the site they name: GitHub, Discord, or a website in https.
+- The name of a subnet, its owner or a validator shows without hidden characters, and one that reads as an address gives way to the real one.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)

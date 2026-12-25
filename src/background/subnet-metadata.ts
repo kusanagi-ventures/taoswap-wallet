@@ -11,6 +11,7 @@ import { SUBNET_METADATA_TTL_MS, SUBNET_METADATA_DISK_TTL_MS, STORAGE_KEYS, ROOT
 import { getLocalStorageValue, setLocalStorageValue } from '../platform/storage';
 import type { SubnetMeta } from '../shared/types';
 import { decodeHex, decodeCompactU8Array } from '../shared/codec';
+import { safeSubnetName } from '../shared/identity-links';
 import { debug, errDetail } from '../shared/logger';
 import { getChainHandle, RUNTIME_APIS, RUNTIME_API_METHODS, PALLETS, STORAGE, type ChainHandle } from './chain';
 import { RPC_METHODS } from './chain/consts';
@@ -36,16 +37,14 @@ function decodeDynamicInfoItem(item: any): Omit<SubnetMeta, keyof SubnetStorageF
 
     const netuid: number = item.netuid;
 
-    let name = decodeCompactU8Array(item.subnetName ?? item.subnet_name);
     const tokenSymbol = decodeCompactU8Array(item.tokenSymbol ?? item.token_symbol);
 
     const identity = item.subnetIdentity ?? item.subnet_identity ?? {};
     const logoUrl = decodeHex(identity.logo ?? identity.logoUrl ?? identity.logo_url);
     const description = decodeHex(identity.description);
-
-    if (!name) {
-        name = decodeHex(identity.subnetName ?? identity.subnet_name) || `Subnet ${netuid}`;
-    }
+    const name =
+        decodeCompactU8Array(item.subnetName ?? item.subnet_name) ||
+        decodeHex(identity.subnetName ?? identity.subnet_name);
 
     const tempo = typeof item.tempo === 'number' ? item.tempo : 0;
     const taoIn = String(item.taoIn ?? item.tao_in ?? '0');
@@ -57,7 +56,7 @@ function decodeDynamicInfoItem(item: any): Omit<SubnetMeta, keyof SubnetStorageF
 
     return {
         netuid,
-        name,
+        name: safeSubnetName(name, netuid),
         description,
         logoUrl,
         tokenSymbol,
@@ -173,12 +172,17 @@ function refresh(rpcEndpoint: string): Promise<SubnetMeta[]> {
     return read;
 }
 
-/** The copy on disk, unless it is another endpoint's or was written before a field this version reads. */
+/**
+ * The copy on disk, unless it is another endpoint's or was written before a field this version reads.
+ * Its names are checked again, since the version that wrote them may not have done it.
+ */
 async function readDiskEntry(rpcEndpoint: string): Promise<SubnetMetadataDiskEntry | null> {
     try {
         const stored = await getLocalStorageValue<SubnetMetadataDiskEntry>(STORAGE_KEYS.subnetMetadataCache);
         if (stored?.endpoint !== rpcEndpoint || !Array.isArray(stored.data)) return null;
-        return stored.data.every(({ registeredAt }) => registeredAt !== undefined) ? stored : null;
+        if (stored.data.some(({ registeredAt }) => registeredAt === undefined)) return null;
+        const data = stored.data.map((subnet) => ({ ...subnet, name: safeSubnetName(subnet.name, subnet.netuid) }));
+        return { ...stored, data };
     } catch (err) {
         debug('[subnet-metadata]', 'disk cache read failed', errDetail(err));
         return null;

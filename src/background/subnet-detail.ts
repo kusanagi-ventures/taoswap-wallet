@@ -6,6 +6,7 @@ import { getChainHandle, RUNTIME_APIS, RUNTIME_API_METHODS, STORAGE, PALLETS } f
 import type { ChainHandle } from './chain';
 import { getSubnetMetadataAll } from './subnet-metadata';
 import { decodeHex, decodeCompactU8Array } from '../shared/codec';
+import { safeDiscordContact, safeIdentityName, safeIdentityUrl, safeSubnetName } from '../shared/identity-links';
 import { debug, errDetail } from '../shared/logger';
 
 interface CachedSubnetDetail {
@@ -33,7 +34,32 @@ export async function getSubnetDetail(
         readBaseData(netuid, rpcEndpoint, genesisHash),
         readMarketCap(netuid, rpcEndpoint, currentPriceTao),
     ]);
-    return { ...base, priceTao: currentPriceTao, marketCapTao, selectedChangePeriod, selectedChangePct, emissionPct };
+    return {
+        ...withCheckedIdentity(base),
+        priceTao: currentPriceTao,
+        marketCapTao,
+        selectedChangePeriod,
+        selectedChangePct,
+        emissionPct,
+    };
+}
+
+/** The names and links written on chain, checked on the way out so that a copy on disk is too. */
+function withCheckedIdentity(data: SubnetDetailBaseData): SubnetDetailBaseData {
+    const { github, discord, website } = data.links;
+    return {
+        ...data,
+        name: safeSubnetName(data.name, data.netuid),
+        links: {
+            github: safeIdentityUrl('github', github),
+            discord: safeIdentityUrl('discord', discord),
+            website: safeIdentityUrl('website', website),
+        },
+        ownerName: safeIdentityName(data.ownerName) || null,
+        ownerGithub: safeIdentityUrl('github', data.ownerGithub),
+        ownerDiscord: safeDiscordContact(data.ownerDiscord),
+        ownerUrl: safeIdentityUrl('website', data.ownerUrl),
+    };
 }
 
 /** Computed from the reading Discover takes its own from, so that both screens show one figure. */
@@ -80,7 +106,7 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
     )) as Record<string, unknown> | null;
     if (!raw) throw new Error(`No DynamicInfo for netuid ${netuid}`);
 
-    const name = decodeCompactU8Array(raw.subnetName ?? raw.subnet_name) || `Subnet ${netuid}`;
+    const name = decodeCompactU8Array(raw.subnetName ?? raw.subnet_name);
     const tokenSymbol = decodeCompactU8Array(raw.tokenSymbol ?? raw.token_symbol) || 'α';
 
     const identity = (raw.subnetIdentity ?? raw.subnet_identity ?? {}) as Record<string, unknown>;

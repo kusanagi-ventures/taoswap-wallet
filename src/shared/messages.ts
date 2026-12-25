@@ -1625,6 +1625,7 @@ export interface SubnetDetailData {
     ownerUrl: string | null;
     ownerGithub: string | null;
     ownerImage: string | null;
+    /** A link to Discord, or a handle to show as text. */
     ownerDiscord: string | null;
     ownerDescription: string | null;
     links: {

@@ -138,6 +138,25 @@ describe('getValidatorNames', () => {
         expect(names['5HotB']).toBe('Bob');
     });
 
+    it('gives a name as every product prints it, and none for one that reads as an address', async () => {
+        const written: Record<string, string> = {
+            '5Cold1': 'safe\u202ereversed',
+            '5Cold2': '5Grwva…utQY',
+            '5Cold3': 'x'.repeat(40),
+        };
+        mockGetStorage.mockImplementation(async (_pallet: string, entry: string, [key]: string[]) =>
+            entry === 'Owner' ? key.replace('Hot', 'Cold') : { name: `0x${Buffer.from(written[key]).toString('hex')}` },
+        );
+        const { getValidatorNames, getColdkeyNames, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        const printed = ['safereversed', '', `${'x'.repeat(31)}…`];
+        const read = (keys: string[], names: Record<string, string>) => keys.map((key) => names[key]);
+        const hotkeys = ['5Hot1', '5Hot2', '5Hot3'];
+        expect(read(hotkeys, await getValidatorNames(hotkeys, 'wss://test'))).toEqual(printed);
+        const coldkeys = Object.keys(written);
+        expect(read(coldkeys, await getColdkeyNames(coldkeys, 'wss://test'))).toEqual(printed);
+    });
+
     it('returns empty string for empty identities', async () => {
         mockGetStorage.mockImplementation(async (_pallet: string, entry: string, keys: unknown[]) => {
             if (entry === 'Owner') return '5Cold1';

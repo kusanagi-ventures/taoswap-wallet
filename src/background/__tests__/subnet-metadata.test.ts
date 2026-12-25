@@ -185,6 +185,19 @@ describe('getSubnetMetadataAll', () => {
         });
     });
 
+    it('gives a name as every product prints it, a copy on disk included', async () => {
+        const names = ['safe\u202ereversed', '5Grwva…utQY', ''];
+        const printed = ['Root subnet', 'safereversed', 'Subnet 2', 'Subnet 3'];
+        configureRuntimeCall(names.map((name, i) => ({ netuid: i + 1, subnetName: [...Buffer.from(name)] })));
+        expect((await getSubnetMetadataAll('wss://test')).map((s) => s.name)).toEqual(printed);
+
+        clearSubnetMetadataCache();
+        const [entry] = makeDiskEntry().data;
+        const data = names.map((name, i) => ({ ...entry, netuid: i + 1, name }));
+        diskStore[STORAGE_KEYS.subnetMetadataCache] = makeDiskEntry({ data });
+        expect((await getSubnetMetadataAll('wss://test')).map((s) => s.name)).toEqual(printed.slice(1));
+    });
+
     it('uses identity subnetName as fallback when top-level is empty', async () => {
         const nameHex = '0x' + Buffer.from('Beta').toString('hex');
         configureRuntimeCall([

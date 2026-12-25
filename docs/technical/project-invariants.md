@@ -41,6 +41,8 @@ compatibility changes and migration requirements in the pull request.
 - Reuse the shared components, CSS tokens, themes, and window-context patterns described in
   [the design system](design-system.md).
 - Route user-facing copy through i18n and update every supported locale.
+- Give a screen the names and links written on chain only through `src/shared/identity-links.ts`, whose
+  rules and name cases every Taoswap product shares.
 - Present errors through the existing UI mechanism; offer retry when retry can resolve the problem.
 - Keep stack traces and diagnostic dumps out of the UI.
 - Use centralized logging: verbose diagnostics follow Developer Mode; errors use the established

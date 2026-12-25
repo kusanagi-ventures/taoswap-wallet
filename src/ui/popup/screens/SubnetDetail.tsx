@@ -13,6 +13,7 @@ import { ChangeBadge } from '../../components/ChangeBadge';
 import { GitHubIcon, DiscordIcon, GlobeIcon } from '../../components/icons';
 import { formatTaoAbbreviated, formatTaoPriceCompact, truncateMiddle } from '../../lib/format';
 import { ROOT_SUBNET } from '../../../shared/constants';
+import { safeIdentityUrl } from '../../../shared/identity-links';
 import type { SubnetDetailData } from '../../../shared/messages';
 import { debug, errDetail } from '../../../shared/logger';
 
@@ -315,10 +316,10 @@ function GridCell({ label, value }: { label: string; value: string }) {
 }
 
 function OwnerDiscordBadge({ value }: { value: string }) {
-    const isUrl = value.startsWith('http');
-    if (isUrl) {
+    const url = safeIdentityUrl('discord', value);
+    if (url) {
         return (
-            <a href={value} target="_blank" rel="noopener noreferrer" class="subnet-detail-links__badge">
+            <a href={url} target="_blank" rel="noopener noreferrer" class="subnet-detail-links__badge">
                 <DiscordIcon size={12} /> Discord
             </a>
         );

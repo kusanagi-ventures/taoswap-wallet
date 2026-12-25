@@ -169,7 +169,7 @@ describe('getSubnetDetail', () => {
     it('returns cached data if within TTL', async () => {
         const cacheKey = 'subnet_detail_0xgenesis_5';
         storageMock[cacheKey] = {
-            data: { netuid: 5, name: 'Cached', priceTao: 0.1 },
+            data: { netuid: 5, name: 'Cached', links: { github: null, discord: null, website: null } },
             fetchedAt: Date.now(),
         };
 
@@ -247,6 +247,80 @@ describe('getSubnetDetail', () => {
         expect(result.ownerImage).toBeNull();
         expect(result.ownerDescription).toBeNull();
         expect(result.ownerDiscord).toBeNull();
+    });
+
+    describe('what its owner wrote on chain', () => {
+        const hex = (text: string) => `0x${Buffer.from(text).toString('hex')}`;
+        const open = () => getSubnetDetail(5, 'wss://test', '0xgenesis', null, '24h', null, null);
+        const write = (name: string, [github, discord, website]: string[], owner: Record<string, string>) =>
+            configureMockChain(
+                {
+                    netuid: 5,
+                    ownerColdkey: '5ColdKey',
+                    subnetName: [...Buffer.from(name)],
+                    subnetIdentity: { githubRepo: hex(github), discord: hex(discord), subnetUrl: hex(website) },
+                },
+                null,
+                Object.fromEntries(Object.entries(owner).map(([field, text]) => [field, hex(text)])),
+            );
+
+        const SOUND = ['https://github.com/org/repo', 'https://discord.gg/abc', 'https://subnet.example'];
+        const ELSEWHERE = ['https://github.com.evil.tld/org', 'https://discord.gg@evil.tld', 'javascript:alert(1)'];
+
+        it('keeps the links that lead where their badge says', async () => {
+            const [github, discord, website] = SOUND;
+            write('Real', SOUND, { name: 'Owner', github_repo: github, discord, url: website });
+            await expect(open()).resolves.toMatchObject({
+                name: 'Real',
+                links: { github, discord, website },
+                ownerName: 'Owner',
+                ownerGithub: github,
+                ownerDiscord: discord,
+                ownerUrl: website,
+            });
+        });
+
+        const nothing = {
+            name: 'Subnet 5',
+            links: { github: null, discord: null, website: null },
+            ownerName: null,
+            ownerGithub: null,
+            ownerDiscord: null,
+            ownerUrl: null,
+        };
+
+        it('drops a link that leads elsewhere, and a name that reads as an address', async () => {
+            const [github, discord, website] = ELSEWHERE;
+            write('5Grwva…utQY', ELSEWHERE, { name: '5Grw...utQY', github_repo: github, discord, url: website });
+            await expect(open()).resolves.toMatchObject(nothing);
+        });
+
+        it('says the same of a copy on disk that nothing had checked', async () => {
+            const [github, discord, website] = ELSEWHERE;
+            storageMock['subnet_detail_0xgenesis_5'] = {
+                data: {
+                    netuid: 5,
+                    name: '5Grwva…utQY',
+                    links: { github, discord, website },
+                    ownerName: '5Grw...utQY',
+                    ownerGithub: github,
+                    ownerDiscord: discord,
+                    ownerUrl: website,
+                },
+                fetchedAt: Date.now(),
+            };
+            await expect(open()).resolves.toMatchObject(nothing);
+            expect(getChainHandle).not.toHaveBeenCalled();
+        });
+
+        it("leaves an owner's Discord handle as text, without what would hide or turn it", async () => {
+            write('safe\u202ereversed', SOUND, { name: 'two\n\nlines', discord: 'some\u200b_one' });
+            await expect(open()).resolves.toMatchObject({
+                name: 'safereversed',
+                ownerName: 'two lines',
+                ownerDiscord: 'some_one',
+            });
+        });
     });
 
     it('applies root subnet name override for netuid 0', async () => {

@@ -284,6 +284,25 @@ describe('SubnetDetail UI', () => {
     });
 });
 
+describe("an owner's Discord", () => {
+    const open = async (ownerDiscord: string) => {
+        window.history.replaceState({}, '', '/?screen=subnet-detail&netuid=12');
+        sendMessageMock.mockResolvedValue(subnetDetail({ ownerDiscord }));
+        render(<SubnetDetail />);
+        return (await screen.findByText(/^(Discord|some_one|http.*)$/)).closest('.subnet-detail-links__badge')!;
+    };
+
+    it('opens a link to Discord', async () => {
+        const badge = await open('https://discord.gg/abc');
+        expect([badge.tagName, badge.getAttribute('href')]).toEqual(['A', 'https://discord.gg/abc']);
+    });
+
+    it.each(['some_one', 'https://discord.evil.tld/abc'])('shows as text what is not one: %s', async (value) => {
+        const badge = await open(value);
+        expect([badge.tagName, badge.textContent?.trim()]).toEqual(['SPAN', value]);
+    });
+});
+
 /** Minimal `get_subnet_detail` reply, overridden per test with the fields under assertion. */
 function subnetDetail(overrides: Record<string, unknown>) {
     return {

@@ -6,6 +6,7 @@ import { getChainHandle } from './chain';
 import { PALLETS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from './chain/pallets';
 import { VALIDATOR_CACHE_TTL_MS, VALIDATOR_NAME_CACHE_TTL_MS } from '../shared/constants';
 import { decodeHex, decodeCompactU8Array } from '../shared/codec';
+import { safeIdentityName } from '../shared/identity-links';
 import { debug, errDetail } from '../shared/logger';
 import { canonicalizeAccountAddress } from '../shared/identity';
 
@@ -116,14 +117,15 @@ export async function getColdkeyNames(coldkeys: string[], rpcEndpoint: string): 
                 addresses[0],
             ])) as Record<string, unknown> | null | undefined;
             const rawName = identity?.name;
-            const name =
+            const name = safeIdentityName(
                 rawName == null
                     ? ''
                     : typeof rawName === 'string'
                       ? rawName.startsWith('0x')
                           ? decodeHex(rawName)
                           : rawName
-                      : decodeCompactU8Array(rawName);
+                      : decodeCompactU8Array(rawName),
+            );
             coldkeyNameCache.set(key, { name, fetchedAt: Date.now() });
             for (const address of addresses) result[address] = name;
         }),
