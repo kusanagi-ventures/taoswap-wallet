@@ -788,6 +788,41 @@ describe('a position worth less than the minimum', () => {
     });
 });
 
+describe('the maximum of a purchase', () => {
+    const buy = (
+        over: Partial<StakeFormResolveState>,
+        max: { buyMaxAmountStr?: string; lastBuyMaxAmountStr?: string },
+    ) => {
+        const state = baseState({ dest: netuidSide(9), hotkey: TAO, buyMaxAutofilled: true, ...over });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions: [],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            buyMaxReady: max.buyMaxAmountStr !== undefined,
+            ...max,
+        });
+        return { ...state, ...patch }.amountStr;
+    };
+
+    it('follows the fees of the subnet picked after it was filled', () => {
+        expect(buy({ amountStr: '1.5' }, { buyMaxAmountStr: '1.4', lastBuyMaxAmountStr: '1.5' })).toBe('1.4');
+        expect(buy({ amountStr: '1.4' }, { buyMaxAmountStr: '1.5', lastBuyMaxAmountStr: '1.4' })).toBe('1.5');
+    });
+
+    it('leaves an amount the user typed, or emptied', () => {
+        expect(buy({ amountStr: '1' }, { buyMaxAmountStr: '0.9', lastBuyMaxAmountStr: '1.5' })).toBe('1');
+        expect(buy({ amountStr: '' }, { buyMaxAmountStr: '1.4', lastBuyMaxAmountStr: '1.5' })).toBe('');
+    });
+
+    it('waits for the fees to be read', () => {
+        expect(buy({ amountStr: '1.5' }, { lastBuyMaxAmountStr: '1.5' })).toBe('1.5');
+    });
+});
+
 describe('resolveAfterRecommended', () => {
     it('disables automatic recommendations without clearing the selected Finney validator', () => {
         const state = baseState({

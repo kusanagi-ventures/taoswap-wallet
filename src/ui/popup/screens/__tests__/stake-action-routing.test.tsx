@@ -1401,6 +1401,48 @@ it.each([
     });
 });
 
+it('keeps a purchase at the maximum when the subnet picked after it costs more in fees', async () => {
+    const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+    let ctx!: ReturnType<typeof useStakeWizard>;
+    function Probe() {
+        ctx = useStakeWizard();
+        return null;
+    }
+    setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE);
+    stakingEntryIntentPrefillSig.value = 'stake';
+    const answers = sendMessageMock.getMockImplementation()!;
+    sendMessageMock.mockImplementation((action, payload) =>
+        action === 'estimate_stake_fee'
+            ? Promise.resolve({ estimatedFeeRao: payload.netuid === 0 ? '100000' : '900000' })
+            : answers(action, payload),
+    );
+    render(
+        <StakeWizardProvider
+            account={SOFTWARE_ACCOUNT}
+            walletState={walletStateSig.value}
+            accounts={walletStateSig.value.accounts}
+        >
+            <Probe />
+        </StakeWizardProvider>,
+    );
+    act(() => ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT }));
+    await vi.waitFor(() => expect(ctx.state.buyMaxAutofilled).toBe(true));
+    const onRoot = Number(ctx.state.amountStr);
+
+    const dest = { kind: 'netuid' as const, netuid: 9 };
+    act(() => ctx.dispatch({ type: 'APPLY_FORM_PATCH', patch: { dest, sidesTouched: true } }));
+    await vi.waitFor(() => {
+        expect(ctx.data.innerFeeEstimateRao).toBe('900000');
+        expect(onRoot - Number(ctx.state.amountStr)).toBeGreaterThanOrEqual(0.0008);
+        expect(ctx.derived.ctaState.label).not.toBe('Insufficient balance');
+    });
+
+    act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: '0.5' }));
+    act(() => ctx.dispatch({ type: 'APPLY_FORM_PATCH', patch: { dest: { kind: 'netuid', netuid: 0 } } }));
+    await vi.waitFor(() => expect(ctx.data.innerFeeEstimateRao).toBe('100000'));
+    expect(ctx.state.amountStr).toBe('0.5');
+});
+
 it('quotes a swap of every position whole, then what its calls sell before the last one', async () => {
     const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
     let ctx!: ReturnType<typeof useStakeWizard>;

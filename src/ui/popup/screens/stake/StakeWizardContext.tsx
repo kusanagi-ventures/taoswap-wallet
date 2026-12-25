@@ -1,5 +1,5 @@
 import { createContext } from 'preact';
-import { useCallback, useContext, useReducer, useMemo, useEffect, useState } from 'preact/hooks';
+import { useCallback, useContext, useReducer, useMemo, useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { stakeReducer, createInitialState, type StakeWizardState, type StakeWizardAction } from './stakeReducer';
 import { useStakeData, type StakeData } from './useStakeData';
@@ -965,6 +965,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         wizardState.senderAccount?.address,
     ]);
 
+    const lastBuyMaxAmountStr = useRef<string>();
     // Single form reconcile — replaces Effect A/B/F/G/H (sides, validators, amounts, buy-max).
     useEffect(() => {
         if (wizardState.stage !== 'form') return;
@@ -991,7 +992,9 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
             destinationValidatorResource: data.destinationValidatorResource,
             buyMaxReady: Boolean(buyMaxReady && buyMaxAmountStr && buyMaxAmountStr !== '0'),
             buyMaxAmountStr: buyMaxReady && buyMaxAmountStr && buyMaxAmountStr !== '0' ? buyMaxAmountStr : undefined,
+            lastBuyMaxAmountStr: lastBuyMaxAmountStr.current,
         });
+        if (buyMaxAmountStr) lastBuyMaxAmountStr.current = buyMaxAmountStr;
         if (patch) dispatch({ type: 'APPLY_FORM_PATCH', patch });
     }, [
         wizardState.entryIntent,

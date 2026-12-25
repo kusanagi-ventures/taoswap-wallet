@@ -87,6 +87,8 @@ interface ResolveStakeFormPatchInput {
     destinationValidatorResource?: DestinationValidatorResource;
     /** Buy-max: fee-reserve-aware available input in TAO string. */
     buyMaxAmountStr?: string;
+    /** What it was at the last pass: an amount still equal to it moves with the balance and the fees. */
+    lastBuyMaxAmountStr?: string;
     /** Buy-max ready: balance + fee estimate present. */
     buyMaxReady?: boolean;
     /** Liquid Available TAO for smart flip (senderBalanceRao > 0). */
@@ -265,6 +267,7 @@ export function resolveAmountSlots(args: {
     buyMaxAutofilled: boolean;
     buyMaxReady?: boolean;
     buyMaxAmountStr?: string;
+    lastBuyMaxAmountStr?: string;
     /** When false, keep a non-empty user amount for single-hotkey sell/swap. */
     syncSellAmount?: boolean;
 }): AmountSlotsResult {
@@ -312,11 +315,11 @@ export function resolveAmountSlots(args: {
         }
     }
 
-    // Buy max autofill (once per sender until reset)
+    // Buy max autofill (once per sender until reset), then kept at the maximum until another amount is typed
+    const isEmpty = !amountStr.trim();
     if (
         args.operation === 'stake' &&
-        !args.buyMaxAutofilled &&
-        !amountStr.trim() &&
+        (isEmpty ? !args.buyMaxAutofilled : amountStr === args.lastBuyMaxAmountStr) &&
         args.buyMaxReady &&
         args.buyMaxAmountStr !== undefined &&
         args.buyMaxAmountStr !== ''
@@ -505,6 +508,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         buyMaxAutofilled,
         buyMaxReady: input.buyMaxReady,
         buyMaxAmountStr: input.buyMaxAmountStr,
+        lastBuyMaxAmountStr: input.lastBuyMaxAmountStr,
         syncSellAmount,
     });
 
