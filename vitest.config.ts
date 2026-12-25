@@ -21,6 +21,8 @@ export default defineConfig({
         ],
         setupFiles: ['src/i18n/vitest-global-setup.ts'],
         execArgv: ['--no-experimental-webstorage'],
+        // Some tests derive keys with the real scrypt, which a shared runner or a busy machine makes several times longer.
+        testTimeout: 30_000,
         server: {
             deps: {
                 // Inline the WHOLE ledger import chain. @polkadot/hw-ledger is ESM;
