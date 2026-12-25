@@ -479,10 +479,9 @@ function expectAccountPickerShows(label: string) {
     expect(labels).toContain(label);
 }
 
+/** The card names the account at once, and opens the picker only when its routes are known. */
 async function waitForSelectedAccount(label = 'Software') {
-    await vi.waitFor(() => {
-        expectAccountPickerShows(label);
-    });
+    await vi.waitFor(() => accountPickerCard(label));
 }
 
 beforeEach(async () => {
