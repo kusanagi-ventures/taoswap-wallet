@@ -1866,6 +1866,25 @@ describe('announcementTargets', () => {
             expect(announcement).toMatchObject({ delay: 100, proxyType: 'Transfer', status: 'pending' });
         });
 
+        it('counts the amount among what a type allows', async () => {
+            const value = { kind: 'paramLessThan', paramName: 'value', limitRao: '500000000' } as const;
+            const small = { palletName: 'balances', callName: '*', condition: value };
+            vi.mocked(getProxyFilterData).mockResolvedValueOnce({
+                specVersion: 602,
+                types: [],
+                filters: [{ proxyType: 'SmallTransfer', mode: 'Allow', calls: [small] }],
+            });
+            mockChainHandle.decodeCallRecursive.mockReturnValue({
+                palletName: 'balances',
+                methodName: 'transferKeepAlive',
+                args: { value: 499_999_999n },
+            });
+            const grants = [grant('SmallTransfer', 300), grant('Any', 7_200)];
+            const announcement = await refresh(grants, { '0xdrain': '0x0400' });
+            mockChainHandle.decodeCallRecursive.mockReset();
+            expect(announcement).toMatchObject({ delay: 300, proxyType: 'SmallTransfer' });
+        });
+
         describe('and a record', () => {
             afterEach(() => void controllersMock.mockReset().mockResolvedValue([]));
             const said = (proxyType: string, delay: number, delegate = OUTSIDE) => ({ delegate, proxyType, delay });
