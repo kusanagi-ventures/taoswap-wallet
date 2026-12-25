@@ -101,9 +101,9 @@ New software SDK profiles are valid public account types only with
 AccountId before vault activation or persistence. Recovery data never enters the
 public permission projection; Ledger and QR profiles remain legacy-only.
 
-## Current limitation
+## Signing requests
 
-Signing request creation is still origin-scoped rather than exact-account-scoped, and approval can add the requested account to the origin. Review request admission and final account authorization together when changing this behavior.
+A site gets a signature only from an account it is connected to. The account it names is checked when the request is created and again when it is approved, whatever proxy or multisig signs for it. Approving a signature connects no other account: only the connection request and the site's page in the wallet do.
 
 ## Implementation sources
 

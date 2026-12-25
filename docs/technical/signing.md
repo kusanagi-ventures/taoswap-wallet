@@ -128,7 +128,7 @@ Routing resolves the payload address to a vault account by canonical AccountId, 
 ## dApp signing flow
 
 1. dApp calls `signPayload` or `signRaw` through the injected provider.
-2. Background checks the requesting origin against the effective fail-closed permission projection.
+2. Background checks the requesting origin, and the account it names, against the effective fail-closed permission projection.
 3. Background creates an approval request and records the logical AccountId requested by the dApp.
 4. User confirms, optionally picking proxy or multisig paths in the wizard.
 5. Controller code resolves the actual signer and applies pure-proxy, proxy, or multisig wrapping (`maybeWrapForProxy` / `maybeWrapForMultisig` in `src/background/proxy-chain.ts`, orchestrated from `src/background/controller/approval.ts`).
@@ -136,7 +136,7 @@ Routing resolves the payload address to a vault account by canonical AccountId, 
 7. The selected adapter produces `{ signature, signedTransaction? }`.
 8. The dApp broadcasts the transaction. The wallet does not submit on behalf of dApps.
 
-Current limitation: signing authorization is still origin-scoped at request creation, and approving a signature can add the requested account to that origin. Review request admission and final account authorization together when changing this behavior.
+The account is checked again when the request is approved, and approving a signature connects no other account to the site. See [Site permissions](./permissions.md#signing-requests).
 
 ## Internal signing flow
 
