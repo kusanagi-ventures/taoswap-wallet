@@ -53,6 +53,10 @@ E2E checks, which need Playwright Chromium and Docker. Use the
 checked with `yarn docs:build`; website code has separate `docs:typecheck`, `docs:test`, and
 `docs:test:e2e` commands.
 
+The [CI workflow](.github/workflows/ci.yml) runs the four checks above, `yarn lint:e2e`, and the
+browser specs that need no chain on every pull request, but neither the chain-dependent specs nor
+the documentation checks.
+
 Describe any failures or checks you could not run. UI changes should include the affected
 window modes and screenshots. Mocked Ledger or QR tests do not establish hardware compatibility;
 state when physical-device testing is still needed.

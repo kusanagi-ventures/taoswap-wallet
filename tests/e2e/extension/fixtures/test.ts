@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { test as base } from '@playwright/test';
-import { LOCALNET_FIXTURE_TIMEOUT_MS, LOCALNET_RUN_ARGS } from './config';
+import { isEnabledEnv, LOCALNET_FIXTURE_TIMEOUT_MS, LOCALNET_RUN_ARGS } from './config';
 import { launchExtension, type ExtensionHarness } from './extension';
 import { LocalnetDocker } from './localnet';
 import { ChainHarness } from './chain';
@@ -15,6 +15,7 @@ export const test = base.extend<{
     localnetRunArgs: [LOCALNET_RUN_ARGS, { option: true }],
     localnet: [
         async ({ localnetRunArgs }, use, testInfo) => {
+            testInfo.skip(isEnabledEnv(process.env.E2E_SKIP_LOCALNET), 'needs a localnet');
             const localnet = new LocalnetDocker(
                 `${testInfo.workerIndex}-${testInfo.title}`,
                 undefined,

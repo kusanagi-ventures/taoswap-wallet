@@ -37,6 +37,10 @@ bundling. `yarn format:check` is read-only; `yarn c` runs formatting with writes
 other checks. Browser and localnet integration require the tools in the
 [E2E guide](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/tests/e2e/extension/STRATEGY.md). Hardware signing requires device checks.
 
+GitHub runs these checks, `yarn lint:e2e`, and the browser specs that need no chain on every pull
+request and each push to `dev` and `main`. Chain-dependent specs and documentation checks run
+locally.
+
 ## Documentation hosting
 
 Run `yarn docs:dev` locally or `yarn docs:build` to generate `docs/.vitepress/dist`.

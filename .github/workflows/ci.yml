@@ -1,0 +1,38 @@
+name: CI
+
+on:
+    pull_request:
+    push:
+        branches: [dev, main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    YARN_ENABLE_SCRIPTS: 'false'
+
+jobs:
+    gates:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .node-version
+            - run: node .yarn/releases/yarn-4.17.0.cjs install --immutable
+            - run: node .yarn/releases/yarn-4.17.0.cjs format:check
+            - run: node .yarn/releases/yarn-4.17.0.cjs lint
+            - run: node .yarn/releases/yarn-4.17.0.cjs lint:e2e
+            - run: node .yarn/releases/yarn-4.17.0.cjs test
+            - run: node .yarn/releases/yarn-4.17.0.cjs build
+            - run: node .yarn/releases/yarn-4.17.0.cjs playwright install --with-deps chromium
+            - run: node .yarn/releases/yarn-4.17.0.cjs playwright test --config playwright.config.ts
+              env:
+                  E2E_SKIP_LOCALNET: '1'

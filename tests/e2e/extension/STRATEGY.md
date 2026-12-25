@@ -16,6 +16,9 @@ yarn lint:e2e
 yarn test:e2e:extension
 ```
 
+`E2E_SKIP_LOCALNET=1` skips every spec that needs a chain, so the others run without Docker, as
+in the [CI workflow](../../../.github/workflows/ci.yml).
+
 Use `yarn test:e2e:extension:show` for a visible browser. For a focused spec, build once and
 run Playwright directly:
 
@@ -36,6 +39,7 @@ these tests at a production wallet profile or network.
 | `E2E_SHOW_BROWSER`                     | Show Chromium rather than running headlessly                                |
 | `E2E_WORKERS`                          | Parallel worker count; use one when debugging resource contention           |
 | `LOCALNET_IMAGE_NAME`                  | Localnet image; defaults to `ghcr.io/raofoundation/subtensor-localnet:main` |
+| `E2E_SKIP_LOCALNET`                    | Skip the specs that need a chain                                            |
 | `E2E_SKIP_DOCKER_PULL`                 | Reuse an already available image                                            |
 | `E2E_LOCALNET_RUN_ARGS`                | Extra localnet startup arguments                                            |
 | `E2E_USE_EXISTING_LOCALNET`            | Opt into an existing disposable chain instead of an owned container         |
