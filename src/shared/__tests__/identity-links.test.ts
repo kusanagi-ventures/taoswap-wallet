@@ -84,47 +84,8 @@ describe('names written on chain', () => {
         expect(safeIdentityName(raw, cut ? undefined : Infinity) || null).toBe(expected);
     });
 
-    it.each([
-        ['an address and a sign after it', '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY!'],
-        ['the start of an address and an ellipsis', '5GrwvaEF5zXb26Fz…'],
-        ['a short label and a word after it', '5Grwva…utQY (Foundation)'],
-        ['a short label around a variation selector', '5Grwva\ufe0f…utQY'],
-        ['an address around a grapheme joiner', '5Grw\u034fvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'],
-        ['a Hangul filler alone', '\u3164'],
-        ['a variation selector alone', ' \ufe0f '],
-        ['more of them than the cut leaves', '\ufe0f'.repeat(33)],
-        ['an address after them', `${'\ufe0f'.repeat(33)}5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY`],
-        ['a lone ellipsis', '…'],
-    ])('refuses %s', (_, raw) => {
-        expect(safeIdentityName(raw)).toBe('');
-        expect(safeSubnetName(raw, 8)).toBe('Subnet 8');
-    });
-
-    it.each([
-        ['31 signs of an address and more', '5GrwvaEF5zXb26Fz9rcQpDWS57CtERH!xy'],
-        ['30 signs of an address and a word', '5GrwvaEF5zXb26Fz9rcQpDWS57CtER validator'],
-        ['a start that signs printing nothing bring to the cut', `5Grwva${'\ufe0f'.repeat(30)} validator`],
-    ])('refuses what the cut turns into the start of an address: %s', (_, raw) => {
-        expect(safeIdentityName(raw)).toBe('');
-        expect(safeSubnetName(raw, 8)).toBe(raw);
-    });
-
-    it('leaves an emoji its colour, and never cuts one in two', () => {
-        expect(safeIdentityName('Love ❤️ Stake')).toBe('Love ❤️ Stake');
-        expect(safeIdentityName(`${'a'.repeat(30)}😀bcd`)).toBe(`${'a'.repeat(30)}😀…`);
-    });
-
-    it('keeps a name that only starts as an address or an ellipsis does', () => {
-        const start = '5GrwvaEF5zXb26Fz9rcQpDWS57CtER';
-        const names = [
-            start,
-            `${start}H`,
-            `${start.slice(0, 27)} Pool`,
-            '5D Labs…',
-            '5 stars... and more',
-            '…and more',
-        ];
-        for (const name of names) expect(safeIdentityName(name)).toBe(name);
+    it('keeps the 31 first signs of an address, which are never cut', () => {
+        expect(safeIdentityName('5GrwvaEF5zXb26Fz9rcQpDWS57CtERH')).toBe('5GrwvaEF5zXb26Fz9rcQpDWS57CtERH');
     });
 
     it('is nothing without a name, and as long as a caller has room for', () => {

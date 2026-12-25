@@ -1,5 +1,5 @@
 {
-  "about": "Names written on chain, where anyone may write one, and what every Taoswap product prints of them. null is no name at all, so a screen falls back to the address or to the subnet's number. cut false leaves the length, as for a subnet.",
+  "about": "Names written on chain, where anyone may write one, and what every Taoswap product prints of them. null is no name at all, so a screen falls back to the address or to the subnet's number. cut false leaves the length, as for a subnet. A length counts signs (Unicode scalar values), so the cut leaves an emoji whole.",
   "names": [
     { "name": "a_real_name", "raw": "Open\u03c4ensor Founda\u03c4ion", "expected": "Open\u03c4ensor Founda\u03c4ion" },
     { "name": "blanks_around", "raw": "  Kusanagi  ", "expected": "Kusanagi" },
@@ -29,6 +29,30 @@
     { "name": "past_the_limit", "raw": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "expected": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\u2026" },
     { "name": "cut_on_a_blank", "raw": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx and more", "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u2026" },
     { "name": "a_subnet_is_not_cut", "raw": "A subnet whose owner wrote a whole sentence as its name", "cut": false, "expected": "A subnet whose owner wrote a whole sentence as its name" },
-    { "name": "a_subnet_shaped_like_an_address", "raw": "5Grwva\u2026utQY", "cut": false, "expected": null }
+    { "name": "a_subnet_shaped_like_an_address", "raw": "5Grwva\u2026utQY", "cut": false, "expected": null },
+    { "name": "an_address_and_a_sign_after_it", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY!", "expected": null },
+    { "name": "an_address_and_a_word_after_it", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY (verified)", "expected": null },
+    { "name": "the_start_of_an_address_and_an_ellipsis", "raw": "5GrwvaEF5zXb26Fz\u2026", "expected": null },
+    { "name": "a_shortened_address_and_a_word_after_it", "raw": "5Grwva\u2026utQY (Foundation)", "expected": null },
+    { "name": "a_shortened_address_around_a_variation_selector", "raw": "5Grwva\ufe0f\u2026utQY", "expected": null },
+    { "name": "an_address_around_a_grapheme_joiner", "raw": "5Grw\u034fvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY", "expected": null },
+    { "name": "a_hangul_filler_alone", "raw": "\u3164", "expected": null },
+    { "name": "a_variation_selector_alone", "raw": " \ufe0f ", "expected": null },
+    { "name": "more_signs_that_print_nothing_than_the_cut_leaves", "raw": "\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f", "expected": null },
+    { "name": "an_address_after_them", "raw": "\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY", "expected": null },
+    { "name": "a_lone_ellipsis", "raw": "\u2026", "expected": null },
+    { "name": "31_signs_of_an_address_and_more_once_cut", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERH!xy", "expected": null },
+    { "name": "31_signs_of_an_address_and_more_not_cut", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERH!xy", "cut": false, "expected": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERH!xy" },
+    { "name": "30_signs_of_an_address_and_a_word_once_cut", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtER validator", "expected": null },
+    { "name": "30_signs_of_an_address_and_a_word_not_cut", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtER validator", "cut": false, "expected": "5GrwvaEF5zXb26Fz9rcQpDWS57CtER validator" },
+    { "name": "an_address_and_a_word_not_cut", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY (verified)", "cut": false, "expected": null },
+    { "name": "a_start_that_signs_printing_nothing_bring_to_the_cut", "raw": "5Grwva\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f\ufe0f validator", "expected": null },
+    { "name": "30_signs_of_an_address_alone", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57CtER", "expected": "5GrwvaEF5zXb26Fz9rcQpDWS57CtER" },
+    { "name": "an_address_like_word_before_another", "raw": "5GrwvaEF5zXb26Fz9rcQpDWS57 Pool", "expected": "5GrwvaEF5zXb26Fz9rcQpDWS57 Pool" },
+    { "name": "a_name_an_ellipsis_ends", "raw": "5D Labs\u2026", "expected": "5D Labs\u2026" },
+    { "name": "dots_after_a_word", "raw": "5 stars... and more", "expected": "5 stars... and more" },
+    { "name": "a_name_an_ellipsis_starts", "raw": "\u2026and more", "expected": "\u2026and more" },
+    { "name": "an_emoji_keeps_its_colour", "raw": "Love \u2764\ufe0f Stake", "expected": "Love \u2764\ufe0f Stake" },
+    { "name": "the_cut_leaves_an_emoji_whole", "raw": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00bcd", "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00\u2026" }
   ]
 }
