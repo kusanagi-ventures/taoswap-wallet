@@ -92,6 +92,9 @@ describe('names written on chain', () => {
         ['an address around a grapheme joiner', '5Grw\u034fvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'],
         ['a Hangul filler alone', '\u3164'],
         ['a variation selector alone', ' \ufe0f '],
+        ['more of them than the cut leaves', '\ufe0f'.repeat(33)],
+        ['an address after them', `${'\ufe0f'.repeat(33)}5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY`],
+        ['a lone ellipsis', '…'],
     ])('refuses %s', (_, raw) => {
         expect(safeIdentityName(raw)).toBe('');
         expect(safeSubnetName(raw, 8)).toBe('Subnet 8');
@@ -111,10 +114,17 @@ describe('names written on chain', () => {
         expect(safeIdentityName(`${'a'.repeat(30)}😀bcd`)).toBe(`${'a'.repeat(30)}😀…`);
     });
 
-    it('keeps a name that only starts as an address does', () => {
+    it('keeps a name that only starts as an address or an ellipsis does', () => {
         const start = '5GrwvaEF5zXb26Fz9rcQpDWS57CtER';
-        for (const name of [start, `${start}H`, `${start.slice(0, 27)} Pool`, '5D Labs…', '5 stars... and more'])
-            expect(safeIdentityName(name)).toBe(name);
+        const names = [
+            start,
+            `${start}H`,
+            `${start.slice(0, 27)} Pool`,
+            '5D Labs…',
+            '5 stars... and more',
+            '…and more',
+        ];
+        for (const name of names) expect(safeIdentityName(name)).toBe(name);
     });
 
     it('is nothing without a name, and as long as a caller has room for', () => {

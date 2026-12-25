@@ -17,8 +17,8 @@ const UNSEEN = /\p{Default_Ignorable_Code_Point}/gu;
 // The signs that print as three dots, and as one.
 const ELLIPSIS_LIKE = /[…⋯]/g;
 const DOT_LIKE = /[·•․‧∙⋅﹒．]/g;
-// The start of an address before an ellipsis, as the label of a nameless account, `5Grwva…utQY`, or a whole address.
-const ADDRESS_LABEL = /^5[1-9A-HJ-NP-Za-km-z]+\.{3}|^5[1-9A-HJ-NP-Za-km-z]{31}/;
+// Nothing or a lone ellipsis, the start of an address before one, as in `5Grwva…utQY`, or a whole address.
+const NO_NAME = /^(\.{3})?$|^5[1-9A-HJ-NP-Za-km-z]+\.{3}|^5[1-9A-HJ-NP-Za-km-z]{31}/;
 
 /** The link, or null when it does not lead where its badge says. */
 export function safeIdentityUrl(kind: IdentityLinkKind, url: string | null | undefined): string | null {
@@ -33,7 +33,7 @@ export function safeIdentityName(name: string | null | undefined, maxLength = 32
     const start = signs.slice(0, maxLength - 1).join('');
     const printed = signs.length > maxLength ? `${start.trimEnd()}…` : clean;
     const seen = printed.replace(UNSEEN, '').trim().replace(ELLIPSIS_LIKE, '...').replace(DOT_LIKE, '.');
-    return seen && !ADDRESS_LABEL.test(seen) ? printed : '';
+    return NO_NAME.test(seen) ? '' : printed;
 }
 
 /** A subnet's name at its full length, or its number. */
