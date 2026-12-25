@@ -158,6 +158,32 @@ describe('LedgerService pure and deterministic logic', () => {
         expect(signature).toBe('0xaabb');
     });
 
+    it('gives up on a device that never says which account it holds, and answers the next request', async () => {
+        vi.useFakeTimers();
+        try {
+            setNavigatorDevices({
+                hid: [{ vendorId: 0x2c97, productId: 1, productName: 'Ledger', opened: true }],
+            });
+            getAddressMock.mockReturnValueOnce(new Promise(() => {}));
+            getVersionMock.mockResolvedValueOnce({ isLocked: false, version: [2, 1, 0] });
+            const service = new LedgerService();
+
+            const outcomes = Promise.allSettled([
+                service.signRaw(new Uint8Array([1]), 0, 0, { expectedPublicKeyHex: `0x${'11'.repeat(32)}` }),
+                service.isPolkadotAppOpen(),
+            ]);
+            await vi.advanceTimersByTimeAsync(20_000);
+
+            await expect(outcomes).resolves.toMatchObject([
+                { status: 'rejected', reason: { message: 'ledger getAddress timed out after 20s' } },
+                { status: 'fulfilled', value: { open: true } },
+            ]);
+            expect(signRawMock).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('resolveRequestedIndices handles by_index mode with dedupe/filter/limit', () => {
         const service = new LedgerService() as unknown as {
             resolveRequestedIndices: (req: unknown) => number[];

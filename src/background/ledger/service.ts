@@ -210,11 +210,10 @@ export class LedgerService {
         addressOffset: number,
         verify: LedgerDeviceVerify,
     ): Promise<void> {
-        const { address: _addr, publicKey } = await ledger.getAddress(
-            BITTENSOR_SS58_PREFIX,
-            false,
-            accountIndex,
-            addressOffset,
+        const { publicKey } = await withTimeout(
+            ledger.getAddress(BITTENSOR_SS58_PREFIX, false, accountIndex, addressOffset),
+            LEDGER_OP_TIMEOUT_MS,
+            'ledger getAddress',
         );
         const connectedPk = normalizeHex(publicKey);
         const expectedPk = normalizeHex(verify.expectedPublicKeyHex);

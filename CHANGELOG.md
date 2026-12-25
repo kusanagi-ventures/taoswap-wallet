@@ -18,6 +18,7 @@
 - A new multisig operation is named in your language, and shows every proxy the multisig may act through.
 - Before you approve a sale on a site, the wallet names each subnet where a lock holds your stake, in your language, whether the sale is direct, in a batch, or through a proxy or a multisig.
 - A site's request to buy alpha and burn it shows its price limit in TAO per alpha.
+- A Ledger that stops answering before a signature is let go after 20 seconds, and your next request reaches it.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)
