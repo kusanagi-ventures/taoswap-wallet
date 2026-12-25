@@ -36,7 +36,9 @@ import type {
 } from '../shared/types';
 import { isPureProxy, KIND } from '../shared/types';
 import { findAccountByAddress, accountAddressesEqual } from '../shared/identity';
-import { createKeyMulti, decodeAddress, encodeAddress } from '@polkadot/util-crypto';
+import { ed25519, ristretto255 } from '@noble/curves/ed25519.js';
+import { bnToU8a, compactAddLength, compactToU8a, stringToU8a, u8aConcat, u8aSorted } from '@polkadot/util';
+import { blake2AsU8a, createKeyMulti, decodeAddress, encodeAddress } from '@polkadot/util-crypto';
 import { debug, errDetail } from '../shared/logger';
 import { decodeKeyJson, isKeyJsonImportError, keyJsonImportDuplicateError, KeyJsonImportError } from './key-json';
 
@@ -676,6 +678,37 @@ export function deriveMultisigAddress(signatories: string[], threshold: number):
     const normalized = signatories.map((value) => value.trim()).filter(Boolean);
     const publicKey = createKeyMulti(normalized, threshold);
     return encodeAddress(publicKey, BITTENSOR_SS58_PREFIX);
+}
+
+const SAFE_MULTISIG_DOMAIN = 'subtensor/safe-multisig/v1';
+const SAFE_DERIVATION_ATTEMPTS = 64;
+
+/** Whether the runtime reads these bytes as an Ed25519 or an Sr25519 public key. */
+function encodesPublicKey(account: Uint8Array): boolean {
+    const reads = (decode: () => unknown) => {
+        try {
+            decode();
+            return true;
+        } catch {
+            return false;
+        }
+    };
+    return reads(() => ed25519.Point.fromBytes(account, true)) || reads(() => ristretto255.Point.fromBytes(account));
+}
+
+/** The account behind the `_safe` calls of a multisig: the first hash of its signatories that is no public key. */
+export function deriveSafeMultisigAddress(signatories: string[], threshold: number): string {
+    const manifest = u8aConcat(
+        compactAddLength(stringToU8a(SAFE_MULTISIG_DOMAIN)),
+        compactToU8a(signatories.length),
+        ...u8aSorted(signatories.map((address) => decodeAddress(address))),
+        bnToU8a(threshold, { bitLength: 16, isLe: true }),
+    );
+    for (let attempt = 0; attempt < SAFE_DERIVATION_ATTEMPTS; attempt++) {
+        const account = blake2AsU8a(u8aConcat(manifest, [attempt]));
+        if (!encodesPublicKey(account)) return encodeAddress(account, BITTENSOR_SS58_PREFIX);
+    }
+    throw new Error('The account of this multisig could not be derived.');
 }
 
 export function renameAccountInVault(vault: VaultPlaintext, address: string, newLabel: string): VaultPlaintext {

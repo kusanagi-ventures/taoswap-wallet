@@ -14,6 +14,7 @@
 - The wallet follows a network upgrade within a block, and a site's request is read with the runtime it is signed for.
 - A stake through a proxy with a delay lists the deposit its announcement reserves.
 - Closing the approval window on its QR step ends the signature at once.
+- A multisig call that a site builds shows the multisig as the account it comes from, and the deposit it reserves on you.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)

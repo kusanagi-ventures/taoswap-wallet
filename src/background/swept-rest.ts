@@ -2,7 +2,6 @@
  * What `remove_stake` and `remove_stake_limit` sell besides their amount: a rest worth under a nominator's minimum, without
  * a limit (`clear_small_nomination_if_required`). A move, a swap and a transfer leave it where it is.
  */
-import { deriveMultisigAddress } from '../domain/vault';
 import { POOL_FEE_SCALE, RAO_PER_TAO, ROOT_SUBNET } from '../shared/constants';
 import { accountAddressesEqual } from '../shared/identity';
 import type { StakeSale } from '../shared/messages';
@@ -10,7 +9,7 @@ import type { SweptRest } from '../shared/types';
 import { fetchStakePositions, invalidateStakePositions } from './balance';
 import { type ChainHandle, getChainHandle, type RawDecodedCall } from './chain';
 import { CALLS, CONSTANTS, PALLETS, STORAGE } from './chain/pallets';
-import { callsRunBy } from './chain-utils';
+import { callsRunBy, multisigAccountOf } from './chain-utils';
 import { fetchStakeAvailability } from './lock-state';
 import { fetchPools, type Pool, quoteSwap } from './swap-pools';
 
@@ -50,9 +49,6 @@ const SALES: ReadonlySet<string> = new Set([
     CALLS.SubtensorModule.remove_stake_full_limit,
 ]);
 
-/** The operations of a multisig whose account this wallet derives; those named `_safe` have another. */
-const MULTISIG_OPERATIONS: ReadonlySet<string> = new Set([CALLS.Multisig.as_multi, CALLS.Multisig.as_multi_threshold1]);
-
 function isSale({ palletName, methodName }: RawDecodedCall): boolean {
     return palletName === PALLETS.SubtensorModule && SALES.has(methodName);
 }
@@ -67,11 +63,8 @@ function sparesSubnet({ palletName, args }: RawDecodedCall, netuid: number): boo
 /** The sales that `root` makes, in order, each out of the stake of the account it acts for. One is left out when an
  *  earlier call that is no sale may have changed that stake or its price. */
 function salesIn(root: RawDecodedCall, address: string): AccountSale[] {
-    if (root.palletName === PALLETS.Multisig && MULTISIG_OPERATIONS.has(root.methodName)) {
-        const { other_signatories, threshold = 1 } = root.args as { other_signatories: string[]; threshold?: number };
-        const multisig = deriveMultisigAddress([address, ...other_signatories], threshold);
-        return (root.innerCalls ?? []).flatMap((inner) => salesIn(inner, multisig));
-    }
+    const multisig = multisigAccountOf(root, address);
+    if (multisig) return (root.innerCalls ?? []).flatMap((inner) => salesIn(inner, multisig));
     const run = callsRunBy(root);
     return run.flatMap(({ call, realAddress }, i) => {
         if (!isSale(call)) return [];

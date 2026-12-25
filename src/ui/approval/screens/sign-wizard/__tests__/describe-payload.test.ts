@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { initChainUtilsFromMetadata, buildTransactionDescription } from '../../../../../background/chain-utils';
 
+const SIGNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const palletIndices: Record<string, number> = {
     Balances: 0x05,
     SubtensorModule: 0x07,
@@ -43,7 +44,7 @@ describe('buildTransactionDescription', () => {
         '0x0b02040702d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d010000ca9a3b00000000';
 
     it('returns batchLabel for utility.batchAll (0x0b02)', () => {
-        const result = buildTransactionDescription('0x0b02' + '04' + 'aa'.repeat(20), mockChain);
+        const result = buildTransactionDescription('0x0b02' + '04' + 'aa'.repeat(20), mockChain, SIGNER);
         expect(result.batchLabel).toBe('Batch all');
         expect(result.transfer).toBeNull();
         expect(result.staking).toBeNull();
@@ -51,33 +52,33 @@ describe('buildTransactionDescription', () => {
     });
 
     it('returns batchLabel for utility.batch (0x0b00)', () => {
-        const result = buildTransactionDescription('0x0b00' + '04' + 'aa'.repeat(20), mockChain);
+        const result = buildTransactionDescription('0x0b00' + '04' + 'aa'.repeat(20), mockChain, SIGNER);
         expect(result.batchLabel).toBe('Batch');
     });
 
     it('returns batchLabel for utility.forceBatch (0x0b04)', () => {
-        const result = buildTransactionDescription('0x0b04' + '04' + 'aa'.repeat(20), mockChain);
+        const result = buildTransactionDescription('0x0b04' + '04' + 'aa'.repeat(20), mockChain, SIGNER);
         expect(result.batchLabel).toBe('Force batch');
     });
 
     it('returns transfer info for balances.transferKeepAlive', () => {
         const transferHex =
             '0x0503' + '00d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d' + '070010a5d4e8';
-        const result = buildTransactionDescription(transferHex, mockChain);
+        const result = buildTransactionDescription(transferHex, mockChain, SIGNER);
         expect(result.batchLabel).toBeNull();
         expect(result.transfer).not.toBeNull();
         expect(result.transfer!.amountTao).toBeDefined();
     });
 
     it('returns mevShield true for MevShield.submitEncrypted', () => {
-        const result = buildTransactionDescription('0x1e01' + 'ab'.repeat(32), mockChain);
+        const result = buildTransactionDescription('0x1e01' + 'ab'.repeat(32), mockChain, SIGNER);
         expect(result.mevShield).toBe(true);
         expect(result.transfer).toBeNull();
         expect(result.staking).toBeNull();
     });
 
     it('returns staking details for direct staking calls', () => {
-        const result = buildTransactionDescription(ADD_STAKE_LIMIT_HEX, mockChain);
+        const result = buildTransactionDescription(ADD_STAKE_LIMIT_HEX, mockChain, SIGNER);
         expect(result.batchLabel).toBeNull();
         expect(result.staking).toMatchObject({
             callName: 'addStakeLimit',
@@ -87,7 +88,7 @@ describe('buildTransactionDescription', () => {
     });
 
     it('returns staking details for utility.batchAll wrapping a staking call', () => {
-        const result = buildTransactionDescription(BATCH_ALL_ADD_STAKE_HEX, mockChain);
+        const result = buildTransactionDescription(BATCH_ALL_ADD_STAKE_HEX, mockChain, SIGNER);
         expect(result.batchLabel).toBe('Batch all');
         expect(result.staking).toMatchObject({
             callName: 'addStake',
@@ -99,7 +100,7 @@ describe('buildTransactionDescription', () => {
     it('returns staking details for proxy.proxy wrapping a staking call', () => {
         const realAccount = '11'.repeat(32);
         const proxyCall = '0x1000' + '00' + realAccount + '01' + '00' + ADD_STAKE_LIMIT_HEX.slice(2);
-        const result = buildTransactionDescription(proxyCall, mockChain);
+        const result = buildTransactionDescription(proxyCall, mockChain, SIGNER);
         expect(result.batchLabel).toBeNull();
         expect(result.staking).toMatchObject({
             callName: 'addStakeLimit',
@@ -109,7 +110,7 @@ describe('buildTransactionDescription', () => {
     });
 
     it('returns empty description for unknown call', () => {
-        const result = buildTransactionDescription('0xff01' + 'aa'.repeat(10), mockChain);
+        const result = buildTransactionDescription('0xff01' + 'aa'.repeat(10), mockChain, SIGNER);
         expect(result.transfer).toBeNull();
         expect(result.staking).toBeNull();
         expect(result.mevShield).toBe(false);

@@ -3,6 +3,7 @@
  */
 import { stringCamelCase, u8aToHex } from '@polkadot/util';
 import { encodeAddress, xxhashAsU8a } from '@polkadot/util-crypto';
+import { deriveMultisigAddress, deriveSafeMultisigAddress } from '../domain/vault';
 import { BITTENSOR_SS58_PREFIX } from '../shared/constants';
 import { BATCH_METHOD_NAMES, humanizeCallDescription } from '../shared/call-labels';
 import { LENDING_CALLS, isLendingCallName, type LendingCall } from '../shared/lending';
@@ -15,7 +16,7 @@ import type {
 import { debug, errDetail } from '../shared/logger';
 import { raoToTaoString } from '../shared/utils';
 import type { ChainHandle, RawDecodedCall } from './chain';
-import { MAX_DECODE_DEPTH, PALLETS } from './chain/pallets';
+import { CALLS, MAX_DECODE_DEPTH, PALLETS } from './chain/pallets';
 import { isProxyWrapperCall } from './chain/wrapper-calls';
 
 /* ── Metadata-driven pallet indices ─────────────────────────────────
@@ -434,6 +435,40 @@ export function callsRunBy(
     return [{ call, realAddress }];
 }
 
+/** The account that a multisig runs the call it carries for, once `signer` signs it; undefined for any other call. */
+export function multisigAccountOf(
+    { palletName, methodName, args }: RawDecodedCall,
+    signer: string,
+): string | undefined {
+    if (palletName !== PALLETS.Multisig) return undefined;
+    const { other_signatories = [], threshold = 1 } = args as { other_signatories?: string[]; threshold?: number };
+    switch (methodName) {
+        case CALLS.Multisig.as_multi:
+        case CALLS.Multisig.as_multi_threshold1:
+            return deriveMultisigAddress([signer, ...other_signatories], threshold);
+        case CALLS.Multisig.as_multi_safe:
+        case CALLS.Multisig.as_multi_threshold1_safe:
+            return deriveSafeMultisigAddress([signer, ...other_signatories], threshold);
+        default:
+            return undefined;
+    }
+}
+
+/** Whose funds the operation of a multisig moves: its own, or those of the one account that its proxies act for. */
+function multisigFundsOwner(methodHex: string, source: ChainHandle, signer: string): string | undefined {
+    try {
+        const root = source.decodeCallRecursive(methodHex);
+        const multisig = multisigAccountOf(root, signer);
+        if (!multisig) return undefined;
+        const run = (root.innerCalls ?? []).flatMap((inner) => callsRunBy(inner, multisig));
+        const owners = new Set(run.map(({ realAddress }) => realAddress));
+        return owners.size === 1 ? [...owners][0] : multisig;
+    } catch (err) {
+        debug('[chain-utils]', 'read the account of a multisig failed', errDetail(err));
+        return undefined;
+    }
+}
+
 /** The lending calls among those `root` runs: a lone one is shown by its card alone, so nothing beside it may go unseen. */
 function lendingCallsIn(root: RawDecodedCall): DecodedLendingInfo[] {
     return callsRunBy(root).flatMap(({ call, realAddress }) => {
@@ -643,12 +678,18 @@ function buildTransactionDescriptionInner(
 /**
  * Builds a TransactionDescription from raw method hex for background enrichment.
  * Uses raw byte decoders for transfer/staking and unwraps batch/proxy wrappers when the inner call is public.
- * Lending calls are all read from metadata, wherever they sit in the request.
+ * Lending calls are all read from metadata, wherever they sit in the request. `signer` is the account that signs it.
  */
-export function buildTransactionDescription(methodHex: string, source: ChainHandle): TransactionDescription {
+export function buildTransactionDescription(
+    methodHex: string,
+    source: ChainHandle,
+    signer: string,
+): TransactionDescription {
+    const description = buildTransactionDescriptionInner(methodHex, source, 0);
     return {
-        ...buildTransactionDescriptionInner(methodHex, source, 0),
+        ...description,
         lending: decodeLendingCalls(methodHex, source),
+        realAddress: description.realAddress ?? multisigFundsOwner(methodHex, source, signer),
     };
 }
 

@@ -391,7 +391,7 @@ export async function enrichSignPayloadApprovalRecord(
         }
 
         if (!record.description) {
-            record.description = buildTransactionDescription(methodHex, chain);
+            record.description = buildTransactionDescription(methodHex, chain, signData.request.address);
             enriched = true;
         }
 

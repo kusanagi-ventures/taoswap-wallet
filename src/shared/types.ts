@@ -532,7 +532,7 @@ export interface TransactionDescription {
     lending: DecodedLendingInfo[];
     mevShield: boolean;
     batchLabel: string | null;
-    /** The account a proxy acts for: what the call moves is that account's, not the signer's. */
+    /** The account a proxy or a multisig acts for: what the call moves is that account's, not the signer's. */
     realAddress?: string;
 }
 

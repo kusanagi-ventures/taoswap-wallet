@@ -70,6 +70,9 @@ export const CALLS = {
         as_multi_threshold1: 'as_multi_threshold_1',
         approve_as_multi: 'approve_as_multi',
         cancel_as_multi: 'cancel_as_multi',
+        as_multi_safe: 'as_multi_safe',
+        as_multi_threshold1_safe: 'as_multi_threshold_1_safe',
+        approve_as_multi_safe: 'approve_as_multi_safe',
     },
     MevShield: {
         submit_encrypted: 'submit_encrypted',

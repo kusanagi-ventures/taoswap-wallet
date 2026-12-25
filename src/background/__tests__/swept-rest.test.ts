@@ -39,10 +39,15 @@ const ALICE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const BOB = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 const VALIDATOR = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
 const OTHER_VALIDATOR = '5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y';
-/** Of Alice and Bob, by the pallet's formula: blake2_256 of `modlpy/utilisuba`, the sorted signatories, the threshold. */
+/**
+ * Of Alice and Bob, by the pallet's formulas: blake2_256 of `modlpy/utilisuba`, the sorted signatories, the threshold;
+ * the safe ones, the first blake2_256 of `subtensor/safe-multisig/v1`, the same and a count that no public key encodes.
+ */
 const MULTISIG: Record<string, string> = {
     as_multi_threshold_1: '5DnowFkXHuvv5PwXAedoneD7SKmci7WRkfpS2izURzCrBCxj',
     as_multi: '5F3QVbS78a4aTYLiRAD8N3czjqVoNyV42L19CXyhqUMCh4Ch',
+    as_multi_threshold_1_safe: '5CwbCi18v5naaYEimRaCw5rEvpjm2MkZ3tt7FZTmwh36HR6K',
+    as_multi_safe: '5C8J5M1L7YUtHQsB7ESTx1Y9oNbSBJ1JS47frxojzQmwiVzz',
 };
 const MINIMUM = 20_000_000n;
 const TAO = 1_000_000_000n;
@@ -176,9 +181,12 @@ describe('what a call sells with a partial sale', () => {
         expect(reads.fetchStakePositions.mock.calls).toEqual([[ALICE, RPC]]);
     });
 
+    const opening = { threshold: 2, maybe_timepoint: undefined, max_weight: { ref_time: 0n, proof_size: 0n } };
     it.each([
-        ['as_multi', { threshold: 2, maybe_timepoint: undefined, max_weight: { ref_time: 0n, proof_size: 0n } }],
+        ['as_multi', opening],
         ['as_multi_threshold_1', {}],
+        ['as_multi_safe', opening],
+        ['as_multi_threshold_1_safe', {}],
     ])('is that of the multisig whose operation a signatory signs: %s', async (method, args) => {
         const signed = call('Multisig', method, { other_signatories: [BOB], call: LEAVES_LITTLE, ...args });
         await expect(read(signed)).resolves.toEqual([rest('300000000')]);
@@ -280,10 +288,6 @@ describe('what a call sells with a partial sale', () => {
                 destination_netuid: 104,
                 alpha_amount: 4_700_000_000n,
             }),
-        ],
-        [
-            'the multisig is of the derivation this wallet does not know',
-            call('Multisig', 'as_multi_threshold_1_safe', { other_signatories: [BOB], call: LEAVES_LITTLE }),
         ],
         [
             'an earlier call changes the same stake',

@@ -18,6 +18,7 @@ const chain = {
     decodeCallRecursive: (hex: string) => decodeCallRecursive(runtime, hex),
 } as ChainHandle;
 
+const ALICE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const BOB = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 const HOTKEY = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
 const SHORT = { netuid: 66, q: 3_214_526_339_043n, collateral: 64_192_931_325n, min_tao_out: 19_848_000_000n };
@@ -56,7 +57,7 @@ const announced = (inner: Call, delegate: unknown = { type: 'Id', value: HOTKEY 
 const UNRESOLVED = { type: 'Address32', value: `0x${'07'.repeat(32)}` };
 
 const describeCall = ({ type, value }: Call) =>
-    buildTransactionDescription(toHex(buildCall(runtime, type, value.type, value.value)), chain);
+    buildTransactionDescription(toHex(buildCall(runtime, type, value.type, value.value)), chain, ALICE);
 
 beforeAll(() => initChainUtilsFromMetadata(chain));
 
@@ -72,6 +73,21 @@ describe('whose funds a call moves', () => {
             expect(describeCall(proxied(announced(transfer), id(HOTKEY)))).toMatchObject({ realAddress: BOB });
         },
     );
+
+    const operation = { threshold: 2, maybe_timepoint: undefined, max_weight: { ref_time: 1n, proof_size: 1n } };
+    it.each([
+        ['as_multi', operation, '5F3QVbS78a4aTYLiRAD8N3czjqVoNyV42L19CXyhqUMCh4Ch'],
+        ['as_multi_threshold_1', {}, '5DnowFkXHuvv5PwXAedoneD7SKmci7WRkfpS2izURzCrBCxj'],
+        ['as_multi_safe', operation, '5C8J5M1L7YUtHQsB7ESTx1Y9oNbSBJ1JS47frxojzQmwiVzz'],
+        ['as_multi_threshold_1_safe', {}, '5CwbCi18v5naaYEimRaCw5rEvpjm2MkZ3tt7FZTmwh36HR6K'],
+    ])('names the multisig of Alice and Bob that a site has Alice sign for: %s', (method, args, multisig) => {
+        const by = (inner: Call) =>
+            describeCall(call('Multisig', method, { other_signatories: [BOB], call: inner, ...args }));
+        expect(by(transfer)).toMatchObject({ transfer: null, realAddress: multisig });
+        expect(by(batch(transfer, transfer)).realAddress).toBe(multisig);
+        expect(by(proxied(transfer, id(HOTKEY))).realAddress).toBe(HOTKEY);
+        expect(by(batch(proxied(transfer, id(HOTKEY)), transfer)).realAddress).toBe(multisig);
+    });
 
     it('names a batch and its payer however deep the proxies', () => {
         let nested = batch(lending('open_short', SHORT), transfer);
@@ -184,7 +200,7 @@ describe('lending calls of a transaction', () => {
     ])('leaves a call with %s to the generic card', (_case, methodName, args) => {
         const changed: RawDecodedCall = { palletName: 'Lending', methodName, args };
         const later = { ...chain, decodeCallRecursive: () => changed };
-        expect(buildTransactionDescription('0x2300', later).lending).toEqual([]);
+        expect(buildTransactionDescription('0x2300', later, ALICE).lending).toEqual([]);
     });
 });
 

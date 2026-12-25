@@ -12,6 +12,11 @@ const chain = {
     getConstant: vi.fn((pallet: string, name: string) => CONSTANTS[`${pallet}.${name}`]),
     getStorage: vi.fn(),
     request: vi.fn(async () => '0xhead'),
+    decodeCallRecursive: vi.fn((_: string): object => ({
+        palletName: 'Balances',
+        methodName: 'transfer_all',
+        args: {},
+    })),
 };
 vi.mock('../../../platform/browser', () => ({ webext: {} }));
 vi.mock('../../chain', () => ({ getChainHandle: vi.fn(async () => chain) }));
@@ -52,6 +57,36 @@ describe('what a request of a site sets aside', () => {
     it('counts the deposit of a multisig that waits for others, none when one signature is enough', async () => {
         expect((await estimate({ multisigFor: multisigFor(2) })).multisigDepositRao).toBe('196000000');
         expect((await estimate({ multisigFor: multisigFor(1) })).multisigDepositRao).toBeUndefined();
+    });
+
+    describe('for the operation of a multisig that the site built', () => {
+        const operation = (methodName: string, args: object) => ({ palletName: 'Multisig', methodName, args });
+        const opens = { threshold: 3, other_signatories: ['5B', '5C'], maybe_timepoint: undefined };
+        const asks = (call: object, more: object = {}) => {
+            chain.decodeCallRecursive.mockReturnValue(call);
+            return estimate(more).then(({ multisigDepositRao }) => multisigDepositRao);
+        };
+
+        it.each(['as_multi', 'as_multi_safe', 'approve_as_multi', 'approve_as_multi_safe'])(
+            'counts the deposit of the one it opens: %s',
+            async (method) => {
+                const call = operation(method, opens);
+                expect(await asks(call)).toBe('228000000');
+                expect(
+                    await asks({ palletName: 'Utility', methodName: 'batch_all', args: {}, innerCalls: [call, call] }),
+                ).toBe('456000000');
+                expect(await asks(call, { proxyFor: proxyFor(0) })).toBe('228000000');
+            },
+        );
+
+        it('counts none for an operation already open, a cancellation, or a call that waits a delay', async () => {
+            const timepoint = { height: 1, index: 2 };
+            expect(await asks(operation('as_multi', { ...opens, maybe_timepoint: timepoint }))).toBeUndefined();
+            expect(await asks(operation('cancel_as_multi', { ...opens, timepoint }))).toBeUndefined();
+            expect(await asks(operation('as_multi_threshold_1', { other_signatories: ['5B'] }))).toBeUndefined();
+            expect(await asks(operation('as_multi', opens), { proxyFor: proxyFor(10) })).toBeUndefined();
+            expect(await asks({ palletName: 'Balances', methodName: 'transfer_all', args: {} })).toBeUndefined();
+        });
     });
 
     it.each([
