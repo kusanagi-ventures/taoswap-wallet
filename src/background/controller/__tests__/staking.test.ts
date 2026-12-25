@@ -22,7 +22,7 @@ import { verifyInnerTransaction } from '../../mev-verify';
 import { persistAnnouncementFromApproval } from '../extrinsic';
 import { debug, errDetail } from '../../../shared/logger';
 import { toLedgerUserError } from '../../../shared/ledger-errors';
-import { SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
+import { RPC_TIMEOUT_MS, SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
 
 const GENESIS = `0x${'16'.repeat(32)}`;
@@ -1103,6 +1103,53 @@ describe('startTransferStake', () => {
                 password: 'pass',
             }),
         ).rejects.toThrow('Destination coldkey must differ from the staking account.');
+    });
+});
+
+describe('an order that the network is slow to check', () => {
+    const order = {
+        genesisHash: GENESIS,
+        fromAddress: '5Test',
+        hotkey: VALID_HOTKEY,
+        amountRao: '1000000000',
+        password: 'pass',
+    };
+    const route = { destinationColdkey: VALID_DESTINATION_COLDKEY, originNetuid: 1, destinationNetuid: 1 };
+    const throughProxy = { ...route, fromAddress: '5Delegate', selectedExecutionRouteId: ROUTE_ID };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.useFakeTimers();
+        mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
+        mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
+            storage === 'TransferToggle' ? true : undefined,
+        );
+    });
+    afterEach(() => void vi.useRealTimers());
+
+    it.each([
+        ['a sale', fetchStakePositions, () => startUnstake(mockCtx, { ...order, netuid: 1 })],
+        [
+            'a swap',
+            fetchStakePositions,
+            () => startSwapStake(mockCtx, { ...order, originNetuid: 1, destinationNetuid: 2 }),
+        ],
+        ['a stake sent elsewhere', fetchStakePositions, () => startTransferStake(mockCtx, { ...order, ...route })],
+        [
+            'a stake sent through a proxy',
+            getProxyFilterData,
+            () => startTransferStake(mockCtx, { ...order, ...throughProxy }),
+        ],
+    ])('is dropped, not signed once the answer comes: %s', async (_, read: (...args: any[]) => any, ask) => {
+        const said = await read();
+        let answer = () => {};
+        vi.mocked(read).mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(said))));
+        const refused = expect(ask()).rejects.toThrow('Unable to verify stake availability. Try again.');
+        await vi.advanceTimersByTimeAsync(RPC_TIMEOUT_MS);
+        answer();
+        await refused;
+        await vi.runAllTimersAsync();
+        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
     });
 });
 

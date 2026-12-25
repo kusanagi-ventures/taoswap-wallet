@@ -66,12 +66,14 @@ import { accountAddressesEqual } from '../../shared/identity';
 import { fetchStakeAvailability } from '../lock-state';
 import { fetchPools, quoteSwap } from '../swap-pools';
 import { readSweptRests } from '../swept-rest';
+import { TimeoutError, withTimeout } from '../utils';
 import {
     EXTERNAL_RELAY,
     MIN_RELAY_BALANCE_RAO,
     INNER_ERA_PERIOD,
     ROOT_SUBNET,
     ALPHA_SYMBOL,
+    RPC_TIMEOUT_MS,
 } from '../../shared/constants';
 import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../shared/tx-messages';
 import { verifyInnerTx } from './mev-utils';
@@ -336,6 +338,15 @@ function buildMaybeProxyBatchCallData(
     return innerCalls.length === 1 ? innerCalls[0] : chain.buildBatchAll(innerCalls);
 }
 
+const STAKE_UNVERIFIED = 'Unable to verify stake availability. Try again.';
+
+/** Gives a check less time than the popup waits for its answer: an order asked again must not find the first one signed late. */
+async function checkedInTime(check: Promise<void>): Promise<void> {
+    await withTimeout(check, RPC_TIMEOUT_MS, 'Stake availability').catch((err) => {
+        throw err instanceof TimeoutError ? new Error(STAKE_UNVERIFIED) : err;
+    });
+}
+
 /** What the chain lets leave `netuid`. Every subnet of the account is read: that one alone would tell the node of the order. */
 async function requireStakeAvailability(
     rpcEndpoint: string,
@@ -347,10 +358,10 @@ async function requireStakeAvailability(
         availability = await fetchStakeAvailability(rpcEndpoint, address, { requireRuntime: true });
     } catch (error) {
         debug('[staking]', 'stake availability check failed', errDetail(error));
-        throw new Error('Unable to verify stake availability. Try again.');
+        throw new Error(STAKE_UNVERIFIED);
     }
     const subnet = availability[netuid];
-    if (!subnet) throw new Error('Unable to verify stake availability. Try again.');
+    if (!subnet) throw new Error(STAKE_UNVERIFIED);
     return {
         total: BigInt(subnet.totalRao),
         locked: BigInt(subnet.lockedRao),
@@ -376,7 +387,7 @@ async function assertCanUnstake(
     // The stakes read for the form are up to 30 s old, and an order may have changed them since.
     invalidateStakePositions(params.fromAddress, rpcEndpoint);
     const positions = await fetchStakePositions(params.fromAddress, rpcEndpoint);
-    if (!positions) throw new Error('Unable to verify stake availability. Try again.');
+    if (!positions) throw new Error(STAKE_UNVERIFIED);
 
     const isRoot = params.netuid === ROOT_SUBNET.netuid;
     const unit = isRoot ? ROOT_SUBNET.tokenSymbol : ALPHA_SYMBOL;
@@ -435,7 +446,7 @@ async function assertCanTransferStake(
 ): Promise<void> {
     const rpcEndpoint = ctx.vault.requireUnlockedState().settings.network.rpcEndpoint;
     const positions = await fetchStakePositions(params.fromAddress, rpcEndpoint);
-    if (!positions) throw new Error('Unable to verify stake availability. Try again.');
+    if (!positions) throw new Error(STAKE_UNVERIFIED);
 
     const requested = BigInt(params.amountRao);
     const positionAlpha = positions
@@ -1223,18 +1234,20 @@ export async function startUnstake(ctx: ControllerContext, payload: StartUnstake
     const limitPrice = payload.limitPrice ?? '0';
     const allowPartial = payload.allowPartial ?? false;
 
-    await assertCanUnstake(ctx, {
-        fromAddress: normalized.stakingAccountAddress,
-        netuid: payload.netuid,
-        hotkey: payload.hotkey,
-        amountRao: payload.amountRao,
-        batchEntries: payload.batchEntries,
-        emptiedHotkeys: payload.batchEntries?.length
-            ? payload.batchEntries.map((entry) => entry.hotkey)
-            : payload.unstakeAll && payload.hotkey
-              ? [payload.hotkey]
-              : undefined,
-    });
+    await checkedInTime(
+        assertCanUnstake(ctx, {
+            fromAddress: normalized.stakingAccountAddress,
+            netuid: payload.netuid,
+            hotkey: payload.hotkey,
+            amountRao: payload.amountRao,
+            batchEntries: payload.batchEntries,
+            emptiedHotkeys: payload.batchEntries?.length
+                ? payload.batchEntries.map((entry) => entry.hotkey)
+                : payload.unstakeAll && payload.hotkey
+                  ? [payload.hotkey]
+                  : undefined,
+        }),
+    );
 
     let exec: StakingExecution;
     if (payload.batchEntries?.length) {
@@ -1306,14 +1319,16 @@ export async function startSwapStake(
     const limitPrice = payload.limitPrice ?? '0';
     const allowPartial = payload.allowPartial ?? false;
 
-    await assertCanUnstake(ctx, {
-        fromAddress: normalized.stakingAccountAddress,
-        netuid: payload.originNetuid,
-        hotkey: payload.hotkey,
-        amountRao: payload.amountRao,
-        batchEntries: payload.batchEntries,
-        staysOnSubnet: payload.originNetuid === payload.destinationNetuid,
-    });
+    await checkedInTime(
+        assertCanUnstake(ctx, {
+            fromAddress: normalized.stakingAccountAddress,
+            netuid: payload.originNetuid,
+            hotkey: payload.hotkey,
+            amountRao: payload.amountRao,
+            batchEntries: payload.batchEntries,
+            staysOnSubnet: payload.originNetuid === payload.destinationNetuid,
+        }),
+    );
 
     let exec: StakingExecution;
     if (payload.batchEntries?.length) {
@@ -1438,14 +1453,17 @@ export async function startTransferStake(
         throw new Error('Destination coldkey must differ from the staking account.');
     }
 
-    await assertProxyCanPerformStakingCall(state.settings.network.rpcEndpoint, normalized.proxyFor, 'transferStake');
-    await assertCanTransferStake(ctx, {
-        fromAddress: normalized.stakingAccountAddress,
-        hotkey,
-        originNetuid: payload.originNetuid,
-        destinationNetuid: payload.destinationNetuid,
-        amountRao,
-    });
+    const { rpcEndpoint } = state.settings.network;
+    await checkedInTime(assertProxyCanPerformStakingCall(rpcEndpoint, normalized.proxyFor, 'transferStake'));
+    await checkedInTime(
+        assertCanTransferStake(ctx, {
+            fromAddress: normalized.stakingAccountAddress,
+            hotkey,
+            originNetuid: payload.originNetuid,
+            destinationNetuid: payload.destinationNetuid,
+            amountRao,
+        }),
+    );
 
     const exec = await prepareStakingExecution(
         ctx,
