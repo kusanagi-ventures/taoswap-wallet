@@ -21,6 +21,7 @@ import {
     type VaultAccountPublicInfo,
 } from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES } from '../../../../shared/constants';
+import { CONTRADICTORY_NODE_ERROR } from '../../../../shared/tx-messages';
 import { initLanguage } from '../../../../i18n';
 import { useTxOperationStatus } from '../../../lib/useTxOperationStatus';
 
@@ -530,7 +531,7 @@ describe('ProxyDetails — batch revoke result counts', () => {
         expect(screen.getByText('Unable to start batch')).toBeDefined();
     });
 
-    it('keeps the relationship count when dismissing a Ledger error', async () => {
+    async function revokeThreeWithLedger() {
         const ledgerReal: VaultAccountPublicInfo = {
             ...makeAccount(ADDR_REAL, 'Ledger'),
             signer: {
@@ -546,22 +547,36 @@ describe('ProxyDetails — batch revoke result counts', () => {
         );
         selectedProxyDetailId.value = ADDR_REAL;
         walletState.value = makeState(relationships, [ledgerReal, makeAccount(ADDR_DELEGATE, 'Delegate')]);
-        operationStatus = {
-            ...operationStatus,
-            phase: 'error',
-            signerKind: 'ledger',
-            error: 'Ledger device disconnected',
-        };
         render(<ProxyDetails />);
         for (const card of document.querySelectorAll('.controller-card')) fireEvent.click(card);
         fireEvent.click(screen.getByText('Revoke (3)'));
         fireEvent.click(within(screen.getByTestId('bottom-sheet')).getByRole('button', { name: 'Revoke' }));
+        await waitFor(() =>
+            expect(batchRevokeMock).toHaveBeenCalledExactlyOnceWith({ definitionIds: relationships.map((r) => r.id) }),
+        );
+    }
 
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Dismiss' })).toBeDefined());
-        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    it.each([
+        [
+            'the operation',
+            () => (operationStatus = { ...operationStatus, phase: 'error', error: 'Ledger disconnected' }),
+        ],
+        ['its start', () => batchRevokeMock.mockRejectedValue(new Error('Ledger disconnected'))],
+    ])('keeps the relationship count when dismissing a Ledger error of %s', async (_, fail) => {
+        fail();
+        await revokeThreeWithLedger();
+        fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+        expect(await screen.findByText('0/3 Revoked')).toBeDefined();
+        expect(batchRevokeMock).toHaveBeenCalledOnce();
+    });
 
-        await waitFor(() => expect(screen.getByText('0/3 Revoked')).toBeDefined());
-        expect(batchRevokeMock).toHaveBeenCalledExactlyOnceWith({ definitionIds: relationships.map((r) => r.id) });
+    it('tells a refusal of the wallet as its own, never as one of the Ledger', async () => {
+        const said = 'This node’s answers contradict each other. Choose another one in Settings.';
+        batchRevokeMock.mockRejectedValue(Object.assign(new Error(said), { i18nKey: CONTRADICTORY_NODE_ERROR }));
+        await revokeThreeWithLedger();
+        expect(await screen.findByText('0/3 Revoked')).toBeDefined();
+        expect(screen.getByText(said)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
     });
 });
 

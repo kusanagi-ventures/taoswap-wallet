@@ -445,7 +445,7 @@ export function ProxyDetails() {
             const errMsg = (err as Error).message;
 
             if (group.signerKind === KIND.ledger) {
-                const code = setDeviceError(errMsg, true);
+                const code = setDeviceError(err, true);
                 if (code) return;
             }
 
