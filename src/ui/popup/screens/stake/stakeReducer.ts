@@ -111,6 +111,7 @@ export interface StakeWizardState {
 
     feeStr: string;
     wrapperFeeStr: string;
+    announcementDepositRao?: string;
     confirmQuote: StakingConfirmQuote | null;
     callJson: Record<string, unknown> | null;
     password: string;
@@ -158,6 +159,7 @@ export type StakeWizardAction =
           amountStr?: string;
           feeStr: string;
           wrapperFeeStr: string;
+          announcementDepositRao?: string;
           confirmQuote: StakingConfirmQuote;
           callJson?: Record<string, unknown> | null;
       }
@@ -500,6 +502,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 stage: 'confirm',
                 feeStr: action.feeStr,
                 wrapperFeeStr: action.wrapperFeeStr,
+                announcementDepositRao: action.announcementDepositRao,
                 confirmQuote: action.confirmQuote,
                 callJson: action.callJson ?? null,
             };

@@ -534,6 +534,8 @@ export interface EstimateStakeFeePayload {
 export interface EstimateStakeFeeResult {
     estimatedFeeRao: string;
     estimatedWrapperFeeRao?: string;
+    /** What a proxy with a delay reserves to announce the operation. */
+    announcementDepositRao?: string;
     callJson?: Record<string, unknown>;
 }
 

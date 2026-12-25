@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import {
     estimateStakeFee,
     estimateSwapStakeFee,
@@ -67,6 +67,7 @@ const { mockChainHandle } = vi.hoisted(() => {
         })),
         submitExtrinsic: vi.fn(async () => '0xabc'),
         subscribe: vi.fn(),
+        request: vi.fn(async () => '0xhead'),
         getStorage: vi.fn(),
         getBlockEvents: vi.fn(async () => []),
         runtimeCall: vi.fn(),
@@ -75,7 +76,7 @@ const { mockChainHandle } = vi.hoisted(() => {
         genesisHash: '0x',
         specVersion: 1,
         transactionVersion: 1,
-        getConstant: vi.fn(),
+        getConstant: vi.fn(() => 0n),
         decodeCallFromPayload: vi.fn(),
         decodeModuleError: vi.fn(),
     };
@@ -550,6 +551,68 @@ describe('estimateStakeFee', () => {
         expect(result.estimatedWrapperFeeRao).toBeUndefined();
         expect(result.estimatedFeeRao).toBe('50000');
         expect(prepareEncryptedFeeQuote).not.toHaveBeenCalled();
+    });
+});
+
+describe('the deposit of a delayed proxy', () => {
+    const order = {
+        fromAddress: '5Delegate',
+        selectedExecutionRouteId: ROUTE_ID,
+        hotkey: VALID_HOTKEY,
+        netuid: 1,
+        amountRao: '1000000000',
+        limitPrice: '1050000000',
+    };
+    const swap = {
+        ...order,
+        originHotkey: VALID_HOTKEY,
+        destinationHotkey: VALID_HOTKEY,
+        originNetuid: 1,
+        destinationNetuid: 2,
+    };
+    const entry = { hotkey: VALID_HOTKEY, amountRao: '1' };
+    let announcements: unknown;
+
+    beforeEach(() => {
+        announcements = null;
+        mockChainHandle.getStorage.mockImplementation(async (pallet: string) =>
+            pallet === 'Proxy' ? announcements : null,
+        );
+        mockChainHandle.getConstant.mockImplementation((_: string, name: string) =>
+            name === 'AnnouncementDepositBase' ? 36_000_000n : 68_000_000n,
+        );
+    });
+    afterEach(() => {
+        mockChainHandle.getStorage.mockReset();
+        mockChainHandle.getConstant.mockReset();
+    });
+
+    it('is what the chain reserves on the proxy for one more announcement', async () => {
+        const first = await estimateStakeFee(mockCtx, { ...order, operation: 'stake' });
+        expect(first.announcementDepositRao).toBe('104000000');
+        expect(mockChainHandle.getStorage).toHaveBeenCalledWith('Proxy', 'Announcements', ['5Delegate'], '0xhead');
+
+        announcements = [[{}, {}], 172_000_000n];
+        const third = await estimateSwapStakeFee(mockCtx, swap);
+        expect(third.announcementDepositRao).toBe('68000000');
+    });
+
+    it('counts an announcement for each position of a batch', async () => {
+        const batchEntries = [entry, entry, entry];
+        const sale = await estimateStakeFee(mockCtx, { ...order, operation: 'unstake', batchEntries });
+        expect(sale.announcementDepositRao).toBe('240000000');
+        const swaps = await estimateSwapStakeFee(mockCtx, { ...swap, batchEntries });
+        expect(swaps.announcementDepositRao).toBe('240000000');
+    });
+
+    it('is not asked of an account that signs for itself', async () => {
+        const result = await estimateStakeFee(mockCtx, {
+            ...order,
+            fromAddress: '5Test',
+            selectedExecutionRouteId: undefined,
+            operation: 'stake',
+        });
+        expect(result.announcementDepositRao).toBeUndefined();
     });
 });
 

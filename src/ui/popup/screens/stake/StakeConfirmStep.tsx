@@ -13,6 +13,7 @@ import { OperationDetailsSheet, type DetailRowData } from '../../../components/O
 import { ChevronRightIcon, InfoCircleIcon } from '../../../components/icons';
 import { truncateMiddle } from '../../../lib/format';
 import { sendMessage } from '../../../lib/api';
+import { multisigReserveItems } from '../../../lib/multisig-reserve-items';
 import { findAccountByAddress } from '../../../../shared/identity';
 import { signerButtonVariant, signerButtonIcon } from '../../../lib/signer-ui';
 import { raoToTaoString, taoStringToRao } from '../../../../shared/utils';
@@ -244,7 +245,10 @@ export function StakeConfirmStep() {
             : null;
     const confirmFeeItems = confirmFeeContext ? mapStakingFeeLines(confirmFeeContext, accounts) : [];
     const confirmFeeBreakdownItems = confirmFeeContext
-        ? mapStakingConfirmFeeBreakdownLines(confirmFeeContext, accounts)
+        ? [
+              ...mapStakingConfirmFeeBreakdownLines(confirmFeeContext, accounts),
+              ...multisigReserveItems({ announcementDepositRao: state.announcementDepositRao }),
+          ]
         : [];
     const showFeePayerBalanceHeader =
         derived.viaProxy &&

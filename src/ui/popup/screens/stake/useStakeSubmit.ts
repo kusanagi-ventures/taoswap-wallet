@@ -207,6 +207,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                 amountStr: typedByOutput ? raoToTaoString(effectiveAmountRao) : undefined,
                 feeStr: fees.estimatedFeeRao,
                 wrapperFeeStr: fees.estimatedWrapperFeeRao ?? '',
+                announcementDepositRao: fees.announcementDepositRao,
                 confirmQuote: buildConfirmQuote(quote, limitPriceRao, genesisHash, batchEntries),
                 callJson: fees.callJson,
             });

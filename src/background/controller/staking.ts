@@ -7,6 +7,7 @@ import { assertString } from '../../shared/guards';
 import type { NetworkConfig, SweptRest } from '../../shared/types';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
 import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE } from '../chain';
+import { RPC_METHODS } from '../chain/consts';
 import type { SignerAdapter } from '../signing';
 import { QrSignerAdapter } from '../signing';
 import {
@@ -99,7 +100,7 @@ import {
     type BatchEntry,
 } from './staking-tx';
 import type { AnnounceMetadata } from '../proxy-chain';
-import { persistAnnouncementFromApproval, serializeArgValue } from './extrinsic';
+import { persistAnnouncementFromApproval, prepareAnnouncementReserve, serializeArgValue } from './extrinsic';
 
 export {
     buildBatchMoveStakeCallData,
@@ -513,12 +514,18 @@ async function estimateStakingCallFee(
     callData: Uint8Array,
     normalized: NormalizedStakingExecutionPayload,
     mevRelay: ReturnType<typeof normalizeStakingMevRelayFields>,
+    batchSize = 1,
 ): Promise<EstimateStakeFeeResult> {
     const fromAddress = normalized.executionSignerAddress;
     const { payload } = await chain.getSignerPayload(callData, fromAddress);
     let fee = await chain.getFeeEstimate(withFeeAuthorization(ctx, payload));
     let estimatedWrapperFeeRao: string | undefined;
+    let announcementDepositRao: string | undefined;
     const isDelayedProxy = Boolean(normalized.proxyFor?.delay && normalized.proxyFor.delay > 0);
+    if (isDelayedProxy) {
+        const head = (await chain.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
+        announcementDepositRao = String(await prepareAnnouncementReserve(chain, fromAddress, head, false, batchSize));
+    }
     if (mevRelay.mevShield && !isDelayedProxy) {
         try {
             if (mevRelay.useRelay && !mevRelay.relayAddress) {
@@ -554,7 +561,7 @@ async function estimateStakingCallFee(
             debug('[staking]', 'mevShield fee estimate unavailable', errDetail(err));
         }
     }
-    return { estimatedFeeRao: fee.toString(), estimatedWrapperFeeRao };
+    return { estimatedFeeRao: fee.toString(), estimatedWrapperFeeRao, announcementDepositRao };
 }
 
 /** The call the estimate priced, as its JSON tab shows it; undefined when it does not decode. */
@@ -646,7 +653,8 @@ export async function estimateStakeFee(
         }
     }
 
-    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay);
+    const batchSize = payload.batchEntries?.length || 1;
+    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay, batchSize);
     return { ...fees, callJson: callJsonOf(chain, callData) };
 }
 
@@ -740,7 +748,8 @@ export async function estimateSwapStakeFee(
         );
     }
 
-    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay);
+    const batchSize = payload.batchEntries?.length || 1;
+    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, mevRelay, batchSize);
     return { ...fees, callJson: callJsonOf(chain, callData) };
 }
 

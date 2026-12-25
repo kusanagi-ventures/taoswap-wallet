@@ -8,6 +8,7 @@ import { RECOMMENDED_VALIDATOR, RECOMMENDED_VALIDATOR_LABEL } from '../../../../
 import { buildStakeWizardState } from './stake-state-test-utils';
 import type { StakingConfirmDetailsGroup } from '../stakingConfirmDetails';
 import type { StakeWizardContextValue } from '../StakeWizardContext';
+import type { FeeLineItem } from '../../../../components/FeeBreakdown';
 
 const SOURCE_HOTKEY = '5SourceHotkey';
 const ACCOUNT: VaultAccountPublicInfo = {
@@ -59,7 +60,14 @@ vi.mock('../../../../components/DeviceErrorSheet', () => ({
         return null;
     },
 }));
-vi.mock('../../../../components/FeeBreakdown', () => ({ FeeBreakdown: () => null }));
+let feeItems: FeeLineItem[] = [];
+vi.mock('../../../../components/FeeBreakdown', () => ({
+    InfoLabel: ({ text }: { text: string }) => <>{text}</>,
+    FeeBreakdown: ({ items }: { items: FeeLineItem[] }) => {
+        feeItems = items;
+        return null;
+    },
+}));
 vi.mock('../../../../components/TxProgressInline', () => ({ TxProgressInline: () => null }));
 vi.mock('../../../../components/QrSigningFlow', () => ({
     QrSigningFlow: ({ onCancel, onBack }: { onCancel: () => void; onBack: () => void }) => (
@@ -104,7 +112,7 @@ vi.mock('../StakingConfirmDetailsSheet', () => ({
 import { AmountInput } from '../AmountInput';
 import { StakeConfirmStep } from '../StakeConfirmStep';
 import { useStakingQuote } from '../useStakingQuote';
-import { buildConfirmQuote, stakeReducer } from '../stakeReducer';
+import { buildConfirmQuote, orderKey, stakeReducer } from '../stakeReducer';
 
 beforeAll(async () => {
     await initLanguage();
@@ -236,6 +244,35 @@ describe('StakeConfirmStep review route', () => {
         expect(detailGroups.find(({ title }) => title === 'source')?.items[0].value).toBe(
             'All positions (2 positions)',
         );
+    });
+});
+
+describe('the deposit of an announcement', () => {
+    const deposits = () => feeItems.filter(({ type }) => type === 'deposit').map(({ amountRao }) => amountRao);
+    const review = (announcementDepositRao?: string) => {
+        wizard = createWizard(1);
+        Object.assign(wizard.derived, { stakingAccountAddress: '5Real', executionSignerAccount: ACCOUNT });
+        const fees = { feeStr: '1000', wrapperFeeStr: '', announcementDepositRao };
+        const { confirmQuote } = wizard.state;
+        const form = { ...wizard.state, stage: 'form' as const };
+        wizard.state = stakeReducer(form, {
+            type: 'ENTER_CONFIRM',
+            order: orderKey(form),
+            confirmQuote: confirmQuote!,
+            ...fees,
+        });
+        render(<StakeConfirmStep />);
+    };
+
+    it('is listed with the fees of a proxy with a delay', () => {
+        review('104000000');
+        expect(deposits()).toEqual(['104000000']);
+    });
+
+    it('is not listed for an account that signs for itself', () => {
+        review();
+        expect(feeItems.length).toBeGreaterThan(0);
+        expect(deposits()).toEqual([]);
     });
 });
 

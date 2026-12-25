@@ -89,19 +89,20 @@ function validateCallDataHex(hex: string): void {
 
 const transferQuoteSession = crypto.randomUUID();
 
-/** Incremental announcement reserve; final dispatch can enforce it even without a recipient preimage. */
+/** Incremental reserve for `count` announcements; final dispatch can enforce it even without a recipient preimage. */
 export async function prepareAnnouncementReserve(
     chain: ChainHandle,
     delegate: string,
     blockHash: string,
     enforceFunding: boolean,
+    count = 1,
 ): Promise<bigint> {
     const current = (await chain.getStorage(PALLETS.Proxy, STORAGE.Proxy.Announcements, [delegate], blockHash)) as
         [unknown[], bigint] | null;
     const required =
         BigInt(String(chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.AnnouncementDepositBase))) +
         BigInt(String(chain.getConstant(PALLETS.Proxy, CONSTANTS.Proxy.AnnouncementDepositFactor))) *
-            BigInt((current?.[0].length ?? 0) + 1);
+            BigInt((current?.[0].length ?? 0) + count);
     const reserve = required > (current?.[1] ?? 0n) ? required - (current?.[1] ?? 0n) : 0n;
     if (enforceFunding && reserve > 0n) {
         const account = (await chain.getStorage(PALLETS.System, STORAGE.System.Account, [delegate], blockHash)) as {
