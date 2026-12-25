@@ -17,8 +17,8 @@ const UNSEEN = /\p{Default_Ignorable_Code_Point}/gu;
 // The signs that print as three dots, and as one.
 const ELLIPSIS_LIKE = /[…⋯]/g;
 const DOT_LIKE = /[·•․‧∙⋅﹒．]/g;
-// The label of an account without a name, `5Grwva…utQY`, or an address, which a cut turns into one, whatever follows.
-const ADDRESS_LABEL = /^5[1-9A-HJ-NP-Za-km-z]+\.{3}[1-9A-HJ-NP-Za-km-z]|^5[1-9A-HJ-NP-Za-km-z]{31}/;
+// The start of an address before an ellipsis, as the label of a nameless account, `5Grwva…utQY`, or a whole address.
+const ADDRESS_LABEL = /^5[1-9A-HJ-NP-Za-km-z]+\.{3}|^5[1-9A-HJ-NP-Za-km-z]{31}/;
 
 /** The link, or null when it does not lead where its badge says. */
 export function safeIdentityUrl(kind: IdentityLinkKind, url: string | null | undefined): string | null {
@@ -26,15 +26,14 @@ export function safeIdentityUrl(kind: IdentityLinkKind, url: string | null | und
     return RULES[kind].test(trimmed) ? trimmed : null;
 }
 
-/** A name on one line without its hidden characters, or nothing for one that reads as an address. */
+/** A name on one line without its hidden characters, or nothing for one that prints as an address, the cut included. */
 export function safeIdentityName(name: string | null | undefined, maxLength = 32): string {
     const clean = (name ?? '').replace(/\s+/g, ' ').replace(CONTROL_OR_FORMAT, '').trim();
-    const seen = clean.replace(UNSEEN, '').trim().replace(ELLIPSIS_LIKE, '...').replace(DOT_LIKE, '.');
-    if (!seen || ADDRESS_LABEL.test(seen)) return '';
     const signs = [...clean];
-    if (signs.length <= maxLength) return clean;
     const start = signs.slice(0, maxLength - 1).join('');
-    return `${start.trimEnd()}…`;
+    const printed = signs.length > maxLength ? `${start.trimEnd()}…` : clean;
+    const seen = printed.replace(UNSEEN, '').trim().replace(ELLIPSIS_LIKE, '...').replace(DOT_LIKE, '.');
+    return seen && !ADDRESS_LABEL.test(seen) ? printed : '';
 }
 
 /** A subnet's name at its full length, or its number. */
