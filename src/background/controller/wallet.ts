@@ -25,7 +25,7 @@ import {
     normalizeVaultForBackup,
     withRestorableNetwork,
 } from '../../domain/vault';
-import { deriveAddressFromSecret } from '../../domain/accounts';
+import { deriveAddressFromSecret, exportedSecret } from '../../domain/accounts';
 import { KeyJsonImportError } from '../../domain/key-json';
 import {
     decryptVault,
@@ -280,7 +280,7 @@ export async function exportMnemonic(
     if (isCryptoProfile(account.cryptoType) && account.signer.recovery)
         return { cryptoType: account.cryptoType, recovery: account.signer.recovery };
     if (typeof account.signer.mnemonic !== 'string') throw new Error('Invalid account recovery.');
-    return { mnemonic: account.signer.mnemonic };
+    return { mnemonic: exportedSecret(account.signer.mnemonic) };
 }
 
 /** Verifies password or passkey without accessing vault data. */

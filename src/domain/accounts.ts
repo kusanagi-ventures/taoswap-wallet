@@ -142,6 +142,33 @@ function buildAccount(secret: string, label: string, cryptoType: AccountType = D
     }
 }
 
+/**
+ * A 64-byte sr25519 secret as this wallet signs with it: eight times the scalar, then the nonce. The private key of a
+ * Bittensor keyfile holds the scalar itself, which shows unless that is a multiple of eight too.
+ */
+function expandedSecret(hex: string): string {
+    const secret = hexToU8a(hex);
+    try {
+        if (secret[0] % 8 === 0 || secret[31] >= 0x10) return hex;
+        for (let i = 31; i >= 0; i--) secret[i] = (secret[i] << 3) | (i > 0 ? secret[i - 1] >> 5 : 0);
+        return u8aToHex(secret);
+    } finally {
+        secret.fill(0);
+    }
+}
+
+/** A secret that imports as the account it was kept for: of a 64-byte one, signing leaves out the low three bits. */
+export function exportedSecret(secret: string): string {
+    if (!isHexSr25519SecretKey(secret)) return secret;
+    const bytes = hexToU8a(secret);
+    try {
+        bytes[0] &= 0xf8;
+        return u8aToHex(bytes);
+    } finally {
+        bytes.fill(0);
+    }
+}
+
 function validateSecret(input: string, cryptoType: AccountType = DEFAULT_CRYPTO_TYPE): string {
     const trimmed = input.trim();
 
@@ -149,7 +176,7 @@ function validateSecret(input: string, cryptoType: AccountType = DEFAULT_CRYPTO_
         if (cryptoType === CRYPTO_TYPE.ed25519) {
             throw new Error('128-character expanded secret keys are only valid for sr25519.');
         }
-        return trimmed;
+        return expandedSecret(trimmed);
     }
 
     if (isHexSeed(trimmed)) return trimmed;

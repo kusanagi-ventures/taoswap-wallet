@@ -27,6 +27,8 @@ After a successful Copy action, the wallet asks you to acknowledge a warning to 
 
 Validation errors appear before import when the seed format is not accepted.
 
+A 64-byte sr25519 secret (`0x` and 128 characters) is accepted too, in polkadot-js's expanded format or as the `privateKey` of a Bittensor keyfile. One `privateKey` in eight reads as well in the other format and then shows another address: import that account by its seed phrase.
+
 ## Export the seed
 
 1. Open the software account's three-dot menu.

@@ -35,6 +35,7 @@ import {
     createGeneratedAccount,
     createImportedAccount,
     deriveAddressFromSecret,
+    exportedSecret,
     signableMessageBytes,
     signPayloadWithAccount,
     signPayloadWithKey,
@@ -208,6 +209,53 @@ describe('deriveAddressFromSecret', () => {
     it('rejects hex with wrong length', async () => {
         const shortHex = '0x' + 'ab'.repeat(16);
         await expect(deriveAddressFromSecret(shortHex)).rejects.toThrow('Invalid mnemonic');
+    });
+});
+
+/** The private key of a Bittensor keyfile: the scalar itself, an eighth of what the expanded format holds. */
+function keyfileSecret(expanded: Uint8Array): Uint8Array {
+    const secret = expanded.slice();
+    for (let i = 0; i < 32; i++) secret[i] = (expanded[i] >> 3) | (i < 31 ? (expanded[i + 1] & 7) << 5 : 0);
+    return secret;
+}
+
+describe('a 64-byte sr25519 secret', () => {
+    const ALICE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+    const NONCE = '925a225d97aa00682d6a59b95b18780c10d7032336e88f3442b42361f4a66011';
+
+    it.each([
+        ['polkadot-js', '0x98319d4ff8a9508c4bb0cf0b5a78d760a0b2082c02775e6e82370816fedfff48'],
+        ['a Bittensor keyfile', '0x33a6f3093f158a7109f679410bef1a0c54168145e0cecb4df006c1c2fffb1f09'],
+    ])('as %s writes the one of //Alice, signs for her', async (_, scalar) => {
+        expect(await deriveAddressFromSecret(scalar + NONCE)).toBe(ALICE);
+        const account = await createImportedAccount(scalar + NONCE);
+        expect(account.address).toBe(ALICE);
+        const signature = await signRawWithAccount(account, { address: ALICE, data: '0x01', type: 'bytes' });
+        expect(sr25519Verify(u8aWrapBytes('0x01'), signature, buildSigningKey(account).publicKey)).toBe(true);
+    });
+
+    it('is told apart in both formats, but for a scalar that is a multiple of eight', async () => {
+        await cryptoWaitReady();
+        for (let i = 1; i <= 40; i++) {
+            const { publicKey, secretKey } = sr25519PairFromSeed(new Uint8Array(32).fill(i));
+            const address = encodeAddress(publicKey, BITTENSOR_SS58_PREFIX);
+            const native = keyfileSecret(secretKey);
+            expect(await deriveAddressFromSecret(u8aToHex(secretKey))).toBe(address);
+            const read = await deriveAddressFromSecret(u8aToHex(native));
+            expect(read === address).toBe(native[0] % 8 !== 0);
+        }
+    });
+
+    it('comes back as the account that holds it, whichever format it was stored in', async () => {
+        await cryptoWaitReady();
+        const { secretKey } = sr25519PairFromSeed(new Uint8Array(32).fill(1));
+        for (const stored of [secretKey, keyfileSecret(secretKey)].map((secret) => u8aToHex(secret))) {
+            const account = { signer: { kind: KIND.software, mnemonic: stored } } as VaultAccount;
+            const held = encodeAddress(buildSigningKey(account).publicKey, BITTENSOR_SS58_PREFIX);
+            expect(await deriveAddressFromSecret(exportedSecret(stored))).toBe(held);
+        }
+        expect(exportedSecret(TEST_MNEMONIC)).toBe(TEST_MNEMONIC);
+        expect(exportedSecret('0x' + 'ab'.repeat(32))).toBe('0x' + 'ab'.repeat(32));
     });
 });
 

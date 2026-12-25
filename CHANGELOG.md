@@ -9,6 +9,7 @@
 - Swapping every position of a subnet at once counts the tolerance for the last one after the others have moved the prices.
 - Selling or swapping every position of a subnet through a proxy either goes through whole or leaves everything as it was.
 - Send TAO lists the accounts a proxy may really send for, and signs with the proxy whose type allows it.
+- A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)
 

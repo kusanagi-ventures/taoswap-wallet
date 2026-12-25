@@ -296,6 +296,7 @@ vi.mock('../../../domain/accounts', () => ({
         cryptoType: 'sr25519',
     })),
     deriveAddressFromSecret: vi.fn(async () => '5TestAddress'),
+    exportedSecret: vi.fn((secret: string) => `exported ${secret}`),
     previewGeneratedAccount: vi.fn(async () => ({ mnemonic: 'test mnemonic', address: '5PreviewAddr' })),
     signPayloadWithKey: vi.fn(async () => '0xsig_payload'),
     signRawWithKey: vi.fn(async () => '0xsig_raw'),
@@ -1233,7 +1234,7 @@ describe('WalletController.exportMnemonic', () => {
 
         const result = await controller.exportMnemonic({ address: '5Existing', password: 'ValidPass1!' });
 
-        expect(result.mnemonic).toBe(target.signer.kind === KIND.software ? target.signer.mnemonic : '');
+        expect(result.mnemonic).toBe(`exported ${(target.signer as { mnemonic: string }).mnemonic}`);
         expect(unlockVaultMock).toHaveBeenCalledWith(DUMMY_ENCRYPTED_VAULT, 'ValidPass1!');
     });
 
