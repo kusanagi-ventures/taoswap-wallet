@@ -39,6 +39,7 @@ import type {
     MultisigOperationType,
     MultisigSigner,
     PureProxyHoldings,
+    StakePositionEntry,
     VaultAccountPublicInfo,
 } from '../../../shared/types';
 import {
@@ -539,6 +540,27 @@ export function MultisigInitiate() {
 
     const parsedNetuid = netuid.trim() ? Number(netuid) : null;
     const parsedDestNetuid = destNetuid.trim() ? Number(destNetuid) : null;
+    const trimmedHotkey = hotkey.trim();
+    const sellsWholeStake = operationType === 'unstake' && unstakeAll;
+    const actingAddress = (hasAnyProxy && viaPureProxy && selectedPureProxy) || multisigAccount.address;
+    const [stakes, setStakes] = useState<StakePositionEntry[]>([]);
+    useEffect(() => {
+        if (!sellsWholeStake) return;
+        let cancelled = false;
+        setStakes([]);
+        void sendMessage('get_stake_positions', { address: actingAddress })
+            .then(({ positions }) => {
+                if (!cancelled) setStakes(positions);
+            })
+            .catch(catchDebug('[MultisigInitiate]', 'get stake positions failed'));
+        return () => {
+            cancelled = true;
+        };
+    }, [sellsWholeStake, actingAddress]);
+    const wholeStake = stakes.find(
+        (held) => held.netuid === parsedNetuid && accountAddressesEqual(held.hotkey, trimmedHotkey),
+    );
+    const wholeStakeTao = wholeStake ? raoToTaoString(BigInt(wholeStake.alphaAmountRao)) : '';
     const stakingQuote = useStakingQuote({
         operation: operationType === 'unstake' ? 'unstake' : operationType === 'swapStake' ? 'swap' : 'stake',
         selectedNetuid:
@@ -546,13 +568,12 @@ export function MultisigInitiate() {
                 ? parsedNetuid
                 : null,
         destNetuid: operationType === 'swapStake' ? parsedDestNetuid : null,
-        amountStr: operationType === 'unstake' && unstakeAll ? '' : amountTao,
+        amountStr: sellsWholeStake ? wholeStakeTao : amountTao,
         outputAmountStr: '',
         lastEditedField: 'input',
         alphaPrices,
         slippagePercent,
     });
-    const trimmedHotkey = hotkey.trim();
     const trimmedDestinationHotkey = destinationHotkey.trim();
     const swapUsesMoveStake =
         operationType === 'swapStake' &&
@@ -580,7 +601,7 @@ export function MultisigInitiate() {
         stakingRouteSupportsAllowPartial(stakingSafetyRoute);
     const effectiveStakingAllowPartial = effectiveAllowPartial(stakingSafetyRoute, allowPartial);
     const unstakeAllFallbackLimitPrice =
-        operationType === 'unstake' && unstakeAll && parsedNetuid !== null
+        sellsWholeStake && parsedNetuid !== null
             ? calcLimitPriceUnstake(alphaPrices[String(parsedNetuid)] ?? 0, slippagePercent)
             : '0';
     const stakingLimitPrice = supportsStakingLimitPrice

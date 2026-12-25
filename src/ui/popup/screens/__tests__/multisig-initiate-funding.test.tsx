@@ -196,14 +196,17 @@ vi.mock('../../../lib/useDeviceError', () => ({
 
 const { decodeState } = vi.hoisted(() => ({ decodeState: { data: null as unknown } }));
 const sweptRests = vi.hoisted(() => ({ rests: [] as object[] }));
+const held = vi.hoisted(() => ({ stakes: {} as Record<string, object[]> }));
 const REST = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
 
 vi.mock('../../../lib/useDecodeCallData', () => ({
     useDecodeCallData: () => ({ data: decodeState.data, loading: false, error: null }),
 }));
 
+/** A sale of 1.23456789 alpha moves the price twice as far as one of 1. */
+const QUOTED_LIMITS: Record<string, string> = { '1': '4960000', '1.23456789': '4920000' };
 vi.mock('../stake/useStakingQuote', () => ({
-    useStakingQuote: () => ({ limitPriceRao: '4960000' }),
+    useStakingQuote: ({ amountStr }: { amountStr: string }) => ({ limitPriceRao: QUOTED_LIMITS[amountStr] ?? null }),
 }));
 
 vi.mock('../stake/StakingSlippageControl', () => ({ StakingSlippageControl: () => null }));
@@ -324,11 +327,12 @@ function makeState(threshold: number, kind: 'software' | 'ledger' | 'qr_signer',
 }
 
 function setPreview(preview: FeePreview): void {
-    sendMessageMock.mockImplementation(async (action: string) => {
+    sendMessageMock.mockImplementation(async (action: string, payload: { address: string }) => {
+        if (action === 'get_stake_positions') return { positions: held.stakes[payload.address] ?? [] };
         if (action === 'get_account_balances') {
             return preview.multisigFreeBalanceRao === undefined ? {} : { [MULTISIG]: preview.multisigFreeBalanceRao };
         }
-        if (action === 'get_alpha_prices') return { prices: {} };
+        if (action === 'get_alpha_prices') return { prices: { '1': 0.005 } };
         if (action === 'estimate_multisig_fee') return preview;
         if (action === 'start_multisig_operation') return { operationId: 'operation-1' };
         if (action === 'get_swept_rests') return sweptRests.rests;
@@ -342,12 +346,14 @@ async function renderConfirm({
     preview,
     operation = 'transfer',
     delayedProxy = false,
+    unstakeAll = false,
 }: {
     threshold?: number;
     kind?: 'software' | 'ledger' | 'qr_signer';
     preview: FeePreview;
     operation?: 'transfer' | 'stake' | 'unstake';
     delayedProxy?: boolean;
+    unstakeAll?: boolean;
 }) {
     walletState.value = makeState(threshold, kind, delayedProxy);
     selectedAddress.value = MULTISIG;
@@ -371,6 +377,7 @@ async function renderConfirm({
         const inputs = screen.getAllByTestId('value-input');
         fireEvent.input(inputs[0], { target: { value: '1' } });
         fireEvent.input(inputs[1], { target: { value: '1' } });
+        if (unstakeAll) fireEvent.click(screen.getByLabelText('Unstake all'));
     }
 
     const continueButton = screen.getByText('Continue').closest('button')!;
@@ -387,6 +394,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     decodeState.data = null;
     sweptRests.rests = [];
+    held.stakes = {};
     operationState.done = false;
     switchTab('home');
     selectedAddress.value = null;
@@ -661,6 +669,45 @@ describe('MultisigInitiate preliminary funding', () => {
             amountRao: '1000000000',
             limitPriceRao: '4960000',
         });
+    });
+
+    it.each([
+        ['multisig', false, MULTISIG],
+        ['account it acts for', true, PROXY],
+    ])('holds the sale of a whole stake of the %s to the price it leaves', async (_, proxy, address) => {
+        held.stakes = {
+            [address]: [
+                { netuid: 2, hotkey: RECIPIENT, alphaAmountRao: '1000000000' },
+                { netuid: 1, hotkey: SIGNATORY, alphaAmountRao: '1000000000' },
+                { netuid: 1, hotkey: RECIPIENT, alphaAmountRao: '1234567890' },
+            ],
+        };
+        await renderConfirm({
+            operation: 'unstake',
+            unstakeAll: true,
+            delayedProxy: proxy,
+            preview: { estimatedFeeRao: '10', signatoryFreeBalanceRao: '30', operationalAddress: address },
+        });
+
+        await waitFor(() => expect(screen.getByText('0.00492 TAO/Alpha')).toBeDefined());
+        fireEvent.click(screen.getByTestId('auth-password'));
+        await waitFor(() =>
+            expect(sendMessageMock).toHaveBeenCalledWith(
+                'start_multisig_operation',
+                expect.objectContaining({
+                    params: expect.objectContaining({ unstakeAll: true, limitPrice: '4920000' }),
+                }),
+            ),
+        );
+    });
+
+    it('holds the sale of a whole stake it cannot read to the price of now', async () => {
+        await renderConfirm({
+            operation: 'unstake',
+            unstakeAll: true,
+            preview: { estimatedFeeRao: '10', signatoryFreeBalanceRao: '30' },
+        });
+        expect(screen.getByText('0.004995 TAO/Alpha')).toBeDefined();
     });
 
     it('reads a stake in TAO', async () => {
