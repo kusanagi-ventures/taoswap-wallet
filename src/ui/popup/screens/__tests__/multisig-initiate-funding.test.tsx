@@ -209,7 +209,9 @@ vi.mock('../../../lib/useDecodeCallData', () => ({
 /** A sale of 1.23456789 alpha moves the price twice as far as one of 1. */
 const QUOTED_LIMITS: Record<string, string> = { '1': '4960000', '1.23456789': '4920000' };
 vi.mock('../stake/useStakingQuote', () => ({
-    useStakingQuote: ({ amountStr }: { amountStr: string }) => ({ limitPriceRao: QUOTED_LIMITS[amountStr] ?? null }),
+    useStakingQuote: ({ amountStr, slippagePercent }: { amountStr: string; slippagePercent: number }) => ({
+        limitPriceRao: slippagePercent > 10 ? '5e+34' : (QUOTED_LIMITS[amountStr] ?? null),
+    }),
 }));
 
 vi.mock('../stake/StakingSlippageControl', () => ({
