@@ -60,13 +60,7 @@ export function mayHoldLending(positions: readonly LendingPosition[] | null | un
     return positions === null || Boolean(positions?.length);
 }
 
-/** What the positions are worth together, null when they, or the price of one of them, could not be read. */
+/** What the positions are worth together, null when they could not be read. */
 export function lendingValueTao(positions: readonly LendingPosition[] | null): number | null {
-    if (!positions) return null;
-    let total = 0;
-    for (const { taoValue } of positions) {
-        if (taoValue === null) return null;
-        total += taoValue;
-    }
-    return total;
+    return positions && positions.reduce((sum, { taoValue }) => sum + taoValue, 0);
 }

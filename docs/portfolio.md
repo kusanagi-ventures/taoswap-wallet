@@ -5,7 +5,7 @@ description: 'Review balances across the accounts included in your portfolio.'
 
 # Portfolio
 
-Portfolio combines the available and staked balances of accounts that are currently included in the portfolio, their reserved deposits and root dividends, and what they own in open lending positions.
+Portfolio combines the available and staked balances of accounts that are currently included in the portfolio, their reserved deposits and root dividends, and what closing their open shorts and longs would return.
 
 ## Open Portfolio
 

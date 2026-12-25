@@ -249,16 +249,12 @@ describe('Portfolio — lending positions', () => {
         expect(container.textContent).toContain('Total Lendingτ60.000000000Totalτ75.500000000');
     });
 
-    it.each([
-        ['positions it could not read', null],
-        ['a position without a price', [short, { ...short, side: 'long' as const, taoValue: null }]],
-    ])('does not pass %s for less', async (_case, lending) => {
-        answer(lending);
+    it('does not pass positions it could not read for none', async () => {
+        answer(null);
         const { container } = render(<Portfolio />);
         await vi.waitFor(() => screen.getByText('Bob'));
         expect(screen.getByText('Bob').closest('[data-list-row="true"]')?.textContent).toContain('Lending: τ—');
-        expect(container.textContent).toContain('Total Lendingτ—');
-        expect(container.textContent).toContain(`Totalτ${lending ? '75.5' : '15.5'}00000000`);
+        expect(container.textContent).toMatch(/Total Lendingτ—Totalτ—$/);
     });
 });
 

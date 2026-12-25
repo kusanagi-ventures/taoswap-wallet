@@ -756,15 +756,15 @@ export interface StakePositionEntry {
     lock?: LockInfo | null;
 }
 
-/** One open position on the chain's Lending pallet. */
+/** One open short or long on the chain's Lending pallet. */
 export interface LendingPosition {
-    side: LendingSide;
+    side: Exclude<LendingSide, 'borrow'>;
     netuid: number;
     /**
-     * What its holder owns in it at the spot price, null without a price. A short backed by root stake leaves out that
-     * stake, which the staked balance counts, so a losing one is negative.
+     * What closing it now would return, the alpha of a long at the spot price. A short backed by root stake leaves out
+     * that stake, which the staked balance counts, so a losing one is negative.
      */
-    taoValue: number | null;
+    taoValue: number;
     rootBacked: boolean;
 }
 

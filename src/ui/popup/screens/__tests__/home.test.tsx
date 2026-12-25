@@ -380,7 +380,7 @@ describe('Home — lending positions', () => {
         await act(async () => {
             fireEvent.click(row!);
         });
-        expect(screen.getByRole('dialog').textContent).toContain('counted in Staked positions');
+        expect(screen.getByRole('dialog').textContent).toContain('Staked positions already count that stake');
     });
 
     it('does not show positions it could not read as nothing', async () => {

@@ -139,29 +139,15 @@ describe('totalBalance', () => {
         expect(totalBalance.value).toBeCloseTo(31.176, 9);
     });
 
-    it('counts what the account owns in its lending positions', () => {
+    it('counts what closing the lending positions would return', () => {
         const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
         const losing = { side: 'short' as const, netuid: 9, taoValue: -5, rootBacked: true };
         updatePortfolio(mockPortfolio({ available: 1, staked: 100, lending: [short, losing] }));
         expect(totalBalance.value).toBe(156);
     });
 
-    it('keeps the rest of the total when the positions could not be read', () => {
-        updatePortfolio(mockPortfolio({ available: 1, staked: 100, lending: null }));
-        expect(totalBalance.value).toBe(101);
-    });
-
-    it('counts every position it has a value for', () => {
-        const short = { side: 'short' as const, netuid: 66, taoValue: 60, rootBacked: false };
-        const unpriced = { side: 'long' as const, netuid: 9, taoValue: null, rootBacked: false };
-        updatePortfolio(mockPortfolio({ available: 1, staked: 100, lending: [short, unpriced] }));
-        expect(totalBalance.value).toBe(161);
-    });
-
-    it('is unknown without the free TAO or the stake, not smaller', () => {
-        updatePortfolio(mockPortfolio({ available: 5, staked: null }));
-        expect(totalBalance.value).toBeNull();
-        updatePortfolio(mockPortfolio({ address: BOB.address, available: null, staked: 3.5 }));
+    it.each(['available', 'staked', 'lending'] as const)('is unknown without %s, not smaller', (part) => {
+        updatePortfolio(mockPortfolio({ available: 5, staked: 3.5, [part]: null }));
         expect(totalBalance.value).toBeNull();
     });
 

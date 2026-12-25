@@ -8,3 +8,5 @@ src/platform/subtensor-crypto/generated/
 
 crypto/upstream/
 crypto/target/
+
+src/background/__fixtures__/lending_total_vectors.json

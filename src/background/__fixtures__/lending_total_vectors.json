@@ -1,0 +1,354 @@
+{
+  "about": "What a coldkey's open shorts and longs add to its total balance, the same cases in every Taoswap product. Positions, closes and pools read at Finney block 9,799,100 (runtime 602); the cases the chain did not hold then are derived from them.",
+  "cases": [
+    {
+      "name": "one short on TAO collateral",
+      "shorts": [
+        {
+          "netuid": 10,
+          "proceeds": "29903112468",
+          "locked": null,
+          "quote": {
+            "interest": "176103614",
+            "cost": "32391147243",
+            "refund": "119622012408"
+          }
+        }
+      ],
+      "longs": [],
+      "tao": "119622012408",
+      "alpha": {}
+    },
+    {
+      "name": "a holder's shorts add up",
+      "shorts": [
+        {
+          "netuid": 10,
+          "proceeds": "10010716338",
+          "locked": null,
+          "quote": {
+            "interest": "16076013",
+            "cost": "10438368349",
+            "refund": "29530402707"
+          }
+        },
+        {
+          "netuid": 26,
+          "proceeds": "2494827332",
+          "locked": null,
+          "quote": {
+            "interest": "46022320",
+            "cost": "2492378658",
+            "refund": "9319339009"
+          }
+        },
+        {
+          "netuid": 82,
+          "proceeds": "2494994607",
+          "locked": null,
+          "quote": {
+            "interest": "38246472",
+            "cost": "2442093509",
+            "refund": "9382412607"
+          }
+        },
+        {
+          "netuid": 112,
+          "proceeds": "9864536935",
+          "locked": null,
+          "quote": {
+            "interest": "15862284",
+            "cost": "10694652934",
+            "refund": "28766782087"
+          }
+        },
+        {
+          "netuid": 97,
+          "proceeds": "2098523339",
+          "locked": null,
+          "quote": {
+            "interest": "31368615",
+            "cost": "2156316392",
+            "refund": "7776373686"
+          }
+        },
+        {
+          "netuid": 83,
+          "proceeds": "2497885905",
+          "locked": null,
+          "quote": {
+            "interest": "12457413",
+            "cost": "2484156278",
+            "refund": "9374369166"
+          }
+        },
+        {
+          "netuid": 110,
+          "proceeds": "9846377778",
+          "locked": null,
+          "quote": {
+            "interest": "12029515",
+            "cost": "9558785614",
+            "refund": "29891186781"
+          }
+        }
+      ],
+      "longs": [],
+      "tao": "124040866043",
+      "alpha": {}
+    },
+    {
+      "name": "a short on root stake adds its loss alone: the stake it locks is already counted",
+      "shorts": [
+        {
+          "netuid": 140,
+          "proceeds": "14920352996",
+          "locked": "66114057539",
+          "quote": {
+            "interest": "284841906",
+            "cost": "15097524031",
+            "refund": "0"
+          }
+        }
+      ],
+      "longs": [],
+      "tao": "-462012941",
+      "alpha": {}
+    },
+    {
+      "name": "a short on root stake in profit adds its gain alone",
+      "shorts": [
+        {
+          "netuid": 140,
+          "proceeds": "14920352996",
+          "locked": "66114057539",
+          "quote": {
+            "interest": "284841906",
+            "cost": "11920352996",
+            "refund": "3000000000"
+          }
+        }
+      ],
+      "longs": [],
+      "tao": "2715158094",
+      "alpha": {}
+    },
+    {
+      "name": "a close that takes the whole lock",
+      "shorts": [
+        {
+          "netuid": 140,
+          "proceeds": "14920352996",
+          "locked": "66114057539",
+          "quote": {
+            "interest": "284841906",
+            "cost": "80749568629",
+            "refund": "0"
+          }
+        }
+      ],
+      "longs": [],
+      "tao": "-66114057539",
+      "alpha": {}
+    },
+    {
+      "name": "an insolvent short on TAO collateral returns nothing",
+      "shorts": [
+        {
+          "netuid": 10,
+          "proceeds": "29903112468",
+          "locked": null,
+          "quote": "CloseInsolvent"
+        }
+      ],
+      "longs": [],
+      "tao": "0",
+      "alpha": {}
+    },
+    {
+      "name": "an insolvent short on root stake loses the stake it locks",
+      "shorts": [
+        {
+          "netuid": 140,
+          "proceeds": "14920352996",
+          "locked": "66114057539",
+          "quote": "CloseInsolvent"
+        }
+      ],
+      "longs": [],
+      "tao": "-66114057539",
+      "alpha": {}
+    },
+    {
+      "name": "a close the pallet refuses for another reason returns nothing",
+      "shorts": [
+        {
+          "netuid": 10,
+          "proceeds": "29903112468",
+          "locked": null,
+          "quote": "DissolutionInProgress"
+        }
+      ],
+      "longs": [],
+      "tao": "0",
+      "alpha": {}
+    },
+    {
+      "name": "a buying long returns its alpha",
+      "shorts": [],
+      "longs": [
+        {
+          "netuid": 124,
+          "locked": null,
+          "quote": {
+            "alpha_sold": "15117880017774",
+            "collateral_returned": "62958995678630"
+          }
+        }
+      ],
+      "tao": "0",
+      "alpha": {
+        "124": "62958995678630"
+      }
+    },
+    {
+      "name": "a buying long whose lock leaves room for its close",
+      "shorts": [],
+      "longs": [
+        {
+          "netuid": 44,
+          "locked": "64234565770244",
+          "quote": {
+            "alpha_sold": "6067806882535",
+            "collateral_returned": "64635268195525"
+          }
+        }
+      ],
+      "tao": "0",
+      "alpha": {
+        "44": "64635268195525"
+      }
+    },
+    {
+      "name": "a buying long its lock bars from closing reads the chain's own end",
+      "shorts": [],
+      "longs": [
+        {
+          "netuid": 3,
+          "locked": "165566437490064",
+          "quote": "CloseInsolvent",
+          "collateral": "419859584074905",
+          "lifted_tao": "4962774991741",
+          "sale_value": "7403398822434",
+          "pool_tao": "62997151701342",
+          "pool_alpha": "3152818210855223"
+        }
+      ],
+      "tao": "0",
+      "alpha": {
+        "3": "150248221681322"
+      }
+    },
+    {
+      "name": "a barred long whose alpha no longer covers its loan returns nothing",
+      "shorts": [],
+      "longs": [
+        {
+          "netuid": 3,
+          "locked": "165566437490064",
+          "quote": "CloseInsolvent",
+          "collateral": "419859584074905",
+          "lifted_tao": "4962774991741",
+          "sale_value": "4962774991740",
+          "pool_tao": "62997151701342",
+          "pool_alpha": "3152818210855223"
+        }
+      ],
+      "tao": "0",
+      "alpha": {
+        "3": "0"
+      }
+    },
+    {
+      "name": "an insolvent long without a lock returns nothing",
+      "shorts": [],
+      "longs": [
+        {
+          "netuid": 3,
+          "locked": null,
+          "quote": "CloseInsolvent",
+          "collateral": "419859584074905",
+          "lifted_tao": "4962774991741",
+          "sale_value": "7403398822434",
+          "pool_tao": "62997151701342",
+          "pool_alpha": "3152818210855223"
+        }
+      ],
+      "tao": "0",
+      "alpha": {
+        "3": "0"
+      }
+    },
+    {
+      "name": "shorts and longs of one holder",
+      "shorts": [
+        {
+          "netuid": 10,
+          "proceeds": "29903112468",
+          "locked": null,
+          "quote": {
+            "interest": "176103614",
+            "cost": "32391147243",
+            "refund": "119622012408"
+          }
+        },
+        {
+          "netuid": 140,
+          "proceeds": "14920352996",
+          "locked": "66114057539",
+          "quote": {
+            "interest": "284841906",
+            "cost": "15097524031",
+            "refund": "0"
+          }
+        }
+      ],
+      "longs": [
+        {
+          "netuid": 3,
+          "locked": "165566437490064",
+          "quote": "CloseInsolvent",
+          "collateral": "419859584074905",
+          "lifted_tao": "4962774991741",
+          "sale_value": "7403398822434",
+          "pool_tao": "62997151701342",
+          "pool_alpha": "3152818210855223"
+        },
+        {
+          "netuid": 44,
+          "locked": "64234565770244",
+          "quote": {
+            "alpha_sold": "6067806882535",
+            "collateral_returned": "64635268195525"
+          }
+        },
+        {
+          "netuid": 56,
+          "locked": "115640683885339",
+          "quote": "CloseInsolvent",
+          "collateral": "299742841131042",
+          "lifted_tao": "2563608803567",
+          "sale_value": "3983008798370",
+          "pool_tao": "47031951481867",
+          "pool_alpha": "3239664618243639"
+        }
+      ],
+      "tao": "119159999467",
+      "alpha": {
+        "3": "150248221681322",
+        "44": "64635268195525",
+        "56": "112975531271599"
+      }
+    }
+  ]
+}

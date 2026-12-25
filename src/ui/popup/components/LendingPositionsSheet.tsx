@@ -12,7 +12,7 @@ import { displayCurrency, portfolio, showBalances, taoPriceInFiat, walletState }
 
 const NO_SUBNETS: ReadonlyMap<number, SubnetMeta> = new Map();
 
-/** What the home's lending figure is made of, one row per position; null says they could not be read. */
+/** What closing each position would return, one row for each; null says they could not be read. */
 export function LendingPositionsSheet({
     open,
     onClose,
@@ -54,17 +54,15 @@ export function LendingPositionsSheet({
                                     </div>
                                 </div>
                                 <div class="u-text-sm u-role-amount u-nowrap">
-                                    {taoValue === null
-                                        ? t('portfolio.noValue')
-                                        : maskedValue(
-                                              showBalances.value,
-                                              taoValue,
-                                              taoPriceInFiat.value,
-                                              false,
-                                              displayCurrency.value,
-                                              portfolio.value?.fiatCurrency ?? walletState.value.fiatCurrency,
-                                              true,
-                                          )}
+                                    {maskedValue(
+                                        showBalances.value,
+                                        taoValue,
+                                        taoPriceInFiat.value,
+                                        false,
+                                        displayCurrency.value,
+                                        portfolio.value?.fiatCurrency ?? walletState.value.fiatCurrency,
+                                        true,
+                                    )}
                                 </div>
                             </div>
                         </ListRow>

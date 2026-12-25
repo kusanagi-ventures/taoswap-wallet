@@ -3,7 +3,7 @@
  *
  * These match the metadata-native PascalCase pallet names and snake_case call
  * names used by PAPI DynamicBuilder.buildCall(). Verified against Finney
- * specVersion 432; HashedAccounts entries against pinned runtime 487; Lending entries against Finney 600; verify
+ * specVersion 432; HashedAccounts entries against pinned runtime 487; Lending entries against Finney 602; verify
  * against the active runtime metadata.
  */
 
@@ -99,6 +99,7 @@ export const STORAGE = {
     },
     Lending: {
         HolderPositions: 'HolderPositions',
+        Positions: 'Positions',
         ShortRootCollateral: 'ShortRootCollateral',
         BuyLongLockedCollateral: 'BuyLongLockedCollateral',
     },
@@ -175,9 +176,10 @@ export const RUNTIME_API_METHODS = {
         getProxyTypes: 'get_proxy_types',
     },
     LendingRuntimeApi: {
-        positionsOf: 'positions_of',
-        longsOf: 'longs_of',
-        buyLongsOf: 'buy_longs_of',
+        quoteCloseShort: 'quote_close_short',
+        quoteCloseBuyLong: 'quote_close_buy_long',
+        buyLongPosition: 'buy_long_position',
+        market: 'market',
     },
     BetaBasketRuntimeApi: {
         getRootBasketPositions: 'get_root_basket_positions',

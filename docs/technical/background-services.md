@@ -84,6 +84,12 @@ Permission mutations use a restrictive pending state before the encrypted-vault 
 - `fetchStakedTaoBatch` - staked TAO across subnets
 - `fetchTaoPrice` - spot TAO price via the CoinGecko HTTP API allowed in the manifest CSP. Nothing waits for it: the popup and the balances open without it, and `refreshTaoPrice` sends the state again once it comes
 
+## Open shorts and longs
+
+`src/background/lending.ts` counts each at what closing it would return at that block, by the pallet's own `quote_close_short` and `quote_close_buy_long`. A short on root stake adds its gain or its loss alone, since the staked balance holds that stake whole. The alpha of a long goes through `stakeValueRao`, like staked alpha. An account without a position costs the one storage read of `HolderPositions`; one position that cannot be read leaves them all, and the total, unknown.
+
+`src/background/__fixtures__/lending_total_vectors.json` holds the cases every Taoswap client is tested on, byte for byte the same file in each.
+
 ## Swap quotes
 
 `src/background/swap-pools.ts` computes what a stake, a sale or a swap returns, with the maths of the runtime's `sim_swap`. The node that would simulate it is the one MEV Shield hides an order from, so it is only asked for the pool of every subnet, at the head block and once per block. Whether trading is open on a subnet comes from the same read.

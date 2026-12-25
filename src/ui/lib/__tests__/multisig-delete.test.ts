@@ -95,7 +95,6 @@ describe('buildMultisigDeleteDescription', () => {
             buildMultisigDeleteDescription({ ...EMPTY, lending });
 
         expect(describeWith([short, short])).toContain('2 open lending position(s) worth 120.000000000 TAO');
-        expect(describeWith([{ ...short, taoValue: null }])).toContain('1 open lending position(s). They');
         expect(describeWith([{ ...short, taoValue: -5, rootBacked: true }])).toContain(
             '1 open lending position(s). They',
         );
@@ -112,7 +111,7 @@ describe('mayHoldFunds', () => {
     });
 
     it('counts a lending position, whatever it is worth', () => {
-        const short = { side: 'short' as const, netuid: 66, taoValue: null, rootBacked: false };
+        const short = { side: 'short' as const, netuid: 66, taoValue: 0, rootBacked: false };
         expect(mayHoldFunds({ ...EMPTY, lending: [short] })).toBe(true);
         expect(mayHoldFunds({ ...EMPTY, lending: null })).toBe(true);
     });

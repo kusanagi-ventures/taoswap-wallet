@@ -263,7 +263,8 @@ export async function fetchBalances(addresses: string[], rpcEndpoint: string): P
     return Object.fromEntries(Object.entries(accounts).map(([address, tao]) => [address, tao && tao.free]));
 }
 
-async function fetchAllSubnetPrices(rpcEndpoint: string): Promise<Map<number, number>> {
+/** TAO per alpha of every subnet, empty when unread. */
+export async function fetchAllSubnetPrices(rpcEndpoint: string): Promise<Map<number, number>> {
     try {
         const chain = await getChainHandle(rpcEndpoint);
         const raw = (await chain.runtimeCall(
@@ -305,7 +306,7 @@ async function fetchRawStakeData(
 }
 
 /** A stake in rao of TAO, alpha at the spot price; null without that price. */
-function stakeValueRao(
+export function stakeValueRao(
     { netuid, stake }: { netuid: number; stake: bigint },
     prices: Map<number, number>,
 ): number | null {

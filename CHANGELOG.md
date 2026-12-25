@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An open short or long counts in the total for what closing it now would return, as the network quotes it.
 - The review of a partial unstake says when the network unstakes the rest too, and how much that is.
 
 ## 0.6.6 (2026-12-25)

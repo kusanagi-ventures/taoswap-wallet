@@ -21,14 +21,14 @@ The large amount is the combined value shown for the selected account. The rows 
 - **Reserved deposits**: TAO the network holds as deposits, for example for a proxy or a multisig operation, and gives back once they end, when there is any;
 - **Staked positions**: existing subnet positions for this account;
 - **Root dividends**: what the account's root stake has earned and can still claim, when there is any;
-- **Lending positions**: what this account owns in its open shorts and longs, when it has any;
+- **Lending positions**: what closing this account's open shorts and longs now would return, when it has any;
 - **Account details**: type-specific information and controls, when available.
 
-A row shows a dash when its amount could not be read. The large amount shows one too when the available TAO or the stake could not be read, rather than a total that leaves them out.
+A row shows a dash when its amount could not be read. The large amount shows one too when the available TAO, the stake or the lending positions could not be read, rather than a total that leaves them out.
 
 Select **Staked positions** to open [Staked Positions](./staked-positions.md). This only opens a view; it does not submit a transaction.
 
-Select **Lending positions** to list them by subnet. Opening a position moves its collateral out of **Available TAO** or **Staked positions**, so the wallet counts what is left of it here: the collateral and the sale of a short less the alpha it owes, or the alpha of a long less the TAO it owes, at the current price. Closing can return a little less, since it pays interest and trades against the pool. The root stake behind a short stays in **Staked positions**, and only the short's gain or loss appears here. The row shows a dash when the positions could not be read.
+Select **Lending positions** to list them by subnet. Opening a position moves its collateral out of **Available TAO** or **Staked positions**, so the wallet counts here what closing it now would return, as the network itself quotes it, interest and trade against the pool included: TAO for a short, alpha for a long, priced like the alpha you stake. A position that no longer pays for its own closing counts for nothing. A lock on the alpha of a long can keep you from closing it yourself: it then counts for what the network would leave of it at its end. The root stake behind a short stays in **Staked positions**, and only the short's gain or loss appears here. The row shows a dash when the positions could not be read.
 
 ## Start an action
 
