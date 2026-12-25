@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { toHex } from '@polkadot-api/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_U64 } from '../../shared/constants';
+import { DEFAULT_POOL_FEE_RATE, MAX_U64 } from '../../shared/constants';
 import recorded from '../__fixtures__/runtime-swaps.json';
 import type { ChainHandle } from '../chain';
 import { buildCall } from '../chain/call';
@@ -52,9 +52,11 @@ describe('the rest of a stake after a sale', () => {
         stakeRao: 5_000_000_000n,
         soldRao: 4_500_000_000n,
         priceAfter: 0.04,
+        feeRate: DEFAULT_POOL_FEE_RATE,
         minimumRao: MINIMUM,
         ownsValidator: false,
     };
+    const leaves = (rest: bigint) => ({ priceAfter: 0.0399, soldRao: sale.stakeRao - rest });
 
     it.each([
         ['under the minimum goes with it', { priceAfter: 0.0399 }, 500_000_000n],
@@ -63,7 +65,15 @@ describe('the rest of a stake after a sale', () => {
         ['stays with a validator of its owner', { priceAfter: 0.0399, ownsValidator: true }, 0n],
         ['is nothing once all of it is sold', { priceAfter: 0.0399, soldRao: 5_000_000_000n }, 0n],
         ['is nothing when more than all of it is sold', { priceAfter: 0.0399, soldRao: BigInt(MAX_U64) }, 0n],
-        ['stays when it would not sell for a rao', { priceAfter: 0.0399, soldRao: 4_999_999_975n }, 0n],
+        ['stays when it would not sell for a rao', leaves(25n), 0n],
+        ['goes when too small to pay a fee', leaves(1_985n), 1_985n],
+        ['stays when its fee would not sell for a rao', leaves(51_633n), 0n],
+        ['goes once its fee sells for a rao', leaves(51_634n), 51_634n],
+        [
+            'stays as it did in extrinsic 9782277-22 of Finney',
+            { stakeRao: 1_228_945_852n, soldRao: 1_228_899_986n, priceAfter: 0.023790618 },
+            0n,
+        ],
     ])('%s', (_, change, swept) => {
         expect(sweptRest({ ...sale, ...change })).toBe(swept);
     });
@@ -185,6 +195,15 @@ describe('what a call sells with a partial sale', () => {
         const sold = (amount_unstaked: bigint) => staking('remove_stake', { netuid: 0, amount_unstaked });
         await expect(read(sold(4_980_000_001n))).resolves.toEqual([rest('19999999', 0)]);
         await expect(read(sold(4_980_000_000n))).resolves.toEqual([]);
+    });
+
+    it.each([
+        [DEFAULT_POOL_FEE_RATE, []],
+        [2 * DEFAULT_POOL_FEE_RATE, [rest('30000')]],
+        [0, [rest('30000')]],
+    ])('pays the fee of its subnet: %i', async (feeRate, swept) => {
+        reads.fetchPools.mockResolvedValue(new Map([[64, { ...pools.get(64)!, feeRate }]]));
+        await expect(read(sells(4_999_970_000n))).resolves.toEqual(swept);
     });
 
     it('follows the minimum the chain sets', async () => {

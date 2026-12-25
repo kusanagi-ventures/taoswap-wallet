@@ -3,7 +3,7 @@
  * a limit (`clear_small_nomination_if_required`). A move, a swap and a transfer leave it where it is.
  */
 import { deriveMultisigAddress } from '../domain/vault';
-import { RAO_PER_TAO, ROOT_SUBNET } from '../shared/constants';
+import { POOL_FEE_SCALE, RAO_PER_TAO, ROOT_SUBNET } from '../shared/constants';
 import { accountAddressesEqual } from '../shared/identity';
 import type { StakeSale } from '../shared/messages';
 import type { SweptRest } from '../shared/types';
@@ -22,19 +22,22 @@ export function sweptRest({
     stakeRao,
     soldRao,
     priceAfter,
+    feeRate,
     minimumRao,
     ownsValidator,
 }: {
     stakeRao: bigint;
     soldRao: bigint;
     priceAfter: number;
+    feeRate: number;
     minimumRao: bigint;
     ownsValidator: boolean;
 }): bigint {
     const rest = stakeRao - soldRao;
     const isSmall = Number(rest) < Math.floor(Number(minimumRao) / priceAfter);
-    // The pool refuses to pay less than a rao, and the chain then leaves the rest.
-    const sells = Number(rest) * priceAfter >= 1;
+    const fee = (rest * BigInt(feeRate)) / POOL_FEE_SCALE;
+    // The fee is sold too, for the block's author. The pool pays no less than a rao: short of it, the chain leaves the rest.
+    const sells = Number(fee > 0n ? fee : rest) * priceAfter >= 1;
     return isSmall && sells && !ownsValidator ? rest : 0n;
 }
 
@@ -155,7 +158,8 @@ function outcomeOf(
     const ownsValidator = accountAddressesEqual(owners.get(position.hotkey) ?? '', account);
     // The chain leaves a rest that a lock or a collateral of the subnet holds.
     const isHeld = availableRao < stakeRao;
-    const restRao = isHeld ? 0n : sweptRest({ stakeRao, soldRao, priceAfter, minimumRao, ownsValidator });
+    const feeRate = pool?.feeRate ?? 0;
+    const restRao = isHeld ? 0n : sweptRest({ stakeRao, soldRao, priceAfter, feeRate, minimumRao, ownsValidator });
     return { ...sale, goneRao: soldRao + restRao, restRao };
 }
 
