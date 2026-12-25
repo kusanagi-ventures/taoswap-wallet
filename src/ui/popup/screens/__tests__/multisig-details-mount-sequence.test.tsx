@@ -10,7 +10,7 @@
  */
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { initLanguage } from '../../../../i18n';
 import { KIND } from '../../../../shared/types';
 import { makePopupState } from '../../../../test-helpers/popup-state';
@@ -79,9 +79,8 @@ function calledActions(): string[] {
     return sendMessageMock.mock.calls.map((call) => call[0] as string);
 }
 
-async function flush(ms = 40): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-}
+/** Long enough for a read that must not go out to have gone out. */
+const aWhile = () => new Promise((resolve) => setTimeout(resolve, 40));
 
 describe('MultisigDetails mount request sequencing', () => {
     it('defers secondary chain reads until the initial refresh_pending settles', async () => {
@@ -104,18 +103,16 @@ describe('MultisigDetails mount request sequencing', () => {
         });
 
         render(<MultisigDetails />);
-        await flush();
-
         // Primary request went out; secondary reads are held back while it is in flight.
-        expect(calledActions()).toContain('refresh_pending');
+        await waitFor(() => expect(calledActions()).toContain('refresh_pending'));
+        await aWhile();
         expect(calledActions()).not.toContain('sync_pure_proxy_delegates');
         expect(calledActions()).not.toContain('verify_proxy_relationships');
 
         resolveRefresh(state);
-        await flush();
 
         // The pure proxy account exists, so the delegate sync must fire once unblocked.
-        expect(calledActions()).toContain('sync_pure_proxy_delegates');
+        await waitFor(() => expect(calledActions()).toContain('sync_pure_proxy_delegates'));
     });
 
     it('scopes the initial refresh_pending to the opened multisig', async () => {
@@ -126,7 +123,7 @@ describe('MultisigDetails mount request sequencing', () => {
         sendMessageMock.mockImplementation(() => Promise.resolve(state));
 
         render(<MultisigDetails />);
-        await flush();
+        await waitFor(() => expect(calledActions()).toContain('refresh_pending'));
 
         const refreshCall = sendMessageMock.mock.calls.find((call) => call[0] === 'refresh_pending');
         expect(refreshCall?.[1]).toEqual({ multisigAddress: MULTISIG_ADDRESS });
@@ -172,8 +169,7 @@ describe('MultisigDetails mount request sequencing', () => {
         );
 
         render(<MultisigDetails />);
-        await flush();
-        fireEvent.click(screen.getAllByLabelText('More actions').at(-1)!);
+        fireEvent.click((await screen.findAllByLabelText('More actions')).at(-1)!);
         fireEvent.click(await screen.findByText('Transfer ownership'));
         // Who signs, then who receives.
         for (let step = 0; step < 2; step++) fireEvent.click((await screen.findAllByText('Main')).at(-1)!);
@@ -228,7 +224,6 @@ describe('MultisigDetails mount request sequencing', () => {
         sendMessageMock.mockImplementation(() => Promise.resolve(state));
 
         render(<MultisigDetails />);
-        await flush();
 
         fireEvent.click(await screen.findByText('Cancel'));
         expect(await screen.findByText('Withdraw announcement')).toBeDefined();
