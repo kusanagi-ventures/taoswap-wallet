@@ -2,64 +2,20 @@
  * Ledger transport layer in the service worker: signing.
  *
  * PAPI-only: uses ChainHandle for metadata fetching and
- * getPjsTxHelper for payload serialization.
+ * bytesToSign for payload serialization.
  */
-import { merkleizeMetadata } from '@polkadot-api/merkleize-metadata';
+import type { merkleizeMetadata } from '@polkadot-api/merkleize-metadata';
 import { fromHex, toHex } from '@polkadot-api/utils';
-import { getPjsTxHelper } from '@polkadot-api/tx-utils';
-import { METADATA_HASH_DECIMALS, METADATA_HASH_TOKEN_SYMBOL, RPC_TIMEOUT_MS } from '../../shared/constants';
+import { RPC_TIMEOUT_MS } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
 import type { NetworkConfig, SignPayloadRequest } from '../../shared/types';
+import { bytesToSign } from '../../domain/signed-payload';
 import type { SignerPayloadJSON } from '../chain/types';
 import { getChainHandle } from '../chain';
+import { createMerkleized, getOrComputeMerkleized } from '../chain/metadata-hash';
 import { withTimeout } from '../utils';
 
 const BLOCK_HASH_REGEX = /^0x[0-9a-fA-F]{64}$/;
-
-/**
- * Always uses hardcoded TAO/9 to match subtensor's `build.rs` which hardcodes
- * `enable_metadata_hash("TAO", 9)`. Chain properties may report "testTAO" on
- * testnet, but the WASM-embedded metadata hash is always computed with "TAO".
- */
-export function createMerkleized(metadataBytes: Uint8Array) {
-    return merkleizeMetadata(metadataBytes, {
-        decimals: METADATA_HASH_DECIMALS,
-        tokenSymbol: METADATA_HASH_TOKEN_SYMBOL,
-    });
-}
-
-let merkleizedCache: {
-    cacheKey: string;
-    merkleized: ReturnType<typeof merkleizeMetadata>;
-} | null = null;
-
-/**
- * Returns a cached `MetadataMerkleizer` instance for the given endpoint.
- * Shared by engine.ts (for metadata hash) and QrSignerAdapter (for proof).
- * Cached by `rpcEndpoint:specVersion` to avoid redundant metadata RPC calls.
- */
-export async function getOrComputeMerkleized(rpcEndpoint: string): Promise<ReturnType<typeof merkleizeMetadata>> {
-    try {
-        const chain = await getChainHandle(rpcEndpoint);
-        const specVersion = chain.specVersion.toString();
-        const cacheKey = `${rpcEndpoint}:${specVersion}`;
-        if (merkleizedCache?.cacheKey === cacheKey) {
-            return merkleizedCache.merkleized;
-        }
-        const metadataHex = chain.getMetadataHex();
-        const metadataBytes = fromHex(metadataHex);
-        const merkleized = createMerkleized(metadataBytes);
-        merkleizedCache = { cacheKey, merkleized };
-        return merkleized;
-    } catch (err) {
-        debug('[ledger-signing]', 'getOrComputeMerkleized failed', errDetail(err));
-        throw err;
-    }
-}
-
-export function _resetMerkleizedCache(): void {
-    merkleizedCache = null;
-}
 
 function normalizeSignerPayload(request: SignPayloadRequest) {
     return {
@@ -80,13 +36,6 @@ function normalizeSignerPayload(request: SignPayloadRequest) {
         metadataHash: request.metadataHash ?? null,
         mode: request.mode ?? 0,
     };
-}
-
-function readInlineMetadataContext(request: SignPayloadRequest): {
-    metadataBytes: Uint8Array;
-} | null {
-    if (!request.metadataBytesHex) return null;
-    return { metadataBytes: fromHex(request.metadataBytesHex) };
 }
 
 type MerkleizedCandidate = {
@@ -153,15 +102,9 @@ function selectMetadataCandidate(candidates: MerkleizedCandidate[], request: Sig
     return candidates[0];
 }
 
-/** Computes the metadata hash for a given RPC endpoint (cached via getOrComputeMerkleized). */
-export async function getOrComputeMetadataHash(rpcEndpoint: string): Promise<string> {
-    const merkleized = await getOrComputeMerkleized(rpcEndpoint);
-    return toHex(merkleized.digest());
-}
-
 /**
  * Enriches a SignPayloadRequest with Ledger-specific metadata fields.
- * Uses PAPI's getPjsTxHelper to compute the payload bytes for Ledger signing.
+ * Uses bytesToSign to compute the payload bytes for Ledger signing.
  */
 export async function enrichLedgerPayloadRequest(
     metadataRpc: string,
@@ -170,16 +113,7 @@ export async function enrichLedgerPayloadRequest(
 ): Promise<void> {
     try {
         request.metadataBytesHex = metadataRpc;
-        const helper = getPjsTxHelper(metadataRpc);
-        const txData = helper(payload as any);
-        const callData = txData.callData as Uint8Array;
-        const extra = txData.extra as Uint8Array;
-        const additionalSigned = txData.additionalSigned as Uint8Array;
-        const combined = new Uint8Array(callData.length + extra.length + additionalSigned.length);
-        combined.set(callData, 0);
-        combined.set(extra, callData.length);
-        combined.set(additionalSigned, callData.length + extra.length);
-        request.payloadToSignHex = toHex(combined);
+        request.payloadToSignHex = toHex(bytesToSign(metadataRpc, payload).bytes);
     } catch (err) {
         debug('[ledger-signing]', 'enrichLedgerPayloadRequest failed', errDetail(err));
         throw err;
@@ -190,12 +124,14 @@ export async function createLedgerSigningPayload(
     request: SignPayloadRequest,
     network: NetworkConfig,
 ): Promise<{ payloadToSign: Uint8Array; metadataProof: Uint8Array }> {
-    const inlineMetadata = readInlineMetadataContext(request);
-    if (inlineMetadata && request.payloadToSignHex) {
-        const merkleized = createMerkleized(inlineMetadata.metadataBytes);
-        const payloadToSign = fromHex(request.payloadToSignHex);
+    // A request that carries its metadata is laid out, named and proved by that one alone.
+    if (request.metadataBytesHex) {
+        const merkleized = getOrComputeMerkleized(request.metadataBytesHex);
+        const payloadToSign = request.payloadToSignHex
+            ? fromHex(request.payloadToSignHex)
+            : bytesToSign(request.metadataBytesHex, normalizeSignerPayload(request)).bytes;
         const digestHex = toHex(merkleized.digest());
-        if (request.mode === 1 && request.metadataHash && request.metadataHash !== digestHex) {
+        if (request.mode === 1 && request.metadataHash && request.metadataHash.toLowerCase() !== digestHex) {
             throw new Error(`Ledger metadata digest mismatch: payload=${request.metadataHash}, runtime=${digestHex}`);
         }
         debug('[ledger-signing]', {
@@ -226,16 +162,7 @@ export async function createLedgerSigningPayload(
             payloadToSign = fromHex(request.payloadToSignHex);
         } else {
             const chain = await getChainHandle(network.rpcEndpoint);
-            const metadataRpc = chain.getMetadataHex();
-            const helper = getPjsTxHelper(metadataRpc);
-            const txData = helper(normalizeSignerPayload(request) as any);
-            const callData = txData.callData as Uint8Array;
-            const extra = txData.extra as Uint8Array;
-            const additionalSigned = txData.additionalSigned as Uint8Array;
-            payloadToSign = new Uint8Array(callData.length + extra.length + additionalSigned.length);
-            payloadToSign.set(callData, 0);
-            payloadToSign.set(extra, callData.length);
-            payloadToSign.set(additionalSigned, callData.length + extra.length);
+            payloadToSign = bytesToSign(chain.getMetadataHex(), normalizeSignerPayload(request)).bytes;
         }
         const metadataProof = selected.merkleized.getProofForExtrinsicPayload(toHex(payloadToSign));
 

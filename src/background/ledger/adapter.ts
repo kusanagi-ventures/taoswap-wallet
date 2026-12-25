@@ -13,9 +13,9 @@ import { KIND } from '../../shared/types';
 import { buildSignedExtrinsic, buildSignedExtrinsicParamsFromRequest } from '../signing/build-extrinsic';
 import type { SignerAdapter, SignPayloadResult } from '../signing';
 import { ledgerService, type LedgerDeviceVerify } from './service';
-import { createLedgerSigningPayload, createMerkleized } from './signing';
+import { createLedgerSigningPayload } from './signing';
 import { getChainHandle } from '../chain';
-import { fromHex, toHex } from '@polkadot-api/utils';
+import { computeMetadataHash } from '../chain/metadata-hash';
 
 function isLedgerAccount(account: VaultAccount): account is VaultAccount & { signer: LedgerSigner } {
     return account.signer.kind === KIND.ledger;
@@ -117,9 +117,7 @@ export class LedgerSignerAdapter implements SignerAdapter {
         }
 
         if (!next.metadataHash && next.metadataBytesHex) {
-            const metadataBytes = fromHex(next.metadataBytesHex);
-            const merkleized = createMerkleized(metadataBytes);
-            next.metadataHash = toHex(merkleized.digest());
+            next.metadataHash = computeMetadataHash(next.metadataBytesHex);
         }
 
         return next;

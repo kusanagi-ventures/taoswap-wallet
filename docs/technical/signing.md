@@ -14,6 +14,10 @@ from the copy on disk. One that contradicts itself about its calls is refused, w
 (`src/background/chain/metadata-check.ts`): the table of pallets is exactly the type of a call, each type stands at its own
 number, the variants of a type share no index and no name, and an `Option` or a `Result` names the types it holds.
 
+Every signer signs the bytes that `bytesToSign` lays out (`src/domain/signed-payload.ts`); a post-quantum key signs those of
+its SDK, held to the same rule. When the payload names a metadata by its digest, the bytes end with that digest, computed
+from the metadata that laid them out (`src/background/chain/metadata-hash.ts`).
+
 ## Signing adapters
 
 Adapter selection depends on account type.

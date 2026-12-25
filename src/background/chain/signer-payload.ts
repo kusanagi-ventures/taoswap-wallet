@@ -53,7 +53,7 @@ export async function buildSignerPayload(
     const tip = opts?.tip ?? 0n;
     const methodHex = toHex(callData);
 
-    const metadataHash = computeMetadataHash(parsed, specVersion, endpoint);
+    const metadataHash = computeMetadataHash(parsed.rawHex);
 
     const signedExtensions = Array.from(BITTENSOR_SIGNED_EXTENSIONS_ALLOWLIST);
 

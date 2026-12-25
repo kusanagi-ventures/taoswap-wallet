@@ -11,7 +11,7 @@ import {
     type SignRawRequest,
     type VaultAccount,
 } from '../../shared/types';
-import { signPayloadUnified, SoftwareSignerAdapter, _resetMetadataHashCache } from '../signing';
+import { signPayloadUnified, SoftwareSignerAdapter } from '../signing';
 import { buildSigningKey, signPayloadWithKey, signRawWithKey } from '../../domain/accounts';
 
 vi.mock('../rpc', () => ({
@@ -30,15 +30,6 @@ vi.mock('../ledger/signing', () => ({
         payloadToSign: new Uint8Array([1, 2, 3]),
         metadataProof: new Uint8Array([4, 5]),
     })),
-    createMerkleized: vi.fn(() => ({
-        digest: () => new Uint8Array([1, 2, 3, 4]),
-    })),
-    getOrComputeMerkleized: vi.fn(async () => ({
-        digest: () => new Uint8Array([1, 2, 3, 4]),
-        getProofForExtrinsicPayload: () => new Uint8Array([8, 8]),
-    })),
-    getOrComputeMetadataHash: vi.fn(async () => '0x' + '01020304'.repeat(8)),
-    _resetMerkleizedCache: vi.fn(),
     enrichLedgerPayloadRequest: vi.fn(
         async (_metadataRpc: unknown, _payload: unknown, request: Record<string, unknown>) => {
             request.metadataBytesHex = '0x070809';
@@ -105,7 +96,6 @@ function makePayload(address = '5Main'): SignPayloadRequest {
 describe('signing full coverage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        _resetMetadataHashCache();
     });
 
     it('SoftwareSignerAdapter.signPayload uses cached key when provided', async () => {

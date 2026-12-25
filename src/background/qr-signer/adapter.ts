@@ -3,22 +3,20 @@
  * Uses a Promise-based state machine: signPayload/signRaw pend until
  * submitSignature or cancel is called from the UI via message routing.
  *
- * PAPI-only: uses ChainHandle for metadata and getPjsTxHelper for payload encoding.
+ * PAPI-only: uses ChainHandle for metadata and bytesToSign for payload encoding.
  */
 import { u8aConcat } from '@polkadot/util';
 import { blake2AsU8a } from '@polkadot/util-crypto';
 import { toHex } from '@polkadot-api/utils';
-import { getPjsTxHelper } from '@polkadot-api/tx-utils';
 import type { AccountType, NetworkConfig, SignPayloadRequest, SignRawRequest } from '../../shared/types';
 import { QR_SIGNING_TIMEOUT_MS, QR_HASH_THRESHOLD } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
 import { signableMessageBytes } from '../../shared/codec';
+import { bytesToSign } from '../../domain/signed-payload';
 import { buildSignedExtrinsic, buildSignedExtrinsicParamsFromRequest } from '../signing/build-extrinsic';
 import type { SignerAdapter, SignPayloadResult } from '../signing/types';
 import { getChainHandle } from '../chain';
-import { getOrComputeMerkleized as getOrComputeMerkleizedFacade, computeMetadataHash } from '../chain/metadata-hash';
-import { fetchAndParseMetadata } from '../chain/metadata';
-import { getClient } from '../chain/transport';
+import { getOrComputeMerkleized, computeMetadataHash } from '../chain/metadata-hash';
 import { encodeScaleCompact } from '../chain-utils';
 import {
     createSignPayload,
@@ -35,6 +33,12 @@ export class QrSigningCancelledError extends Error {
         this.name = 'QrSigningCancelledError';
     }
 }
+
+/** The metadata that a payload is laid out with, whose digest and proof go with it. */
+async function metadataOf(request: SignPayloadRequest, network: NetworkConfig): Promise<string> {
+    return request.metadataRpc ?? (await getChainHandle(network.rpcEndpoint)).getMetadataHex();
+}
+
 export class QrSignerAdapter implements SignerAdapter {
     readonly isHardware = false;
     readonly signerKind = 'qr_signer' as const;
@@ -68,43 +72,19 @@ export class QrSignerAdapter implements SignerAdapter {
         // used for the Merkle proof input and the >256-byte blake2 hash.
         let barePayload: Uint8Array;
         let fullPayload: Uint8Array;
-
-        if (request.metadataRpc) {
-            try {
-                const helper = getPjsTxHelper(request.metadataRpc);
-                const txData = helper(normalizePayloadForRegistry(request) as any);
-                const callData = txData.callData as Uint8Array;
-                const extra = txData.extra as Uint8Array;
-                const additionalSigned = txData.additionalSigned as Uint8Array;
-                barePayload = u8aConcat(callData, extra, additionalSigned);
-                fullPayload = u8aConcat(encodeScaleCompact(callData.length), barePayload);
-            } catch (err) {
-                debug('[qr-signer]', 'encodeUosPayload metadataRpc path failed', errDetail(err));
-                throw err;
-            }
-        } else {
-            try {
-                const chain = await getChainHandle(network.rpcEndpoint);
-                const metadataRpc = chain.getMetadataHex();
-                const helper = getPjsTxHelper(metadataRpc);
-                const txData = helper(normalizePayloadForRegistry(request) as any);
-                const callData = txData.callData as Uint8Array;
-                const extra = txData.extra as Uint8Array;
-                const additionalSigned = txData.additionalSigned as Uint8Array;
-                barePayload = u8aConcat(callData, extra, additionalSigned);
-                fullPayload = u8aConcat(encodeScaleCompact(callData.length), barePayload);
-            } catch (err) {
-                debug('[qr-signer]', 'encodeUosPayload chainHandle path failed', errDetail(err));
-                throw err;
-            }
+        const metadataHex = await metadataOf(request, network);
+        try {
+            const { callData, bytes } = bytesToSign(metadataHex, normalizePayloadForRegistry(request));
+            barePayload = bytes;
+            fullPayload = u8aConcat(encodeScaleCompact(callData.length), barePayload);
+        } catch (err) {
+            debug('[qr-signer]', 'encodeUosPayload failed', errDetail(err));
+            throw err;
         }
 
         if (isV7) {
             try {
-                const client = await getClient(network.rpcEndpoint);
-                const { parsed, chainInfo } = await fetchAndParseMetadata(client, network.rpcEndpoint);
-                const merkleized = getOrComputeMerkleizedFacade(parsed, chainInfo.specVersion, network.rpcEndpoint);
-                const proof = merkleized.getProofForExtrinsicPayload(toHex(barePayload));
+                const proof = getOrComputeMerkleized(metadataHex).getProofForExtrinsicPayload(toHex(barePayload));
 
                 return createSignPayload(
                     request.address,
@@ -174,10 +154,8 @@ export class QrSignerAdapter implements SignerAdapter {
         let request = this.signRequest;
         if (isV7 && request.mode !== 1) {
             try {
-                const client = await getClient(network.rpcEndpoint);
-                const { parsed, chainInfo } = await fetchAndParseMetadata(client, network.rpcEndpoint);
-                const metadataHash = computeMetadataHash(parsed, chainInfo.specVersion, network.rpcEndpoint);
-                request = { ...request, mode: 1, metadataHash };
+                const metadataRpc = await metadataOf(request, network);
+                request = { ...request, metadataRpc, mode: 1, metadataHash: computeMetadataHash(metadataRpc) };
             } catch (err) {
                 debug('[qr-signer]', 'regeneratePayload v7 metadata hash failed', errDetail(err));
                 throw err;
@@ -254,7 +232,7 @@ export class QrSignerAdapter implements SignerAdapter {
  * Normalizes SignPayloadRequest fields for polkadot registry type creation.
  * Exported for reuse in QrSignerAdapter and tests.
  */
-export function normalizePayloadForRegistry(request: SignPayloadRequest): Record<string, unknown> {
+export function normalizePayloadForRegistry(request: SignPayloadRequest) {
     return {
         address: request.address,
         blockHash: request.blockHash,

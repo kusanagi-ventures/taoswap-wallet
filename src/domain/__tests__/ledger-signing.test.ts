@@ -1,6 +1,7 @@
 /**
  * Unit tests for ledger-signing (src/domain/__tests__/ledger-signing.test.ts).
  */
+import { hexToU8a } from '@polkadot/util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NetworkConfig, SignPayloadRequest } from '../../shared/types';
 import { createLedgerSigningPayload } from '../../background/ledger/signing';
@@ -27,10 +28,10 @@ vi.mock('../../background/utils', () => ({
 }));
 
 vi.mock('@polkadot-api/tx-utils', () => ({
-    getPjsTxHelper: vi.fn(() => () => ({
+    getPjsTxHelper: vi.fn(() => ({ mode, metadataHash }: { mode?: number; metadataHash?: string }) => ({
         callData: new Uint8Array([0xab, 0xcd]),
         extra: new Uint8Array([0x01]),
-        additionalSigned: new Uint8Array([0x02]),
+        additionalSigned: mode === 1 ? hexToU8a(`0x01${metadataHash!.slice(2)}`) : new Uint8Array([0x02]),
     })),
 }));
 

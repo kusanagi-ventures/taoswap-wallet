@@ -10,6 +10,7 @@ import {
 import { decodeAddress } from '@polkadot/util-crypto';
 import { hexToU8a, u8aConcat, u8aEq, u8aToHex } from '@polkadot/util';
 import { signableMessageBytes } from '../../shared/codec';
+import { assertEndsWithDigest } from '../../domain/signed-payload';
 import {
     CRYPTO_PROFILES,
     requireU64,
@@ -130,6 +131,7 @@ export async function signSubtensorPayload(
                     metadata,
                 );
                 const payload = u8aConcat(call, parts);
+                assertEndsWithDigest(payload, request);
                 const proof = key.signAuthorization(payload);
                 const code = CRYPTO_PROFILES[context.profile].code;
                 if (

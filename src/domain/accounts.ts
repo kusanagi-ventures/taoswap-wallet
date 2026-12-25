@@ -12,7 +12,6 @@ import {
     sr25519PairFromSeed,
 } from '@polkadot/util-crypto';
 import { compactAddLength, hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util';
-import { getPjsTxHelper } from '@polkadot-api/tx-utils';
 import { getPublicKey } from '@scure/sr25519';
 import { BITTENSOR_SS58_PREFIX, DEFAULT_CRYPTO_TYPE, DEV_ACCOUNTS, DEV_MNEMONIC } from '../shared/constants';
 import { nextSoftwareAccountIndex, softwareAccountLabel } from '../shared/account-labels';
@@ -32,6 +31,7 @@ import { hasCapability, type CapabilityContext } from './capabilities';
 import { signableMessageBytes } from '../shared/codec';
 import { createId, isHexSeed, isHexSr25519SecretKey, nowIso } from '../shared/utils';
 import { getCryptoScheme } from './crypto-schemes';
+import { bytesToSign } from './signed-payload';
 
 import { isCryptoProfile, isPostQuantumProfile, type Recovery } from './subtensor-crypto/types';
 import { recoveryFromInput, type SoftwareAccountOptions } from './subtensor-crypto/recovery';
@@ -340,11 +340,9 @@ export async function signPayloadWithKey(
     if (!payload.metadataRpc) {
         throw new Error('metadataRpc is required for signing (PJS fallback removed).');
     }
-    const helper = getPjsTxHelper(payload.metadataRpc);
-    const txData = helper(normalizeSoftwareSignerPayload(payload) as any);
-    const signingPayload: Uint8Array = u8aConcat(txData.callData, txData.extra, txData.additionalSigned);
+    const { bytes } = bytesToSign(payload.metadataRpc, normalizeSoftwareSignerPayload(payload));
 
-    const toSign = signingPayload.length > 256 ? blake2AsU8a(signingPayload) : signingPayload;
+    const toSign = bytes.length > 256 ? blake2AsU8a(bytes) : bytes;
     const scheme = getCryptoScheme(key.cryptoType);
     const signature = scheme.sign(toSign, {
         publicKey: key.publicKey,

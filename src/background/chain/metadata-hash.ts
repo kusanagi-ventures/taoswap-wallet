@@ -1,63 +1,32 @@
 /**
- * Merkleize metadata -- SSOT for metadata hash computation.
+ * The digest of a metadata and the proofs against it (RFC-0078), for every signer.
  *
- * Previously duplicated in ledger/signing.ts. Now a single implementation
- * shared by Ledger, QR, and engine signing paths.
+ * Always hashed as TAO with 9 decimals, as subtensor's `build.rs` does (`enable_metadata_hash("TAO", 9)`), whatever the
+ * chain properties say: testnet reports another symbol.
  */
 import { merkleizeMetadata } from '@polkadot-api/merkleize-metadata';
+import { fromHex, toHex } from '@polkadot-api/utils';
 import { METADATA_HASH_TOKEN_SYMBOL, METADATA_HASH_DECIMALS } from '../../shared/constants';
-import type { ParsedMetadata } from './metadata';
 
-interface MerkleizedResult {
-    digest: () => Uint8Array;
-    getProofForExtrinsicPayload: (payloadHex: string) => Uint8Array;
-}
+type Merkleized = ReturnType<typeof merkleizeMetadata>;
 
-interface CachedMerkleized {
-    cacheKey: string;
-    merkleized: MerkleizedResult;
-}
+let latest: { metadataHex: string; merkleized: Merkleized } | null = null;
 
-let merkleizedCache: CachedMerkleized | null = null;
-
-export function createMerkleized(metadataBytes: Uint8Array): MerkleizedResult {
+export function createMerkleized(metadataBytes: Uint8Array): Merkleized {
     return merkleizeMetadata(metadataBytes, {
         decimals: METADATA_HASH_DECIMALS,
         tokenSymbol: METADATA_HASH_TOKEN_SYMBOL,
     });
 }
 
-export function getOrComputeMerkleized(
-    parsed: ParsedMetadata,
-    specVersion: number,
-    endpoint: string,
-): MerkleizedResult {
-    const cacheKey = `${endpoint}:${specVersion}`;
-    if (merkleizedCache?.cacheKey === cacheKey) {
-        return merkleizedCache.merkleized;
+/** Kept for the last metadata hashed, and for that one alone: a payload names the metadata it was laid out with. */
+export function getOrComputeMerkleized(metadataHex: string): Merkleized {
+    if (latest?.metadataHex !== metadataHex) {
+        latest = { metadataHex, merkleized: createMerkleized(fromHex(metadataHex)) };
     }
-
-    const merkleized = createMerkleized(parsed.raw);
-    merkleizedCache = { cacheKey, merkleized };
-    return merkleized;
+    return latest.merkleized;
 }
 
-export function computeMetadataHash(parsed: ParsedMetadata, specVersion: number, endpoint: string): string {
-    const merkleized = getOrComputeMerkleized(parsed, specVersion, endpoint);
-    const digest = merkleized.digest();
-    return '0x' + Buffer.from(digest).toString('hex');
-}
-
-export function getProofForExtrinsicPayload(
-    parsed: ParsedMetadata,
-    specVersion: number,
-    endpoint: string,
-    payloadHex: string,
-): Uint8Array {
-    const merkleized = getOrComputeMerkleized(parsed, specVersion, endpoint);
-    return merkleized.getProofForExtrinsicPayload(payloadHex);
-}
-
-export function _resetMerkleizedCache(): void {
-    merkleizedCache = null;
+export function computeMetadataHash(metadataHex: string): string {
+    return toHex(getOrComputeMerkleized(metadataHex).digest());
 }

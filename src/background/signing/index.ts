@@ -6,7 +6,6 @@ export { SoftwareSignerAdapter } from './software';
 export { DevSignerAdapter } from './dev';
 export { LedgerSignerAdapter } from '../ledger/adapter';
 export { QrSignerAdapter } from '../qr-signer/adapter';
-export { getOrComputeMetadataHash, _resetMerkleizedCache as _resetMetadataHashCache } from '../ledger/signing';
 
 import type { SignPayloadRequest, NetworkConfig } from '../../shared/types';
 import type { SignerAdapter, SignPayloadResult } from './types';

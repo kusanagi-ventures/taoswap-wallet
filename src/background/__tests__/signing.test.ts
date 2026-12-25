@@ -12,13 +12,9 @@ const signatureVerifyMock = vi.fn();
 
 vi.mock('../ledger/signing', () => ({
     createLedgerSigningPayload: createLedgerSigningPayloadMock,
-    createMerkleized: vi.fn(),
-    getOrComputeMerkleized: vi.fn(async () => ({
-        digest: () => new Uint8Array([1, 2, 3, 4]),
-        getProofForExtrinsicPayload: () => new Uint8Array([8, 8]),
-    })),
-    _resetMerkleizedCache: vi.fn(),
 }));
+
+vi.mock('../chain/metadata-hash', () => ({ computeMetadataHash: vi.fn(() => '0x01020304') }));
 
 vi.mock('../ledger/service', () => ({
     ledgerService: {

@@ -38,7 +38,7 @@ import type {
 import { APPROVAL_KIND, isWatchOnly, KIND, resolveSignerKind } from '../../shared/types';
 import type { AccountType, LedgerSigner, VaultAccountPublicInfo } from '../../shared/types';
 import { CRYPTO_TYPE, getCryptoType } from '../../shared/types';
-import { LedgerSignerAdapter, signPayloadUnified, getOrComputeMetadataHash, type SignerAdapter } from '../signing';
+import { LedgerSignerAdapter, signPayloadUnified, type SignerAdapter } from '../signing';
 import { publicRawSignResult } from '../signing/types';
 import { QrSignerAdapter } from '../qr-signer/adapter';
 import { shouldKeepApprovalPendingOnDeviceError, toLedgerUserError } from '../../shared/ledger-errors';
@@ -87,6 +87,7 @@ import { createId } from '../../shared/utils';
 import { debug, errDetail } from '../../shared/logger';
 import type { GetRequestPayload, ReopenRequestPayload, ResolveRequestPayload } from '../../shared/messages';
 import { getChainHandle, invalidateChainHandle, type ChainHandle } from '../chain';
+import { computeMetadataHash } from '../chain/metadata-hash';
 import { isProxyWrapperCall } from '../chain/wrapper-calls';
 import { CALLS, PALLETS } from '../chain/pallets';
 import { stringCamelCase } from '@polkadot/util';
@@ -130,18 +131,19 @@ export interface ApprovalControllerContext extends ControllerContext {
 }
 
 async function maybeInjectVaultV7MetadataHash(
-    request: SignPayloadRequest,
+    request: SignPayloadRequest & { metadataRpc: string },
     adapter: SignerAdapter,
-    rpcEndpoint: string,
 ): Promise<SignPayloadRequest> {
     if (adapter.signerKind !== 'qr_signer' || !request.withSignedTransaction) return request;
     if (!(await isVaultV7Enabled())) return request;
-    const metadataHash = await getOrComputeMetadataHash(rpcEndpoint);
-    return { ...request, mode: 1, metadataHash };
+    return { ...request, mode: 1, metadataHash: computeMetadataHash(request.metadataRpc) };
 }
 
-async function ensureMetadataRpc(request: SignPayloadRequest, rpcEndpoint: string): Promise<SignPayloadRequest> {
-    if (request.metadataRpc) return request;
+async function ensureMetadataRpc(
+    request: SignPayloadRequest,
+    rpcEndpoint: string,
+): Promise<SignPayloadRequest & { metadataRpc: string }> {
+    if (request.metadataRpc) return { ...request, metadataRpc: request.metadataRpc };
     const chain = await getChainHandle(rpcEndpoint);
     return { ...request, metadataRpc: chain.getMetadataHex() };
 }
@@ -1238,11 +1240,7 @@ export async function approveRequest(
                     await assertWrappedCallVerified(finalMethodUnlocked, state.settings.network.rpcEndpoint);
                 }
                 const withMeta = await ensureMetadataRpc(multisigResult.request, state.settings.network.rpcEndpoint);
-                const v7Request = await maybeInjectVaultV7MetadataHash(
-                    withMeta,
-                    adapter,
-                    state.settings.network.rpcEndpoint,
-                );
+                const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
                 const result = await signApprovalPayloadWithProxyRevalidation(
                     v7Request,
                     adapter,
@@ -1445,7 +1443,7 @@ export async function approveRequest(
                     await assertWrappedCallVerified(finalMethodLedger, network.rpcEndpoint);
                 }
                 const withMeta = await ensureMetadataRpc(multisigResult.request, network.rpcEndpoint);
-                const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter, network.rpcEndpoint);
+                const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
                 const result = await signApprovalPayloadWithProxyRevalidation(
                     v7Request,
                     adapter,
@@ -1602,7 +1600,7 @@ export async function approveRequest(
                     await assertWrappedCallVerified(finalMethodQr, network.rpcEndpoint);
                 }
                 const withMeta = await ensureMetadataRpc(multisigResult.request, network.rpcEndpoint);
-                const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter, network.rpcEndpoint);
+                const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
                 const result = await signApprovalPayloadWithProxyRevalidation(
                     v7Request,
                     adapter,
@@ -1802,11 +1800,7 @@ export async function approveRequest(
                 await assertWrappedCallVerified(finalMethodVault, vault.settings.network.rpcEndpoint);
             }
             const withMeta = await ensureMetadataRpc(multisigResult.request, vault.settings.network.rpcEndpoint);
-            const v7Request = await maybeInjectVaultV7MetadataHash(
-                withMeta,
-                adapter,
-                vault.settings.network.rpcEndpoint,
-            );
+            const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
             const result = await signApprovalPayloadWithProxyRevalidation(
                 v7Request,
                 adapter,

@@ -3,4 +3,4 @@
  */
 export { LedgerSignerAdapter } from './adapter';
 export { ledgerService, LedgerService, type LedgerDeviceVerify, type LedgerFetchRequest } from './service';
-export { createMerkleized, createLedgerSigningPayload, enrichLedgerPayloadRequest } from './signing';
+export { createLedgerSigningPayload, enrichLedgerPayloadRequest } from './signing';

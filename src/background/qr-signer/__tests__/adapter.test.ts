@@ -1,9 +1,10 @@
 /**
  * Unit tests for QrSignerAdapter.
  */
+import { hexToU8a } from '@polkadot/util';
 import { describe, expect, it, vi } from 'vitest';
 import { QrSignerAdapter, QrSigningCancelledError } from '../adapter';
-import { fetchAndParseMetadata } from '../../chain/metadata';
+import { getChainHandle } from '../../chain';
 import { CMD_SIGN_MSG, CMD_SIGN_TX, CMD_SIGN_TX_WITH_PROOF, SUBSTRATE_ID, CRYPTO_SR25519 } from '../uos';
 
 const { mockChainHandle } = vi.hoisted(() => {
@@ -19,17 +20,6 @@ vi.mock('../../chain', () => ({
     getChainHandle: vi.fn().mockResolvedValue(mockChainHandle),
 }));
 
-vi.mock('../../chain/transport', () => ({
-    getClient: vi.fn().mockResolvedValue({ request: vi.fn() }),
-}));
-
-vi.mock('../../chain/metadata', () => ({
-    fetchAndParseMetadata: vi.fn().mockResolvedValue({
-        parsed: { raw: new Uint8Array(100), rawHex: '0x' + '00'.repeat(50) },
-        chainInfo: { specVersion: 1, genesisHash: '0x01', transactionVersion: 1 },
-    }),
-}));
-
 const getOrComputeMerkleizedFacadeMock = vi.fn();
 const computeMetadataHashMock = vi.fn();
 vi.mock('../../chain/metadata-hash', () => ({
@@ -43,10 +33,10 @@ vi.mock('../../signing/build-extrinsic', () => ({
 }));
 
 vi.mock('@polkadot-api/tx-utils', () => ({
-    getPjsTxHelper: vi.fn(() => () => ({
+    getPjsTxHelper: vi.fn(() => ({ mode, metadataHash }: { mode?: number; metadataHash?: string }) => ({
         callData: new Uint8Array(50).fill(0xbb),
         extra: new Uint8Array(30).fill(0xcc),
-        additionalSigned: new Uint8Array(40).fill(0xdd),
+        additionalSigned: mode === 1 ? hexToU8a(`0x01${metadataHash!.slice(2)}`) : new Uint8Array(40).fill(0xdd),
     })),
 }));
 
@@ -244,8 +234,8 @@ describe('QrSignerAdapter', () => {
         expect(getOrComputeMerkleizedFacadeMock).toHaveBeenCalled();
 
         // Proof is computed over the bare payload (no compact prefix):
-        // callData(50×0xbb) ++ extra(30×0xcc) ++ additional(40×0xdd)
-        expect(getProofMock).toHaveBeenCalledWith('0x' + 'bb'.repeat(50) + 'cc'.repeat(30) + 'dd'.repeat(40));
+        // callData(50×0xbb) ++ extra(30×0xcc) ++ additional(0x01 ++ digest)
+        expect(getProofMock).toHaveBeenCalledWith('0x' + 'bb'.repeat(50) + 'cc'.repeat(30) + '01' + 'ff'.repeat(32));
 
         // Layout: header(3) + address(32) + proof(4), then compact(50)=0xc8 prefix + callData
         expect(payload[35]).toBe(0xde);
@@ -384,17 +374,18 @@ describe('QrSignerAdapter', () => {
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
             });
-            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never, NETWORK.rpcEndpoint);
             let release!: () => void;
-            vi.mocked(fetchAndParseMetadata).mockReturnValueOnce(
-                new Promise((resolve) => {
-                    release = () => resolve(metadata);
-                }),
-            );
+            const delay = () =>
+                vi.mocked(getChainHandle).mockReturnValueOnce(
+                    new Promise((resolve) => {
+                        release = () => resolve(mockChainHandle);
+                    }),
+                );
             const adapter = new QrSignerAdapter('sr25519');
             const signing = adapter.signPayload({ ...BASE_REQUEST, mode: 0, withSignedTransaction: true }, NETWORK);
             await adapter.payloadReady;
 
+            delay();
             const withProof = adapter.regeneratePayload(true);
             await adapter.regeneratePayload(false);
             release();
@@ -410,17 +401,18 @@ describe('QrSignerAdapter', () => {
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
             });
-            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never, NETWORK.rpcEndpoint);
             let release!: () => void;
-            vi.mocked(fetchAndParseMetadata).mockReturnValueOnce(
-                new Promise((resolve) => {
-                    release = () => resolve(metadata);
-                }),
-            );
+            const delay = () =>
+                vi.mocked(getChainHandle).mockReturnValueOnce(
+                    new Promise((resolve) => {
+                        release = () => resolve(mockChainHandle);
+                    }),
+                );
             const adapter = new QrSignerAdapter('sr25519');
             const request = { ...BASE_REQUEST, mode: 0, withSignedTransaction: true };
             const inner = adapter.signPayload(request, NETWORK);
             await adapter.payloadReady;
+            delay();
             const late = adapter.regeneratePayload(true);
             adapter.submitSignature('0xinner');
             await inner;
