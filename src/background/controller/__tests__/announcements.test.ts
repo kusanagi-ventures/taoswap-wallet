@@ -195,6 +195,7 @@ import {
     updateAnnouncementStatus,
 } from '../../../domain/vault';
 import { verifyInnerTransaction } from '../../mev-verify';
+import { getProxyFilterData } from '../../proxy-filter';
 
 beforeEach(async () => {
     const { u8aToHex } = await import('@polkadot/util');
@@ -1893,11 +1894,19 @@ describe('announcementTargets', () => {
                 ['the chain alone has it', [other], async () => [said('Any', 7_200), said('Transfer', 100)], 1],
                 ['the chain has none', [other], async () => [], 1],
                 ['the chain does not answer', [other], () => Promise.reject(new Error('offline')), 1],
+                ['none that stands may run its call', [other], async () => [said('Staking', 0)], 1],
             ])('leave it its own while %s', async (_, known, answer, reads) => {
                 controllersMock.mockImplementation(answer);
                 expect(await recorded(known, own)).toMatchObject({ ...own, status: 'pending' });
                 expect(addPendingAnnouncement).not.toHaveBeenCalled();
                 expect(controllersMock).toHaveBeenCalledTimes(reads);
+            });
+
+            it('leave it its own while the network does not say what each type may run', async () => {
+                controllersMock.mockResolvedValue([said('Any', 100), said('Staking', 0)]);
+                vi.mocked(getProxyFilterData).mockRejectedValueOnce(new Error('offline'));
+                expect(await recorded([other], own)).toMatchObject({ ...own, status: 'pending' });
+                expect(addPendingAnnouncement).not.toHaveBeenCalled();
             });
         });
 

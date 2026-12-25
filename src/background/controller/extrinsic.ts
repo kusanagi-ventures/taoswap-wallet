@@ -756,8 +756,8 @@ async function grantsHeld(
 }
 
 /**
- * The grant an announced call waits on: the recorded one while the delegate holds it, else the shortest delay among the types
- * that may run the call. While its bytes are unknown, the shortest delay there is.
+ * The grant an announced call waits on: the recorded one while the delegate holds it, or holds none that may run the call; else
+ * the shortest delay among the types that may. While its bytes are unknown, the shortest delay there is.
  */
 export async function announcedGrant(
     state: VaultUnlockedState,
@@ -767,9 +767,9 @@ export async function announcedGrant(
     recorded?: ProxyGrant,
 ): Promise<ProxyGrant | undefined> {
     const held = await grantsHeld(state, realAddress, delegateAddress, recorded);
-    if (recorded && hasGrant(held, recorded)) return recorded;
+    if (held.length === 0 || (recorded && hasGrant(held, recorded))) return recorded;
     const shortest = (grants: ProxyGrant[]) => [...grants].sort((a, b) => a.delay - b.delay)[0];
-    if (held.length > 1 && callDataHex) {
+    if (callDataHex && (recorded || held.length > 1)) {
         try {
             const { rpcEndpoint } = state.settings.network;
             const chain = await getChainHandle(rpcEndpoint);
@@ -782,6 +782,7 @@ export async function announcedGrant(
         } catch (err) {
             debug('[extrinsic]', 'proxy types of an announced call unavailable', errDetail(err));
         }
+        if (recorded) return recorded;
     }
     return shortest(held.filter((r) => r.delay > 0)) ?? held[0];
 }
