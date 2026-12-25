@@ -1429,7 +1429,10 @@ describe('useStakeSubmit', () => {
 
         it('handles WRAPPER_RETRY_SESSION_EXPIRED error', async () => {
             sendMessageMock.mockImplementation((msg: string) => {
-                if (msg === 'retry_wrapper_signing') return Promise.reject(new Error(WRAPPER_RETRY_SESSION_EXPIRED));
+                if (msg === 'retry_wrapper_signing') {
+                    const expired = { i18nKey: WRAPPER_RETRY_SESSION_EXPIRED };
+                    return Promise.reject(Object.assign(new Error('The signing session has expired.'), expired));
+                }
                 return Promise.resolve({});
             });
             const dispatch = vi.fn();

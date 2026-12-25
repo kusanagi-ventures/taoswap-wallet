@@ -21,6 +21,7 @@ import { keepLastFigures } from '../../lib/last-figures';
 import { mayHoldFunds } from '../../lib/multisig-delete';
 import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
+import { resolveTranslation } from '../../../i18n/resolve-translation';
 import { ListRow, ListRowAction } from '../../components/SurfaceButton';
 
 const isPopup = typeof window !== 'undefined' && window.location.pathname.includes('/ui/popup/');
@@ -85,7 +86,7 @@ export function Portfolio() {
                 shown = { ...result, ...keepLastFigures(result, shown) };
                 setData(shown);
                 const blank = shown.accounts.every(({ available, staked }) => available === null && staked === null);
-                setError(blank ? (result.error ?? '') : '');
+                setError(blank ? resolveTranslation(result.error) : '');
             } catch (err) {
                 debug('[Portfolio]', 'get_portfolio_aggregate failed', errDetail(err));
                 if (!cancelled && !shown) setError((err as Error).message);

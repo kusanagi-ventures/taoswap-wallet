@@ -1,11 +1,13 @@
 /**
  * Unit tests for api-bridge (src/ui/lib/__tests__/api-bridge.test.ts).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setupI18nForTests } from '../../../i18n/test-setup';
 import { sendMessage } from '../api';
 import { walletState } from '../store';
 import { LEDGER_ERROR } from '../../../shared/ledger-errors';
 import { RPC_TIMEOUT_MS } from '../../../shared/constants';
+import { CONTRADICTORY_NODE_ERROR } from '../../../shared/tx-messages';
 
 const sendMessageMock = vi.fn();
 
@@ -22,6 +24,7 @@ vi.mock('../../../platform/browser', () => ({
 }));
 
 describe('ui/lib/api sendMessage', () => {
+    beforeAll(setupI18nForTests);
     beforeEach(() => {
         vi.clearAllMocks();
     });
@@ -71,6 +74,15 @@ describe('ui/lib/api sendMessage', () => {
             retryable: true,
             opId: 'op-123',
             ledgerOpId: 'op-123',
+        });
+    });
+
+    it('says a reason of the catalogs in the language of the wallet, and still names it', async () => {
+        sendMessageMock.mockResolvedValueOnce({ ok: false, error: CONTRADICTORY_NODE_ERROR });
+
+        await expect(sendMessage('generate_vault_metadata')).rejects.toMatchObject({
+            message: 'This node’s answers contradict each other. Choose another one in Settings.',
+            i18nKey: CONTRADICTORY_NODE_ERROR,
         });
     });
 

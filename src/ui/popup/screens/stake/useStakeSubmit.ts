@@ -1,4 +1,5 @@
 import { sendMessage } from '../../../lib/api';
+import { errorName } from '../../../lib/error-message';
 import { goBackOrHome } from '../../../lib/navigate';
 import { resetReviewPromptProgress } from '../../../lib/review-prompt';
 import { updateState } from '../../../lib/store';
@@ -718,8 +719,7 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                 dispatch({ type: 'SET_LOADING', loading: false });
             }
         } catch (err) {
-            const msg = err instanceof Error ? err.message : '';
-            if (msg === WRAPPER_RETRY_SESSION_EXPIRED) {
+            if (errorName(err) === WRAPPER_RETRY_SESSION_EXPIRED) {
                 debug('[useStakeSubmit]', 'retry wrapper signing session expired', errDetail(err));
                 dispatch({ type: 'SET_OPERATION_ID', id: null });
                 dispatch({ type: 'SET_STAGE', stage: 'confirm' });

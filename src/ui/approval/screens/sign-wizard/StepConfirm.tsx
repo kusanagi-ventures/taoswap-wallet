@@ -4,7 +4,7 @@ import type { ApprovalRequestRecord, SignPayloadRequestData, VaultAccountPublicI
 import { KIND, isTerminalTxOperationPhase } from '../../../../shared/types';
 import type { ProxySigningPlan, ProxyForPayload } from '../../../../domain/proxy-signing-plan';
 import { isRecoverableSignerMissingError } from '../../../../domain/proxy-signing-plan';
-import { resolveUiErrorMessage } from '../../../lib/error-message';
+import { errorName, resolveUiErrorMessage } from '../../../lib/error-message';
 import { useTranslation } from '../../../../i18n/useTranslation';
 import { sendMessage } from '../../../lib/api';
 import { requestPortfolioRefresh } from '../../../lib/store';
@@ -275,7 +275,7 @@ export function StepConfirm({
             // A recoverable signer-missing error keeps the request alive, so the sheet offers the
             // ordinary way back: clearing it returns to the wizard, which by then shows the blocked
             // plan and the delegate to import. Classifying it as a device error would be wrong.
-            const recoverable = err instanceof Error && isRecoverableSignerMissingError(err.message);
+            const recoverable = isRecoverableSignerMissingError(errorName(err));
             setDeviceError(err, !recoverable && ledgerErrorClassification);
         } finally {
             setLoading(false);

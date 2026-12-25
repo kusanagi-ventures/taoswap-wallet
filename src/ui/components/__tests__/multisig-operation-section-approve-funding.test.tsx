@@ -255,6 +255,11 @@ function queueFee(address: string): Deferred<{ estimatedFeeRao: string }> {
     return request;
 }
 
+/** A refusal of the worker, as `sendMessage` throws it. */
+function refusedFor(i18nKey: string): Error {
+    return Object.assign(new Error(i18n.t(i18nKey)), { i18nKey });
+}
+
 function renderSection(operation = makeOp()) {
     return render(
         <MultisigOperationSection multisigAddress={MULTISIG} operations={[operation]} onExecuteResult={vi.fn()} />,
@@ -596,7 +601,7 @@ describe('MultisigOperationSection final Execute funding gate', () => {
         renderSection(executableOp());
         openExecute();
         fireEvent.click(screen.getByTestId('pick-software'));
-        fee.reject(new Error(TX_WEIGHT_ERROR_MESSAGES.exceedsLimit));
+        fee.reject(refusedFor(TX_WEIGHT_ERROR_MESSAGES.exceedsLimit));
 
         const alert = await screen.findByTestId('alert-sheet');
         expect(within(alert).getByText(i18n.t(TX_WEIGHT_ERROR_MESSAGES.exceedsLimit))).toBeTruthy();
@@ -621,7 +626,7 @@ describe('MultisigOperationSection final Execute funding gate', () => {
             renderSection(executableOp());
             openExecute();
             fireEvent.click(screen.getByTestId('pick-software'));
-            fee.reject(new Error(message));
+            fee.reject(refusedFor(message));
 
             const alert = await screen.findByTestId('alert-sheet');
             expect(within(alert).getByText(i18n.t(message))).toBeTruthy();

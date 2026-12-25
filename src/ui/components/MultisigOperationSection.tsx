@@ -5,6 +5,7 @@ import type { PendingMultisigOp, MultisigSigner, PureProxyHoldings, VaultAccount
 import { isDeviceSigner, isLedger, isQrSigner, KIND } from '../../shared/types';
 import { signerButtonVariant, signerButtonIcon } from '../lib/signer-ui';
 import { sendMessage } from '../lib/api';
+import { errorName } from '../lib/error-message';
 import { walletState } from '../lib/store';
 import { useTxOperationStatus } from '../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../lib/useQrSigningFlow';
@@ -737,7 +738,7 @@ export function MultisigOperationSection({
                 catchDebug('[MultisigOp]', 'estimate multisig funding fee failed', (error) => {
                     if (isCurrent()) {
                         const errorKey = Object.values(TX_WEIGHT_ERROR_MESSAGES).find(
-                            (key) => error instanceof Error && error.message === key,
+                            (key) => key === errorName(error),
                         );
                         setFundingFeeState({ status: 'error', requestKey, errorKey });
                     }

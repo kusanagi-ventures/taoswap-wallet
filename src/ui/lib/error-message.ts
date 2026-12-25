@@ -6,6 +6,12 @@ interface UiErrorLike {
     i18nKey?: unknown;
 }
 
+/** What tells one refusal from another: its key in the catalogs, or its text. */
+export function errorName(error: unknown): string | undefined {
+    const { i18nKey, message } = (error ?? {}) as { i18nKey?: string; message?: string };
+    return i18nKey ?? message;
+}
+
 export function resolveUiErrorMessage(error: unknown): string {
     if (error && typeof error === 'object') {
         const candidate = error as UiErrorLike;

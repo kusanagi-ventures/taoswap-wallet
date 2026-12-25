@@ -1,6 +1,8 @@
 /**
  * Popup client utilities: api.
  */
+import { i18n } from '../../i18n';
+import { resolveTranslation } from '../../i18n/resolve-translation';
 import { webext } from '../../platform/browser';
 import type { ApiResponse, PopupAction, PopupActionResultMap } from '../../shared/messages';
 import { RPC_TIMEOUT_MS } from '../../shared/constants';
@@ -38,7 +40,7 @@ function sendRuntimeMessage(message: unknown): Promise<unknown> {
     });
 }
 
-/** Typed `runtime.sendMessage` to the background for a given `PopupAction`. */
+/** Typed `runtime.sendMessage` to the background for a given `PopupAction`. A refusal is said in the wallet's language. */
 export async function sendMessage<A extends PopupAction>(
     action: A,
     payload?: unknown,
@@ -56,14 +58,15 @@ export async function sendMessage<A extends PopupAction>(
     }
 
     if (!response.ok) {
-        const err = Object.assign(new Error(response.error ?? 'Unknown error'), {
+        const reason = response.error ?? 'Unknown error';
+        const err = Object.assign(new Error(resolveTranslation(reason)), {
             lockedUntil: (response as { lockedUntil?: number }).lockedUntil,
             code: response.errorCode,
             errorCode: response.errorCode,
             opId: response.ledgerOpId,
             ledgerOpId: response.ledgerOpId,
             retryable: response.retryable,
-            i18nKey: response.i18nKey,
+            i18nKey: response.i18nKey ?? (i18n.exists(reason) ? reason : undefined),
         });
         throw err;
     }

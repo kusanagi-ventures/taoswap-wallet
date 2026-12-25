@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 import { KIND, type PopupState, type VaultAccountPublicInfo, type PortfolioAggregate } from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_BLOCK_TIME_SECONDS, FINNEY_GENESIS_HASH } from '../../../../shared/constants';
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
+import { CONTRADICTORY_NODE_ERROR } from '../../../../shared/tx-messages';
 
 const ALICE_ADDR = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const BOB_ADDR = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
@@ -291,10 +292,14 @@ describe('Portfolio — all an account holds', () => {
         expect(container.textContent).toMatch(/Total Stakeτ—Totalτ—$/);
     });
 
-    it('says the node is out of reach when it read nothing', async () => {
+    it('says why it read nothing', async () => {
         sendMessageMock.mockResolvedValue(allUnread());
-        render(<Portfolio />);
+        const { unmount } = render(<Portfolio />);
         await vi.waitFor(() => screen.getByText('RPC endpoint unavailable.'));
+        unmount();
+        sendMessageMock.mockResolvedValue({ ...allUnread(), error: CONTRADICTORY_NODE_ERROR });
+        render(<Portfolio />);
+        await vi.waitFor(() => screen.getByText(/^This node’s answers contradict each other/));
     });
 
     it('reads again every half minute, and keeps its figures when that fails', async () => {
