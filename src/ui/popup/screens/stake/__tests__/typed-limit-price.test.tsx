@@ -168,4 +168,17 @@ describe('a limit price typed in the stake screen', () => {
         fireEvent.click(await button('Advanced settings'));
         expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Custom slippage tolerance' }).value).toBe(typed);
     });
+
+    it.each(['25', '10.01', '9'.repeat(21)])('a tolerance of %j is neither applied nor reviewed', async (typed) => {
+        const { box, apply, sheet } = await openLimit('stake', 0.025);
+        fireEvent.click(within(sheet).getByRole('button', { name: '%' }));
+        const before = sent('estimate_stake_fee').length;
+        type(box, typed);
+        expect(box.value).toBe(typed);
+        expect(within(sheet).getByRole('alert').textContent).toBe('From 0.1 to 10%.');
+        expect(apply.disabled).toBe(true);
+        fireEvent.keyDown(sheet, { key: 'Escape' });
+        expect((await button('Check your slippage')).disabled).toBe(true);
+        expect(sent('estimate_stake_fee')).toHaveLength(before);
+    });
 });

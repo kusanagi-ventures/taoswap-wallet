@@ -180,6 +180,11 @@ export function slippageRefusal(
     return setting.accepted || (rao >= least && rao <= most) ? null : 'range';
 }
 
+/** The tolerance that a quote counts: none for a typed limit, which is signed as it stands, nor for one that is refused. */
+export function quotedTolerance(setting: SlippageSetting, descriptor: LimitPriceDescriptor): number {
+    return setting.mode === 'percent' && !slippageRefusal(setting, descriptor) ? setting.percent : 0;
+}
+
 export function priceSetting(price: string, descriptor: LimitPriceDescriptor): SlippageSetting {
     const setting = { mode: 'price' as const, price, accepted: false };
     return { ...setting, accepted: slippageRefusal(setting, descriptor) === null };
@@ -235,7 +240,7 @@ export function convertSlippageMode(
     }
 
     if (targetMode === 'price') {
-        const percent = setting.mode === 'percent' ? setting.percent : DEFAULT_SLIPPAGE_PERCENT;
+        const percent = quotedTolerance(setting, descriptor) || DEFAULT_SLIPPAGE_PERCENT;
         return priceSetting(presetPrice(percent, descriptor), descriptor);
     }
 

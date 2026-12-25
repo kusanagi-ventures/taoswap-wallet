@@ -391,6 +391,12 @@ describe('convertSlippageMode', () => {
         });
     });
 
+    it.each([0, 0.05, 25, 1e30])('percent -> price: a refused %s gives the price of the default', (percent) => {
+        expect(convertSlippageMode({ mode: 'percent', percent }, 'price', descriptor)).toEqual(
+            convertSlippageMode(DEFAULT_SLIPPAGE_SETTING, 'price', descriptor),
+        );
+    });
+
     it.each([
         ['how far the price stands', 2, 3],
         ['the least there is, when the market came close', 2.059, MIN_SLIPPAGE_PERCENT],

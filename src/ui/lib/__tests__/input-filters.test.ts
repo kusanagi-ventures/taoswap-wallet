@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { taoStringToRao } from '../../../shared/utils';
 import { filterDecimalInput, filterSlippageInput, safeTaoStringToRao } from '../input-filters';
-import { MAX_SLIPPAGE_PERCENT, TAO_DECIMALS } from '../../../shared/constants';
+import { TAO_DECIMALS } from '../../../shared/constants';
 
 function makeEvent(value: string): { event: Event; input: HTMLInputElement } {
     const input = document.createElement('input');
@@ -55,26 +55,12 @@ describe('filterSlippageInput', () => {
         expect(setter).toHaveBeenCalledWith('0.');
     });
 
-    it('clamps values exceeding MAX_SLIPPAGE_PERCENT', () => {
+    it.each(['10', '10.01', '55', '99.99'])('leaves %s as it is typed, in the range or above it', (typed) => {
         const setter = vi.fn();
-        const { event, input } = makeEvent('55');
+        const { event, input } = makeEvent(typed);
         filterSlippageInput(event, setter);
-        expect(setter).toHaveBeenCalledWith(String(MAX_SLIPPAGE_PERCENT));
-        expect(input.value).toBe(String(MAX_SLIPPAGE_PERCENT));
-    });
-
-    it('clamps large decimal values to MAX', () => {
-        const setter = vi.fn();
-        const { event } = makeEvent('99.99');
-        filterSlippageInput(event, setter);
-        expect(setter).toHaveBeenCalledWith(String(MAX_SLIPPAGE_PERCENT));
-    });
-
-    it('allows the exact MAX boundary', () => {
-        const setter = vi.fn();
-        const { event } = makeEvent('10');
-        filterSlippageInput(event, setter);
-        expect(setter).toHaveBeenCalledWith('10');
+        expect(setter).toHaveBeenCalledWith(typed);
+        expect(input.value).toBe(typed);
     });
 
     it('passes empty string through', () => {
@@ -82,13 +68,6 @@ describe('filterSlippageInput', () => {
         const { event } = makeEvent('');
         filterSlippageInput(event, setter);
         expect(setter).toHaveBeenCalledWith('');
-    });
-
-    it('clamps pasted large values', () => {
-        const setter = vi.fn();
-        const { event } = makeEvent('222');
-        filterSlippageInput(event, setter);
-        expect(setter).toHaveBeenCalledWith(String(MAX_SLIPPAGE_PERCENT));
     });
 
     it('syncs input.value with the filtered result', () => {

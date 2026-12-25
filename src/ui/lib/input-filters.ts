@@ -2,7 +2,6 @@
  * Popup client utilities: input filters.
  */
 import { taoStringToRao } from '../../shared/utils';
-import { MAX_SLIPPAGE_PERCENT } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
 
 /**
@@ -81,11 +80,6 @@ export function filterIndexListInput(e: Event, setter: (v: string) => void): voi
 
 export function filterSlippageInput(e: Event, setter: (v: string) => void): void {
     const input = e.target as HTMLInputElement;
-    let val = plainDecimal(input.value, 2).replace(/^0+(?=\d)/, '');
-    const num = parseFloat(val);
-    if (!isNaN(num) && num > MAX_SLIPPAGE_PERCENT) {
-        val = String(MAX_SLIPPAGE_PERCENT);
-    }
-    input.value = val;
-    setter(val);
+    input.value = plainDecimal(input.value, 2).replace(/^0+(?=\d)/, '');
+    setter(input.value);
 }

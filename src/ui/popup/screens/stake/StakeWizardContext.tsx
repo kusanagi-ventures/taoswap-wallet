@@ -66,6 +66,7 @@ import { proxyRelationshipsFingerprint } from '../../../../domain/proxy';
 import { FINNEY_GENESIS_HASH, ROOT_SUBNET } from '../../../../shared/constants';
 import {
     getLimitPriceDescriptor,
+    quotedTolerance,
     resolveSlippage,
     slippageRefusal,
     type LimitPriceDescriptor,
@@ -459,8 +460,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         outputAmountStr: wizardState.outputAmountStr,
         lastEditedField: wizardState.lastEditedField,
         alphaPrices: data.alphaPrices,
-        // A typed limit is signed as it stands, so its changes ask for no new quote.
-        slippagePercent: wizardState.slippage.mode === 'percent' ? wizardState.slippage.percent : 0,
+        slippagePercent: quotedTolerance(wizardState.slippage, limitPriceDescriptor),
         lastCallRao: allPositionsMode ? eligibleSourcePositions.at(-1)?.alphaAmountRao : undefined,
     });
 

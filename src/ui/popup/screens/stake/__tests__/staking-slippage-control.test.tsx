@@ -98,9 +98,11 @@ describe('StakingSlippageControl (percent mode)', () => {
         expect(root.classList.contains('segmented--no-active')).toBe(true);
     });
 
-    it.each(['0', '0.05', '0.09', '', 'abc'])('holds nothing for %j, and says the range, once left too', (typed) => {
+    const refused = ['0', '0.05', '0.09', '', 'abc', '10.01', '25', '9'.repeat(30)];
+    it.each(refused)('holds nothing for %j, and says the range, once left too', (typed) => {
         const control = form('ceiling', 0.025, { mode: 'percent', percent: 3 });
         control.type(typed);
+        expect(control.box().value).toBe(typed.replace('abc', ''));
         expect(slippageRefusal({ mode: 'percent', percent: control.percent()! }, {} as LimitPriceDescriptor)).toBe(
             'range',
         );

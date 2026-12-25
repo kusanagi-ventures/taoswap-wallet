@@ -73,10 +73,11 @@ import { useDecodeCallData } from '../../lib/useDecodeCallData';
 import { InnerCallsSheet } from '../../components/InnerCallsSheet';
 import { CallSummary } from '../../components/CallSummary';
 import { DataSummary } from '../../components/DataSummary';
-import { DEFAULT_SLIPPAGE_PERCENT, MAX_U64 } from '../../../shared/constants';
+import { MAX_U64 } from '../../../shared/constants';
 import { resolveTranslation } from '../../../i18n/resolve-translation';
 import {
     DEFAULT_SLIPPAGE_SETTING,
+    quotedTolerance,
     slippageRefusal,
     type SlippageSetting,
     type LimitPriceDescriptor,
@@ -280,7 +281,7 @@ export function MultisigInitiate() {
     const [unstakeAll, setUnstakeAll] = useState(false);
     const [allowPartial, setAllowPartial] = useState(false);
     const [slippageSetting, setSlippageSetting] = useState<SlippageSetting>(DEFAULT_SLIPPAGE_SETTING);
-    const slippagePercent = slippageSetting.mode === 'percent' ? slippageSetting.percent : DEFAULT_SLIPPAGE_PERCENT;
+    const slippagePercent = quotedTolerance(slippageSetting, MULTISIG_SLIPPAGE_DESCRIPTOR);
     const [destColdkey, setDestColdkey] = useState('');
     const [destNetuid, setDestNetuid] = useState('');
     const [selectedSignatory, setSelectedSignatory] = useState<string | null>(null);

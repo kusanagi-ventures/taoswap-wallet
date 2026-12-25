@@ -214,7 +214,7 @@ vi.mock('../stake/useStakingQuote', () => ({
 
 vi.mock('../stake/StakingSlippageControl', () => ({
     StakingSlippageControl: ({ onSlippageChange }: { onSlippageChange: (setting: object) => void }) =>
-        [0.05, 2].map((percent) => (
+        [0.05, 2, 1e30].map((percent) => (
             <button key={percent} onClick={() => onSlippageChange({ mode: 'percent', percent })}>
                 {`tolerance ${percent}`}
             </button>
@@ -791,6 +791,16 @@ describe('MultisigInitiate preliminary funding', () => {
         fireEvent.click(screen.getByText('tolerance 2'));
         expect(continueButton.disabled).toBe(false);
         expect(screen.getByText('2% slippage · partial off')).toBeDefined();
+    });
+
+    it.each(['stake', 'unstake'] as const)('stays up with a tolerance past any price: %s', async (operation) => {
+        const preview = { estimatedFeeRao: '10', signatoryFreeBalanceRao: '30' };
+        const continueButton = await fillForm({ operation, unstakeAll: operation === 'unstake', preview });
+        await waitFor(() => expect(continueButton.disabled).toBe(false));
+        fireEvent.click(screen.getByText(/^0\.1% slippage/));
+        fireEvent.click(screen.getByText('tolerance 1e+30'));
+        expect(screen.getByText(/^From 0\.1 to 10%\./)).toBeDefined();
+        expect(screen.getByText<HTMLButtonElement>('Continue').disabled).toBe(true);
     });
 
     it('keeps threshold-one transfer insufficiency blocking', async () => {
