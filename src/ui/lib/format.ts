@@ -6,6 +6,7 @@ import type { DecodedCallInfo } from '../../shared/messages';
 import { formatExtrinsicIndexDecimal, isImmortalEra, raoToTaoString, truncateMiddle } from '../../shared/utils';
 import {
     CALL_ARGS,
+    isPriceLimit,
     isRaoField,
     isAddressField,
     humanizeArgName,
@@ -323,7 +324,7 @@ export function formatStakingLimit({
 /** A staking call's whole position or absent limit in words, null for a figure that reads as it is. */
 function stakingExtreme({ section, method }: CallContext, name: string, value: string): string | null {
     if (section !== SUBTENSOR_MODULE_PALLET) return null;
-    const isLimit = /^limit_?price$/i.test(name);
+    const isLimit = isPriceLimit(name);
     if (isLimit && value === '') return i18n.t('approval:sign.anyPrice');
     if (classifyStakingCall(method) === 'other') return null;
     if (isLimit) return acceptsAnyPrice(method, BigInt(value)) ? i18n.t('approval:sign.anyPrice') : null;

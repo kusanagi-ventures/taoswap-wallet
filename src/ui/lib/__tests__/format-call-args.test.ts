@@ -13,6 +13,7 @@ describe('resolveAmountUnit', () => {
         ['subtensorModule', 'addStake', on('18'), 'amountStaked', 'TAO'],
         ['subtensorModule', 'addStakeAndLock', on('7'), 'amountStaked', 'TAO'],
         ['subtensorModule', 'addStakeBurn', on('5'), 'amount', 'TAO'],
+        ['subtensorModule', 'addStakeBurn', on('5'), 'limit', 'TAO/Alpha'],
         ['subtensorModule', 'removeStake', on('18'), 'amountUnstaked', 'Alpha'],
         ['subtensorModule', 'removeStake', on('0'), 'amountUnstaked', 'TAO'],
         ['subtensorModule', 'removeStake', [], 'amountUnstaked', 'Alpha'],
@@ -187,6 +188,8 @@ describe('formatCallArgs', () => {
         expect(only('swapStakeLimit', 'limitPrice', '0')).toBe('No limit');
         expect(only('removeStakeFullLimit', 'limitPrice', '')).toBe('No limit');
         expect(only('addStakeAndLock', 'limitPrice', '')).toBe('No limit');
+        expect(only('addStakeBurn', 'limit', '')).toBe('No limit');
+        expect(only('addStakeBurn', 'limit', '12000000')).toBe('0.012 TAO/Alpha');
         expect(only('removeStake', 'amountUnstaked', '')).toBe('');
         // The chain caps no move at what is held, and a registration's limit is the most it may cost.
         expect(only('moveStake', 'alphaAmount', all)).toMatch(/^18/);

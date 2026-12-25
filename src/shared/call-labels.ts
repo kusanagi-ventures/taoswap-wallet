@@ -101,6 +101,7 @@ export const RAO_FIELD_NAMES = new Set([
     'amount_unstaked',
     'alpha_amount',
     'stake_amount',
+    'limit',
     'limit_price',
     'origin_amount',
     'destination_amount',
@@ -115,6 +116,11 @@ function toSnakeCase(name: string): string {
 
 export function isRaoField(name: string): boolean {
     return RAO_FIELD_NAMES.has(toSnakeCase(name));
+}
+
+/** `add_stake_burn` calls its own `limit`, every other staking call `limit_price`. */
+export function isPriceLimit(name: string): boolean {
+    return ['limit', 'limit_price'].includes(toSnakeCase(name));
 }
 
 /** The amount a lending call's argument names, null for any other argument. */
@@ -223,7 +229,7 @@ export function resolveAmountUnit(
         return netuid === String(ROOT_SUBNET.netuid) ? tokenName : ALPHA;
     };
     const field = toSnakeCase(name);
-    if (field === 'limit_price' && method !== 'registerLimit') {
+    if (isPriceLimit(name) && method !== 'registerLimit') {
         const received = args.some((arg) => toSnakeCase(arg.name) === 'destination_netuid')
             ? staked(['destination_netuid'])
             : tokenName;
@@ -258,7 +264,7 @@ const PARTY_FIELDS = [
 ];
 
 /** What a trade must respect, never what it moves. */
-const BOUND_FIELDS: ReadonlySet<string> = new Set(['limit_price', 'min_tao_out']);
+const BOUND_FIELDS: ReadonlySet<string> = new Set(['limit', 'limit_price', 'min_tao_out']);
 
 /** The one amount a preview shows: never a bound, and of a lending call its collateral, the others being a debt and bounds. */
 function previewedAmount({ section, method, args }: DecodedCallInfo): { value: string; unit: string } | null {
