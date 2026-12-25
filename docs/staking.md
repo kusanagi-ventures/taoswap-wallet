@@ -55,7 +55,7 @@ Use a proxy when you want the stake to belong to one account, but another accoun
 
 **On behalf of** is the account whose stake will change. **Signing as** is the account that will sign.
 
-If the proxy has a delay, the first transaction may only announce the action. The review lists the deposit that this announcement reserves on the proxy, given back once the action is executed or cancelled. The wallet then shows the operation in [Pending Operations](./pending-operations.md) until it can be executed.
+If the proxy has a delay, the first transaction may only announce the action. The review lists the deposit that this announcement reserves on the proxy, given back once the action is executed or cancelled, and refuses to sign when the proxy cannot pay it. The wallet then shows the operation in [Pending Operations](./pending-operations.md) until it can be executed.
 
 ## Act on behalf of another account
 

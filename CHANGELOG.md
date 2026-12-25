@@ -12,7 +12,7 @@
 - A position worth less than the minimum stake can be sold whole from its own screen, alone or picked beside others.
 - A purchase filled with the maximum stays at the maximum when you pick another subnet.
 - The wallet follows a network upgrade within a block, and a site's request is read with the runtime it is signed for.
-- A stake through a proxy with a delay lists the deposit its announcement reserves.
+- A stake through a proxy with a delay lists the deposit its announcement reserves, and is not signed when the proxy cannot pay it.
 - Closing the approval window on its QR step ends the signature at once.
 - A multisig call that a site builds shows the multisig as the account it comes from, and the deposit it reserves on you.
 - A new multisig operation is named in your language, and shows every proxy the multisig may act through.

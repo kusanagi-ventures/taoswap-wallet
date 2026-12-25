@@ -250,6 +250,10 @@ export function StakeConfirmStep() {
               ...multisigReserveItems({ announcementDepositRao: state.announcementDepositRao }),
           ]
         : [];
+    const cannotPayDeposit =
+        state.announcementDepositRao !== undefined &&
+        data.executionSignerBalanceRao != null &&
+        BigInt(data.executionSignerBalanceRao) < BigInt(state.announcementDepositRao) + BigInt(state.feeStr);
     const showFeePayerBalanceHeader =
         derived.viaProxy &&
         derived.executionSignerAccount != null &&
@@ -505,6 +509,7 @@ export function StakeConfirmStep() {
                         password={state.password}
                         onPasswordChange={(pw) => dispatch({ type: 'SET_PASSWORD', password: pw })}
                         loading={state.loading}
+                        disabled={cannotPayDeposit}
                     />
                 )}
 
@@ -541,10 +546,10 @@ export function StakeConfirmStep() {
                         fullWidth
                         variant={signerButtonVariant(confirmSigner)}
                         onClick={() => void submit.handleSubmit()}
-                        disabled={state.loading || (!derived.skipAuth && !state.password)}
+                        disabled={state.loading || cannotPayDeposit || (!derived.skipAuth && !state.password)}
                     >
                         {signerButtonIcon(confirmSigner)}
-                        {resolveTranslation(submitLabel)}
+                        {cannotPayDeposit ? i18n.t('staking:cta.feePayerBalanceLow') : resolveTranslation(submitLabel)}
                     </Button>
                     <Button
                         fullWidth

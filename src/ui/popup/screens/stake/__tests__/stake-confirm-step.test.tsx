@@ -52,7 +52,9 @@ vi.mock('../../../../components/ui', () => ({
     OrbitSpinner: () => <span role="status" />,
 }));
 
-vi.mock('../../../../components/AuthConfirm', () => ({ AuthConfirm: () => null }));
+vi.mock('../../../../components/AuthConfirm', () => ({
+    AuthConfirm: ({ disabled }: { disabled?: boolean }) => <input type="password" disabled={disabled} />,
+}));
 let deviceErrorSheetProps: Record<string, any>[] = [];
 vi.mock('../../../../components/DeviceErrorSheet', () => ({
     DeviceErrorSheet: (props: Record<string, any>) => {
@@ -260,8 +262,9 @@ describe('StakeConfirmStep review route', () => {
 
 describe('the deposit of an announcement', () => {
     const deposits = () => feeItems.filter(({ type }) => type === 'deposit').map(({ amountRao }) => amountRao);
-    const review = (announcementDepositRao?: string) => {
+    const review = (announcementDepositRao?: string, executionSignerBalanceRao: string | null = null) => {
         wizard = createWizard(1);
+        Object.assign(wizard.data, { executionSignerBalanceRao });
         Object.assign(wizard.derived, { stakingAccountAddress: '5Real', executionSignerAccount: ACCOUNT });
         const fees = { feeStr: '1000', wrapperFeeStr: '', announcementDepositRao };
         const { confirmQuote } = wizard.state;
@@ -272,12 +275,25 @@ describe('the deposit of an announcement', () => {
             confirmQuote: confirmQuote!,
             ...fees,
         });
-        render(<StakeConfirmStep />);
+        return render(<StakeConfirmStep />);
     };
 
     it('is listed with the fees of a proxy with a delay', () => {
         review('104000000');
         expect(deposits()).toEqual(['104000000']);
+    });
+
+    it.each([
+        ['the proxy cannot pay it with the fee', '104000999', 'Fee payer balance too low', true],
+        ['the proxy can', '104001000', 'Confirm & Send', false],
+    ])('decides whether the stake can be signed: %s', (_, balanceRao, label, isRefused) => {
+        const { container, rerender } = review('104000000', balanceRao);
+        wizard.derived.skipAuth = false;
+        wizard.state = { ...wizard.state, password: 'secret' };
+        rerender(<StakeConfirmStep />);
+        const button = container.querySelector<HTMLButtonElement>('.screen-footer button')!;
+        const password = container.querySelector<HTMLInputElement>('input[type=password]')!;
+        expect([button.textContent, button.disabled, password.disabled]).toEqual([label, isRefused, isRefused]);
     });
 
     it('is not listed for an account that signs for itself', () => {
