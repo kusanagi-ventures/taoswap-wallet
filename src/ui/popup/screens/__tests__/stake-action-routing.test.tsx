@@ -1443,6 +1443,44 @@ it('keeps a purchase at the maximum when the subnet picked after it costs more i
     expect(ctx.state.amountStr).toBe('0.5');
 });
 
+it.each([
+    ['a larger one', [0.05, 20]],
+    ['another as small', [0.05, 0.04]],
+])('a position worth less than the minimum can be picked beside %s, and sold', async (_, held) => {
+    const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+    let ctx!: ReturnType<typeof useStakeWizard>;
+    function Probe() {
+        ctx = useStakeWizard();
+        return null;
+    }
+    const positions = held.map((alphaAmount, i) => ({
+        netuid: 9,
+        hotkey: [ADDR_DELEGATE, ADDR_LEDGER][i],
+        alphaAmount,
+        alphaAmountRao: String(alphaAmount * 1e9),
+        taoValue: alphaAmount / 50,
+    }));
+    setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE, [], positions);
+    walletStateSig.value = { ...walletStateSig.value, minStakeRao: '2000000' };
+    stakingEntryIntentPrefillSig.value = 'unstake';
+    stakingNetuidPrefillSig.value = 9;
+    render(
+        <StakeWizardProvider
+            account={SOFTWARE_ACCOUNT}
+            walletState={walletStateSig.value}
+            accounts={walletStateSig.value.accounts}
+        >
+            <Probe />
+        </StakeWizardProvider>,
+    );
+    act(() => ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT }));
+    await vi.waitFor(() => expect(ctx.derived.showSourcePositionPicker).toBe(true));
+    act(() => ctx.dispatch({ type: 'SET_HOTKEY', hotkey: ADDR_DELEGATE, displayName: '' }));
+    await vi.waitFor(() =>
+        expect(ctx.state).toMatchObject({ hotkey: ADDR_DELEGATE, amountStr: '0.050000000', unstakeAll: true }),
+    );
+});
+
 it('quotes a swap of every position whole, then what its calls sell before the last one', async () => {
     const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
     let ctx!: ReturnType<typeof useStakeWizard>;

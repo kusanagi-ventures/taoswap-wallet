@@ -9,7 +9,7 @@
 - Swapping every position of a subnet at once counts the tolerance for the last one after the others have moved the prices.
 - Selling or swapping every position of a subnet through a proxy either goes through whole or leaves everything as it was.
 - Send TAO lists the accounts a proxy may really send for, and signs with the proxy whose type allows it.
-- A position worth less than the minimum stake can be sold whole from its own screen.
+- A position worth less than the minimum stake can be sold whole from its own screen, alone or picked beside others.
 - A purchase filled with the maximum stays at the maximum when you pick another subnet.
 - The wallet follows a network upgrade within a block, and a site's request is read with the runtime it is signed for.
 - A stake through a proxy with a delay lists the deposit its announcement reserves.

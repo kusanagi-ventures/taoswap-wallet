@@ -569,10 +569,15 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
             : null;
     const showUseAllPositionsToggle =
         (operation === 'unstake' || operation === 'swap') && eligibleAllPositionsCount > 1;
+    // Dust sells when it is picked, so a sale shows it beside the others.
+    const pickablePositionsCount =
+        operation === 'unstake'
+            ? getEligibleStakePositionsForNetuid(data.positions, selectedNetuid, null).length
+            : eligibleAllPositionsCount;
     const showSourcePositionPicker =
         (operation === 'unstake' || operation === 'swap' || operation === 'transfer') &&
         !allPositionsMode &&
-        eligibleAllPositionsCount > 1;
+        pickablePositionsCount > 1;
     const showBuyValidatorPicker = operation === 'stake' && !wizardState.useRecommendedValidator;
     const showSwapDestinationValidatorPicker = operation === 'swap' && !wizardState.useRecommendedValidator;
 
