@@ -317,3 +317,8 @@ export function collectPreviewCalls(root: DecodedCallInfo, limit = 3): CallPrevi
     walk(root.innerCalls ?? []);
     return results;
 }
+
+/** Whether a call approves a limit order for the chain, itself or by a call it carries. */
+export function placesLimitOrder({ section, method, innerCalls }: DecodedCallInfo): boolean {
+    return (section === 'limitOrders' && method === 'authorizeOrder') || Boolean(innerCalls?.some(placesLimitOrder));
+}

@@ -94,7 +94,7 @@ export function StepReview({
                     {showHeading && (
                         <>
                             <h2 class="u-text-base u-role-display wizard-step-heading">{heading}</h2>
-                            {!limitOrder && (
+                            {!(isRaw && limitOrder) && (
                                 <p class="u-text-xs u-color-3 u-text-center">
                                     {isRaw ? t('sign.rawMessageDescription') : t('sign.reviewDescription')}
                                 </p>

@@ -8,6 +8,7 @@ import {
     summarizeCall,
     collectPreviewCalls,
     classifyStakingCall,
+    placesLimitOrder,
 } from '../call-labels';
 import { isPlausibleCallDataHex } from '../constants';
 import type { DecodedCallInfo } from '../messages';
@@ -116,6 +117,33 @@ describe('formatCallLabel', () => {
 
     it('looks up the label case-insensitively while preserving the original key casing', () => {
         expect(formatCallLabel('proxy.proxy')).toBe('proxy.proxy (Proxy call)');
+    });
+});
+
+describe('placesLimitOrder', () => {
+    const call = (section: string, method: string, ...innerCalls: DecodedCallInfo[]): DecodedCallInfo => ({
+        section,
+        method,
+        args: [],
+        innerCalls,
+    });
+    const order = call('limitOrders', 'authorizeOrder');
+    const payment = call('balances', 'transferKeepAlive');
+
+    it('is so of an order approved by a transaction, at any depth', () => {
+        expect(placesLimitOrder(order)).toBe(true);
+        expect(placesLimitOrder(call('utility', 'batchAll', payment, order))).toBe(true);
+        expect(placesLimitOrder(call('proxy', 'proxy', call('utility', 'ifElse', payment, order)))).toBe(true);
+    });
+
+    it('is not so of a cancelled order, nor of any other call', () => {
+        for (const other of [
+            call('limitOrders', 'cancelOrder'),
+            payment,
+            call('utility', 'batchAll', payment, payment),
+        ])
+            expect(placesLimitOrder(other)).toBe(false);
+        expect(placesLimitOrder({ section: 'balances', method: 'transferAll', args: [] })).toBe(false);
     });
 });
 

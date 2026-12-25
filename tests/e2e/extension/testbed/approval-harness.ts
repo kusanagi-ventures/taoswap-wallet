@@ -141,7 +141,7 @@ export class ApprovalHarness {
     /** Nothing signs a message that can place a limit order before the box that says it is one. */
     async approveLimitOrderMessage(): Promise<void> {
         const page = await this.waitForApproval();
-        await expect(page.getByText(/^This message can place a limit order/)).toBeVisible();
+        await expect(page.getByText(/^This request can place a limit order/)).toBeVisible();
         const password = page.locator('input[type="password"]');
         await password.fill(E2E_PASSWORD);
         await password.press('Enter');

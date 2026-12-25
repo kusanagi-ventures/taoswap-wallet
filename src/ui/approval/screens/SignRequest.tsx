@@ -16,7 +16,7 @@ import { APPROVAL_KIND, isDeviceSigner, isLedger, KIND } from '../../../shared/t
 import { APPROVAL_KIND_LABEL } from '../../../shared/constants';
 import { canPlaceLimitOrder } from '../../../shared/codec';
 import { hexToDecimal, raoToTaoString } from '../../../shared/utils';
-import { formatCallLabel } from '../../../shared/call-labels';
+import { formatCallLabel, placesLimitOrder } from '../../../shared/call-labels';
 import { findAccountByAddress } from '../../../shared/identity';
 import { sendMessage } from '../../lib/api';
 import { debug, errDetail } from '../../../shared/logger';
@@ -74,10 +74,6 @@ export function SignRequest({
     const isLedgerAccount = signingAccount ? isLedger(signingAccount) : signData.signerKind === KIND.ledger;
     const isDeviceAccount = signingAccount ? isDeviceSigner(signingAccount) : isLedgerAccount;
     const methodHex = !isRaw ? ((request.data as SignPayloadRequestData).request.method ?? '') : '';
-    const [orderConfirmed, setOrderConfirmed] = useState(false);
-    const limitOrder = canPlaceLimitOrder(rawData ?? '', isLedgerAccount)
-        ? { confirmed: orderConfirmed, onConfirm: setOrderConfirmed }
-        : undefined;
 
     // 2. Transaction description (pre-computed by background)
     const description = request.description ?? {
@@ -104,6 +100,11 @@ export function SignRequest({
     const calls = useDecodeCallData(listed || showDetailsSheet ? methodHex || null : null, t('sign.innerCallsError'));
     // A request told by its calls alone is approved once they are on screen, never before.
     const callsUnread = listed && !calls.data;
+    const [orderConfirmed, setOrderConfirmed] = useState(false);
+    const isLimitOrder = isRaw
+        ? canPlaceLimitOrder(rawData ?? '', isLedgerAccount)
+        : calls.data !== null && placesLimitOrder(calls.data);
+    const limitOrder = isLimitOrder ? { confirmed: orderConfirmed, onConfirm: setOrderConfirmed } : undefined;
     const nav = useWizardNavigation(
         proxyPlan,
         isRaw,

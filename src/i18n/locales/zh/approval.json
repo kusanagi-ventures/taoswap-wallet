@@ -105,7 +105,7 @@
     "sign.pureProxyControllerMissing": "请将控制此Pure Proxy的控制者账户添加到此钱包。Pure Proxy账户无法自行签名。",
     "sign.estimatedFee": "预估手续费",
     "sign.signingArbitraryData": "正在签名任意数据。仅在信任此网站时批准。",
-    "sign.limitOrderWarning": "签名此消息可能会提交一笔限价单，以任意价格卖出您的质押或花费您的 TAO。仅当您此刻正在此网站提交限价单时才批准。",
+    "sign.limitOrderWarning": "签名此请求可能会提交一笔限价单，以任意价格卖出您的质押或花费您的 TAO。仅当您此刻正在此网站提交限价单时才批准。",
     "sign.limitOrderConfirm": "我正在提交限价单",
     "sign.rawMessageDescription": "证明您控制此账户。不会发送交易。",
     "sign.confirmTransferTitle": "确认转账",

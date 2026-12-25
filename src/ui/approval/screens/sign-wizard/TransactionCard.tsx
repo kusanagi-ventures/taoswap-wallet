@@ -109,7 +109,7 @@ export function listsCalls(
  * one call, the list of all it holds.
  */
 export function TransactionCard(props: TransactionCardProps) {
-    const { description, signingAddress, accounts, calls, compact, decodedCall, onShowDetails } = props;
+    const { description, signingAddress, accounts, calls, compact, decodedCall, onShowDetails, limitOrder } = props;
     const { lending, batchLabel } = description;
 
     if (lending.length === 1 && !batchLabel) {
@@ -133,6 +133,20 @@ export function TransactionCard(props: TransactionCardProps) {
                 <LendingCard key={index} lending={entry} accounts={accounts} compact={compact} />
             ))}
             {calls && listsCalls(description, decodedCall) && <InnerCallsList calls={calls} accounts={accounts} />}
+            {limitOrder && <LimitOrderCallout {...limitOrder} />}
+        </>
+    );
+}
+
+function LimitOrderCallout({ confirmed, onConfirm }: LimitOrderConfirmation) {
+    const { t } = useTranslation('approval');
+    return (
+        <>
+            <div class="inline-danger">
+                <WarningTriangleIcon size={16} class="inline-danger__icon" />
+                <span>{t('sign.limitOrderWarning')}</span>
+            </div>
+            <Checkbox checked={confirmed} onChange={onConfirm} label={t('sign.limitOrderConfirm')} />
         </>
     );
 }
@@ -292,21 +306,7 @@ function CallCard({
                     <pre class="raw-message-content">{text ?? hex}</pre>
                     {text && hidesCharacters(text) && <pre class="raw-message-content">{hex}</pre>}
                 </div>
-                {limitOrder ? (
-                    <>
-                        <div class="inline-danger">
-                            <WarningTriangleIcon size={16} class="inline-danger__icon" />
-                            <span>{t('sign.limitOrderWarning')}</span>
-                        </div>
-                        <Checkbox
-                            checked={limitOrder.confirmed}
-                            onChange={limitOrder.onConfirm}
-                            label={t('sign.limitOrderConfirm')}
-                        />
-                    </>
-                ) : (
-                    <WarningCallout messages={[t('sign.signingArbitraryData')]} />
-                )}
+                {!limitOrder && <WarningCallout messages={[t('sign.signingArbitraryData')]} />}
             </>
         );
     }

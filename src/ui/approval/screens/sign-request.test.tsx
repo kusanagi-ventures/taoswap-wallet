@@ -145,13 +145,14 @@ function makeSignPayloadRequest(signerKind?: 'ledger' | 'software'): ApprovalReq
     };
 }
 
+const ORDER_WARNING =
+    'This request can place a limit order that sells your stake or spends your TAO at any price. Approve only if you are placing a limit order on this site now.';
+
 describe('SignRequest for a raw message', () => {
     const ADDRESS = '5Dw6x2uxb5fA8hATY6QXg6S8x7bFjXy9m8Pv6xQk2o9J3KxL';
     const ORDER = `0x${'ab'.repeat(32)}`;
     const ORDER_SENTENCE = 'Limit order v1: Stop-loss 1 on subnet 1';
     const hex = (text: string) => `0x${Buffer.from(text).toString('hex')}`;
-    const ORDER_WARNING =
-        'This message can place a limit order that sells your stake or spends your TAO at any price. Approve only if you are placing a limit order on this site now.';
     const GENERAL_WARNING = 'Signing arbitrary data. Only approve if you trust this site.';
     const PROOF_OF_CONTROL = 'Proves you control this account. No transaction is sent.';
 
@@ -247,6 +248,70 @@ describe('SignRequest for a raw message', () => {
         expect(screen.queryByRole('checkbox', { name: 'I am placing a limit order' })).toBeNull();
         if (!signer) fireEvent.input(screen.getByTestId('password-input'), { target: { value: 'secret' } });
         expect(approve().disabled).toBe(false);
+    });
+});
+
+describe('SignRequest for a transaction', () => {
+    const order = { section: 'limitOrders', method: 'authorizeOrder', args: [{ name: 'order', value: 'V1' }] };
+    const other = { section: 'system', method: 'remark', args: [{ name: 'remark', value: '0x00' }] };
+    const batch = { section: 'utility', method: 'batchAll', args: [], innerCalls: [other, order] };
+
+    const open = (call: { section: string; method: string }) => {
+        sendMessageMock.mockReset();
+        sendMessageMock.mockImplementation((action: string) => {
+            if (action === 'decode_call_data') return Promise.resolve(call);
+            if (action === 'approve_request') return Promise.resolve({ status: 'approved' });
+            return Promise.resolve(action === 'estimate_sign_request_fee' ? { estimatedFeeRao: '1' } : {});
+        });
+        const request = makeSignPayloadRequest('software');
+        request.decodedCall = { palletName: call.section, callName: call.method };
+        request.description = { transfer: null, staking: null, lending: [], mevShield: false, batchLabel: null };
+        render(
+            <SignRequest
+                request={request}
+                accounts={[]}
+                proxyRelationships={[]}
+                autoLockMinutes={15}
+                isLocked={false}
+                networkName="Test"
+                blockTimeSeconds={12}
+                genesisHash="0xabcd"
+                rpcEndpoint="wss://test"
+                onDone={onDoneMock}
+            />,
+        );
+    };
+    const approvals = () => sendMessageMock.mock.calls.filter(([action]) => action === 'approve_request');
+
+    afterEach(() => cleanup());
+
+    it.each([
+        ['itself', order],
+        ['by a call it carries', { section: 'proxy', method: 'proxy', args: [], innerCalls: [batch] }],
+    ])('that places a limit order %s: waits for the user to say it is one', async (_, call) => {
+        open(call);
+        expect((await screen.findByText(ORDER_WARNING)).closest('.inline-danger')).toBeTruthy();
+        expect(screen.getByText('Verify this looks correct before you proceed.')).toBeTruthy();
+        const password = screen.getByTestId('password-input');
+        fireEvent.input(password, { target: { value: 'secret' } });
+        fireEvent.keyDown(password, { key: 'Enter' });
+        await flushMicrotasks();
+        const approve = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement;
+        expect(approve.disabled).toBe(true);
+        expect(approvals()).toEqual([]);
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'I am placing a limit order' }));
+        fireEvent.click(approve);
+        await waitFor(() => expect(approvals()).toHaveLength(1));
+    });
+
+    it('that places none: asks nothing more', async () => {
+        open({ section: 'utility', method: 'batchAll', args: [], innerCalls: [other, other] } as typeof batch);
+        const password = await screen.findByTestId('password-input');
+        await waitFor(() => expect(password.closest('[hidden]')).toBeNull());
+        fireEvent.input(password, { target: { value: 'secret' } });
+        expect(screen.queryByText(ORDER_WARNING)).toBeNull();
+        expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
     });
 });
 
