@@ -289,7 +289,7 @@ export async function reconcileAnnouncementsForDelegate(
     const wordsOf = (callDataHex: string): ReturnType<typeof decodeAnnouncementDescription> =>
         callDataHex ? decodeAnnouncementDescription(chain, callDataHex) : { description: '' };
 
-    /** A record as the wallet knows it now: the bytes of its call, their words, and a grant that the delegate holds. */
+    /** A record as the wallet knows it now: the bytes of its call, their words, and the grant it waits on. */
     const healedRecord = async (ann: PendingAnnouncement): Promise<PendingAnnouncement> => {
         const callDataHex = ann.callDataHex || announcedCallData(ann.callHash);
         const own = callDataHex === ann.callDataHex ? ann : undefined;

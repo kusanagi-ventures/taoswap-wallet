@@ -38,7 +38,13 @@ import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavi
 import { callsRunBy } from '../chain-utils';
 import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce, queryChainProxies } from '../proxy-chain';
 import type { AnnounceMetadata } from '../proxy-chain';
-import { createProxyCapabilityChecker, getProxyFilterData, proxyCallContext } from '../proxy-filter';
+import {
+    createProxyCapabilityChecker,
+    evaluateProxyCallCapability,
+    getProxyFilterData,
+    PROXY_CALL_CAPABILITY,
+    proxyCallContext,
+} from '../proxy-filter';
 import { addPendingAnnouncement, assertNoDuplicateAnnouncement } from '../../domain/vault';
 import { createId, nowIso } from '../../shared/utils';
 import { buildAsMultiExtrinsic, calculateMultisigDeposit, getMultisigDepositInfo } from '../multisig-service';
@@ -756,8 +762,8 @@ async function grantsHeld(
 }
 
 /**
- * The grant an announced call waits on: the recorded one while the delegate holds it, or holds none that may run the call; else
- * the shortest delay among the types that may. While its bytes are unknown, the shortest delay there is.
+ * The grant an announced call waits on: the recorded one while the delegate holds it, or holds none that the chain says may run
+ * the call; else the shortest delay among those. With neither, the shortest delay there is.
  */
 export async function announcedGrant(
     state: VaultUnlockedState,
@@ -775,8 +781,12 @@ export async function announcedGrant(
             const chain = await getChainHandle(rpcEndpoint);
             const { info } = decodeCallInfo(chain, callDataHex);
             if (info) {
-                const allows = await proxyTypesAllowing(chain, rpcEndpoint, info);
-                const grant = shortest(held.filter((r) => allows(r.proxyType)));
+                const { filters } = await getProxyFilterData(chain, rpcEndpoint);
+                const call = { palletName: info.section, callName: info.method };
+                const mayRun = ({ proxyType }: ProxyGrant) =>
+                    evaluateProxyCallCapability(filters, proxyType, call, proxyCallContext(info)) ===
+                    PROXY_CALL_CAPABILITY.allowed;
+                const grant = shortest(held.filter(mayRun));
                 if (grant) return grant;
             }
         } catch (err) {

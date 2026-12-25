@@ -1857,6 +1857,15 @@ describe('announcementTargets', () => {
             expect(announcement).toMatchObject({ delay: 7_200, proxyType: 'Transfer', status: 'pending' });
         });
 
+        const noFilters = () =>
+            vi.mocked(getProxyFilterData).mockResolvedValueOnce({ specVersion: 602, types: [], filters: [] });
+
+        it('waits on a delayed one while the network does not say what each type may run', async () => {
+            noFilters();
+            const announcement = await refresh([grant('Staking', 0), grant('Transfer', 100)], { '0xdrain': '0x0400' });
+            expect(announcement).toMatchObject({ delay: 100, proxyType: 'Transfer', status: 'pending' });
+        });
+
         describe('and a record', () => {
             afterEach(() => void controllersMock.mockReset().mockResolvedValue([]));
             const said = (proxyType: string, delay: number, delegate = OUTSIDE) => ({ delegate, proxyType, delay });
@@ -1903,8 +1912,8 @@ describe('announcementTargets', () => {
             });
 
             it('leave it its own while the network does not say what each type may run', async () => {
-                controllersMock.mockResolvedValue([said('Any', 100), said('Staking', 0)]);
-                vi.mocked(getProxyFilterData).mockRejectedValueOnce(new Error('offline'));
+                controllersMock.mockResolvedValue([said('Staking', 0)]);
+                noFilters();
                 expect(await recorded([other], own)).toMatchObject({ ...own, status: 'pending' });
                 expect(addPendingAnnouncement).not.toHaveBeenCalled();
             });
