@@ -1,7 +1,7 @@
 /**
  * Unit tests for enrichSignPayloadApprovalRecord and getRequest lazy enrich.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APPROVAL_KIND, KIND, type ApprovalRequestRecord, type SignPayloadRequestData } from '../../../shared/types';
 import { APPROVAL_INCOMPLETE_PLAN_REFRESH_MIN_MS, DEFAULT_NETWORK } from '../../../shared/constants';
 import { enrichSignPayloadApprovalRecord, getRequest, pruneBlockedPlanTracking } from '../approval';
@@ -17,6 +17,7 @@ const mockChain = {
 
 vi.mock('../../chain', () => ({
     getChainHandle: vi.fn(async () => mockChain),
+    invalidateChainHandle: vi.fn(),
 }));
 
 vi.mock('../../rpc', () => ({
@@ -70,7 +71,7 @@ vi.mock('../../../shared/logger', () => ({
 }));
 
 import { decodeCallInfo } from '../extrinsic';
-import { getChainHandle } from '../../chain';
+import { getChainHandle, invalidateChainHandle } from '../../chain';
 import { preflightLockedProxyRelationships, preflightUnlockedProxyRelationships } from '../../approval-preflight';
 import { fetchStakeAvailability } from '../../lock-state';
 import { readSweptRests } from '../../swept-rest';
@@ -305,6 +306,47 @@ function makePureRecord(id: string): ApprovalRequestRecord {
     (record.data as SignPayloadRequestData).request.address = ADDR_PURE;
     return record;
 }
+
+describe('the runtime a call is read with', () => {
+    const upgraded = { ...mockChain, specVersion: 2 };
+    afterEach(() => void vi.mocked(getChainHandle).mockImplementation(async () => mockChain as never));
+
+    const makeUpgradedRecord = () => {
+        const record = makeSignPayloadRecord();
+        (record.data as SignPayloadRequestData).request.specVersion = '0x00000002';
+        return record;
+    };
+
+    it('is the one the chain runs now, when a site names a newer one than the last read', async () => {
+        let runs = mockChain;
+        vi.mocked(invalidateChainHandle).mockImplementation(() => void (runs = upgraded));
+        vi.mocked(getChainHandle).mockImplementation(async () => runs as never);
+        const record = makeUpgradedRecord();
+
+        await enrichSignPayloadApprovalRecord(makeCtx(true), record);
+
+        vi.mocked(invalidateChainHandle).mockReset();
+        expect(vi.mocked(decodeCallInfo).mock.lastCall![0]).toBe(upgraded);
+        expect(record.describedSpecVersion).toBe(2);
+    });
+
+    it('is read again only once for a site that names one the chain does not run', async () => {
+        const ctx = makeCtx(true);
+        const record = makeUpgradedRecord();
+        for (let i = 0; i < 3; i++) await enrichSignPayloadApprovalRecord(ctx, record);
+
+        expect(invalidateChainHandle).toHaveBeenCalledTimes(1);
+        expect(record.describedSpecVersion).toBe(1);
+    });
+
+    it('is not read again for a site that names the last read', async () => {
+        const record = makeSignPayloadRecord();
+        await enrichSignPayloadApprovalRecord(makeCtx(true), record);
+
+        expect(invalidateChainHandle).not.toHaveBeenCalled();
+        expect(record.describedSpecVersion).toBe(1);
+    });
+});
 
 describe('enrichSignPayloadApprovalRecord is idempotent', () => {
     it('reports nothing enriched on a second pass over the same record', async () => {

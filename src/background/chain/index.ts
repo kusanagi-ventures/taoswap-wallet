@@ -5,7 +5,7 @@
  */
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
 import { withTimeout } from '../utils';
-import { RPC_TIMEOUT_MS } from '../../shared/constants';
+import { DEFAULT_BLOCK_TIME_SECONDS, RPC_TIMEOUT_MS } from '../../shared/constants';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import type { MultiSignatureType } from '../../shared/codec';
 import { debug, errDetail } from '../../shared/logger';
@@ -65,23 +65,42 @@ interface CachedHandle {
     handle: ChainHandle;
     endpoint: string;
     createdAt: number;
+    /** When the chain was last asked which runtime it runs. */
+    checkedAt: number;
 }
 
 const HANDLE_TTL_MS = 5 * 60 * 1_000;
+const RUNTIME_CHECK_MS = DEFAULT_BLOCK_TIME_SECONDS * 1_000;
 
 let cachedHandle: CachedHandle | null = null;
 let creatingPromise: Promise<ChainHandle> | null = null;
 let creatingEndpoint = '';
 
+/** Drops a handle once its runtime was upgraded, so that the next one builds and reads calls as the chain does now. */
+async function dropAfterUpgrade(cached: CachedHandle): Promise<void> {
+    cached.checkedAt = Date.now();
+    try {
+        const version = (await cached.handle.request(RPC_METHODS.state_getRuntimeVersion, [])) as {
+            specVersion: number;
+        };
+        if (version.specVersion !== cached.handle.specVersion && cachedHandle === cached) cachedHandle = null;
+    } catch (err) {
+        debug('[chain]', 'runtime version check failed', errDetail(err));
+    }
+}
+
 /**
  * Obtain a cached ChainHandle for the given endpoint.
  * The handle is pre-initialized with parsed metadata and a DynamicBuilder.
- * Cached per endpoint with TTL matching the transport layer.
+ * Cached per endpoint with TTL matching the transport layer, or until its runtime is upgraded.
  */
 export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
     if (cachedHandle && cachedHandle.endpoint === endpoint) {
         const fresh = Date.now() - cachedHandle.createdAt < HANDLE_TTL_MS;
-        if (fresh) return cachedHandle.handle;
+        if (fresh) {
+            if (Date.now() - cachedHandle.checkedAt >= RUNTIME_CHECK_MS) void dropAfterUpgrade(cachedHandle);
+            return cachedHandle.handle;
+        }
         cachedHandle = null;
     } else if (cachedHandle && cachedHandle.endpoint !== endpoint) {
         cachedHandle = null;
@@ -97,7 +116,7 @@ export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
 
             const handle = createChainHandle(endpoint, parsed, chainInfo);
 
-            cachedHandle = { handle, endpoint, createdAt: Date.now() };
+            cachedHandle = { handle, endpoint, createdAt: Date.now(), checkedAt: Date.now() };
             return handle;
         } catch (err) {
             debug('[chain]', 'getChainHandle failed', errDetail(err));

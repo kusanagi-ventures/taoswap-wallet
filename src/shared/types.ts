@@ -573,6 +573,8 @@ export interface ApprovalRequestRecord {
     error?: string;
     decodedCall?: { palletName: string; callName: string | null } | null;
     callDecodeStatus?: CallDecodeStatus;
+    /** The runtime that read the call: the same bytes may ask for something else once it is upgraded. */
+    describedSpecVersion?: number;
     description?: TransactionDescription | null;
     proxyPlan?: import('../domain/proxy-signing-plan').ProxySigningPlan | null;
     /** Relationship ids used when `proxyPlan` was last computed. */

@@ -2214,6 +2214,52 @@ describe('account-scoped dApp authorization', () => {
         expect((result as any).error).toBe(APPROVAL_ERROR_MESSAGES.callNotVerifiable);
     });
 
+    it('approveRequest refuses a call read with another runtime than the one it signs for', async () => {
+        const now = Date.now();
+        const controller = new WalletController();
+        (controller as any).initialized = true;
+        controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
+        controller.vault.unlockedState = makeUnlockedState([{ id: 'acc_1', label: 'Main', address: ADDRESS_A }]);
+        controller.vault.signingKeys = new Map();
+        authorizeOrigin(controller, ADDRESS_A);
+        (controller as any).approvalRequests = {
+            req_upgraded: {
+                id: 'req_upgraded',
+                kind: 'sign_payload',
+                origin: 'https://dapp.example',
+                status: 'pending',
+                approvalWindowId: null,
+                createdAt: now,
+                updatedAt: now,
+                expiresAt: now + 60_000,
+                logicalAccountId: ADDRESS_A,
+                callDecodeStatus: 'ok',
+                describedSpecVersion: 0,
+                data: {
+                    request: {
+                        address: ADDRESS_A,
+                        blockHash: '0x' + 'ab'.repeat(32),
+                        blockNumber: '0x00',
+                        era: '0x0000',
+                        genesisHash: DEFAULT_NETWORK.genesisHash,
+                        method: '0x050300',
+                        nonce: '0x00',
+                        specVersion: '0x00000001',
+                        tip: '0x00',
+                        transactionVersion: '0x00000001',
+                        version: 4,
+                        signedExtensions: [],
+                    },
+                    signerKind: KIND.software,
+                },
+            },
+        };
+
+        const result = await controller.approveRequest({ requestId: 'req_upgraded' });
+        expect(result.status).toBe('error');
+        expect((result as any).error).toBe(APPROVAL_ERROR_MESSAGES.runtimeContextChanged);
+    });
+
     it('approveRequest returns error when the chain is unreachable for runtime-context revalidation', async () => {
         const now = Date.now();
 
@@ -2236,6 +2282,7 @@ describe('account-scoped dApp authorization', () => {
                 expiresAt: now + 60_000,
                 logicalAccountId: ADDRESS_A,
                 callDecodeStatus: 'ok',
+                describedSpecVersion: 1,
                 data: {
                     request: {
                         address: ADDRESS_A,
@@ -2314,6 +2361,7 @@ describe('approveRequest — delayed proxy announcement wrapped in a multisig', 
                 expiresAt: now + 60_000,
                 logicalAccountId: ADDRESS_A,
                 callDecodeStatus: 'ok',
+                describedSpecVersion: 1,
                 data: {
                     request: {
                         address: ADDRESS_A,
@@ -2881,6 +2929,7 @@ describe('approveRequest — current regular proxy relationship revalidation', (
                 expiresAt: now + 60_000,
                 logicalAccountId: ADDRESS_A,
                 callDecodeStatus: 'ok',
+                describedSpecVersion: 1,
                 data: { request: SIGN_REQUEST, signerKind: KIND.software },
             },
         };

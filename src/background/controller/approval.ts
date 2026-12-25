@@ -87,7 +87,7 @@ import { createId } from '../../shared/utils';
 import { STAKING_REMOVAL_METHODS } from '../../shared/call-labels';
 import { debug, errDetail } from '../../shared/logger';
 import type { GetRequestPayload, ReopenRequestPayload, ResolveRequestPayload } from '../../shared/messages';
-import { getChainHandle, type ChainHandle } from '../chain';
+import { getChainHandle, invalidateChainHandle, type ChainHandle } from '../chain';
 import { isProxyWrapperCall } from '../chain/wrapper-calls';
 import { CALLS, PALLETS } from '../chain/pallets';
 import { stringCamelCase } from '@polkadot/util';
@@ -359,7 +359,12 @@ export async function enrichSignPayloadApprovalRecord(
 
     let enriched = false;
     try {
-        const chain = await getChainHandle(ctx.lastNetwork.rpcEndpoint);
+        let chain = await getChainHandle(ctx.lastNetwork.rpcEndpoint);
+        if (record.callDecodeStatus === undefined && chain.specVersion !== parseVersion(signData.request.specVersion)) {
+            // The site may know of an upgrade that the cached handle has not seen yet.
+            invalidateChainHandle();
+            chain = await getChainHandle(ctx.lastNetwork.rpcEndpoint);
+        }
         initChainUtilsFromMetadata(chain);
 
         if (
@@ -375,6 +380,7 @@ export async function enrichSignPayloadApprovalRecord(
             }
             if (record.callDecodeStatus === undefined) {
                 record.callDecodeStatus = decodeResult.status;
+                record.describedSpecVersion = chain.specVersion;
                 enriched = true;
             }
             if (record.conditionContext === undefined) {
@@ -2002,10 +2008,16 @@ function assertCallVerified(record: ApprovalRequestRecord): void {
     }
 }
 
+/** A runtime version as a site sends it: a number, or its hex. */
+function parseVersion(version: number | string | undefined): number {
+    return typeof version === 'number' ? version : parseInt(String(version ?? '0'), 16);
+}
+
 /**
  * Asserts that the dApp-provided specVersion/transactionVersion still matches the
- * live chain at the moment of signing. Fail-closed: if the chain is unreachable we
- * refuse to sign rather than skipping the check. Only applies to sign_payload requests.
+ * live chain at the moment of signing, and the runtime that the call was read with.
+ * Fail-closed: if the chain is unreachable we refuse to sign rather than skipping the
+ * check. Only applies to sign_payload requests.
  */
 async function assertRuntimeContextMatch(record: ApprovalRequestRecord, rpcEndpoint: string): Promise<void> {
     if (record.kind !== APPROVAL_KIND.sign_payload) return;
@@ -2017,11 +2029,13 @@ async function assertRuntimeContextMatch(record: ApprovalRequestRecord, rpcEndpo
         throw new Error(APPROVAL_ERROR_MESSAGES.callNotVerifiable);
     }
     const signData = record.data as SignPayloadRequestData;
-    const rawSpec = signData.request.specVersion;
-    const rawTx = signData.request.transactionVersion;
-    const dAppSpecVersion = typeof rawSpec === 'number' ? rawSpec : parseInt(String(rawSpec ?? '0'), 16);
-    const dAppTxVersion = typeof rawTx === 'number' ? rawTx : parseInt(String(rawTx ?? '0'), 16);
-    if (chain.specVersion !== dAppSpecVersion || chain.transactionVersion !== dAppTxVersion) {
+    const dAppSpecVersion = parseVersion(signData.request.specVersion);
+    const dAppTxVersion = parseVersion(signData.request.transactionVersion);
+    if (
+        chain.specVersion !== dAppSpecVersion ||
+        chain.transactionVersion !== dAppTxVersion ||
+        record.describedSpecVersion !== dAppSpecVersion
+    ) {
         throw new Error(APPROVAL_ERROR_MESSAGES.runtimeContextChanged);
     }
 }
