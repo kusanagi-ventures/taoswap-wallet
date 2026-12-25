@@ -90,7 +90,6 @@
     "error.stakingFailed": "Staking échoué.",
     "error.unableToCalcInput": "Impossible de calculer l'entrée.",
     "error.executionModelTitle": "Options d’exécution indisponibles",
-    "warning.moveStake": "Un autre validateur de destination utilise moveStake sans prix limite.",
     "warning.transferLockedAlpha": "L'alpha verrouillé ne peut être transféré dans le même sous-réseau que si le compte de destination l'accepte. Sinon, la transaction peut échouer.",
     "warning.allPositionsDust": "Tous les stakes sont sous le seuil minimum et non traitables.",
     "warning.sameValidatorBlocked": "Validateur source et destination identiques. Choisissez une autre destination.",

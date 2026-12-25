@@ -101,6 +101,7 @@ vi.mock('../../chain', () => ({
             remove_stake_full_limit: 'remove_stake_full_limit',
             swap_stake_limit: 'swap_stake_limit',
             move_stake: 'move_stake',
+            move_stake_limit: 'move_stake_limit',
             transfer_stake: 'transfer_stake',
         },
         Proxy: { proxy: 'proxy', announce: 'announce' },
@@ -559,6 +560,89 @@ describe('estimateSwapStakeFee', () => {
         });
 
         expect(result.estimatedWrapperFeeRao).toBe('50000');
+    });
+});
+
+describe('a move to another validator', () => {
+    const OTHER_HOTKEY = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
+    const payload = {
+        destinationHotkey: OTHER_HOTKEY,
+        originNetuid: 1,
+        amountRao: '1000000000',
+        limitPrice: '470000000',
+        allowPartial: true,
+    };
+    const viaProxy = { fromAddress: '5Delegate', selectedExecutionRouteId: ROUTE_ID };
+    const routes = {
+        direct: { from: { fromAddress: '5Test' }, delay: 0, carrier: null },
+        proxied: { from: viaProxy, delay: 0, carrier: 'proxy' },
+        announced: { from: viaProxy, delay: 5, carrier: 'announce' },
+    } as const;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockChainHandle.getFeeEstimate.mockResolvedValue(100000n);
+    });
+
+    it.each(
+        (Object.keys(routes) as Array<keyof typeof routes>).flatMap((route) => [
+            [route, 'one stake', { hotkey: VALID_HOTKEY }],
+            [route, 'every stake', { batchEntries: [{ hotkey: VALID_HOTKEY, amountRao: payload.amountRao }] }],
+        ]) as Array<[keyof typeof routes, string, object]>,
+    )('takes the reviewed limit to another subnet, %s, %s', async (route, _, stake) => {
+        const { from, delay, carrier } = routes[route];
+        mockCtx.vault.requireUnlockedState.mockReturnValue({
+            ...defaultUnlockedState,
+            proxyRelationships: [{ ...defaultUnlockedState.proxyRelationships[0], delay }],
+        });
+        const order = { ...payload, ...stake, ...from, destinationNetuid: 2 };
+        const moved = [
+            'SubtensorModule',
+            'move_stake_limit',
+            [VALID_HOTKEY, OTHER_HOTKEY, 1, 2, '1000000000', '470000000', true],
+        ];
+        const calls = () => mockChainHandle.buildCall.mock.calls;
+
+        await estimateSwapStakeFee(mockCtx, order);
+        expect(calls()).toContainEqual(moved);
+        mockChainHandle.buildCall.mockClear();
+        await startSwapStake(mockCtx, { ...order, genesisHash: GENESIS, password: 'pass' });
+        await vi.waitFor(() => expect(calls()).toHaveLength(carrier ? 2 : 1));
+        expect(calls()[0]).toEqual(moved);
+        if (carrier) expect(calls()[1].slice(0, 2)).toEqual(['Proxy', carrier]);
+    });
+
+    it('asks of a proxy the call it signs', async () => {
+        mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
+        vi.mocked(getProxyFilterData).mockResolvedValue({
+            specVersion: 1,
+            types: [{ name: 'Staking', index: 8, deprecated: false }],
+            filters: [
+                {
+                    proxyType: 'Staking',
+                    mode: 'Allow',
+                    calls: [{ palletName: SUBTENSOR_MODULE_PALLET, callName: 'moveStake' }],
+                },
+            ],
+        });
+        const move = (destinationNetuid: number) =>
+            estimateSwapStakeFee(mockCtx, { ...payload, ...viaProxy, hotkey: VALID_HOTKEY, destinationNetuid });
+        try {
+            await expect(move(2)).rejects.toThrow('Proxy type "Staking" cannot execute moveStakeLimit.');
+            expect((await move(1)).estimatedFeeRao).toBe('100000');
+        } finally {
+            vi.mocked(getProxyFilterData).mockResolvedValue({
+                specVersion: 1,
+                types: [{ name: 'Staking', index: 8, deprecated: false }],
+                filters: [
+                    {
+                        proxyType: 'Staking',
+                        mode: 'Allow',
+                        calls: [{ palletName: 'subtensorModule', callName: '*' }],
+                    },
+                ],
+            });
+        }
     });
 });
 

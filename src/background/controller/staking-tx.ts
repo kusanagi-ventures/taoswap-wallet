@@ -116,6 +116,7 @@ export function buildSwapStakeCallData(
     ]);
 }
 
+/** Takes the limit of `buildSwapStakeCallData`, except within a subnet, where a move trades nothing. */
 export function buildMoveStakeCallData(
     chain: ChainHandle,
     originHotkey: string,
@@ -123,13 +124,17 @@ export function buildMoveStakeCallData(
     originNetuid: number,
     destinationNetuid: number,
     amountRao: string | bigint,
+    limitPrice: string,
+    allowPartial: boolean,
 ): Uint8Array {
-    return chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.move_stake, [
-        originHotkey,
-        destinationHotkey,
-        originNetuid,
-        destinationNetuid,
-        amountRao,
+    const move = [originHotkey, destinationHotkey, originNetuid, destinationNetuid, amountRao];
+    if (originNetuid === destinationNetuid) {
+        return chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.move_stake, move);
+    }
+    return chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.move_stake_limit, [
+        ...move,
+        swapLimitPrice(originNetuid, destinationNetuid, limitPrice),
+        allowPartial,
     ]);
 }
 
@@ -360,9 +365,17 @@ export function buildBatchMoveStakeCallData(
     destinationHotkey: string,
     originNetuid: number,
     destinationNetuid: number,
+    limitPrice: string,
+    allowPartial: boolean,
 ): Uint8Array {
-    const calls = entries.map((e) =>
-        buildMoveStakeCallData(chain, e.hotkey, destinationHotkey, originNetuid, destinationNetuid, e.amountRao),
+    const calls = buildBatchMoveStakeCalls(
+        chain,
+        entries,
+        destinationHotkey,
+        originNetuid,
+        destinationNetuid,
+        limitPrice,
+        allowPartial,
     );
     return calls.length === 1 ? calls[0] : chain.buildBatchAll(calls);
 }
@@ -373,8 +386,19 @@ export function buildBatchMoveStakeCalls(
     destinationHotkey: string,
     originNetuid: number,
     destinationNetuid: number,
+    limitPrice: string,
+    allowPartial: boolean,
 ): Uint8Array[] {
     return entries.map((e) =>
-        buildMoveStakeCallData(chain, e.hotkey, destinationHotkey, originNetuid, destinationNetuid, e.amountRao),
+        buildMoveStakeCallData(
+            chain,
+            e.hotkey,
+            destinationHotkey,
+            originNetuid,
+            destinationNetuid,
+            e.amountRao,
+            limitPrice,
+            allowPartial,
+        ),
     );
 }

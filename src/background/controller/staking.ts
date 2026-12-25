@@ -276,6 +276,14 @@ async function assertProxyCanPerformStakingCall(
     }
 }
 
+function swapCallName(
+    { originNetuid, destinationNetuid }: Pick<StartSwapStakePayload, 'originNetuid' | 'destinationNetuid'>,
+    useMoveStake: boolean,
+): string {
+    if (!useMoveStake) return 'swapStakeLimit';
+    return originNetuid === destinationNetuid ? 'moveStake' : 'moveStakeLimit';
+}
+
 function buildMaybeProxyCallData(
     chain: ChainHandle,
     innerCallData: Uint8Array,
@@ -669,11 +677,7 @@ export async function estimateSwapStakeFee(
             payload.destinationNetuid,
             payload.destinationHotkey,
         );
-        await assertProxyCanPerformStakingCall(
-            rpcEndpoint,
-            normalized.proxyFor,
-            useMoveStake ? 'moveStake' : 'swapStakeLimit',
-        );
+        await assertProxyCanPerformStakingCall(rpcEndpoint, normalized.proxyFor, swapCallName(payload, useMoveStake));
         const calls = useMoveStake
             ? buildBatchMoveStakeCalls(
                   chain,
@@ -681,6 +685,8 @@ export async function estimateSwapStakeFee(
                   payload.destinationHotkey!,
                   payload.originNetuid,
                   payload.destinationNetuid,
+                  payload.limitPrice ?? '0',
+                  payload.allowPartial ?? false,
               )
             : buildBatchSwapStakeCalls(
                   chain,
@@ -700,11 +706,7 @@ export async function estimateSwapStakeFee(
             hotkey,
             payload.destinationHotkey,
         );
-        await assertProxyCanPerformStakingCall(
-            rpcEndpoint,
-            normalized.proxyFor,
-            useMoveStake ? 'moveStake' : 'swapStakeLimit',
-        );
+        await assertProxyCanPerformStakingCall(rpcEndpoint, normalized.proxyFor, swapCallName(payload, useMoveStake));
         callData = buildMaybeProxyCallData(
             chain,
             useMoveStake
@@ -715,6 +717,8 @@ export async function estimateSwapStakeFee(
                       payload.originNetuid,
                       payload.destinationNetuid,
                       amountRao,
+                      payload.limitPrice ?? '0',
+                      payload.allowPartial ?? false,
                   )
                 : buildSwapStakeCallData(
                       chain,
@@ -1317,6 +1321,8 @@ export async function startSwapStake(
                           payload.destinationHotkey!,
                           payload.originNetuid,
                           payload.destinationNetuid,
+                          limitPrice,
+                          allowPartial,
                       )
                     : buildBatchSwapStakeCalls(
                           chain,
@@ -1366,6 +1372,8 @@ export async function startSwapStake(
                               payload.originNetuid,
                               payload.destinationNetuid,
                               amountRao,
+                              limitPrice,
+                              allowPartial,
                           )
                         : buildSwapStakeCallData(
                               chain,

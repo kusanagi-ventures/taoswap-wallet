@@ -40,6 +40,7 @@ describe('getReviewHeading', () => {
         ['swapStake', 'Confirm swap'],
         ['swapStakeLimit', 'Confirm swap'],
         ['moveStake', 'Confirm move'],
+        ['moveStakeLimit', 'Confirm move'],
         ['transferStake', 'Confirm transfer'],
     ] as const)('classifies %s from callName rather than display copy', (callName, expected) => {
         expect(getReviewHeading(stakingDescription(callName, 'Localized label'), false)).toBe(expected);

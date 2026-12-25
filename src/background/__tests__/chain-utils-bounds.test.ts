@@ -205,6 +205,16 @@ describe('decodeStakingCall', () => {
         expect(r!.amountRao).toBe(1_000_000_000n);
     });
 
+    it('decodes move_stake_limit (subnet 1 -> 18, Alice -> Bob)', () => {
+        const moved = `${MOVE_STAKE_HEX.replace('0x0755', '0x0795')}0084d7170000000001`;
+        expect(decodeStakingCall(moved)).toEqual({
+            ...decodeStakingCall(MOVE_STAKE_HEX),
+            callName: 'moveStakeLimit',
+            limitPriceRao: 400_000_000n,
+        });
+        expect(decodeStakingCall(moved.slice(0, -2))).toBeNull();
+    });
+
     it('returns null for wrong pallet (0x05)', () => {
         expect(decodeStakingCall('0x0502' + 'aa'.repeat(42))).toBeNull();
     });

@@ -113,7 +113,7 @@ describe('resolveStakingLimitPriceRao', () => {
         expect(BigInt(result)).toBeGreaterThan(0n);
     });
 
-    it('returns STAKING_LIMIT_PRICE_NONE for moveStake swap even when quote is non-zero', () => {
+    it('returns the quote for a move to another subnet', () => {
         expect(
             resolveStakingLimitPriceRao({
                 operation: 'swap',
@@ -127,7 +127,7 @@ describe('resolveStakingLimitPriceRao', () => {
                 quoteLimitPriceRao: '999',
                 alphaPrices: basePrices,
             }),
-        ).toBe(STAKING_LIMIT_PRICE_NONE);
+        ).toBe('999');
     });
 
     it('returns STAKING_LIMIT_PRICE_NONE for same-subnet diff-hotkey moveStake', () => {

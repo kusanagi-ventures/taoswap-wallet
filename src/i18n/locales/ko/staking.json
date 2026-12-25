@@ -90,7 +90,6 @@
     "error.stakingFailed": "스테이킹에 실패했습니다.",
     "error.unableToCalcInput": "입력 금액을 계산할 수 없습니다.",
     "error.executionModelTitle": "실행 옵션을 사용할 수 없음",
-    "warning.moveStake": "다른 대상 검증인은 지정가 보호 없이 moveStake를 사용합니다.",
     "warning.transferLockedAlpha": "잠긴 알파는 대상 계정이 잠긴 알파 수신을 허용하는 경우에만 같은 서브넷 내에서 전송할 수 있습니다. 그렇지 않으면 트랜잭션이 실패할 수 있습니다.",
     "warning.allPositionsDust": "모든 스테이킹이 최소 스테이킹 기준 이하이며 처리할 수 없습니다.",
     "warning.sameValidatorBlocked": "원본 검증인과 대상 검증인이 동일합니다. 다른 대상을 선택하세요.",

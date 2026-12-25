@@ -165,7 +165,6 @@ export function StakeConfirmStep() {
             ? formatDelayedProxyConfirmWarning(derived.proxyDelay, ws.blockTimeSeconds, 'staking')
             : null;
     const confirmWarningMessages = [
-        ...(derived.usingMoveStake ? [COPY.moveStakeWarning] : []),
         ...(derived.operation === 'transfer' && derived.selectedNetuid === derived.destNetuid
             ? [COPY.transferLockedAlphaWarning]
             : []),

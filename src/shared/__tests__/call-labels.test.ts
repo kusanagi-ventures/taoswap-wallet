@@ -23,6 +23,7 @@ describe('classifyStakingCall', () => {
         ['swapStake', 'swap'],
         ['swapStakeLimit', 'swap'],
         ['moveStake', 'move'],
+        ['moveStakeLimit', 'move'],
         ['transferStake', 'transfer'],
     ] as const)('classifies %s as %s', (callName, kind) => {
         expect(classifyStakingCall(callName)).toBe(kind);

@@ -264,6 +264,22 @@ describe('StakeConfirmStep units', () => {
         const pricing = detailGroups.find(({ title }) => title === 'pricing')?.items ?? [];
         expect(pricing.find(({ label }) => label === 'Limit Price')?.value).toBe(limit);
     });
+
+    it.each([
+        ['another subnet', 9, '0.5 τ/τ'],
+        ['its subnet', 7, undefined],
+    ])('shows the limit of a move to a validator of %s, where it has one', (_, destNetuid, limit) => {
+        wizard = createWizard(1);
+        wizard.derived = {
+            ...wizard.derived,
+            selectedNetuid: 7,
+            destNetuid,
+            confirmLimitPrice: '500000000',
+        } as typeof wizard.derived;
+        render(<StakeConfirmStep />);
+        expect(sheetRows.find(({ label }) => label === 'Limit Price')?.value).toBe(limit);
+        expect(warningMessages).toEqual([]);
+    });
 });
 
 const OWNER = '5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT';

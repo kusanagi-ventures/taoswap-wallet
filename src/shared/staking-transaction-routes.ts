@@ -9,6 +9,7 @@ export type StakingChainCall =
     | 'removeStakeFullLimit'
     | 'swapStakeLimit'
     | 'moveStake'
+    | 'moveStakeLimit'
     | 'transferStake';
 
 export interface StakingRoute {
@@ -80,9 +81,9 @@ function resolveChainCall(route: StakingRoute): StakingChainCall | null {
         return 'transferStake';
     }
 
-    if (route.usesMoveStake) return 'moveStake';
     if (route.destinationNetuid === null || route.destinationNetuid === undefined) return null;
-    return route.selectedNetuid === route.destinationNetuid ? null : 'swapStakeLimit';
+    if (route.selectedNetuid === route.destinationNetuid) return route.usesMoveStake ? 'moveStake' : null;
+    return route.usesMoveStake ? 'moveStakeLimit' : 'swapStakeLimit';
 }
 
 export function getStakingRouteCapabilities(
@@ -94,9 +95,9 @@ export function getStakingRouteCapabilities(
         chainCall === 'addStakeLimit' ||
         chainCall === 'removeStakeLimit' ||
         chainCall === 'removeStakeFullLimit' ||
-        chainCall === 'swapStakeLimit';
-    const supportsAllowPartial =
-        chainCall === 'addStakeLimit' || chainCall === 'removeStakeLimit' || chainCall === 'swapStakeLimit';
+        chainCall === 'swapStakeLimit' ||
+        chainCall === 'moveStakeLimit';
+    const supportsAllowPartial = supportsLimitPrice && chainCall !== 'removeStakeFullLimit';
     const viaProxy = Boolean(context.viaProxy);
     const canMovePrice = routeCanMovePrice(route);
 
@@ -112,7 +113,7 @@ export function getStakingRouteCapabilities(
         supportsFeeCompensation: chainCall !== null && !viaProxy,
         priceProtectionMode: supportsLimitPrice
             ? 'required'
-            : chainCall === 'moveStake' || (chainCall === 'transferStake' && canMovePrice)
+            : chainCall === 'transferStake' && canMovePrice
               ? 'unavailable'
               : 'not_applicable',
     };
@@ -132,7 +133,7 @@ export function getPotentialStakingChainCalls(route: StakingRoute): StakingChain
 
     if (route.operation === 'transfer') return ['transferStake'];
 
-    return ['swapStakeLimit', 'moveStake'];
+    return ['swapStakeLimit', 'moveStakeLimit', 'moveStake'];
 }
 
 export function stakingRouteSupportsLimitPrice(route: StakingRoute): boolean {

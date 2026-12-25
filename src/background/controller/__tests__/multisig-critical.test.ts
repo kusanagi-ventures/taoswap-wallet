@@ -699,23 +699,36 @@ describe('buildInnerCallHex -- staking parity', () => {
         expect(result).toBe('0x' + Buffer.from(swapCallData).toString('hex'));
     });
 
-    it('builds different destination validator swap with moveStake', () => {
+    it.each([
+        [2, 'move_stake_limit', ['470000000', true]],
+        [1, 'move_stake', []],
+    ])('moves the stake to another validator of subnet %i through %s', (destNetuid, call, bounds) => {
         const moveCallData = new Uint8Array([10, 11, 12]);
-        const mockChain = {
-            buildCall: vi.fn(() => moveCallData),
-        } as unknown as import('../../chain').ChainHandle;
+        const buildCall = vi.fn(() => moveCallData);
+        const [hotkey, destinationHotkey] = [
+            '5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd',
+            '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        ];
 
-        const result = buildInnerCallHex(mockChain, 'swapStake', {
-            hotkey: '5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd',
-            destinationHotkey: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+        const result = buildInnerCallHex({ buildCall } as unknown as ChainHandle, 'swapStake', {
+            hotkey,
+            destinationHotkey,
             origNetuid: 1,
-            destNetuid: 2,
+            destNetuid,
             amountRao: '1000000000',
             limitPrice: '470000000',
-            allowPartial: false,
+            allowPartial: true,
         });
 
         expect(result).toBe('0x' + Buffer.from(moveCallData).toString('hex'));
+        expect(buildCall).toHaveBeenCalledExactlyOnceWith('SubtensorModule', call, [
+            hotkey,
+            destinationHotkey,
+            1,
+            destNetuid,
+            1_000_000_000n,
+            ...bounds,
+        ]);
     });
 });
 

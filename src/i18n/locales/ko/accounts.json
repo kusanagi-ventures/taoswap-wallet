@@ -625,7 +625,6 @@
     "multisig.initiate.labelSelectSignatory": "서명자 선택",
     "multisig.initiate.executeViaProxy": "Proxy를 통해 실행",
     "multisig.initiate.unstakeAll": "전부 언스테이킹",
-    "multisig.initiate.moveStakeWarning": "다른 대상 검증인은 지정가 보호 없이 moveStake를 사용합니다.",
     "multisig.initiate.priceProtectionUnavailable": "가격 보호 사용 불가",
     "multisig.initiate.partialOn": "부분 활성",
     "multisig.initiate.partialOff": "부분 비활성",

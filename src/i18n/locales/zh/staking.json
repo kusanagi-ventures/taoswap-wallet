@@ -90,7 +90,6 @@
     "error.stakingFailed": "质押失败。",
     "error.unableToCalcInput": "无法计算输入金额。",
     "error.executionModelTitle": "执行选项不可用",
-    "warning.moveStake": "不同的目标验证者使用 moveStake 而没有限价保护。",
     "warning.transferLockedAlpha": "只有目标账户允许接收锁定 alpha 时，锁定 alpha 才能在同一子网内转移，否则交易可能失败。",
     "warning.allPositionsDust": "所有质押低于最低质押阈值，无法处理。",
     "warning.sameValidatorBlocked": "来源和目标验证者相同。请选择不同的目标。",

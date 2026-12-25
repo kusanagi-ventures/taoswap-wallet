@@ -627,7 +627,6 @@
     "multisig.initiate.labelSelectSignatory": "Выберите подписанта",
     "multisig.initiate.executeViaProxy": "Выполнить через Proxy",
     "multisig.initiate.unstakeAll": "Анстейкнуть всё",
-    "multisig.initiate.moveStakeWarning": "Другой целевой валидатор использует moveStake без защиты лимитной ценой.",
     "multisig.initiate.priceProtectionUnavailable": "Защита ценой недоступна",
     "multisig.initiate.partialOn": "частичный вкл",
     "multisig.initiate.partialOff": "частичный выкл",

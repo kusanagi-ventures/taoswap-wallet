@@ -153,6 +153,7 @@ export function decodeTransferCall(methodHex: string): DecodedTransfer | null {
  *   transfer_stake    (0x56): [dest_coldkey 32][hotkey 32][orig_netuid 2][dest_netuid 2][amount 8]
  *   swap_stake        (0x57): [hotkey 32][orig_netuid 2][dest_netuid 2][amount 8]
  *   add_stake_burn    (0x84): [hotkey 32][netuid 2][amount 8][Option<u64> limit]
+ *   move_stake_limit  (0x95): move_stake, then [limit_price 8][allow_partial 1]
  */
 
 /** Which Subtensor staking extrinsic the decoder matched. */
@@ -160,6 +161,7 @@ export type StakingCallName =
     | 'addStake'
     | 'removeStake'
     | 'moveStake'
+    | 'moveStakeLimit'
     | 'transferStake'
     | 'swapStake'
     | 'addStakeBurn'
@@ -281,15 +283,18 @@ export function decodeStakingCall(methodHex: string): DecodedStakingCall | null 
         }
 
         // move_stake (0x55): [orig_hotkey 32][dest_hotkey 32][orig_netuid 2][dest_netuid 2][amount 8] = 78
-        if (callIdx === 0x55) {
-            if (bytes.length < 78) return null;
+        // move_stake_limit (0x95): the same, then [limit_price 8][allow_partial 1] = 87
+        if (callIdx === 0x55 || callIdx === 0x95) {
+            const isLimited = callIdx === 0x95;
+            if (bytes.length < (isLimited ? 87 : 78)) return null;
             return {
-                callName: 'moveStake',
+                callName: isLimited ? 'moveStakeLimit' : 'moveStake',
                 hotkey: bytes.slice(2, 34),
                 destinationHotkey: bytes.slice(34, 66),
                 netuid: readU16LE(bytes, 66),
                 destinationNetuid: readU16LE(bytes, 68),
                 amountRao: readU64LE(bytes, 70),
+                ...(isLimited ? { limitPriceRao: readU64LE(bytes, 78) } : {}),
             };
         }
 
@@ -521,6 +526,7 @@ const STAKING_LABELS: Record<StakingCallName, string> = {
     removeStakeLimit: 'Unstake (Limit)',
     removeStakeFullLimit: 'Unstake All',
     moveStake: 'Move Stake',
+    moveStakeLimit: 'Move Stake (Limit)',
     swapStake: 'Swap Stake',
     swapStakeLimit: 'Swap Stake (Limit)',
     transferStake: 'Transfer Stake',

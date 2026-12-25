@@ -220,9 +220,6 @@ export const COPY = {
     get relaySignDesc() {
         return i18n.t('staking:confirm.relaySignDesc');
     },
-    get moveStakeWarning() {
-        return i18n.t('staking:warning.moveStake');
-    },
     get transferLockedAlphaWarning() {
         return i18n.t('staking:warning.transferLockedAlpha');
     },

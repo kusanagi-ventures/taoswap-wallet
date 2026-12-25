@@ -625,7 +625,6 @@
     "multisig.initiate.labelSelectSignatory": "Select signatory",
     "multisig.initiate.executeViaProxy": "Execute via Proxy",
     "multisig.initiate.unstakeAll": "Unstake all",
-    "multisig.initiate.moveStakeWarning": "Different destination validator uses moveStake without limit price protection.",
     "multisig.initiate.priceProtectionUnavailable": "Price protection unavailable",
     "multisig.initiate.partialOn": "partial on",
     "multisig.initiate.partialOff": "partial off",

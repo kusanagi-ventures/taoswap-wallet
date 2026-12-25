@@ -42,6 +42,7 @@ export const CALLS = {
         remove_stake_full_limit: 'remove_stake_full_limit',
         swap_stake_limit: 'swap_stake_limit',
         move_stake: 'move_stake',
+        move_stake_limit: 'move_stake_limit',
         transfer_stake: 'transfer_stake',
         lock_stake: 'lock_stake',
         move_lock: 'move_lock',

@@ -141,30 +141,36 @@ describe('buildBatchMoveStakeCallData', () => {
         { hotkey: '5Hk2', amountRao: '200000000000' },
     ];
 
-    it('creates batchAll with 2 move_stake calls', () => {
+    it('limits the price of each move to another subnet', () => {
         const chain = makeChain();
-        buildBatchMoveStakeCallData(chain, entries, '5Dest', 1, 2);
-        expect(chain.buildCall).toHaveBeenCalledTimes(2);
-        expect(chain.buildCall).toHaveBeenCalledWith(PALLETS.SubtensorModule, CALLS.SubtensorModule.move_stake, [
-            '5Hk1',
-            '5Dest',
-            1,
-            2,
-            '100000000000',
-        ]);
-        expect(chain.buildCall).toHaveBeenCalledWith(PALLETS.SubtensorModule, CALLS.SubtensorModule.move_stake, [
-            '5Hk2',
-            '5Dest',
-            1,
-            2,
-            '200000000000',
+        buildBatchMoveStakeCallData(chain, entries, '5Dest', 1, 2, '500000000', true);
+        expect(chain.buildCall.mock.calls).toEqual([
+            ['SubtensorModule', 'move_stake_limit', ['5Hk1', '5Dest', 1, 2, '100000000000', '500000000', true]],
+            ['SubtensorModule', 'move_stake_limit', ['5Hk2', '5Dest', 1, 2, '200000000000', '500000000', true]],
         ]);
         expect(chain.buildBatchAll).toHaveBeenCalledWith([singleCallBytes, singleCallBytes]);
     });
 
-    it('returns single move_stake for 1 entry', () => {
+    it('moves within a subnet without a limit, which has no price there', () => {
         const chain = makeChain();
-        const result = buildBatchMoveStakeCallData(chain, [entries[0]], '5Dest', 1, 2);
+        buildBatchMoveStakeCallData(chain, entries, '5Dest', 1, 1, '500000000', true);
+        expect(chain.buildCall.mock.calls).toEqual([
+            ['SubtensorModule', 'move_stake', ['5Hk1', '5Dest', 1, 1, '100000000000']],
+            ['SubtensorModule', 'move_stake', ['5Hk2', '5Dest', 1, 1, '200000000000']],
+        ]);
+    });
+
+    it('signs the limit of a move out of root as a swap does', () => {
+        const [moved, swapped] = [makeChain(), makeChain()];
+        buildBatchMoveStakeCallData(moved, [entries[0]], '5Dest', ROOT_SUBNET.netuid, 64, '125000000', false);
+        buildBatchSwapStakeCallData(swapped, [entries[0]], ROOT_SUBNET.netuid, 64, '125000000', false);
+        expect(moved.buildCall.mock.calls[0][2].slice(-2)).toEqual(['8000000000', false]);
+        expect(swapped.buildCall.mock.calls[0][2].slice(-2)).toEqual(['8000000000', false]);
+    });
+
+    it('returns a single move for 1 entry', () => {
+        const chain = makeChain();
+        const result = buildBatchMoveStakeCallData(chain, [entries[0]], '5Dest', 1, 2, '500000000', false);
         expect(chain.buildCall).toHaveBeenCalledTimes(1);
         expect(chain.buildBatchAll).not.toHaveBeenCalled();
         expect(result).toBe(singleCallBytes);

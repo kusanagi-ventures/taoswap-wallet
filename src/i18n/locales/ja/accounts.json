@@ -625,7 +625,6 @@
     "multisig.initiate.labelSelectSignatory": "署名者を選択",
     "multisig.initiate.executeViaProxy": "Proxy経由で実行",
     "multisig.initiate.unstakeAll": "全額アンステーキング",
-    "multisig.initiate.moveStakeWarning": "異なる移動先バリデーターはリミット価格保護なしでmoveStakeを使用します。",
     "multisig.initiate.priceProtectionUnavailable": "価格保護は利用不可",
     "multisig.initiate.partialOn": "部分実行オン",
     "multisig.initiate.partialOff": "部分実行オフ",

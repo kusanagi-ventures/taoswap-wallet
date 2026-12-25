@@ -191,11 +191,21 @@ describe('staking confirm compact details model', () => {
             expected: { chainCall: 'removeStake', showPricing: false, showAllowPartial: false, allowPartial: false },
         },
         {
-            name: 'move stake',
+            name: 'move to another subnet',
             route: {
                 operation: 'swap' as const,
                 selectedNetuid: 1,
                 destinationNetuid: 2,
+                usesMoveStake: true,
+            },
+            expected: { chainCall: 'moveStakeLimit', showPricing: true, showAllowPartial: true, allowPartial: true },
+        },
+        {
+            name: 'move within a subnet',
+            route: {
+                operation: 'swap' as const,
+                selectedNetuid: 1,
+                destinationNetuid: 1,
                 usesMoveStake: true,
             },
             expected: { chainCall: 'moveStake', showPricing: false, showAllowPartial: false, allowPartial: false },

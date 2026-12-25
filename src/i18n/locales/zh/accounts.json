@@ -625,7 +625,6 @@
     "multisig.initiate.labelSelectSignatory": "选择签署人",
     "multisig.initiate.executeViaProxy": "通过代理执行",
     "multisig.initiate.unstakeAll": "全部解除质押",
-    "multisig.initiate.moveStakeWarning": "不同的目标验证者使用 moveStake 而没有限价保护。",
     "multisig.initiate.priceProtectionUnavailable": "限价保护不可用",
     "multisig.initiate.partialOn": "部分开启",
     "multisig.initiate.partialOff": "部分关闭",

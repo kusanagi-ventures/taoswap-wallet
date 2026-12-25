@@ -58,6 +58,7 @@ vi.mock('../../chain', () => ({
             remove_stake_full_limit: 'remove_stake_full_limit',
             swap_stake_limit: 'swap_stake_limit',
             move_stake: 'move_stake',
+            move_stake_limit: 'move_stake_limit',
         },
         Proxy: { proxy: 'proxy', announce: 'announce' },
         MevShield: { submit_encrypted: 'submit_encrypted' },

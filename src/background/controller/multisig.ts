@@ -1138,6 +1138,8 @@ export function buildInnerCallHex(
                           origNetuid,
                           destNetuid,
                           amountRao,
+                          params.limitPrice ?? '0',
+                          params.allowPartial ?? false,
                       )
                     : buildSwapStakeCallData(
                           chain,

@@ -90,7 +90,6 @@
     "error.stakingFailed": "Staking failed.",
     "error.unableToCalcInput": "Unable to calculate input amount.",
     "error.executionModelTitle": "Execution options unavailable",
-    "warning.moveStake": "Different destination validator uses moveStake without limit price protection.",
     "warning.transferLockedAlpha": "Locked alpha can be transferred within the same subnet only if the destination account accepts locked alpha. The transaction may fail otherwise.",
     "warning.allPositionsDust": "All stakes are below the minimum stake threshold and cannot be processed.",
     "warning.sameValidatorBlocked": "Source and destination validator are the same. Select a different destination.",

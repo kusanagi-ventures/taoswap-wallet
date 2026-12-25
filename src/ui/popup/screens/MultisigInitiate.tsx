@@ -1243,9 +1243,6 @@ export function MultisigInitiate() {
                                         </span>
                                     </div>
                                 )}
-                                {swapUsesMoveStake && (
-                                    <div class="inline-warning">{t('multisig.initiate.moveStakeWarning')}</div>
-                                )}
                             </>
                         )}
                         {operationType === 'raw' && (
@@ -2129,11 +2126,7 @@ export function MultisigInitiate() {
             >
                 <div class="u-flex-col u-gap-2">
                     {!supportsStakingLimitPrice ? (
-                        <div class="inline-warning">
-                            {swapUsesMoveStake
-                                ? t('multisig.initiate.moveStakeWarning')
-                                : t('multisig.initiate.priceProtectionUnavailable')}
-                        </div>
+                        <div class="inline-warning">{t('multisig.initiate.priceProtectionUnavailable')}</div>
                     ) : (
                         <>
                             <StakingSlippageControl

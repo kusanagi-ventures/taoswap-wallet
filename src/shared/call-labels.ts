@@ -178,7 +178,7 @@ export const STAKING_REMOVAL_METHODS: ReadonlySet<string> = new Set([
     'removeStakeFullLimit',
 ]);
 export const STAKING_SWAP_METHODS: ReadonlySet<string> = new Set(['swapStake', 'swapStakeLimit']);
-export const STAKING_MOVE_METHODS: ReadonlySet<string> = new Set(['moveStake']);
+export const STAKING_MOVE_METHODS: ReadonlySet<string> = new Set(['moveStake', 'moveStakeLimit']);
 export const STAKING_TRANSFER_METHODS: ReadonlySet<string> = new Set(['transferStake']);
 
 /** Whether a sale takes the whole position: the chain caps it at what is held, so the largest amount is all of it. */

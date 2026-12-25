@@ -27,25 +27,15 @@ describe('staking safety route contract', () => {
         expect(effectiveAllowPartial(route, true)).toBe(false);
     });
 
-    it('removes limit price and partial for moveStake swap', () => {
-        const route = {
-            operation: 'swap' as const,
-            selectedNetuid: 12,
-            destinationNetuid: 13,
-            usesMoveStake: true,
-        };
-        expect(stakingRouteSupportsLimitPrice(route)).toBe(false);
-        expect(stakingRouteSupportsAllowPartial(route)).toBe(false);
-    });
-
-    it('exposes limit price and partial for protected cross-subnet swap', () => {
-        const route = {
-            operation: 'swap' as const,
-            selectedNetuid: 12,
-            destinationNetuid: 13,
-            usesMoveStake: false,
-        };
+    it.each([true, false])('exposes limit price and partial between two subnets, usesMoveStake %s', (usesMoveStake) => {
+        const route = { operation: 'swap' as const, selectedNetuid: 12, destinationNetuid: 13, usesMoveStake };
         expect(stakingRouteSupportsLimitPrice(route)).toBe(true);
         expect(stakingRouteSupportsAllowPartial(route)).toBe(true);
+    });
+
+    it('has no price to limit within a subnet', () => {
+        const route = { operation: 'swap' as const, selectedNetuid: 12, destinationNetuid: 12, usesMoveStake: true };
+        expect(stakingRouteSupportsLimitPrice(route)).toBe(false);
+        expect(stakingRouteSupportsAllowPartial(route)).toBe(false);
     });
 });

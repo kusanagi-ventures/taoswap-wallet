@@ -827,7 +827,7 @@ describe('useStakeSubmit', () => {
             expect(sendMessageMock).not.toHaveBeenCalledWith('estimate_transfer_stake_fee', expect.anything());
         });
 
-        it('swap: sends allowPartial=false and limitPrice=0 for moveStake route', async () => {
+        it('swap: sends the limit and the partial fill of a move to another validator', async () => {
             const dispatch = vi.fn();
             const params = makeSubmitParams({
                 dispatch,
@@ -848,14 +848,14 @@ describe('useStakeSubmit', () => {
                 'estimate_swap_stake_fee',
                 expect.objectContaining({
                     destinationHotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
-                    limitPrice: STAKING_LIMIT_PRICE_NONE,
-                    allowPartial: false,
+                    limitPrice: '999999',
+                    allowPartial: true,
                 }),
             );
             const enterConfirmCall = dispatch.mock.calls.find(
                 ([action]) => (action as { type: string }).type === 'ENTER_CONFIRM',
             )?.[0] as { confirmQuote: { limitPriceRao: string } };
-            expect(enterConfirmCall.confirmQuote.limitPriceRao).toBe(STAKING_LIMIT_PRICE_NONE);
+            expect(enterConfirmCall.confirmQuote.limitPriceRao).toBe('999999');
         });
 
         it('protected route: blocks fee estimation when limit price is not ready', async () => {

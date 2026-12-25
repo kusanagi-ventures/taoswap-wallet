@@ -90,7 +90,6 @@
     "error.stakingFailed": "ステーキングに失敗しました。",
     "error.unableToCalcInput": "入力金額を計算できません。",
     "error.executionModelTitle": "実行オプションを利用できません",
-    "warning.moveStake": "異なる移動先バリデーターはリミット価格保護なしでmoveStakeを使用します。",
     "warning.transferLockedAlpha": "ロックされたアルファを同じサブネット内で転送するには、送信先アカウントがロック済みアルファを受け入れる必要があります。受け入れない場合、トランザクションは失敗する可能性があります。",
     "warning.allPositionsDust": "すべてのステークが最小ステーク閾値を下回っており、処理できません。",
     "warning.sameValidatorBlocked": "移動元と移動先のバリデーターが同じです。異なる移動先を選択してください。",

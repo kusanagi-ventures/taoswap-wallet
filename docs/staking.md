@@ -131,7 +131,7 @@ When a partial sale leaves less than the network's minimum with a validator you 
 
 Use **Swap** when you want to move stake from one subnet or validator to another.
 
-Choose the source position, destination subnet or validator, and amount. If the wallet warns about price protection, read that warning before continuing.
+Choose the source position, destination subnet or validator, and amount. Between two subnets, the price protection below applies whether or not the validator changes. Within one subnet, the stake changes validator without a trade, so it has no price to protect.
 
 ## Set price protection
 

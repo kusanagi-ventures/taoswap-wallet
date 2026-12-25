@@ -42,20 +42,22 @@ describe('staking transaction route capabilities', () => {
         expect(effectiveAllowPartial(route, true)).toBe(false);
     });
 
-    it('marks moveStake as proxy-compatible without price protection', () => {
-        const route = {
-            operation: 'swap' as const,
-            selectedNetuid: 1,
-            destinationNetuid: 2,
-            usesMoveStake: true,
-        };
-        const caps = getStakingRouteCapabilities(route, { viaProxy: true });
+    it.each([
+        ['another subnet', 2, 'moveStakeLimit', 'required'],
+        ['another validator of its subnet', 1, 'moveStake', 'not_applicable'],
+    ] as const)('moves a stake to %s through %#', (_, destinationNetuid, chainCall, priceProtectionMode) => {
+        const route = { operation: 'swap' as const, selectedNetuid: 1, destinationNetuid, usesMoveStake: true };
+        const trades = destinationNetuid === 2;
 
-        expect(caps.chainCall).toBe('moveStake');
-        expect(caps.priceProtectionMode).toBe('unavailable');
-        expect(stakingRouteSupportsLimitPrice(route)).toBe(false);
-        expect(caps.supportsMevShield).toBe(true);
-        expect(caps.supportsProxy).toBe(true);
+        expect(getStakingRouteCapabilities(route, { viaProxy: true })).toMatchObject({
+            chainCall,
+            priceProtectionMode,
+            supportsLimitPrice: trades,
+            supportsAllowPartial: trades,
+            supportsMevShield: trades,
+            supportsProxy: true,
+        });
+        expect(effectiveAllowPartial(route, true)).toBe(trades);
     });
 
     it('disables proxy fee compensation, external relay, and personal relay', () => {
@@ -121,6 +123,7 @@ describe('staking transaction route capabilities', () => {
         ]);
         expect(getPotentialStakingChainCalls({ operation: 'swap', selectedNetuid: null })).toEqual([
             'swapStakeLimit',
+            'moveStakeLimit',
             'moveStake',
         ]);
         expect(getPotentialStakingChainCalls({ operation: 'transfer', selectedNetuid: null })).toEqual([
