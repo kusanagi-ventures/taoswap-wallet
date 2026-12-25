@@ -358,6 +358,22 @@ describe('prepared transfer runtime487 contract', () => {
             expect(decodeCallRecursive(parsed, q.innerCallHex).innerCalls?.[1].methodName).toBe('transfer_all');
         }
     });
+    it('quotes a transfer only through a proxy type that may send it', async () => {
+        const through = async (proxyType: string, toAddress: string) => {
+            state.proxyRelationships = [
+                { kind: 'proxy', realAddress: real, delegateAddress: sender, proxyType, delay: 0 },
+            ];
+            const viaPureProxy = { pureAddress: real, proxyType };
+            return prepareTransferQuote(ctx, { fromAddress: sender, toAddress, amountRao: '1000', viaPureProxy });
+        };
+        const refused = (proxyType: string) => `Proxy type "${proxyType}" is not allowed for this call.`;
+        expect((await through('Transfer', other)).proxyType).toBe('Transfer');
+        await expect(through('NonTransfer', other)).rejects.toThrow(refused('NonTransfer'));
+        // Checked and paid in one batch, which this `Transfer` may not send.
+        const batched = receivers.get('ed25519-hashed')!.input;
+        await expect(through('Transfer', batched)).rejects.toThrow(refused('Transfer'));
+        expect((await through('Any', batched)).proxyType).toBe('Any');
+    });
     it('redirects fees only for an ordinary top-level proxy', async () => {
         consent = true;
         const direct = await prepareTransferQuote(ctx, { ...input('ed25519-hashed'), viaPureProxy: proxy() });

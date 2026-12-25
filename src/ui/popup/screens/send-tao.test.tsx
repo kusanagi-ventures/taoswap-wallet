@@ -9,7 +9,7 @@ beforeAll(async () => {
     await initLanguage();
 });
 import { DEFAULT_STAKING_PREFERENCES } from '../../../shared/staking-preferences';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { SendTao } from './SendTao';
 import { walletState, selectedAddress, newOperationPureProxy } from '../../lib/store';
 import { KIND, type PureProxyMetaEntry, type ProxyRelationship } from '../../../shared/types';
@@ -957,6 +957,75 @@ describe('SendTao — regular proxy as sender', () => {
                     viaPureProxy: { pureAddress: ADDR_WATCH_ONLY, proxyType: 'Any' },
                 }),
             );
+        });
+    });
+
+    describe('when several types may act for it', () => {
+        const relation = (delegateAddress: string, proxyType: string): ProxyRelationship => ({
+            ...walletState.value.proxyRelationships[0],
+            id: `${delegateAddress}:${proxyType}`,
+            delegateAddress,
+            proxyType,
+        });
+        const open = async (relationships: ProxyRelationship[], answers: Record<string, () => unknown> = {}) => {
+            const second = { ...walletState.value.accounts[1], id: 'ctrl2', label: 'Payer', address: SENDER_ADDRESS };
+            walletState.value = {
+                ...walletState.value,
+                accounts: [...walletState.value.accounts, second],
+                proxyRelationships: relationships,
+            };
+            const types = Object.entries({ Staking: false, Transfer: true });
+            const asked = sendMessageMock.getMockImplementation()!;
+            sendMessageMock.mockImplementation(async (action: string, payload: unknown) => {
+                if (action === 'get_proxy_types')
+                    return types.map(([name, sendsTao], index) => ({ name, index, deprecated: false, sendsTao }));
+                return answers[action]?.() ?? asked(action, payload);
+            });
+            render(<SendTao />);
+            await vi.waitFor(() => expect(sendMessageMock).toHaveBeenCalledWith('get_proxy_types'));
+            await act(async () => {});
+        };
+        const review = async (...form: Parameters<typeof open>) => {
+            await open(...form);
+            fireEvent.input(screen.getByPlaceholderText('5...'), { target: { value: VALID_RECIPIENT } });
+            fireEvent.input(screen.getByPlaceholderText('0.00'), { target: { value: '0.01' } });
+            fireEvent.click(screen.getByText('Review transfer'));
+            await vi.waitFor(() =>
+                expect(sendMessageMock.mock.calls.map(([action]) => action)).toContain('estimate_fee'),
+            );
+            return sendMessageMock.mock.calls.find(([action]) => action === 'estimate_fee')![1];
+        };
+
+        it('signs with the delegate whose type may send TAO', async () => {
+            const relationships = [relation(ADDR_CONTROLLER, 'Staking'), relation(SENDER_ADDRESS, 'Transfer')];
+            expect(await review(relationships)).toMatchObject({
+                fromAddress: SENDER_ADDRESS,
+                viaPureProxy: { pureAddress: ADDR_WATCH_ONLY, proxyType: 'Transfer' },
+            });
+        });
+
+        it('names the type when none may', async () => {
+            const refusal = 'Proxy type "Staking" is not allowed for this call.';
+            const estimate_fee = () => Promise.reject(new Error(refusal));
+            const pure = { ...walletState.value.accounts[0], address: ADDR_PURE, signer: { kind: KIND.pure_proxy } };
+            walletState.value = { ...walletState.value, accounts: [pure, walletState.value.accounts[1]] };
+            selectedAddress.value = ADDR_PURE;
+            const held = { ...relation(ADDR_CONTROLLER, 'Staking'), kind: KIND.pure_proxy, realAddress: ADDR_PURE };
+            expect(await review([held], { estimate_fee })).toMatchObject({
+                fromAddress: ADDR_CONTROLLER,
+                viaPureProxy: { pureAddress: ADDR_PURE, proxyType: 'Staking' },
+            });
+            expect(await screen.findByText(refusal)).toBeTruthy();
+        });
+
+        it.each([
+            ['Staking', 0],
+            ['Transfer', 1],
+        ])('offers as a sender an account that %s acts for: %i', async (proxyType, offered) => {
+            selectedAddress.value = ADDR_CONTROLLER;
+            await open([relation(ADDR_CONTROLLER, proxyType)]);
+            fireEvent.click(screen.getAllByText('Controller')[0]);
+            expect(screen.queryAllByText('Watched Account')).toHaveLength(offered);
         });
     });
 

@@ -85,23 +85,33 @@ function validateAddress(address: string): string | null {
 export function SendTao() {
     const account = activeAccount.value;
     const state = walletState.value;
+    const [unfitTypes, setUnfitTypes] = useState<readonly string[]>([]);
+    useEffect(() => {
+        if (state.proxyRelationships.length === 0) return;
+        void sendMessage('get_proxy_types')
+            .then((types) => setUnfitTypes(types.filter(({ sendsTao }) => !sendsTao).map(({ name }) => name)))
+            .catch(catchDebug('[SendTao]', 'get_proxy_types failed'));
+    }, [state.network.rpcEndpoint]);
+    const sendingRelations = useMemo(
+        () => state.proxyRelationships.filter(({ proxyType }) => !unfitTypes.includes(proxyType)),
+        [state.proxyRelationships, unfitTypes],
+    );
     const eligibleSenders = useMemo<VaultAccountPublicInfo[]>(() => {
         const direct = state.accounts.filter((a) => hasCapability(a, 'can_send_direct'));
         const pureWithController = state.accounts.filter(
-            (a) =>
-                isPureProxy(a) && findPureProxyController(a.address, state.accounts, state.proxyRelationships) !== null,
+            (a) => isPureProxy(a) && findPureProxyController(a.address, state.accounts, sendingRelations) !== null,
         );
         const proxyDelegated = state.accounts.filter(
             (a) =>
                 !isPureProxy(a) &&
                 !hasCapability(a, 'can_send_direct') &&
-                findBestDelegateForReal(a.address, state.accounts, state.proxyRelationships) !== null,
+                findBestDelegateForReal(a.address, state.accounts, sendingRelations) !== null,
         );
         const multisigAccounts = state.accounts.filter(
             (a) => isMultisig(a) && !proxyDelegated.some((d) => d.address === a.address),
         );
         return [...direct, ...pureWithController, ...proxyDelegated, ...multisigAccounts];
-    }, [state.accounts, state.proxyRelationships]);
+    }, [state.accounts, sendingRelations]);
 
     const [senderAccount, setSenderAccount] = useState<VaultAccountPublicInfo | null>(() => {
         const prefilledRecipient = sendTaoPrefilledRecipient.peek();
@@ -116,6 +126,10 @@ export function SendTao() {
         return eligibleSenders.find((a) => a.address !== prefilledRecipient) ?? eligibleSenders[0] ?? null;
     });
     const [senderBalance, setSenderBalance] = useState<{ identity: string; balanceRao: string } | null>(null);
+    // A sender that no type can send for keeps its relations: the quote then names the type.
+    const relations = sendingRelations.some((r) => accountAddressesEqual(r.realAddress, senderAccount?.address ?? ''))
+        ? sendingRelations
+        : state.proxyRelationships;
     const senderBalanceIdentity = JSON.stringify([
         state.network.genesisHash,
         state.network.rpcEndpoint,
@@ -157,13 +171,9 @@ export function SendTao() {
         if (!senderAccount) return false;
         let resolvedController: { controllerAddress: string } | null = null;
         if (isPureProxy(senderAccount)) {
-            resolvedController = findPureProxyController(
-                senderAccount.address,
-                state.accounts,
-                state.proxyRelationships,
-            );
+            resolvedController = findPureProxyController(senderAccount.address, state.accounts, relations);
         } else if (!hasCapability(senderAccount, 'can_send_direct')) {
-            const res = findBestDelegateForReal(senderAccount.address, state.accounts, state.proxyRelationships);
+            const res = findBestDelegateForReal(senderAccount.address, state.accounts, relations);
             if (res) {
                 resolvedController = { controllerAddress: res.delegateAddress };
             }
@@ -172,7 +182,7 @@ export function SendTao() {
             ? (state.accounts.find((a) => a.address === resolvedController!.controllerAddress) ?? senderAccount)
             : senderAccount;
         return isQrSigner(signing);
-    }, [senderAccount, state.accounts, state.proxyRelationships]);
+    }, [senderAccount, state.accounts, relations]);
 
     const { showQrFlow, uosPayloadHex, dismissQrFlow, regeneratePayload } = useQrSigningFlow({
         operationId: activeOperationId,
@@ -232,10 +242,10 @@ export function SendTao() {
     const controllerInfo = useMemo(() => {
         if (!senderAccount) return null;
         if (isPureProxy(senderAccount)) {
-            return findPureProxyController(senderAccount.address, state.accounts, state.proxyRelationships);
+            return findPureProxyController(senderAccount.address, state.accounts, relations);
         }
         if (!hasCapability(senderAccount, 'can_send_direct')) {
-            const res = findBestDelegateForReal(senderAccount.address, state.accounts, state.proxyRelationships);
+            const res = findBestDelegateForReal(senderAccount.address, state.accounts, relations);
             if (!res) return null;
             return {
                 controllerAddress: res.delegateAddress,
@@ -245,7 +255,7 @@ export function SendTao() {
             };
         }
         return null;
-    }, [senderAccount, state.accounts, state.proxyRelationships]);
+    }, [senderAccount, state.accounts, relations]);
 
     const signingAccount = useMemo(() => {
         if (!controllerInfo) return senderAccount;

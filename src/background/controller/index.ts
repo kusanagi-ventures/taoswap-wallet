@@ -1536,12 +1536,18 @@ export class WalletController {
         if (this.vault.requireUnlockedState().settings.network.genesisHash !== genesisHash)
             throw new Error('accounts:messageAuthority.changed');
     }
-    async getProxyTypes(): Promise<Array<{ name: string; index: number; deprecated: boolean }>> {
+    async getProxyTypes(): Promise<Array<{ name: string; index: number; deprecated: boolean; sendsTao: boolean }>> {
         this.requireInitialized();
-        const vault = this.vault.requireUnlockedState();
-        const chain = await getChainHandle(vault.settings.network.rpcEndpoint);
-        const filterData = await getProxyFilterData(chain, vault.settings.network.rpcEndpoint);
-        return filterData.types;
+        const { rpcEndpoint } = this.vault.requireUnlockedState().settings.network;
+        const chain = await getChainHandle(rpcEndpoint);
+        const { types } = await getProxyFilterData(chain, rpcEndpoint);
+        // A rao is under the most a type may send at once, which the quote of a transfer checks.
+        const sendsTao = await extrinsicOps.proxyTypesAllowing(chain, rpcEndpoint, {
+            section: 'balances',
+            method: 'transferKeepAlive',
+            args: [{ name: 'value', value: '1' }],
+        });
+        return types.map((type) => ({ ...type, sendsTao: sendsTao(type.name) }));
     }
     async getAlphaPrices() {
         return stakingOps.getAlphaPrices(this);

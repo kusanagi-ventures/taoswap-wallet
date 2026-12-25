@@ -277,6 +277,14 @@ export async function prepareTransferQuote(
         }
     }
     quote.innerCallHex = toHex(inner);
+    if (proxy) {
+        const allows = await proxyTypesAllowing(
+            chain,
+            network.rpcEndpoint,
+            decodeCallInfo(chain, quote.innerCallHex).info,
+        );
+        if (!allows(proxy.proxyType)) throw new Error(`Proxy type "${proxy.proxyType}" is not allowed for this call.`);
+    }
     quote.innerCallHash = toHex(blake2b(inner, { dkLen: 32 }));
     let wrapped = recovered
         ? fromHex(recovered.wrappedCallHex)
