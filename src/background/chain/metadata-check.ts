@@ -51,6 +51,34 @@ function holdsItsParameters(type: Type): boolean {
     );
 }
 
+/** The types that every value of a type holds, a repeated one twice. An enum or a vector may hold none. */
+function alwaysHeldBy({ def }: Type): number[] {
+    if (def.tag === 'composite') return def.value.map(({ type }) => type);
+    if (def.tag === 'tuple') return def.value;
+    if (def.tag === 'array') return Array<number>(Math.min(def.value.len, 2)).fill(def.value.type);
+    return def.tag === 'compact' ? [def.value] : [];
+}
+
+/** The type to which a codec hands the same value: the only one held, or the one that an option may hold. */
+function handsItsValueTo(type: Type): number[] {
+    if (type.path.join() === 'Option') return type.params.flatMap((param) => param.type ?? []);
+    const held = alwaysHeldBy(type);
+    return held.length === 1 ? held : [];
+}
+
+/** Whether no type leads back to itself by these steps. The types that take none come first, then those before them. */
+function comesToAnEnd(lookup: UnifiedMetadata['lookup'], stepsFrom: (type: Type) => number[]): boolean {
+    const steps = lookup.map(stepsFrom);
+    const before = lookup.map((): number[] => []);
+    steps.forEach((next, type) => next.forEach((id) => before[id]?.push(type)));
+    const left = steps.map((next) => next.length);
+    const ended = lookup.flatMap((_, type) => (left[type] === 0 ? type : []));
+    for (const id of ended) {
+        for (const type of before[id]) if (--left[type] === 0) ended.push(type);
+    }
+    return ended.length === lookup.length;
+}
+
 /** Whether the table lists each pallet once, and those that take calls exactly as the type of a call does. */
 function listsThePalletsOfTheCalls(pallets: UnifiedMetadata['pallets'], call: Type | undefined): boolean {
     const variants = call ? variantsOf(call) : [];
@@ -75,6 +103,8 @@ function listsThePalletsOfTheCalls(pallets: UnifiedMetadata['pallets'], call: Ty
 export function assertSaysTheSame({ lookup, pallets }: UnifiedMetadata, call: number | null): void {
     const saysTheSame =
         lookup.every((type, place) => type.id === place && tellsItsVariantsApart(type) && holdsItsParameters(type)) &&
+        comesToAnEnd(lookup, alwaysHeldBy) &&
+        comesToAnEnd(lookup, handsItsValueTo) &&
         listsThePalletsOfTheCalls(pallets, lookup[call ?? -1]);
     if (!saysTheSame) throw new Error(CONTRADICTORY_NODE_ERROR);
 }

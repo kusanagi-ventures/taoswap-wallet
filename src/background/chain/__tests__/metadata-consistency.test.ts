@@ -45,7 +45,70 @@ const primitive = ({ lookup }: Metadata, name: string) =>
     lookup.find(({ def }) => def.tag === 'primitive' && def.value.tag === name)!.id;
 const variantsOf = ({ def }: Type) => (def.tag === 'variant' ? def.value : []);
 
+/** A type of its own, by what it is made of, given its number. */
+type Shape = (id: number) => { path?: string[]; params?: Type['params']; def: Type['def'] };
+const composite = (...fields: [type: number, name?: string][]): Type['def'] => ({
+    tag: 'composite',
+    value: fields.map(([type, name]) => ({ name, type, typeName: undefined, docs: [] })),
+});
+const variants = (...held: [name: string, type?: number][]): Type['def'] => ({
+    tag: 'variant',
+    value: held.map(([name, type], index) => ({
+        name,
+        index,
+        fields: type === undefined ? [] : [{ name: undefined, type, typeName: undefined, docs: [] }],
+        docs: [],
+    })),
+});
+const option = (type: number) => ({
+    path: ['Option'],
+    params: [{ name: 'T', type }],
+    def: variants(['None'], ['Some', type]),
+});
+
+/** An argument of a transfer whose type is the first of these. */
+const argumentOf =
+    (...shapes: Shape[]) =>
+    (m: Metadata) => {
+        const id = m.lookup.length;
+        shapes.forEach((shape, i) => m.lookup.push({ path: [], params: [], docs: [], ...shape(id + i), id: id + i }));
+        const calls = variantsOf(m.lookup[pallet(m, 'Balances').calls!]);
+        calls.find(({ name }) => name === 'transfer_keep_alive')!.fields[1].type = id;
+    };
+
+/** Types that a codec would write without end. */
+const ENDLESS: [string, (metadata: Metadata) => void][] = [
+    ['a struct of itself', argumentOf((id) => ({ path: ['x', 'Loop'], def: composite([id]) }))],
+    ['a struct with itself under a name', argumentOf((id) => ({ path: ['x', 'Loop'], def: composite([id, 'next']) }))],
+    ['an option of itself', argumentOf((id) => option(id))],
+    [
+        'an option of an option of itself',
+        argumentOf(
+            (id) => option(id + 1),
+            (id) => option(id - 1),
+        ),
+    ],
+    [
+        'a struct of an option of itself alone',
+        argumentOf(
+            (id) => ({ path: ['x', 'List'], def: composite([id + 1, 'next']) }),
+            (id) => option(id - 1),
+        ),
+    ],
+    ['a tuple with itself', argumentOf((id) => ({ def: { tag: 'tuple', value: [2, id] } }))],
+    ['an array of itself', argumentOf((id) => ({ def: { tag: 'array', value: { len: 2, type: id } } }))],
+    ['a compact of itself', argumentOf((id) => ({ def: { tag: 'compact', value: id } }))],
+    [
+        'two structs of each other',
+        argumentOf(
+            (id) => ({ path: ['x', 'One'], def: composite([id + 1]) }),
+            (id) => ({ path: ['x', 'Other'], def: composite([id - 1]) }),
+        ),
+    ],
+];
+
 const CONTRADICTIONS: [string, (metadata: Metadata) => void][] = [
+    ...ENDLESS,
     ['a pallet under the index of another', (m) => (pallet(m, 'SubtensorModule').index = pallet(m, 'Balances').index)],
     ['a pallet with the calls of another', (m) => (pallet(m, 'SubtensorModule').calls = pallet(m, 'Balances').calls)],
     [
@@ -123,6 +186,26 @@ describe('a metadata that contradicts itself', () => {
         );
     });
 
+    it.each<[string, Shape[]]>([
+        ['an enum with itself', [(id) => ({ path: ['x', 'Tree'], def: variants(['Leaf'], ['Branch', id]) })]],
+        ['a vector of itself', [(id) => ({ def: { tag: 'sequence', value: id } })]],
+        ['an array of none of itself', [(id) => ({ def: { tag: 'array', value: { len: 0, type: id } } })]],
+        [
+            'a struct of two options of itself',
+            [
+                (id) => ({ path: ['x', 'Pair'], def: composite([id + 1]) }),
+                (id) => ({ def: { tag: 'array', value: { len: 2, type: id + 1 } } }),
+                (id) => option(id - 2),
+            ],
+        ],
+        [
+            'a struct with a value and an option of itself',
+            [(id) => ({ path: ['x', 'List'], def: composite([2, 'value'], [id + 1, 'next']) }), (id) => option(id - 1)],
+        ],
+    ])('is not one with %s, which ends', (_, shapes) => {
+        expect(() => parseMetadataHex(altered(argumentOf(...shapes)))).not.toThrow();
+    });
+
     it.each(CONTRADICTIONS)('is refused: %s', (_, alter) => {
         expect(() => parseMetadataHex(altered(alter))).toThrow(CONTRADICTORY_NODE_ERROR);
     });
@@ -160,16 +243,23 @@ describe('the metadata a node gives', () => {
         });
         return { request } as unknown as SubstrateClient & { request: typeof request };
     };
-    const contradictory = altered(CONTRADICTIONS[0][1]);
+    const contradictory = altered(CONTRADICTIONS.at(-1)![1]);
 
     beforeEach(() => {
         disk.stored = {};
     });
 
-    it('is refused when it contradicts itself, and not kept', async () => {
-        await expect(fetchAndParseMetadata(answer(contradictory), ENDPOINT)).rejects.toThrow(CONTRADICTORY_NODE_ERROR);
-        expect(disk.stored).toEqual({});
-    });
+    it.each([CONTRADICTIONS.at(-1)!, ...ENDLESS.slice(0, 3)])(
+        'is refused, not kept, and read again at the next try: %s',
+        async (_, alter) => {
+            const refused = fetchAndParseMetadata(answer(altered(alter)), ENDPOINT);
+            await expect(refused).rejects.toThrow(CONTRADICTORY_NODE_ERROR);
+            expect(disk.stored).toEqual({});
+            const node = answer(toHex(REAL));
+            await fetchAndParseMetadata(node, ENDPOINT);
+            expect(node.request).toHaveBeenCalledWith('state_getMetadata', []);
+        },
+    );
 
     it('is read again when the copy on disk contradicts itself', async () => {
         await fetchAndParseMetadata(answer(toHex(REAL)), ENDPOINT);

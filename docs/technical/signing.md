@@ -12,8 +12,9 @@ This document explains how signing works inside the extension: adapters, wrappin
 A runtime's metadata enters the wallet through `parseMetadataHex` (`src/background/chain/metadata.ts`), from the node or
 from the copy on disk. One that contradicts itself about its calls is refused, with no fallback
 (`src/background/chain/metadata-check.ts`): the table of pallets is exactly the type of a call, each type stands at its own
-number, the variants of a type share no index and no name, and an `Option` or a `Result` names the types it holds. The cases
-of `src/background/chain/__tests__/fixtures/metadata-lies.json` are shared by every Taoswap product.
+number, the variants of a type share no index and no name, an `Option` or a `Result` names the types it holds, and no type
+holds itself without end. The cases of `src/background/chain/__tests__/fixtures/metadata-lies.json` are shared by every
+Taoswap product.
 
 Every signer signs the bytes that `bytesToSign` lays out (`src/domain/signed-payload.ts`); a post-quantum key signs those of
 its SDK, held to the same rule. When the payload names a metadata by its digest, the bytes end with that digest, computed
