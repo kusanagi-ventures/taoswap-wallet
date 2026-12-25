@@ -1,6 +1,9 @@
 import { i18n } from '../../../../i18n';
+import { MAX_SLIPPAGE_PERCENT, MIN_SLIPPAGE_PERCENT, RAO_PER_TAO } from '../../../../shared/constants';
+import { raoToTaoString } from '../../../../shared/utils';
 import type { StakingOperation } from './stakeSides';
 import type { RecommendedValidatorResolution } from './recommendedValidator';
+import { limitPriceRange, type LimitPriceDescriptor, type SlippageRefusal, type SlippageSetting } from './slippage';
 
 export const STAKING_SWAP_TRANSLATION_KEY = 'staking:tab.swap';
 
@@ -375,6 +378,28 @@ export function recommendedValidatorBlockingMessage(resolution: RecommendedValid
     if (resolution.status === 'loading') return COPY.loadingValidators;
     if (resolution.status !== 'unavailable') return null;
     return resolution.reason === 'load_failed' ? COPY.loadValidatorsFailed : COPY.noValidators;
+}
+
+/** Why the form places no order with a setting, in the prices of its market. */
+export function slippageRefusalMessage(
+    refusal: SlippageRefusal,
+    setting: SlippageSetting,
+    { currentRate, direction }: LimitPriceDescriptor,
+): string {
+    const percents = { min: MIN_SLIPPAGE_PERCENT, max: MAX_SLIPPAGE_PERCENT };
+    if (setting.mode === 'percent') return i18n.t('staking:slippage.percentRange', percents);
+    if (!currentRate) return COPY.limitPriceNotReady;
+    const isCeiling = direction === 'ceiling';
+    if (refusal === 'crossed') {
+        const market = raoToTaoString(BigInt(Math.round(currentRate * RAO_PER_TAO)));
+        return i18n.t(isCeiling ? 'staking:slippage.notAbove' : 'staking:slippage.notBelow', { market });
+    }
+    // Six figures, rounded inward: every price between the two that are named is taken.
+    const [least, most] = limitPriceRange(currentRate, direction);
+    const step = (rao: bigint) => 10n ** BigInt(Math.max(0, String(rao).length - 6));
+    const from = raoToTaoString(((least + step(least) - 1n) / step(least)) * step(least));
+    const to = raoToTaoString((most / step(most)) * step(most));
+    return i18n.t(isCeiling ? 'staking:slippage.rangeAbove' : 'staking:slippage.rangeBelow', { from, to, ...percents });
 }
 
 export const COPY_ROWS = {

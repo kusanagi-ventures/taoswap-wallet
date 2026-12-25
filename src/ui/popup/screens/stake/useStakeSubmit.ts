@@ -12,7 +12,8 @@ import { isValidSS58Address } from '../../../../shared/utils';
 import { taoStringToRao, raoToTaoString } from '../../../../shared/utils';
 import { safeTaoStringToRao } from '../../../lib/input-filters';
 import { buildBatchEntries, isDustPosition } from './stakeHelpers';
-import { COPY, dustSwapBlocked, recommendedValidatorBlockingMessage } from './stakeConstants';
+import { COPY, dustSwapBlocked, recommendedValidatorBlockingMessage, slippageRefusalMessage } from './stakeConstants';
+import { getLimitPriceDescriptor, slippageRefusal } from './slippage';
 import { effectiveAllowPartial, stakingRouteSupportsLimitPrice } from './stakingSafety';
 import {
     buildStakingRouteFromWizard,
@@ -48,7 +49,7 @@ interface DerivedStakeValues {
     proxyDelay: number;
     proxyExecutionMode: 'direct' | 'optional_proxy' | 'forced_proxy' | 'unavailable';
     stakingUnavailableReason?: string | null;
-    slippagePercent: number;
+    slippagePercent: number | null;
     limitPriceRaoOverride: string | null;
     recommendedValidatorResolution: RecommendedValidatorResolution;
     allPositionsMode: boolean;
@@ -198,6 +199,17 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
         }
 
         const routeInput = wizardRouteInput(state, derived.allPositionsMode);
+        const market = getLimitPriceDescriptor({
+            ...routeInput,
+            alphaPrices: prices,
+            selectedTokenSymbol: '',
+            destTokenSymbol: '',
+        });
+        const refusal = market.available ? slippageRefusal(state.slippage, market) : null;
+        if (refusal) {
+            dispatch({ type: 'SET_FORM_ERROR', error: slippageRefusalMessage(refusal, state.slippage, market) });
+            return;
+        }
         const allPositionsMode = routeInput.allPositions;
         const typedByOutput = state.lastEditedField === 'output' && !allPositionsMode && !state.unstakeAll;
         const enterConfirm = (fees: EstimateStakeFeeResult, limitPriceRao: string, batchEntries?: BatchEntry[]) =>

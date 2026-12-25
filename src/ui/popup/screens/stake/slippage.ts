@@ -8,11 +8,15 @@ import {
     SLIPPAGE_DECIMALS,
 } from '../../../../shared/constants';
 import { stakingRouteSupportsLimitPrice } from '../../../../shared/staking-transaction-routes';
+import { raoToTaoString } from '../../../../shared/utils';
+import { safeTaoStringToRao } from '../../../lib/input-filters';
 import type { StakingOperation } from './stakeSides';
 
 // --- Types ---
 
-export type SlippageSetting = { mode: 'percent'; percent: number } | { mode: 'price'; limitPriceRao: string };
+/** A tolerance, or a price as it was typed. `accepted` once the market stood where the form takes that price. */
+export type SlippageSetting =
+    { mode: 'percent'; percent: number } | { mode: 'price'; price: string; accepted: boolean };
 
 export type LimitPriceDirection = 'ceiling' | 'floor';
 
@@ -43,8 +47,7 @@ export function getLimitPriceDescriptor(input: GetLimitPriceDescriptorInput): Li
     const { operation, selectedNetuid, destNetuid, alphaPrices, selectedTokenSymbol, destTokenSymbol } = input;
     const tao = ROOT_SUBNET.tokenSymbol;
 
-    const route = buildMinimalRoute(operation, selectedNetuid, destNetuid);
-    const available = stakingRouteSupportsLimitPrice(route);
+    const available = stakingRouteSupportsLimitPrice({ operation, selectedNetuid, destinationNetuid: destNetuid });
 
     const unavailable: LimitPriceDescriptor = {
         available: false,
@@ -133,20 +136,6 @@ export function deviationPercentToRate(percent: number, currentRate: number, dir
     return currentRate * (1 - percent / 100);
 }
 
-// --- Validation ---
-
-export function isCommittableLimitRate(rate: number, currentRate: number, direction: LimitPriceDirection): boolean {
-    if (rate <= 0 || currentRate <= 0) return false;
-
-    const deviation = rateToDeviationPercent(rate, currentRate);
-
-    if (direction === 'ceiling' && deviation < 0) return false;
-    if (direction === 'floor' && deviation > 0) return false;
-
-    const absDeviation = Math.abs(deviation);
-    return absDeviation >= MIN_SLIPPAGE_PERCENT && absDeviation <= MAX_SLIPPAGE_PERCENT;
-}
-
 // --- Rate <-> RAO ---
 
 export function rateToLimitPriceRao(rate: number): string {
@@ -157,10 +146,56 @@ export function limitPriceRaoToRate(rao: string): number {
     return Number(rao) / RAO_PER_TAO;
 }
 
+/** A price as it is typed, in the unit that is signed: exact to its ninth decimal, 0 while it cannot be read. */
+export function typedPriceRao(price: string): string {
+    return safeTaoStringToRao(price.replace(/^\./, '0.')).toString();
+}
+
+// --- Validation ---
+
+/** Out of the range that the form takes, or on the side of the market where the network refuses it at once. */
+export type SlippageRefusal = 'range' | 'crossed';
+
+/** The least and the most that a typed limit may be, in rao: the prices of the two ends of the tolerance. */
+export function limitPriceRange(currentRate: number, direction: LimitPriceDirection): [bigint, bigint] {
+    const [near, far] = [MIN_SLIPPAGE_PERCENT, MAX_SLIPPAGE_PERCENT].map((percent) =>
+        BigInt(rateToLimitPriceRao(deviationPercentToRate(percent, currentRate, direction))),
+    );
+    return direction === 'ceiling' ? [near, far] : [far, near];
+}
+
+/** Why no order is placed with this setting. A price once accepted holds until the market crosses it. */
+export function slippageRefusal(
+    setting: SlippageSetting,
+    { currentRate, direction }: LimitPriceDescriptor,
+): SlippageRefusal | null {
+    if (setting.mode === 'percent') {
+        return setting.percent >= MIN_SLIPPAGE_PERCENT && setting.percent <= MAX_SLIPPAGE_PERCENT ? null : 'range';
+    }
+    const rao = BigInt(typedPriceRao(setting.price));
+    if (rao === 0n || !currentRate) return setting.accepted ? null : 'range';
+    const rate = limitPriceRaoToRate(String(rao));
+    if (direction === 'ceiling' ? rate <= currentRate : rate >= currentRate) return 'crossed';
+    const [least, most] = limitPriceRange(currentRate, direction);
+    return setting.accepted || (rao >= least && rao <= most) ? null : 'range';
+}
+
+export function priceSetting(price: string, descriptor: LimitPriceDescriptor): SlippageSetting {
+    const setting = { mode: 'price' as const, price, accepted: false };
+    return { ...setting, accepted: slippageRefusal(setting, descriptor) === null };
+}
+
+/** The price that a tolerance comes to, as if it had been typed. */
+export function presetPrice(percent: number, descriptor: LimitPriceDescriptor): string {
+    const rate = deviationPercentToRate(percent, descriptor.currentRate ?? 0, descriptor.direction);
+    return raoToTaoString(BigInt(rateToLimitPriceRao(rate)));
+}
+
 // --- Resolve ---
 
 export interface ResolvedSlippage {
-    slippagePercent: number;
+    /** null for a price whose market is not known. */
+    slippagePercent: number | null;
     limitPriceRaoOverride: string | null;
 }
 
@@ -172,17 +207,11 @@ export function resolveSlippage(setting: SlippageSetting, descriptor: LimitPrice
         };
     }
 
-    if (!descriptor.currentRate || descriptor.currentRate <= 0) {
-        return { slippagePercent: DEFAULT_SLIPPAGE_PERCENT, limitPriceRaoOverride: setting.limitPriceRao };
-    }
+    const limitPriceRaoOverride = typedPriceRao(setting.price);
+    if (!descriptor.currentRate) return { slippagePercent: null, limitPriceRaoOverride };
 
-    const rate = limitPriceRaoToRate(setting.limitPriceRao);
-    const deviation = rateToDeviationPercent(rate, descriptor.currentRate);
-
-    return {
-        slippagePercent: parseFloat(Math.abs(deviation).toFixed(SLIPPAGE_DECIMALS)),
-        limitPriceRaoOverride: setting.limitPriceRao,
-    };
+    const deviation = rateToDeviationPercent(limitPriceRaoToRate(limitPriceRaoOverride), descriptor.currentRate);
+    return { slippagePercent: parseFloat(Math.abs(deviation).toFixed(SLIPPAGE_DECIMALS)), limitPriceRaoOverride };
 }
 
 // --- Route Change Reset ---
@@ -207,29 +236,18 @@ export function convertSlippageMode(
 
     if (targetMode === 'price') {
         const percent = setting.mode === 'percent' ? setting.percent : DEFAULT_SLIPPAGE_PERCENT;
-        const rate = deviationPercentToRate(percent, descriptor.currentRate, descriptor.direction);
-        return { mode: 'price', limitPriceRao: rateToLimitPriceRao(rate) };
+        return priceSetting(presetPrice(percent, descriptor), descriptor);
     }
 
     // price -> percent
     if (setting.mode === 'price') {
-        const rate = limitPriceRaoToRate(setting.limitPriceRao);
-        const deviation = Math.abs(rateToDeviationPercent(rate, descriptor.currentRate));
-        const clamped = Math.min(MAX_SLIPPAGE_PERCENT, Math.max(MIN_SLIPPAGE_PERCENT, deviation));
-        return { mode: 'percent', percent: parseFloat(clamped.toFixed(SLIPPAGE_DECIMALS)) };
+        if (slippageRefusal(setting, descriptor)) return DEFAULT_SLIPPAGE_SETTING;
+        const { slippagePercent } = resolveSlippage(setting, descriptor);
+        return {
+            mode: 'percent',
+            percent: Math.min(MAX_SLIPPAGE_PERCENT, Math.max(MIN_SLIPPAGE_PERCENT, slippagePercent ?? 0)),
+        };
     }
 
     return setting;
-}
-
-// --- Helpers ---
-
-function buildMinimalRoute(operation: StakingOperation, selectedNetuid: number | null, destNetuid: number | null) {
-    if (operation === 'stake') {
-        return { operation: 'stake' as const, selectedNetuid };
-    }
-    if (operation === 'unstake') {
-        return { operation: 'unstake' as const, selectedNetuid };
-    }
-    return { operation: 'swap' as const, selectedNetuid, destinationNetuid: destNetuid };
 }

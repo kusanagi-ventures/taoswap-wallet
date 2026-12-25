@@ -240,6 +240,15 @@ describe('getCtaState', () => {
         });
     });
 
+    it('sends back to a tolerance or a limit price that the form refuses, once the order itself is complete', () => {
+        const refused = { ...BASE, slippageRefused: true };
+        const checks = { label: 'Check your slippage', disabled: true, danger: true };
+        expect(getCtaState(refused)).toEqual(checks);
+        expect(getCtaState({ ...refused, quoteLoading: true })).toEqual(checks);
+        expect(getCtaState({ ...refused, effectiveAmountRao: 0n }).label).toBe('Enter amount');
+        expect(getCtaState({ ...refused, relayReady: false }).label).toBe('Select relay account');
+    });
+
     it('disables with estimating CTA when loading', () => {
         expect(getCtaState({ ...BASE, loading: true })).toEqual({
             label: 'Estimating…',

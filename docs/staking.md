@@ -137,9 +137,11 @@ Choose the source position, destination subnet or validator, and amount. Between
 
 For market-sensitive actions, open the advanced price control and choose either a slippage tolerance or a custom limit price.
 
-- **Slippage tolerance** sets the maximum price movement accepted by the transaction.
-- **Limit Price** sets the worst rate you are willing to accept.
+- **Slippage tolerance** sets the maximum price movement accepted by the transaction, from 0.1 to 10%.
+- **Limit Price** sets the worst rate you are willing to accept: 0.1 to 10% above the market price for a purchase, below it for a sale. The wallet signs the price you type, to its ninth decimal.
 - **Allow Partial** permits the chain to complete the acceptable part when the full amount cannot execute within the limit.
+
+An order goes to the network at once and does not wait for a price. With a limit under the market for a purchase, or over it for a sale, the network would refuse it, so the form says why and holds the order back. A tolerance or a price outside its range holds it back too.
 
 Allowing partial execution can leave some stake in the source position. Leaving it off can cause the whole action to fail if the complete amount no longer satisfies the limit.
 

@@ -2,7 +2,7 @@
  * Popup client utilities: input filters.
  */
 import { taoStringToRao } from '../../shared/utils';
-import { MAX_SLIPPAGE_PERCENT, MIN_SLIPPAGE_PERCENT } from '../../shared/constants';
+import { MAX_SLIPPAGE_PERCENT } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
 
 /**
@@ -88,11 +88,4 @@ export function filterSlippageInput(e: Event, setter: (v: string) => void): void
     }
     input.value = val;
     setter(val);
-}
-
-export function isCommittableSlippageInput(value: string): boolean {
-    const trimmed = value.trim();
-    if (!trimmed || trimmed.endsWith('.')) return false;
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) && parsed >= MIN_SLIPPAGE_PERCENT && parsed <= MAX_SLIPPAGE_PERCENT;
 }

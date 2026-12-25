@@ -329,6 +329,25 @@ describe('StakeConfirmStep units', () => {
         expect(pricing.find(({ label }) => label === 'Limit Price')?.value).toBe(limit);
     });
 
+    it('shows no tolerance for a limit whose market cannot be read', () => {
+        wizard = createWizard(1);
+        wizard.derived = {
+            ...wizard.derived,
+            operation: 'stake',
+            usingMoveStake: false,
+            selectedNetuid: 7,
+            destNetuid: null,
+            confirmLimitPrice: '500000000',
+            slippagePercent: null,
+        } as typeof wizard.derived;
+        render(<StakeConfirmStep />);
+        const pricing = detailGroups.find(({ title }) => title === 'pricing')?.items ?? [];
+        for (const rows of [sheetRows, pricing]) {
+            expect(rows.find(({ label }) => label === 'Slippage')?.value).toBe('Not available');
+            expect(rows.find(({ label }) => label === 'Limit Price')?.value).toMatch(/^0\.5 /);
+        }
+    });
+
     it.each([
         ['another subnet', 9, '0.5 τ/τ'],
         ['its subnet', 7, undefined],

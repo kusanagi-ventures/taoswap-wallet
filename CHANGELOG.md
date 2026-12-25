@@ -30,6 +30,7 @@
 - A node whose description of the network contradicts itself is refused, in a sentence that says so.
 - What you approve is what you reviewed: if the network reads your transaction otherwise by then, the wallet asks you to review it again.
 - A site's request whose call cannot be read whole, or by the runtime it names, shows no call and cannot be approved.
+- The limit price you type for a stake is the one you sign, to its ninth decimal. A price or a tolerance that the form cannot take says why, and holds the order back.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)

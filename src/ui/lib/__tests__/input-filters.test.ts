@@ -1,18 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { taoStringToRao } from '../../../shared/utils';
-import {
-    filterDecimalInput,
-    filterSlippageInput,
-    isCommittableSlippageInput,
-    safeTaoStringToRao,
-} from '../input-filters';
-import {
-    DEFAULT_SLIPPAGE_PERCENT,
-    MAX_SLIPPAGE_PERCENT,
-    MIN_SLIPPAGE_PERCENT,
-    TAO_DECIMALS,
-} from '../../../shared/constants';
+import { filterDecimalInput, filterSlippageInput, safeTaoStringToRao } from '../input-filters';
+import { MAX_SLIPPAGE_PERCENT, TAO_DECIMALS } from '../../../shared/constants';
 
 function makeEvent(value: string): { event: Event; input: HTMLInputElement } {
     const input = document.createElement('input');
@@ -107,28 +97,6 @@ describe('filterSlippageInput', () => {
         filterSlippageInput(event, setter);
         expect(input.value).toBe('3.14');
         expect(setter).toHaveBeenCalledWith('3.14');
-    });
-});
-
-describe('isCommittableSlippageInput', () => {
-    it('uses the wallet slippage contract', () => {
-        expect(DEFAULT_SLIPPAGE_PERCENT).toBe(0.1);
-        expect(MIN_SLIPPAGE_PERCENT).toBe(0.1);
-        expect(MAX_SLIPPAGE_PERCENT).toBe(10);
-    });
-
-    it('rejects empty, trailing-dot, zero, below-minimum, invalid, and above-maximum input', () => {
-        expect(isCommittableSlippageInput('')).toBe(false);
-        expect(isCommittableSlippageInput('1.')).toBe(false);
-        expect(isCommittableSlippageInput('0')).toBe(false);
-        expect(isCommittableSlippageInput('0.01')).toBe(false);
-        expect(isCommittableSlippageInput('abc')).toBe(false);
-        expect(isCommittableSlippageInput('10.01')).toBe(false);
-    });
-
-    it('accepts the inclusive configured range', () => {
-        expect(isCommittableSlippageInput('0.1')).toBe(true);
-        expect(isCommittableSlippageInput('10')).toBe(true);
     });
 });
 
@@ -254,7 +222,6 @@ describe('a figure typed with a comma or pasted with an exponent', () => {
 
     it('takes no amount from an exponent still being typed', () => {
         expect(safeTaoStringToRao('1e-')).toBe(0n);
-        expect(isCommittableSlippageInput('1e')).toBe(false);
     });
 
     it.each([

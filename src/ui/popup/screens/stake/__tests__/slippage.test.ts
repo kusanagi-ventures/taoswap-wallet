@@ -5,16 +5,21 @@ import {
     DEFAULT_SLIPPAGE_PERCENT,
     MIN_SLIPPAGE_PERCENT,
     MAX_SLIPPAGE_PERCENT,
+    SLIPPAGE_PRESETS,
 } from '../../../../../shared/constants';
+import { raoToTaoString } from '../../../../../shared/utils';
 import {
     DEFAULT_SLIPPAGE_SETTING,
     getLimitPriceDescriptor,
     rateToDeviationPercent,
     deviationPercentToRate,
-    isCommittableLimitRate,
     rateToLimitPriceRao,
     limitPriceRaoToRate,
+    limitPriceRange,
+    priceSetting,
     resolveSlippage,
+    slippageRefusal,
+    typedPriceRao,
     resetPriceSlippageOnRouteChange,
     convertSlippageMode,
     type SlippageSetting,
@@ -122,6 +127,12 @@ describe('getLimitPriceDescriptor', () => {
         expect(desc.unitLabel).toBe('ALPHA13/ALPHA12');
     });
 
+    it('has none for a transfer, which goes through at the price it finds', () => {
+        const route = { selectedNetuid: 12, destNetuid: 13, alphaPrices, selectedTokenSymbol: '', destTokenSymbol: '' };
+        expect(getLimitPriceDescriptor({ operation: 'swap', ...route }).available).toBe(true);
+        expect(getLimitPriceDescriptor({ operation: 'transfer', ...route }).available).toBe(false);
+    });
+
     it('returns currentRate=null when alphaPrices does not have the netuid', () => {
         const desc = getLimitPriceDescriptor({
             operation: 'stake',
@@ -172,42 +183,111 @@ describe('deviationPercentToRate', () => {
     });
 });
 
-describe('isCommittableLimitRate', () => {
-    it('returns true for ceiling with valid positive deviation', () => {
-        const rate = 2.0 * (1 + 1 / 100); // +1% deviation
-        expect(isCommittableLimitRate(rate, 2.0, 'ceiling')).toBe(true);
+const marketAt = (currentRate: number | null, direction: 'ceiling' | 'floor' = 'ceiling'): LimitPriceDescriptor => ({
+    available: true,
+    currentRate,
+    direction,
+    unitSymbol: 'τ',
+    unitLabel: 'τ/α',
+});
+const typedAt = (price: string, market: LimitPriceDescriptor) => slippageRefusal(priceSetting(price, market), market);
+
+describe('typedPriceRao', () => {
+    it.each([
+        ['0.0249', '24900000'],
+        ['0.10', '100000000'],
+        ['.0251', '25100000'],
+        ['1234.567891234', '1234567891234'],
+        ['0.0251000009', '25100000'],
+        ['5', '5000000000'],
+        ['', '0'],
+        ['0.', '0'],
+        ['0.00', '0'],
+        ['1e', '0'],
+    ])('reads %j as %s', (typed, rao) => {
+        expect(typedPriceRao(typed)).toBe(rao);
+    });
+});
+
+describe('slippageRefusal', () => {
+    it.each([
+        ['ceiling', '0.02', 'crossed'],
+        ['ceiling', '0.024999999', 'crossed'],
+        ['ceiling', '0.025', 'crossed'],
+        ['ceiling', '0.025000001', 'range'],
+        ['ceiling', '0.025024998', 'range'],
+        ['ceiling', '0.025025', null],
+        ['ceiling', '0.0251', null],
+        ['ceiling', '0.0275', null],
+        ['ceiling', '0.027500001', 'range'],
+        ['ceiling', '0.25', 'range'],
+        ['floor', '0.03', 'crossed'],
+        ['floor', '0.025000001', 'crossed'],
+        ['floor', '0.025', 'crossed'],
+        ['floor', '0.024999999', 'range'],
+        ['floor', '0.024975', null],
+        ['floor', '0.0249', null],
+        ['floor', '0.0225', null],
+        ['floor', '0.022499998', 'range'],
+        ['floor', '0.0025', 'range'],
+        ['ceiling', '', 'range'],
+        ['floor', '0.0', 'range'],
+    ] as const)('for a %s typed %j with the market at 0.025: %s', (direction, price, refusal) => {
+        expect(typedAt(price, marketAt(0.025, direction))).toBe(refusal);
     });
 
-    it('returns true for floor with valid negative deviation', () => {
-        const rate = 2.0 * (1 - 1 / 100); // -1% deviation
-        expect(isCommittableLimitRate(rate, 2.0, 'floor')).toBe(true);
+    it('takes every price between the two ends that it names, whatever the market', () => {
+        for (const market of [0.11002043, 0.000012345, 0.0207, 1.6666666666, 1234.56789]) {
+            for (const direction of ['ceiling', 'floor'] as const) {
+                const descriptor = marketAt(market, direction);
+                const ends = limitPriceRange(market, direction);
+                expect(ends[0] <= ends[1]).toBe(true);
+                for (const end of ends) expect(typedAt(raoToTaoString(end), descriptor)).toBeNull();
+            }
+        }
     });
 
-    it('returns false when deviation is below MIN_SLIPPAGE_PERCENT', () => {
-        const rate = 2.0 * (1 + 0.05 / 100); // +0.05% < MIN
-        expect(isCommittableLimitRate(rate, 2.0, 'ceiling')).toBe(false);
+    it.each(SLIPPAGE_PRESETS)('takes its own preset of %s%%', (percent) => {
+        for (const market of [0.11002043, 0.000012345, 0.0207, 1234.56789]) {
+            for (const direction of ['ceiling', 'floor'] as const) {
+                const descriptor = marketAt(market, direction);
+                const converted = convertSlippageMode({ mode: 'percent', percent }, 'price', descriptor);
+                expect(slippageRefusal(converted, descriptor)).toBeNull();
+            }
+        }
     });
 
-    it('returns false when deviation exceeds MAX_SLIPPAGE_PERCENT', () => {
-        const rate = 2.0 * (1 + 11 / 100); // +11% > MAX
-        expect(isCommittableLimitRate(rate, 2.0, 'ceiling')).toBe(false);
+    it('keeps a price it took until the market crosses it, and takes it back when the market returns', () => {
+        const ceiling = priceSetting('0.0251', marketAt(0.025));
+        expect(slippageRefusal(ceiling, marketAt(0.02509))).toBeNull();
+        expect(slippageRefusal(ceiling, marketAt(0.02))).toBeNull();
+        expect(slippageRefusal(ceiling, marketAt(0.0251))).toBe('crossed');
+        expect(slippageRefusal(ceiling, marketAt(0.0252))).toBe('crossed');
+        expect(slippageRefusal(ceiling, marketAt(0.025))).toBeNull();
+        expect(slippageRefusal(ceiling, marketAt(null))).toBeNull();
+
+        const floor = priceSetting('0.0249', marketAt(0.025, 'floor'));
+        expect(slippageRefusal(floor, marketAt(0.02491, 'floor'))).toBeNull();
+        expect(slippageRefusal(floor, marketAt(0.03, 'floor'))).toBeNull();
+        expect(slippageRefusal(floor, marketAt(0.0248, 'floor'))).toBe('crossed');
     });
 
-    it('returns false when rate <= 0', () => {
-        expect(isCommittableLimitRate(0, 2.0, 'ceiling')).toBe(false);
-        expect(isCommittableLimitRate(-1, 2.0, 'ceiling')).toBe(false);
+    it('takes a price it had refused once the market stands where it should', () => {
+        const refused = priceSetting('0.0251', marketAt(0.0252));
+        expect(slippageRefusal(refused, marketAt(0.0252))).toBe('crossed');
+        expect(slippageRefusal(refused, marketAt(null))).toBe('range');
+        expect(slippageRefusal(refused, marketAt(0.025))).toBeNull();
     });
 
-    it('returns false when currentRate <= 0', () => {
-        expect(isCommittableLimitRate(2.0, 0, 'ceiling')).toBe(false);
-    });
-
-    it('returns false when direction does not match sign (ceiling but rate < current)', () => {
-        expect(isCommittableLimitRate(1.98, 2.0, 'ceiling')).toBe(false);
-    });
-
-    it('returns false when direction does not match sign (floor but rate > current)', () => {
-        expect(isCommittableLimitRate(2.02, 2.0, 'floor')).toBe(false);
+    it.each([
+        [0, 'range'],
+        [0.05, 'range'],
+        [0.1, null],
+        [10, null],
+        [10.01, 'range'],
+        [NaN, 'range'],
+    ] as const)('for a tolerance of %s%%: %s', (percent, refusal) => {
+        expect(slippageRefusal({ mode: 'percent', percent }, marketAt(null))).toBe(refusal);
     });
 });
 
@@ -261,41 +341,29 @@ describe('resolveSlippage', () => {
     });
 
     it('price mode with currentRate: returns computed deviation and override', () => {
-        const rate = 2.0 * (1 + 1 / 100); // +1%
-        const rao = rateToLimitPriceRao(rate);
-        const setting: SlippageSetting = { mode: 'price', limitPriceRao: rao };
+        const setting: SlippageSetting = { mode: 'price', price: '2.02', accepted: true };
         const result = resolveSlippage(setting, descriptorCeiling);
-        expect(result.slippagePercent).toBeCloseTo(1, 1);
-        expect(result.limitPriceRaoOverride).toBe(rao);
+        expect(result).toEqual({ slippagePercent: 1, limitPriceRaoOverride: '2020000000' });
     });
 
-    it('price mode without currentRate: returns DEFAULT_SLIPPAGE_PERCENT and override', () => {
-        const setting: SlippageSetting = { mode: 'price', limitPriceRao: '999' };
-        const descriptorNoRate: LimitPriceDescriptor = {
-            available: true,
-            currentRate: null,
-            direction: 'ceiling',
-            unitSymbol: 'τ',
-            unitLabel: 'τ/α',
-        };
-        const result = resolveSlippage(setting, descriptorNoRate);
-        expect(result.slippagePercent).toBe(DEFAULT_SLIPPAGE_PERCENT);
-        expect(result.limitPriceRaoOverride).toBe('999');
+    it('price mode without currentRate: knows the price and not how far it stands', () => {
+        const setting: SlippageSetting = { mode: 'price', price: '0.000000999', accepted: true };
+        expect(resolveSlippage(setting, marketAt(null))).toEqual({
+            slippagePercent: null,
+            limitPriceRaoOverride: '999',
+        });
     });
 
     it('price mode floor: deviation is absolute value', () => {
-        const rate = 2.0 * (1 - 3 / 100); // -3%
-        const rao = rateToLimitPriceRao(rate);
-        const setting: SlippageSetting = { mode: 'price', limitPriceRao: rao };
+        const setting: SlippageSetting = { mode: 'price', price: '1.94', accepted: true };
         const result = resolveSlippage(setting, descriptorFloor);
-        expect(result.slippagePercent).toBeCloseTo(3, 1);
-        expect(result.limitPriceRaoOverride).toBe(rao);
+        expect(result).toEqual({ slippagePercent: 3, limitPriceRaoOverride: '1940000000' });
     });
 });
 
 describe('resetPriceSlippageOnRouteChange', () => {
     it('resets price mode to DEFAULT_SLIPPAGE_SETTING', () => {
-        const setting: SlippageSetting = { mode: 'price', limitPriceRao: '123' };
+        const setting: SlippageSetting = { mode: 'price', price: '0.123', accepted: true };
         expect(resetPriceSlippageOnRouteChange(setting)).toEqual(DEFAULT_SLIPPAGE_SETTING);
     });
 
@@ -314,57 +382,35 @@ describe('convertSlippageMode', () => {
         unitLabel: 'τ/α',
     };
 
-    it('percent -> price: computes rate from percent + currentRate + direction', () => {
+    it('percent -> price: the price that the tolerance gives', () => {
         const setting: SlippageSetting = { mode: 'percent', percent: 1 };
-        const result = convertSlippageMode(setting, 'price', descriptor);
-        expect(result.mode).toBe('price');
-        if (result.mode === 'price') {
-            const rate = limitPriceRaoToRate(result.limitPriceRao);
-            expect(rate).toBeCloseTo(2.0 * (1 + 1 / 100));
-        }
+        expect(convertSlippageMode(setting, 'price', descriptor)).toEqual({
+            mode: 'price',
+            price: '2.02',
+            accepted: true,
+        });
     });
 
-    it('price -> percent: derives absolute deviation percent, clamped', () => {
-        const rate = 2.0 * (1 + 3 / 100); // +3%
-        const rao = rateToLimitPriceRao(rate);
-        const setting: SlippageSetting = { mode: 'price', limitPriceRao: rao };
-        const result = convertSlippageMode(setting, 'percent', descriptor);
-        expect(result.mode).toBe('percent');
-        if (result.mode === 'percent') {
-            expect(result.percent).toBeCloseTo(3, 1);
-        }
+    it.each([
+        ['how far the price stands', 2, 3],
+        ['the least there is, when the market came close', 2.059, MIN_SLIPPAGE_PERCENT],
+        ['the most there is, when the market went away', 1.5, MAX_SLIPPAGE_PERCENT],
+    ])('price -> percent: %s', (_, currentRate, percent) => {
+        const setting = priceSetting('2.06', descriptor);
+        expect(convertSlippageMode(setting, 'percent', { ...descriptor, currentRate })).toEqual({
+            mode: 'percent',
+            percent,
+        });
     });
 
-    it('price -> percent clamps below MIN to MIN', () => {
-        const rate = 2.0 * (1 + 0.01 / 100); // +0.01% (way below MIN)
-        const rao = rateToLimitPriceRao(rate);
-        const setting: SlippageSetting = { mode: 'price', limitPriceRao: rao };
-        const result = convertSlippageMode(setting, 'percent', descriptor);
-        if (result.mode === 'percent') {
-            expect(result.percent).toBe(MIN_SLIPPAGE_PERCENT);
-        }
-    });
-
-    it('price -> percent clamps above MAX to MAX', () => {
-        const rate = 2.0 * (1 + 50 / 100); // +50% (way above MAX)
-        const rao = rateToLimitPriceRao(rate);
-        const setting: SlippageSetting = { mode: 'price', limitPriceRao: rao };
-        const result = convertSlippageMode(setting, 'percent', descriptor);
-        if (result.mode === 'percent') {
-            expect(result.percent).toBe(MAX_SLIPPAGE_PERCENT);
-        }
+    it.each(['1.6', '2', '2.0001', '3', ''])('price -> percent: a refused %j gives the default', (price) => {
+        expect(convertSlippageMode(priceSetting(price, descriptor), 'percent', descriptor)).toEqual(
+            DEFAULT_SLIPPAGE_SETTING,
+        );
     });
 
     it('returns DEFAULT_SLIPPAGE_SETTING when currentRate is null (cannot convert)', () => {
         const setting: SlippageSetting = { mode: 'percent', percent: 3 };
-        const noRateDesc: LimitPriceDescriptor = {
-            available: true,
-            currentRate: null,
-            direction: 'ceiling',
-            unitSymbol: 'τ',
-            unitLabel: 'τ/α',
-        };
-        const result = convertSlippageMode(setting, 'price', noRateDesc);
-        expect(result).toEqual(DEFAULT_SLIPPAGE_SETTING);
+        expect(convertSlippageMode(setting, 'price', marketAt(null))).toEqual(DEFAULT_SLIPPAGE_SETTING);
     });
 });

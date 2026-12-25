@@ -82,6 +82,7 @@ vi.mock('../../../components/ui', () => ({
     Input: ({ value, onInput, label }: { value: string; onInput: (event: Event) => void; label?: string }) => (
         <input data-testid="value-input" aria-label={label} value={value} onInput={onInput} />
     ),
+    Tooltip: ({ children }: { children: ComponentChildren }) => <span>{children}</span>,
 }));
 
 vi.mock('../../../components/AddressField', () => ({
@@ -211,7 +212,14 @@ vi.mock('../stake/useStakingQuote', () => ({
     useStakingQuote: ({ amountStr }: { amountStr: string }) => ({ limitPriceRao: QUOTED_LIMITS[amountStr] ?? null }),
 }));
 
-vi.mock('../stake/StakingSlippageControl', () => ({ StakingSlippageControl: () => null }));
+vi.mock('../stake/StakingSlippageControl', () => ({
+    StakingSlippageControl: ({ onSlippageChange }: { onSlippageChange: (setting: object) => void }) =>
+        [0.05, 2].map((percent) => (
+            <button key={percent} onClick={() => onSlippageChange({ mode: 'percent', percent })}>
+                {`tolerance ${percent}`}
+            </button>
+        )),
+}));
 vi.mock('../../../components/TxProgressInline', () => ({ TxProgressInline: () => null }));
 vi.mock('../../../components/DeviceErrorSheet', () => ({ DeviceErrorSheet: () => null }));
 vi.mock('../../../components/QrSigningFlow', () => ({ QrSigningFlow: () => null }));
@@ -233,6 +241,7 @@ vi.mock('../../../components/OperationResultScreen', () => ({
 }));
 vi.mock('../../../components/BalanceSpinner', () => ({ BalanceSpinner: () => <span>...</span> }));
 vi.mock('../../../components/icons', () => ({
+    HelpCircleIcon: () => null,
     ChevronDownIcon: () => null,
     WarningTriangleIcon: () => null,
     LedgerIcon: () => null,
@@ -342,21 +351,23 @@ function setPreview(preview: FeePreview): void {
     });
 }
 
-async function renderConfirm({
-    threshold = 2,
-    kind = 'software',
-    preview,
-    operation = 'transfer',
-    delayedProxy = false,
-    unstakeAll = false,
-}: {
+interface FormOptions {
     threshold?: number;
     kind?: 'software' | 'ledger' | 'qr_signer';
     preview: FeePreview;
     operation?: 'transfer' | 'stake' | 'unstake';
     delayedProxy?: boolean;
     unstakeAll?: boolean;
-}) {
+}
+
+async function fillForm({
+    threshold = 2,
+    kind = 'software',
+    preview,
+    operation = 'transfer',
+    delayedProxy = false,
+    unstakeAll = false,
+}: FormOptions) {
     walletState.value = makeState(threshold, kind, delayedProxy);
     selectedAddress.value = MULTISIG;
     setPreview(threshold > 1 ? { multisigDepositRao: '20', ...preview } : preview);
@@ -382,7 +393,11 @@ async function renderConfirm({
         if (unstakeAll) fireEvent.click(screen.getByLabelText('Unstake all'));
     }
 
-    const continueButton = screen.getByText('Continue').closest('button')!;
+    return screen.getByText('Continue').closest('button')!;
+}
+
+async function renderConfirm(options: FormOptions) {
+    const continueButton = await fillForm(options);
     await waitFor(() => expect(continueButton.disabled).toBe(false));
     fireEvent.click(continueButton);
     await waitFor(() => expect(screen.getByText('Confirm Multisig Operation')).toBeDefined());
@@ -764,6 +779,18 @@ describe('MultisigInitiate preliminary funding', () => {
 
         expect(screen.getByText('1 TAO')).toBeDefined();
         expect(screen.getByText('0.00496 TAO/Alpha')).toBeDefined();
+    });
+
+    it('goes no further with a tolerance out of its range, and says the range', async () => {
+        const continueButton = await fillForm({ operation: 'stake', preview: { estimatedFeeRao: '10' } });
+        await waitFor(() => expect(continueButton.disabled).toBe(false));
+        fireEvent.click(screen.getByText('0.1% slippage · partial off'));
+        fireEvent.click(screen.getByText('tolerance 0.05'));
+        expect(continueButton.disabled).toBe(true);
+        expect(screen.getByText('From 0.1 to 10%. · partial off')).toBeDefined();
+        fireEvent.click(screen.getByText('tolerance 2'));
+        expect(continueButton.disabled).toBe(false);
+        expect(screen.getByText('2% slippage · partial off')).toBeDefined();
     });
 
     it('keeps threshold-one transfer insufficiency blocking', async () => {

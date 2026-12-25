@@ -52,6 +52,9 @@ export const CTA_COPY = {
     get reviewOrder() {
         return i18n.t('staking:cta.reviewOrder');
     },
+    get checkSlippage() {
+        return i18n.t('staking:cta.checkSlippage');
+    },
     get selectDestValidator() {
         return i18n.t('staking:cta.selectDestValidator');
     },
@@ -106,6 +109,7 @@ export interface CtaParams {
     noEligibleSwapLabel?: string;
     sameValidatorLabel?: string;
     recommendedValidatorResolution?: RecommendedValidatorResolution;
+    slippageRefused?: boolean;
 }
 
 export function getCtaState(params: CtaParams): CtaState {
@@ -211,6 +215,7 @@ export function getCtaState(params: CtaParams): CtaState {
     if (params.feePayerInsufficient)
         return { label: CTA_COPY.feePayerInsufficientBalance, disabled: true, danger: true };
     if (!relayReady) return { label: CTA_COPY.selectRelay, disabled: true };
+    if (params.slippageRefused) return { label: CTA_COPY.checkSlippage, disabled: true, danger: true };
     if (quoteLoading || loading) return { label: CTA_COPY.estimating, disabled: true };
 
     return { label: CTA_COPY.reviewOrder, disabled: false };

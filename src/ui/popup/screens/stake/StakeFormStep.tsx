@@ -61,6 +61,7 @@ import { stakingRouteSupportsAllowPartial, stakingRouteSupportsLimitPrice } from
 import {
     limitPriceRaoToRate,
     rateToDeviationPercent,
+    typedPriceRao,
     type LimitPriceDescriptor,
     type SlippageSetting,
 } from './slippage';
@@ -388,7 +389,7 @@ export function StakeFormStep() {
     };
     const ctaSigner = derived.executionSignerAccount ?? state.senderAccount;
     const slippageDisplayValue = showSlippage
-        ? formatSlippageSummaryValue(state.slippage, derived.limitPriceDescriptor, derived.slippagePercent)
+        ? formatSlippageSummaryValue(state.slippage, derived.limitPriceDescriptor)
         : undefined;
     const formPriceImpactItems = buildFormPriceImpactFeeItems(
         derived.operation,
@@ -938,7 +939,12 @@ export function StakeFormStep() {
                 onClose={closeAdvancedSheet}
                 title={COPY.advancedSheetTitle}
                 footer={
-                    <Button variant="primary" fullWidth onClick={closeAdvancedSheet}>
+                    <Button
+                        variant="primary"
+                        fullWidth
+                        onClick={closeAdvancedSheet}
+                        disabled={showSlippage && derived.slippageRefusal !== null}
+                    >
                         {COPY.applyAdvanced}
                     </Button>
                 }
@@ -983,14 +989,12 @@ export function StakeFormStep() {
 
 function formatSlippageSummaryValue(
     slippage: SlippageSetting,
-    descriptor: LimitPriceDescriptor,
-    slippagePercent: number,
+    { currentRate, unitLabel }: LimitPriceDescriptor,
 ): string {
-    if (slippage.mode === 'price' && descriptor.currentRate) {
-        const forwardRate = limitPriceRaoToRate(slippage.limitPriceRao);
-        const dev = rateToDeviationPercent(forwardRate, descriptor.currentRate);
-        const sign = dev >= 0 ? '+' : '\u2212';
-        return `${forwardRate.toPrecision(6)} ${descriptor.unitLabel} (${sign}${Math.abs(dev).toFixed(SLIPPAGE_DECIMALS)}%)`;
-    }
-    return `${slippagePercent}%`;
+    if (slippage.mode === 'percent') return `${slippage.percent}%`;
+    const price = `${slippage.price || COPY.reviewNoValue} ${unitLabel}`;
+    const rate = limitPriceRaoToRate(typedPriceRao(slippage.price));
+    if (!rate || !currentRate) return price;
+    const dev = rateToDeviationPercent(rate, currentRate);
+    return `${price} (${dev >= 0 ? '+' : '\u2212'}${Math.abs(dev).toFixed(SLIPPAGE_DECIMALS)}%)`;
 }

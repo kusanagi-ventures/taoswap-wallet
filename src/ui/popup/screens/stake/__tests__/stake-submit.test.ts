@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { filterDecimalInput } from '../../../../lib/input-filters';
 import { TAO_DECIMALS } from '../../../../../shared/constants';
+import type { SlippageSetting } from '../slippage';
 import { orderKey, stakeReducer } from '../stakeReducer';
 import { beforeAll, describe, expect, it, vi, beforeEach } from 'vitest';
 import { i18n, initLanguage } from '../../../../../i18n';
@@ -451,6 +452,47 @@ describe('useStakeSubmit', () => {
                 type: 'SET_FORM_ERROR',
                 error: COPY.errorInvalidAmount,
             });
+        });
+
+        it.each<[string, SlippageSetting, number, string | RegExp]>([
+            [
+                'a price under the market',
+                { mode: 'price', price: '0.4', accepted: false },
+                0.5,
+                /^The market is at 0\.5, /,
+            ],
+            [
+                'a price the market just crossed',
+                { mode: 'price', price: '0.51', accepted: true },
+                0.52,
+                /^The market is at 0\.52, /,
+            ],
+            [
+                'a price that is not one',
+                { mode: 'price', price: '0.', accepted: false },
+                0.5,
+                /^From 0\.5005 to 0\.55: /,
+            ],
+            ['a tolerance out of range', { mode: 'percent', percent: 0.05 }, 0.5, 'From 0.1 to 10%.'],
+        ])('stake: asks for nothing with %s, and says why', async (_, slippage, price, why) => {
+            const dispatch = vi.fn();
+            const answers = sendMessageMock.getMockImplementation()!;
+            sendMessageMock.mockImplementation((msg: string, payload: unknown) =>
+                msg === 'get_alpha_prices' ? Promise.resolve({ prices: { '1': price } }) : answers(msg, payload),
+            );
+            await useStakeSubmit(makeSubmitParams({ dispatch, state: makeState({ slippage }) })).handleContinue();
+
+            expect(sendMessageMock.mock.calls.map(([msg]) => msg)).toEqual(['get_alpha_prices']);
+            expect(dispatch).toHaveBeenLastCalledWith({
+                type: 'SET_FORM_ERROR',
+                error: typeof why === 'string' ? why : expect.stringMatching(why),
+            });
+        });
+
+        it('stake: a tolerance out of range holds back nothing where there is no limit', async () => {
+            const state = makeState({ dest: netuidSide(0), slippage: { mode: 'percent', percent: 0.05 } });
+            await useStakeSubmit(makeSubmitParams({ state })).handleContinue();
+            expect(sendMessageMock).toHaveBeenCalledWith('estimate_stake_fee', expect.objectContaining({ netuid: 0 }));
         });
 
         it('unstake: calls estimate_stake_fee with operation=unstake', async () => {

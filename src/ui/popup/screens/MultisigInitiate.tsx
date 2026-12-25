@@ -75,7 +75,13 @@ import { CallSummary } from '../../components/CallSummary';
 import { DataSummary } from '../../components/DataSummary';
 import { DEFAULT_SLIPPAGE_PERCENT, MAX_U64 } from '../../../shared/constants';
 import { resolveTranslation } from '../../../i18n/resolve-translation';
-import { DEFAULT_SLIPPAGE_SETTING, type SlippageSetting, type LimitPriceDescriptor } from './stake/slippage';
+import {
+    DEFAULT_SLIPPAGE_SETTING,
+    slippageRefusal,
+    type SlippageSetting,
+    type LimitPriceDescriptor,
+} from './stake/slippage';
+import { slippageRefusalMessage } from './stake/stakeConstants';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import { buildSingleResult } from '../../lib/result-builders';
 import { BalanceSpinner } from '../../components/BalanceSpinner';
@@ -589,7 +595,12 @@ export function MultisigInitiate() {
     const stakingLimitPrice = supportsStakingLimitPrice
         ? (stakingQuote.limitPriceRao ?? unstakeAllFallbackLimitPrice)
         : '0';
-    const slippageSummary = t('multisig.initiate.slippageSummary', { percent: slippagePercent });
+    const refusedSlippage = supportsStakingLimitPrice
+        ? slippageRefusal(slippageSetting, MULTISIG_SLIPPAGE_DESCRIPTOR)
+        : null;
+    const slippageSummary = refusedSlippage
+        ? slippageRefusalMessage(refusedSlippage, slippageSetting, MULTISIG_SLIPPAGE_DESCRIPTOR)
+        : t('multisig.initiate.slippageSummary', { percent: slippagePercent });
     const safetySummary = supportsStakingLimitPrice
         ? supportsStakingAllowPartial
             ? `${slippageSummary} · ${
@@ -692,6 +703,13 @@ export function MultisigInitiate() {
     const destColdkeySelfWarning =
         !destColdkeyError && isMultisigStakeTransferSelfDestination(destColdkey, multisigAccount.address);
 
+    const limitPriceError = (): string | null => {
+        if (refusedSlippage) return slippageSummary;
+        return requiresLimitPrice && stakingLimitPrice === '0'
+            ? t('multisig.initiate.validationLimitPriceNotReady')
+            : null;
+    };
+
     const validateForm = (): string | null => {
         if (!selectedSignatory) return t('multisig.initiate.validationSelectSignatory');
         if (operationType === 'add_proxy_type' && addProxyViaMultisig.value) return null;
@@ -716,9 +734,7 @@ export function MultisigInitiate() {
             if (!netuid.trim()) return t('multisig.initiate.validationSubnetRequired');
             if (!(operationType === 'unstake' && unstakeAll) && !amountTao.trim())
                 return t('multisig.initiate.validationAmountRequired');
-            if (requiresLimitPrice && stakingLimitPrice === '0')
-                return t('multisig.initiate.validationLimitPriceNotReady');
-            return null;
+            return limitPriceError();
         }
         if (operationType === 'transferStake') {
             if (!destColdkey.trim()) return t('multisig.initiate.validationDestColdkeyRequired');
@@ -746,9 +762,7 @@ export function MultisigInitiate() {
                 return t('multisig.initiate.validationSameSubnetDestinationRequired');
             }
             if (!amountTao.trim()) return t('multisig.initiate.validationAmountRequired');
-            if (requiresLimitPrice && stakingLimitPrice === '0')
-                return t('multisig.initiate.validationLimitPriceNotReady');
-            return null;
+            return limitPriceError();
         }
         if (operationType === 'raw') {
             if (!callDataHex.trim()) return t('multisig.initiate.validationCallDataRequired');

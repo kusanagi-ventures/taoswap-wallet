@@ -53,7 +53,7 @@ export function buildStakingRouteFromWizard(input: StakingWizardRouteInput): Sta
 }
 
 export interface ResolveStakingLimitPriceInput extends StakingWizardRouteInput {
-    slippagePercent: number;
+    slippagePercent: number | null;
     quoteLimitPriceRao: string | null;
     alphaPrices: Record<string, number>;
     limitPriceRaoOverride?: string | null;
@@ -76,6 +76,6 @@ export function resolveStakingLimitPriceRao(input: ResolveStakingLimitPriceInput
     return spotLimitPrice(
         orderPools(input.operation, input.selectedNetuid, input.destNetuid),
         input.alphaPrices,
-        input.slippagePercent,
+        input.slippagePercent ?? 0,
     );
 }

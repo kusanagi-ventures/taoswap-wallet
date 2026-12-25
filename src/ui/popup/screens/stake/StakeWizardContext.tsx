@@ -64,7 +64,13 @@ import { isEffectiveMevShield } from '../../../../domain/mev-policy';
 import { evaluateStakeBuyFunding } from '../../../../domain/staking-fee-lines';
 import { proxyRelationshipsFingerprint } from '../../../../domain/proxy';
 import { FINNEY_GENESIS_HASH, ROOT_SUBNET } from '../../../../shared/constants';
-import { getLimitPriceDescriptor, resolveSlippage, type LimitPriceDescriptor } from './slippage';
+import {
+    getLimitPriceDescriptor,
+    resolveSlippage,
+    slippageRefusal,
+    type LimitPriceDescriptor,
+    type SlippageRefusal,
+} from './slippage';
 import { buildStakingFeeContext } from './stake-fee-context';
 import { isQrSigner, isDeviceSigner, isLedger, isDev } from '../../../../shared/types';
 import type {
@@ -174,8 +180,9 @@ export interface DerivedStakeValues {
     destBalanceDisplay: string | undefined;
     alphaFeeAvailable: boolean;
     confirmLimitPrice: string;
-    slippagePercent: number;
+    slippagePercent: number | null;
     limitPriceRaoOverride: string | null;
+    slippageRefusal: SlippageRefusal | null;
     limitPriceDescriptor: LimitPriceDescriptor;
 }
 
@@ -440,6 +447,9 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         () => resolveSlippage(wizardState.slippage, limitPriceDescriptor),
         [wizardState.slippage, limitPriceDescriptor],
     );
+    const refusedSlippage = limitPriceDescriptor.available
+        ? slippageRefusal(wizardState.slippage, limitPriceDescriptor)
+        : null;
 
     const quote = useStakingQuote({
         operation,
@@ -449,7 +459,8 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         outputAmountStr: wizardState.outputAmountStr,
         lastEditedField: wizardState.lastEditedField,
         alphaPrices: data.alphaPrices,
-        slippagePercent: effectiveSlippagePercent,
+        // A typed limit is signed as it stands, so its changes ask for no new quote.
+        slippagePercent: wizardState.slippage.mode === 'percent' ? wizardState.slippage.percent : 0,
         lastCallRao: allPositionsMode ? eligibleSourcePositions.at(-1)?.alphaAmountRao : undefined,
     });
 
@@ -814,6 +825,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         noEligibleSwapLabel: COPY.noEligiblePositionsToSwap,
         sameValidatorLabel: CTA_COPY.sameValidatorBlocked,
         recommendedValidatorResolution,
+        slippageRefused: refusedSlippage !== null,
     });
 
     const derived: DerivedStakeValues = {
@@ -907,6 +919,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         confirmLimitPrice,
         slippagePercent: effectiveSlippagePercent,
         limitPriceRaoOverride,
+        slippageRefusal: refusedSlippage,
         limitPriceDescriptor,
     };
 

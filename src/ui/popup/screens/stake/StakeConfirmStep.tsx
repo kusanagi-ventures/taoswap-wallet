@@ -407,7 +407,7 @@ export function StakeConfirmStep() {
                         ? null
                         : {
                               label: i18n.t('staking:details.slippage'),
-                              value: `${derived.slippagePercent}%`,
+                              value: formatSlippagePercent(derived.slippagePercent),
                           },
                 ]),
             },
@@ -630,6 +630,10 @@ export function StakeConfirmStep() {
     );
 }
 
+function formatSlippagePercent(percent: number | null): string {
+    return percent === null ? COPY.reviewNoValue : `${percent}%`;
+}
+
 function stakingOperationLabel(operation: string): string {
     if (operation === 'stake') return COPY.tabBuy;
     if (operation === 'unstake') return COPY.tabSell;
@@ -662,7 +666,7 @@ interface StakingDetailsAdapterProps {
     amountUnit: string;
     limitPrice: string;
     limitPriceUnit: string;
-    slippagePercent: number;
+    slippagePercent: number | null;
     routePresentation: StakingConfirmRoutePresentation;
     mevShield: boolean;
     proxyType?: string;
@@ -764,7 +768,7 @@ function StakingDetailsSheetAdapter(props: StakingDetailsAdapterProps) {
         rows.push({ label: t('details.amount'), value: amountDisplay });
         if (props.routePresentation.showPricing) {
             rows.push({ label: t('details.limitPrice'), value: limitPriceDisplay });
-            rows.push({ label: t('details.slippage'), value: `${props.slippagePercent}%` });
+            rows.push({ label: t('details.slippage'), value: formatSlippagePercent(props.slippagePercent) });
         }
         if (props.routePresentation.showAllowPartial) {
             rows.push({

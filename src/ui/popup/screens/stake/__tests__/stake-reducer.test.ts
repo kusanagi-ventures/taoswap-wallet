@@ -377,7 +377,7 @@ describe('stakeReducer', () => {
         it('SET_SENDER (non-initial) resets price slippage', () => {
             const before = baseState({
                 senderAccount: MOCK_ACCOUNT_A,
-                slippage: { mode: 'price', limitPriceRao: '123' } as SlippageSetting,
+                slippage: { mode: 'price', price: '0.123', accepted: true } as SlippageSetting,
             });
             const after = reduce(before, { type: 'SET_SENDER', account: MOCK_ACCOUNT_B });
             expect(after.slippage).toEqual(DEFAULT_SLIPPAGE_SETTING);
@@ -386,10 +386,10 @@ describe('stakeReducer', () => {
         it('SET_SENDER (initial) preserves slippage', () => {
             const before = baseState({
                 senderAccount: null,
-                slippage: { mode: 'price', limitPriceRao: '123' } as SlippageSetting,
+                slippage: { mode: 'price', price: '0.123', accepted: true } as SlippageSetting,
             });
             const after = reduce(before, { type: 'SET_SENDER', account: MOCK_ACCOUNT_A });
-            expect(after.slippage).toEqual({ mode: 'price', limitPriceRao: '123' });
+            expect(after.slippage).toEqual({ mode: 'price', price: '0.123', accepted: true });
         });
     });
 
@@ -701,7 +701,7 @@ describe('stakeReducer', () => {
                 source: netuidSide(5),
                 dest: netuidSide(7),
                 destHotkey: '5Dst',
-                slippage: { mode: 'price', limitPriceRao: '999' } as SlippageSetting,
+                slippage: { mode: 'price', price: '0.999', accepted: true } as SlippageSetting,
             });
             const after = reduce(before, {
                 type: 'APPLY_FORM_PATCH',
@@ -732,7 +732,7 @@ describe('stakeReducer', () => {
             expect(reduce(baseState(), { type: 'SET_SLIPPAGE', setting }).slippage).toEqual(setting);
         });
         it('SET_SLIPPAGE with price setting', () => {
-            const setting: SlippageSetting = { mode: 'price', limitPriceRao: '500000000' };
+            const setting: SlippageSetting = { mode: 'price', price: '0.5', accepted: true };
             expect(reduce(baseState(), { type: 'SET_SLIPPAGE', setting }).slippage).toEqual(setting);
         });
         it('SET_ALLOW_PARTIAL', () => {
