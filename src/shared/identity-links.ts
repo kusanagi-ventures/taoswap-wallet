@@ -1,6 +1,6 @@
 /**
  * What a subnet, its owner or a validator writes on chain of itself, as a screen may show it.
- * Every Taoswap product applies the same rules.
+ * The shared cases of `chain_name_vectors.json` hold in every Taoswap product.
  */
 export type IdentityLinkKind = 'website' | 'github' | 'discord';
 
@@ -12,11 +12,13 @@ const RULES: Record<IdentityLinkKind, RegExp> = { github: GITHUB, discord: DISCO
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/gu;
+// Prints nothing, or colours the emoji before it, so it stays in a name but hides no address.
+const UNSEEN = /\p{Default_Ignorable_Code_Point}/gu;
 // The signs that print as three dots, and as one.
 const ELLIPSIS_LIKE = /[…⋯]/g;
 const DOT_LIKE = /[·•․‧∙⋅﹒．]/g;
-// The label of an account without a name, `5Grwva…utQY`, or a whole address, which a cut turns into one.
-const ADDRESS_LABEL = /^5[1-9A-HJ-NP-Za-km-z]+\.{3}[1-9A-HJ-NP-Za-km-z]+$|^5[1-9A-HJ-NP-Za-km-z]{31,}$/;
+// The label of an account without a name, `5Grwva…utQY`, or an address, which a cut turns into one, whatever follows.
+const ADDRESS_LABEL = /^5[1-9A-HJ-NP-Za-km-z]+\.{3}[1-9A-HJ-NP-Za-km-z]|^5[1-9A-HJ-NP-Za-km-z]{31}/;
 
 /** The link, or null when it does not lead where its badge says. */
 export function safeIdentityUrl(kind: IdentityLinkKind, url: string | null | undefined): string | null {
@@ -27,8 +29,12 @@ export function safeIdentityUrl(kind: IdentityLinkKind, url: string | null | und
 /** A name on one line without its hidden characters, or nothing for one that reads as an address. */
 export function safeIdentityName(name: string | null | undefined, maxLength = 32): string {
     const clean = (name ?? '').replace(/\s+/g, ' ').replace(CONTROL_OR_FORMAT, '').trim();
-    if (ADDRESS_LABEL.test(clean.replace(ELLIPSIS_LIKE, '...').replace(DOT_LIKE, '.'))) return '';
-    return clean.length > maxLength ? `${clean.slice(0, maxLength - 1).trimEnd()}…` : clean;
+    const seen = clean.replace(UNSEEN, '').trim().replace(ELLIPSIS_LIKE, '...').replace(DOT_LIKE, '.');
+    if (!seen || ADDRESS_LABEL.test(seen)) return '';
+    const signs = [...clean];
+    if (signs.length <= maxLength) return clean;
+    const start = signs.slice(0, maxLength - 1).join('');
+    return `${start.trimEnd()}…`;
 }
 
 /** A subnet's name at its full length, or its number. */
