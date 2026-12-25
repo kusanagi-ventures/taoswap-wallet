@@ -75,6 +75,7 @@ import {
     APPROVAL_ERROR_MESSAGES,
     RELAY_SIGNING_TIMEOUT_ERROR,
     RELAY_SIGNING_CANCELLED_ERROR,
+    CONTRADICTORY_NODE_ERROR,
 } from '../../shared/tx-messages';
 import { VaultManager } from '../vault-manager';
 import { PermissionStateStore } from '../permissions/store';
@@ -91,7 +92,7 @@ import {
 import { mapWithConcurrency } from '../concurrency';
 import { StateBroadcaster } from '../state-broadcaster';
 import { getFinalizedBlockHeader } from '../rpc';
-import { getChainHandle } from '../chain';
+import { getChainHandle, isRefusedNode } from '../chain';
 import { getActionableMultisigs, countActionableOps } from '../../shared/multisig-utils';
 import { initChainUtilsFromMetadata } from '../chain-utils';
 import { _getCache as getProxyFilterCache, getProxyFilterData, isProxyFilterCacheValid } from '../proxy-filter';
@@ -306,6 +307,8 @@ interface CachedMinStake {
 }
 
 const RPC_UNAVAILABLE = 'RPC endpoint unavailable.';
+/** Why nothing could be read from a node. */
+const unreadReason = (endpoint: string) => (isRefusedNode(endpoint) ? CONTRADICTORY_NODE_ERROR : RPC_UNAVAILABLE);
 
 export class WalletController {
     private initialized = false;
@@ -1358,7 +1361,7 @@ export class WalletController {
             fiatCurrency: getSelectedFiatCurrency(),
             source: unread ? null : 'rpc',
             fetchedAt: Date.now(),
-            ...(unread ? { error: RPC_UNAVAILABLE } : {}),
+            ...(unread ? { error: unreadReason(rpcEndpoint) } : {}),
         };
     }
 
@@ -1417,7 +1420,7 @@ export class WalletController {
             taoPriceInFiat: getCachedTaoPrice(),
             fiatCurrency: getSelectedFiatCurrency(),
             fetchedAt: Date.now(),
-            ...(unread ? { error: RPC_UNAVAILABLE } : {}),
+            ...(unread ? { error: unreadReason(rpcEndpoint) } : {}),
         };
     }
 

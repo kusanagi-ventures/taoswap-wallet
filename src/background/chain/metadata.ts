@@ -10,6 +10,7 @@ import { debug, errDetail } from '../../shared/logger';
 import { STORAGE_KEYS, CHAIN_METADATA_DISK_TTL_MS } from '../../shared/constants';
 import { getLocalStorageValue, setLocalStorageValue } from '../../platform/storage';
 import { RPC_METHODS, PREFERRED_METADATA_VERSION } from './consts';
+import { assertSaysTheSame } from './metadata-check';
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
 
 export interface ParsedMetadata {
@@ -21,6 +22,7 @@ export interface ParsedMetadata {
 }
 
 interface CachedChainMetadata {
+    /** The node, the chain and the runtime that the copy comes from. */
     key: string;
     metadataHex: string;
     savedAt: number;
@@ -32,12 +34,15 @@ interface ChainInfo {
     transactionVersion: number;
 }
 
-/** Parse a raw metadata hex string into a ParsedMetadata object. */
+/** Parse a raw metadata hex string, refusing one that contradicts itself about its calls. */
 export function parseMetadataHex(metadataHex: string): ParsedMetadata {
     const raw = fromHex(metadataHex);
     const decoded = decAnyMetadata(raw);
     const unified = unifyMetadata(decoded);
     const lookup = getLookupFn(unified);
+    assertSaysTheSame(unified, lookup.call);
+    // The first account type met is the one written as an address: the one of the calls, so they are read first.
+    lookup(lookup.call!);
     const builder = getDynamicBuilder(lookup);
     return { raw, rawHex: metadataHex, unified, lookup, builder };
 }
@@ -46,11 +51,12 @@ export function parseMetadataHex(metadataHex: string): ParsedMetadata {
  * Fetch and parse chain metadata + properties from an RPC client.
  * Dynamically discovers the best metadata version (V15 preferred) via
  * Metadata_metadata_versions, falling back to state_getMetadata (V14).
- * Uses a disk cache keyed by genesisHash + specVersion to avoid redundant
+ * Uses a disk cache keyed by endpoint + genesisHash + specVersion to avoid redundant
  * 2 MB metadata downloads across service worker restarts.
  */
 export async function fetchAndParseMetadata(
     client: SubstrateClient,
+    endpoint: string,
 ): Promise<{ parsed: ParsedMetadata; chainInfo: ChainInfo }> {
     const [genesisHash, runtimeVersion] = await Promise.all([
         client.request(RPC_METHODS.chain_getBlockHash, [0]) as Promise<string>,
@@ -66,7 +72,7 @@ export async function fetchAndParseMetadata(
         transactionVersion: runtimeVersion.transactionVersion,
     };
 
-    const cacheKey = `${genesisHash}-${runtimeVersion.specVersion}`;
+    const cacheKey = `${endpoint}|${genesisHash}-${runtimeVersion.specVersion}`;
     const cached = await loadCachedMetadata();
     if (cached?.key === cacheKey && Date.now() - cached.savedAt < CHAIN_METADATA_DISK_TTL_MS) {
         try {
@@ -81,9 +87,12 @@ export async function fetchAndParseMetadata(
     const metadataHex = await fetchBestMetadata(client);
     const parsed = parseMetadataHex(metadataHex);
 
-    saveCachedMetadata(chainInfo.genesisHash, chainInfo.specVersion, metadataHex).catch((err) => {
-        debug('[chain/metadata]', 'save cached metadata failed', errDetail(err));
-    });
+    // A version without a digest signs nothing, so it is not kept: the next reading asks again.
+    if (parsed.unified.version === PREFERRED_METADATA_VERSION) {
+        saveCachedMetadata(cacheKey, metadataHex).catch((err) => {
+            debug('[chain/metadata]', 'save cached metadata failed', errDetail(err));
+        });
+    }
 
     return { parsed, chainInfo };
 }
@@ -220,8 +229,7 @@ export function getCallFieldInfo(unified: UnifiedMetadata, palletName: string, c
     return variant.fields.filter((f) => f.name != null).map((f) => ({ name: f.name as string, typeId: f.type }));
 }
 
-async function saveCachedMetadata(genesisHash: string, specVersion: number, metadataHex: string): Promise<void> {
-    const key = `${genesisHash}-${specVersion}`;
+async function saveCachedMetadata(key: string, metadataHex: string): Promise<void> {
     await setLocalStorageValue<CachedChainMetadata>(STORAGE_KEYS.chainMetadataCache, {
         key,
         metadataHex,

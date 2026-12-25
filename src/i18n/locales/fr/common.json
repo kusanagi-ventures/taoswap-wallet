@@ -364,5 +364,6 @@
     "reviewPrompt.description": "Laissez un avis sincère sur le Chrome Web Store.",
     "reviewPrompt.close": "Fermer l’invitation à laisser un avis",
     "reviewPrompt.star": "Ouvrir les avis du Chrome Web Store — étoile {{number}}",
-    "reviewPrompt.neverAgain": "Ne plus afficher"
+    "reviewPrompt.neverAgain": "Ne plus afficher",
+    "contradictoryNode": "Les réponses de ce nœud se contredisent. Choisissez-en un autre dans les Paramètres."
 }

@@ -32,6 +32,9 @@ export const MULTISIG_FUNDING_ERROR_MESSAGES = {
     insufficientFeeAndDeposit: 'tx:multisigFunding.insufficientFeeAndDeposit',
 } as const;
 
+/** The node described its runtime in a way that cannot be true, so nothing is read or signed with it. */
+export const CONTRADICTORY_NODE_ERROR = 'common:contradictoryNode';
+
 export const TX_WEIGHT_ERROR_MESSAGES = {
     unavailable: 'tx:weight.unavailable',
     exceedsLimit: 'tx:weight.exceedsLimit',

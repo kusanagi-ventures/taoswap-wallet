@@ -69,6 +69,7 @@ import {
     ALPHA_SYMBOL,
 } from '../../../shared/constants';
 import { lendingValueTao, mayHoldLending } from '../../../shared/lending';
+import { CONTRADICTORY_NODE_ERROR } from '../../../shared/tx-messages';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { TOUR_TARGETS } from '../../tour/tourTargets';
 import { ListRow, ListRowButton } from '../../components/SurfaceButton';
@@ -78,10 +79,10 @@ export function Home() {
     const account = activeAccount.value;
     const state = walletState.value;
     const baseNetworkName = getNetworkDisplayName(state.network.rpcEndpoint);
-    const isOffline = Boolean(portfolio.value?.error);
+    const nodeError = portfolio.value?.error;
     const hasCustomBlockTime = state.blockTimeSeconds !== DEFAULT_BLOCK_TIME_SECONDS;
-    const dotTooltip = isOffline
-        ? t('networkOffline')
+    const dotTooltip = nodeError
+        ? t(nodeError === CONTRADICTORY_NODE_ERROR ? nodeError : 'networkOffline')
         : `${t('networkConnected')}: ${baseNetworkName}${hasCustomBlockTime ? ` · ${t('networkBlockTime', { ms: state.blockTimeSeconds * 1000 })}` : ''}`;
     const health = networkHealth.value;
     const balancesVisible = showBalances.value;

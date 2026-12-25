@@ -10,6 +10,7 @@ import type { ControllerContext } from './context';
 import type { GenerateVaultMetadataResult } from '../../shared/messages';
 import { wsRpcCall } from '../rpc';
 import { RPC_TIMEOUT_MS } from '../../shared/constants';
+import { parseMetadataHex } from '../chain/metadata';
 import { decodeScaleCompact } from '../chain-utils';
 import {
     createLoadMetadataPayload,
@@ -55,7 +56,7 @@ function extractSpecVersion(metadataHex: string): number {
  * Generates metadata payload for Polkadot Vault (offline QR signer).
  *
  * Uses wsRpcCall directly because it needs raw hex responses (metadata, properties,
- * runtime version) that are passed as-is into the QR payload without PAPI decoding.
+ * runtime version) that are passed as-is into the QR payload.
  */
 export async function generateVaultMetadata(ctx: ControllerContext): Promise<GenerateVaultMetadataResult> {
     ctx.requireInitialized();
@@ -73,6 +74,9 @@ export async function generateVaultMetadata(ctx: ControllerContext): Promise<Gen
             METADATA_FETCH_TIMEOUT_MS,
         ) as Promise<RuntimeVersionResult>,
     ]);
+
+    // Refused before Vault keeps it: a device reads every later transaction with what it scanned.
+    parseMetadataHex(metadataHex);
 
     const genesisHash = fetchedGenesisHash || storedGenesisHash;
 

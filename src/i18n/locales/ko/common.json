@@ -364,5 +364,6 @@
     "reviewPrompt.description": "Chrome 웹 스토어에 솔직한 리뷰를 남겨 주세요.",
     "reviewPrompt.close": "리뷰 요청 닫기",
     "reviewPrompt.star": "Chrome 웹 스토어 리뷰 열기 — 별 {{number}}",
-    "reviewPrompt.neverAgain": "다시 표시하지 않기"
+    "reviewPrompt.neverAgain": "다시 표시하지 않기",
+    "contradictoryNode": "이 노드의 응답이 서로 맞지 않습니다. 설정에서 다른 노드를 선택하세요."
 }

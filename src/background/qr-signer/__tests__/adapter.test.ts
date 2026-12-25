@@ -384,7 +384,7 @@ describe('QrSignerAdapter', () => {
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
             });
-            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never);
+            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never, NETWORK.rpcEndpoint);
             let release!: () => void;
             vi.mocked(fetchAndParseMetadata).mockReturnValueOnce(
                 new Promise((resolve) => {
@@ -410,7 +410,7 @@ describe('QrSignerAdapter', () => {
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
             });
-            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never);
+            const metadata = await vi.mocked(fetchAndParseMetadata)({} as never, NETWORK.rpcEndpoint);
             let release!: () => void;
             vi.mocked(fetchAndParseMetadata).mockReturnValueOnce(
                 new Promise((resolve) => {

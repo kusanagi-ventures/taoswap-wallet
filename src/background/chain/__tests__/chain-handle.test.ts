@@ -24,7 +24,9 @@ vi.mock('../metadata', () => ({
 
 vi.mock('../../../shared/logger', () => ({ debug: vi.fn(), errDetail: vi.fn() }));
 
-import { getChainHandle, invalidateChainHandle } from '..';
+import { CONTRADICTORY_NODE_ERROR } from '../../../shared/tx-messages';
+import { getChainHandle, invalidateChainHandle, isRefusedNode } from '..';
+import { fetchAndParseMetadata } from '../metadata';
 
 const ENDPOINT = 'wss://node.example';
 const later = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1_000);
@@ -70,6 +72,18 @@ describe('getChainHandle', () => {
         await getChainHandle(ENDPOINT);
         await later(1);
         expect(await getChainHandle(ENDPOINT)).toBe(handle);
+    });
+
+    it('knows a node whose metadata was refused, until it gives another', async () => {
+        vi.mocked(fetchAndParseMetadata).mockRejectedValueOnce(new Error(CONTRADICTORY_NODE_ERROR));
+        await expect(getChainHandle(ENDPOINT)).rejects.toThrow(CONTRADICTORY_NODE_ERROR);
+        expect([ENDPOINT, 'wss://other.example'].map(isRefusedNode)).toEqual([true, false]);
+        await getChainHandle(ENDPOINT);
+        expect(isRefusedNode(ENDPOINT)).toBe(false);
+        invalidateChainHandle();
+        vi.mocked(fetchAndParseMetadata).mockRejectedValueOnce(new Error('offline'));
+        await expect(getChainHandle(ENDPOINT)).rejects.toThrow('offline');
+        expect(isRefusedNode(ENDPOINT)).toBe(false);
     });
 
     it('leaves alone the handle of a network chosen while the version was being read', async () => {

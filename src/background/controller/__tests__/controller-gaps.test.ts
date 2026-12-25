@@ -20,7 +20,7 @@ import {
     PENDING_RECONCILE_ALARM_NAME,
     PENDING_RECONCILE_INTERVAL_MINUTES,
 } from '../../../shared/constants';
-import { APPROVAL_ERROR_MESSAGES } from '../../../shared/tx-messages';
+import { APPROVAL_ERROR_MESSAGES, CONTRADICTORY_NODE_ERROR } from '../../../shared/tx-messages';
 import { WalletController } from '..';
 import { createVaultWithLedgerAccount, allowOriginForAccountIds, unlockVault } from '../../../domain/vault';
 import { deriveAddressFromSecret, previewGeneratedAccount } from '../../../domain/accounts';
@@ -47,7 +47,10 @@ const sessionStore: Record<string, unknown> = {};
 const CONNECT_ACCOUNT_ADDRESS = encodeAddress(new Uint8Array(32).fill(21), 42);
 const SECOND_CONNECT_ACCOUNT_ADDRESS = encodeAddress(new Uint8Array(32).fill(22), 42);
 const SHORT = { side: 'short', netuid: 66, taoValue: 60, rootBacked: false };
-const { mockDebug } = vi.hoisted(() => ({ mockDebug: vi.fn() }));
+const { mockDebug, isRefusedNodeMock } = vi.hoisted(() => ({
+    mockDebug: vi.fn(),
+    isRefusedNodeMock: vi.fn(() => false),
+}));
 
 const DUMMY_ENCRYPTED_VAULT: EncryptedVault = {
     version: 1,
@@ -281,6 +284,11 @@ vi.mock('../../root-rewards', () => ({
 
 vi.mock('../../lending', () => ({
     fetchLendingPositions: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, [SHORT]]))),
+}));
+
+vi.mock('../../chain', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../chain')>()),
+    isRefusedNode: isRefusedNodeMock,
 }));
 
 vi.mock('../../rpc', () => ({
@@ -728,7 +736,13 @@ describe('WalletController method gaps', () => {
                 accounts: [nothing],
                 error,
             });
+
+            isRefusedNodeMock.mockReturnValue(true);
+            const refused = { error: CONTRADICTORY_NODE_ERROR };
+            await expect(controller.getPortfolio({ address })).resolves.toMatchObject(refused);
+            await expect(controller.getPortfolioAggregate({ addresses: [address] })).resolves.toMatchObject(refused);
         } finally {
+            isRefusedNodeMock.mockReturnValue(false);
             vi.mocked(fetchStakedTaoBatch).mockImplementation(async (addrs) =>
                 Object.fromEntries(addrs.map((a) => [a, 3.25])),
             );

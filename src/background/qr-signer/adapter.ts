@@ -102,7 +102,7 @@ export class QrSignerAdapter implements SignerAdapter {
         if (isV7) {
             try {
                 const client = await getClient(network.rpcEndpoint);
-                const { parsed, chainInfo } = await fetchAndParseMetadata(client);
+                const { parsed, chainInfo } = await fetchAndParseMetadata(client, network.rpcEndpoint);
                 const merkleized = getOrComputeMerkleizedFacade(parsed, chainInfo.specVersion, network.rpcEndpoint);
                 const proof = merkleized.getProofForExtrinsicPayload(toHex(barePayload));
 
@@ -175,7 +175,7 @@ export class QrSignerAdapter implements SignerAdapter {
         if (isV7 && request.mode !== 1) {
             try {
                 const client = await getClient(network.rpcEndpoint);
-                const { parsed, chainInfo } = await fetchAndParseMetadata(client);
+                const { parsed, chainInfo } = await fetchAndParseMetadata(client, network.rpcEndpoint);
                 const metadataHash = computeMetadataHash(parsed, chainInfo.specVersion, network.rpcEndpoint);
                 request = { ...request, mode: 1, metadataHash };
             } catch (err) {

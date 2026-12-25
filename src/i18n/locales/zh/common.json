@@ -364,5 +364,6 @@
     "reviewPrompt.description": "在 Chrome 应用商店留下真实评价。",
     "reviewPrompt.close": "关闭评价邀请",
     "reviewPrompt.star": "打开 Chrome 应用商店评价 — 第 {{number}} 颗星",
-    "reviewPrompt.neverAgain": "不再显示"
+    "reviewPrompt.neverAgain": "不再显示",
+    "contradictoryNode": "该节点的应答自相矛盾。请在设置中选择其他节点。"
 }

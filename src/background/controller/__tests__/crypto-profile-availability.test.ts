@@ -43,9 +43,11 @@ function metadataWithout(
     const decoded = metadataCodec.dec(fromHex(metadataHex));
     if (decoded.metadata.tag !== 'v14' && decoded.metadata.tag !== 'v15')
         throw new Error('Unexpected fixture metadata version');
-    const pallets = decoded.metadata.value.pallets;
+    const { pallets, lookup } = decoded.metadata.value;
     if (missing === 'HashedAccounts') {
         decoded.metadata.value.pallets = pallets.filter((pallet) => pallet.name !== missing);
+        const { def } = lookup.find(({ path }) => path.at(-1) === 'RuntimeCall')!;
+        if (def.tag === 'variant') def.value = def.value.filter(({ name }) => name !== missing);
     } else if (missing === 'MldsaAccountProfiles' || missing === 'FalconAccountProfiles') {
         const hashed = pallets.find((pallet) => pallet.name === 'HashedAccounts')!;
         if (!hashed.constants.some((constant) => constant.name === missing))

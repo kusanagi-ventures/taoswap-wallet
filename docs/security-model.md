@@ -106,6 +106,7 @@ These are accepted trade-offs with full rationale:
 
 - **Phishing dApps** - mitigated by explicit per-request approval with the requesting origin displayed prominently in the approval window
 - **Sign-request flooding** - each origin is limited to 10 signing requests per 60 seconds. The rate limiter is in-memory and resets on service worker restart, but every request still requires explicit user approval
+- **Contradictory nodes** - a node whose description of its runtime contradicts itself is refused. The wallet's own transactions name the description they were built with by its digest, which the network checks against its own
 - **Origin spoofing** - the origin is taken from the content script's `window.location.origin`, not from the dApp's self-reported data
 - **Transaction front-running (MEV)** - optional MEV Shield encrypts transaction payloads using ML-KEM-768 key exchange and XChaCha20-Poly1305 before submission. This reduces plaintext exposure before decryption; it does not guarantee execution, ordering, or protection from every validator behavior
 - **Storage exfiltration** - persistent recovery material is protected by PBKDF2 + AES-GCM. Extracting `chrome.storage.local` also exposes public caches and configuration, and encryption does not protect an already compromised unlocked session

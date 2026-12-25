@@ -364,5 +364,6 @@
     "reviewPrompt.description": "Chrome ウェブストアで率直なレビューをお寄せください。",
     "reviewPrompt.close": "レビューの案内を閉じる",
     "reviewPrompt.star": "Chrome ウェブストアのレビューを開く — 星 {{number}}",
-    "reviewPrompt.neverAgain": "今後表示しない"
+    "reviewPrompt.neverAgain": "今後表示しない",
+    "contradictoryNode": "このノードの応答は矛盾しています。設定で別のノードを選んでください。"
 }

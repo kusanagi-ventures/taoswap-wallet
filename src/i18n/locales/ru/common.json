@@ -366,5 +366,6 @@
     "reviewPrompt.description": "Оставьте честный отзыв в Интернет-магазине Chrome.",
     "reviewPrompt.close": "Закрыть предложение оставить отзыв",
     "reviewPrompt.star": "Открыть отзывы в Интернет-магазине Chrome — звезда {{number}}",
-    "reviewPrompt.neverAgain": "Больше не показывать"
+    "reviewPrompt.neverAgain": "Больше не показывать",
+    "contradictoryNode": "Ответы этого узла противоречат друг другу. Выберите другой в настройках."
 }

@@ -9,6 +9,7 @@ import { DEFAULT_BLOCK_TIME_SECONDS, RPC_TIMEOUT_MS } from '../../shared/constan
 import { toHex, fromHex } from '@polkadot-api/utils';
 import type { MultiSignatureType } from '../../shared/codec';
 import { debug, errDetail } from '../../shared/logger';
+import { CONTRADICTORY_NODE_ERROR } from '../../shared/tx-messages';
 import { createDisposableClient, getClient, ensureTransportAlive } from './transport';
 import { fetchAndParseMetadata, parseMetadataHex, type ParsedMetadata } from './metadata';
 import {
@@ -89,6 +90,13 @@ async function dropAfterUpgrade(cached: CachedHandle): Promise<void> {
     }
 }
 
+/** The node whose metadata contradicted itself when it was last read. */
+let refusedEndpoint = '';
+
+export function isRefusedNode(endpoint: string): boolean {
+    return endpoint === refusedEndpoint;
+}
+
 /**
  * Obtain a cached ChainHandle for the given endpoint.
  * The handle is pre-initialized with parsed metadata and a DynamicBuilder.
@@ -112,14 +120,16 @@ export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
     creatingPromise = (async () => {
         try {
             const client = await getClient(endpoint);
-            const { parsed, chainInfo } = await fetchAndParseMetadata(client);
+            const { parsed, chainInfo } = await fetchAndParseMetadata(client, endpoint);
 
             const handle = createChainHandle(endpoint, parsed, chainInfo);
 
             cachedHandle = { handle, endpoint, createdAt: Date.now(), checkedAt: Date.now() };
+            if (isRefusedNode(endpoint)) refusedEndpoint = '';
             return handle;
         } catch (err) {
             debug('[chain]', 'getChainHandle failed', errDetail(err));
+            if (err instanceof Error && err.message === CONTRADICTORY_NODE_ERROR) refusedEndpoint = endpoint;
             throw err;
         } finally {
             if (creatingEndpoint === endpoint) {
@@ -437,7 +447,7 @@ export async function withPinnedChainHandle<T>(
     const client = createDisposableClient(endpoint);
     try {
         const { parsed, chainInfo } = await withTimeout(
-            fetchAndParseMetadata(client),
+            fetchAndParseMetadata(client, endpoint),
             RPC_TIMEOUT_MS,
             'Verification metadata',
         );

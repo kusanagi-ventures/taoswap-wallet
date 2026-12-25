@@ -364,5 +364,6 @@
     "reviewPrompt.description": "Deixe uma avaliação sincera na Chrome Web Store.",
     "reviewPrompt.close": "Fechar convite para avaliar",
     "reviewPrompt.star": "Abrir avaliações na Chrome Web Store — estrela {{number}}",
-    "reviewPrompt.neverAgain": "Não mostrar novamente"
+    "reviewPrompt.neverAgain": "Não mostrar novamente",
+    "contradictoryNode": "As respostas deste nó se contradizem. Escolha outro em Ajustes."
 }

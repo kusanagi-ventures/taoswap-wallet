@@ -21,6 +21,7 @@ import {
     FINNEY_GENESIS_HASH,
     TESTNET_GENESIS_HASH,
 } from '../../../../shared/constants';
+import { CONTRADICTORY_NODE_ERROR } from '../../../../shared/tx-messages';
 import { TOUR_TARGETS } from '../../../tour/tourTargets';
 
 const walletStateSig = signal<PopupState>({
@@ -631,6 +632,17 @@ describe('Home — network dot', () => {
         render(<Home />);
         const dot = screen.getByLabelText(/Network settings/);
         expect(dot).toBeDefined();
+    });
+
+    it.each([
+        ['RPC endpoint unavailable.', 'Offline'],
+        [CONTRADICTORY_NODE_ERROR, 'This node’s answers contradict each other. Choose another one in Settings.'],
+    ])('says why nothing was read: %s', (error, said) => {
+        render(<Home />);
+        act(() => {
+            portfolioSig.value = { address: ADDR, error } as PortfolioSummary;
+        });
+        expect(screen.getByLabelText(`Network settings — ${said}`)).toBeTruthy();
     });
 
     it('navigates to network settings when dot is clicked', () => {

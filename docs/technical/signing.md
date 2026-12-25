@@ -7,6 +7,13 @@ description: 'Understand signer adapters, proxy and multisig wrapping, authority
 
 This document explains how signing works inside the extension: adapters, wrapping rules, and timeouts. The dApp-visible API is summarized in [dApp integration](dapp-integration.md).
 
+## Runtime metadata
+
+A runtime's metadata enters the wallet through `parseMetadataHex` (`src/background/chain/metadata.ts`), from the node or
+from the copy on disk. One that contradicts itself about its calls is refused, with no fallback
+(`src/background/chain/metadata-check.ts`): the table of pallets is exactly the type of a call, each type stands at its own
+number, the variants of a type share no index and no name, and an `Option` or a `Result` names the types it holds.
+
 ## Signing adapters
 
 Adapter selection depends on account type.

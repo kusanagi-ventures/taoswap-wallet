@@ -29,6 +29,7 @@ import type {
 import { debug, errDetail } from '../../shared/logger';
 import { decodeExtrinsicSigner } from '../chain/authorization';
 import { papiEnumToRawDecodedCall } from '../chain/call-decoder';
+import { parseMetadataHex } from '../chain/metadata';
 import { verifyDispatchOutcome } from '../signing/dispatch';
 import type { CryptoProfile } from '../../domain/subtensor-crypto/types';
 
@@ -249,7 +250,7 @@ function extractSignedExtras(decoded: DecodedExtrinsic): { nonce?: number; tip?:
     return { nonce, tip, era };
 }
 
-async function parseBlockWithDecoder(raw: unknown, metadataRaw: Uint8Array): Promise<ParsedBlockData> {
+async function parseBlockWithDecoder(raw: unknown, metadataHex: string): Promise<ParsedBlockData> {
     const block = (raw as { block: { header: Record<string, unknown>; extrinsics: string[] } }).block;
     const header = block.header as {
         number: string;
@@ -261,7 +262,7 @@ async function parseBlockWithDecoder(raw: unknown, metadataRaw: Uint8Array): Pro
 
     let decode: ((bytes: Uint8Array) => DecodedExtrinsic) | null = null;
     try {
-        decode = getExtrinsicDecoder(metadataRaw);
+        decode = getExtrinsicDecoder(parseMetadataHex(metadataHex).raw);
     } catch (err) {
         debug('[block-details]', 'failed to create extrinsic decoder', errDetail(err));
     }
@@ -444,9 +445,8 @@ export async function readBlockDetails(
     } else {
         metadataHex = chain.getMetadataHex();
     }
-    const metadataRaw = fromHex(metadataHex as `0x${string}`);
 
-    const blockData = await parseBlockWithDecoder(rawBlock, metadataRaw);
+    const blockData = await parseBlockWithDecoder(rawBlock, metadataHex);
     const blockNumber = blockData.blockNumber;
     const extrinsics = blockData.extrinsics;
 

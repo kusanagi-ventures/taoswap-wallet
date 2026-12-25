@@ -14,6 +14,9 @@ vi.mock('../../chain', () => ({
     },
 }));
 
+const parseMetadataHex = vi.hoisted(() => vi.fn(() => ({ raw: new Uint8Array() })));
+vi.mock('../../chain/metadata', () => ({ parseMetadataHex }));
+
 const mockDecoder = vi.fn();
 vi.mock('@polkadot-api/tx-utils', () => ({
     getExtrinsicDecoder: vi.fn(() => mockDecoder),
@@ -292,6 +295,19 @@ describe('getBlockDetails (controller entry)', () => {
             txHashes: [],
         });
         expect(getChainHandle).toHaveBeenCalledWith('wss://fallback');
+    });
+
+    it('names no call when the metadata of the block cannot be trusted', async () => {
+        mockDecoder.mockReturnValue({ callData: new Uint8Array([5, 0]), type: 'unsigned' });
+        parseMetadataHex.mockImplementationOnce(() => {
+            throw new Error('common:contradictoryNode');
+        });
+        const chain = makeChain({ blockExtrinsics: ['0xdeadbeef'] });
+        (getChainHandle as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(chain);
+
+        const { extrinsics } = await getBlockDetails(makeCtx(), { blockHash: BLOCK_HASH, txHashes: [] });
+        expect(extrinsics).toMatchObject([{ section: 'unknown', method: 'unknown' }]);
+        expect(mockDecoder).not.toHaveBeenCalled();
     });
 
     it('decodes extrinsics using getExtrinsicDecoder', async () => {

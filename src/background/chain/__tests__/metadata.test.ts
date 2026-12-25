@@ -1,7 +1,7 @@
 /**
  * Unit tests for chain metadata disk caching in fetchAndParseMetadata.
- * Verifies that metadata is served from the disk cache when genesisHash +
- * specVersion match and the TTL has not expired, and that the network is
+ * Verifies that metadata is served from the disk cache when endpoint, genesisHash
+ * and specVersion match and the TTL has not expired, and that the network is
  * consulted in all other cases.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -20,11 +20,11 @@ const { mockDecAnyMetadata } = vi.hoisted(() => ({
 
 vi.mock('@polkadot-api/substrate-bindings', () => ({
     decAnyMetadata: mockDecAnyMetadata,
-    unifyMetadata: vi.fn().mockReturnValue({ pallets: [], lookup: [] }),
+    unifyMetadata: vi.fn().mockReturnValue({ version: 15, pallets: [], lookup: [] }),
 }));
 
 vi.mock('@polkadot-api/metadata-builders', () => ({
-    getLookupFn: vi.fn().mockReturnValue({}),
+    getLookupFn: vi.fn(() => Object.assign(vi.fn(), { call: 0 })),
     getDynamicBuilder: vi.fn().mockReturnValue({}),
 }));
 
@@ -32,6 +32,8 @@ vi.mock('@polkadot-api/utils', () => ({
     fromHex: vi.fn().mockReturnValue(new Uint8Array([1, 2, 3])),
     toHex: vi.fn().mockReturnValue('0x04'),
 }));
+
+vi.mock('../metadata-check', () => ({ assertSaysTheSame: vi.fn() }));
 
 vi.mock('../../../platform/storage', () => ({
     getLocalStorageValue: vi.fn(async (key: string) => (localStore[key] as unknown) ?? null),
@@ -44,6 +46,7 @@ import { fetchAndParseMetadata } from '../metadata';
 import { setLocalStorageValue } from '../../../platform/storage';
 
 const mockClient = { request: vi.fn() };
+const ENDPOINT = 'wss://node.example';
 
 function setClientMock(genesisHash = '0xgenesis', specVersion = 100) {
     mockClient.request.mockImplementation(async (method: string) => {
@@ -65,7 +68,7 @@ describe('fetchAndParseMetadata', () => {
     });
 
     it('fetches from network and saves to disk when cache is absent', async () => {
-        const result = await fetchAndParseMetadata(mockClient as any);
+        const result = await fetchAndParseMetadata(mockClient as any, ENDPOINT);
 
         expect(result.chainInfo).toEqual({ genesisHash: '0xgenesis', specVersion: 100, transactionVersion: 1 });
         const calledMethods = (mockClient.request.mock.calls as [string][]).map(([m]) => m);
@@ -75,18 +78,18 @@ describe('fetchAndParseMetadata', () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         expect(setLocalStorageValue).toHaveBeenCalledWith(
             STORAGE_KEYS.chainMetadataCache,
-            expect.objectContaining({ key: '0xgenesis-100', metadataHex: '0xfakemeta' }),
+            expect.objectContaining({ key: `${ENDPOINT}|0xgenesis-100`, metadataHex: '0xfakemeta' }),
         );
     });
 
     it('returns from disk cache when key matches and TTL is valid', async () => {
         localStore[STORAGE_KEYS.chainMetadataCache] = {
-            key: '0xgenesis-100',
+            key: `${ENDPOINT}|0xgenesis-100`,
             metadataHex: '0xcachedmeta',
             savedAt: Date.now() - 1_000,
         };
 
-        const result = await fetchAndParseMetadata(mockClient as any);
+        const result = await fetchAndParseMetadata(mockClient as any, ENDPOINT);
 
         expect(result.chainInfo.genesisHash).toBe('0xgenesis');
         // Only genesis + runtimeVersion should be called — no state_getMetadata
@@ -98,12 +101,12 @@ describe('fetchAndParseMetadata', () => {
     it('fetches from network when disk cache specVersion does not match', async () => {
         setClientMock('0xgenesis', 101);
         localStore[STORAGE_KEYS.chainMetadataCache] = {
-            key: '0xgenesis-100', // stale specVersion
+            key: `${ENDPOINT}|0xgenesis-100`, // stale specVersion
             metadataHex: '0xoldmeta',
             savedAt: Date.now() - 1_000,
         };
 
-        await fetchAndParseMetadata(mockClient as any);
+        await fetchAndParseMetadata(mockClient as any, ENDPOINT);
 
         const calledMethods = (mockClient.request.mock.calls as [string][]).map(([m]) => m);
         expect(calledMethods).toContain('state_getMetadata');
@@ -111,12 +114,12 @@ describe('fetchAndParseMetadata', () => {
 
     it('fetches from network when disk cache TTL is expired', async () => {
         localStore[STORAGE_KEYS.chainMetadataCache] = {
-            key: '0xgenesis-100',
+            key: `${ENDPOINT}|0xgenesis-100`,
             metadataHex: '0xoldmeta',
             savedAt: Date.now() - CHAIN_METADATA_DISK_TTL_MS - 1,
         };
 
-        await fetchAndParseMetadata(mockClient as any);
+        await fetchAndParseMetadata(mockClient as any, ENDPOINT);
 
         const calledMethods = (mockClient.request.mock.calls as [string][]).map(([m]) => m);
         expect(calledMethods).toContain('state_getMetadata');
@@ -132,12 +135,12 @@ describe('fetchAndParseMetadata', () => {
             .mockImplementationOnce(() => ({}));
 
         localStore[STORAGE_KEYS.chainMetadataCache] = {
-            key: '0xgenesis-100',
+            key: `${ENDPOINT}|0xgenesis-100`,
             metadataHex: '0xcorrupted',
             savedAt: Date.now() - 1_000,
         };
 
-        const result = await fetchAndParseMetadata(mockClient as any);
+        const result = await fetchAndParseMetadata(mockClient as any, ENDPOINT);
 
         expect(result.chainInfo.genesisHash).toBe('0xgenesis');
         const calledMethods = (mockClient.request.mock.calls as [string][]).map(([m]) => m);

@@ -27,6 +27,7 @@
 - The badges of a subnet and of its owner open only the site they name: GitHub, Discord, or a website in https.
 - The name of a subnet, its owner or a validator shows without hidden characters, and one that reads as an address gives way to the real one.
 - A request that can place a limit order, a message or a transaction, says so before it is signed, and waits for you to confirm that you are placing one.
+- A node whose description of the network contradicts itself is refused, in a sentence that says so.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)

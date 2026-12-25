@@ -364,5 +364,6 @@
     "reviewPrompt.description": "Leave an honest review on Chrome Web Store.",
     "reviewPrompt.close": "Close review invitation",
     "reviewPrompt.star": "Open Chrome Web Store reviews — star {{number}}",
-    "reviewPrompt.neverAgain": "Don’t show again"
+    "reviewPrompt.neverAgain": "Don’t show again",
+    "contradictoryNode": "This node’s answers contradict each other. Choose another one in Settings."
 }
