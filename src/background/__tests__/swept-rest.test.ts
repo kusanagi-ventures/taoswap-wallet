@@ -198,6 +198,14 @@ describe('the stake a lock holds of a sale', () => {
         );
     });
 
+    it.each([
+        ['a purchase there', staking('add_stake_limit', { amount_staked: 1n, limit_price: 1n, allow_partial: false })],
+        ['a call that may be anything', call('Utility', 'as_derivative', { index: 0, call: pays })],
+    ])('is told of a sale that follows %s, which may free some of it', async (_, before) => {
+        locks({ 64: ['10', '0'] });
+        await expect(readLocked(batch(before, LEAVES_LITTLE))).resolves.toEqual([{ netuid: 64, isWhole: false }]);
+    });
+
     it('is told of each subnet a call sells on', async () => {
         locks({ 64: ['4', '6'], 104: ['10', '0'] });
         await expect(readLocked(batch(LEAVES_LITTLE, sells(1n, { netuid: 104 })))).resolves.toEqual([

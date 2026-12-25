@@ -44,6 +44,9 @@ export function sweptRest({
 /** A sale out of the stake of `account`, whole when it has no amount. */
 type AccountSale = Omit<StakeSale, 'amountRao'> & { account: string; amountRao?: string };
 
+/** Unsure when an earlier call that is no sale may have changed its stake or its price. */
+type CarriedSale = AccountSale & { isUnsure: boolean };
+
 const SALES: ReadonlySet<string> = new Set([
     CALLS.SubtensorModule.remove_stake,
     CALLS.SubtensorModule.remove_stake_limit,
@@ -61,9 +64,8 @@ function sparesSubnet({ palletName, args }: RawDecodedCall, netuid: number): boo
     return palletName === PALLETS.SubtensorModule && named.length > 0 && !named.includes(netuid);
 }
 
-/** The sales that `root` makes, in order, each out of the stake of the account it acts for. One is left out when an
- *  earlier call that is no sale may have changed that stake or its price. */
-function salesIn(root: RawDecodedCall, address: string): AccountSale[] {
+/** The sales that `root` makes, in order, each out of the stake of the account it acts for. */
+function salesIn(root: RawDecodedCall, address: string): CarriedSale[] {
     const multisig = multisigAccountOf(root, address);
     if (multisig) return (root.innerCalls ?? []).flatMap((inner) => salesIn(inner, multisig));
     const run = callsRunBy(root);
@@ -75,9 +77,12 @@ function salesIn(root: RawDecodedCall, address: string): AccountSale[] {
             amount_unstaked?: bigint;
             limit_price?: bigint;
         };
-        if (!run.slice(0, i).every((earlier) => isSale(earlier.call) || sparesSubnet(earlier.call, netuid))) return [];
+        const isUnsure = run
+            .slice(0, i)
+            .some((earlier) => !isSale(earlier.call) && !sparesSubnet(earlier.call, netuid));
         return [
             {
+                isUnsure,
                 account: realAddress ?? address,
                 hotkey,
                 netuid,
@@ -166,7 +171,7 @@ export async function readSweptRests(
     const chain = await getChainHandle(rpcEndpoint);
     const sales: AccountSale[] =
         'callDataHex' in signed
-            ? salesIn(chain.decodeCallRecursive(signed.callDataHex), address)
+            ? salesIn(chain.decodeCallRecursive(signed.callDataHex), address).filter(({ isUnsure }) => !isUnsure)
             : [{ ...signed, account: address }];
     if (sales.every(({ amountRao }) => amountRao === undefined)) return [];
 
@@ -205,10 +210,13 @@ export async function readLockedSales(
         accounts.map((account) => fetchStakeAvailability(rpcEndpoint, account, { requireRuntime: true })),
     );
     return accounts.flatMap((account, i) => {
-        const netuids = new Set(sales.filter((sale) => sale.account === account).map(({ netuid }) => netuid));
-        return [...netuids].flatMap((netuid) => {
+        const ofAccount = sales.filter((sale) => sale.account === account);
+        return [...new Set(ofAccount.map(({ netuid }) => netuid))].flatMap((netuid) => {
             const { lockedRao = '0', availableRao = '0' } = stakes[i][netuid] ?? {};
-            return BigInt(lockedRao) > 0n ? [{ netuid, isWhole: BigInt(availableRao) === 0n }] : [];
+            if (BigInt(lockedRao) === 0n) return [];
+            // An earlier call may bring stake that no lock holds.
+            const isSure = ofAccount.every((sale) => sale.netuid !== netuid || !sale.isUnsure);
+            return [{ netuid, isWhole: isSure && BigInt(availableRao) === 0n }];
         });
     });
 }
