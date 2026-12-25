@@ -43,7 +43,10 @@ upstream names, so existing backups and receivers stay compatible.
   passphrase, which travels apart and is typed on the receiver. The extension shows it from Export
   Multisig Setup ("Share via QR code", hidden with the transfers), at the single account's frame size; a receiver reads it from
   its multisig import and puts the string in the setup field, exactly as Paste would. A receiver
-  takes this format only there, and refuses a series of another format there.
+  takes this format only there, and refuses a series of another format there. What a setup says is
+  its sender's word: a pure proxy enters the vault once the chain names the multisig among its
+  proxies, a call once its bytes make its hash, and an announcement gives its call alone, the rest
+  being read on chain (`src/background/shared-setup.ts`).
 
 ## Frame
 

@@ -60,10 +60,23 @@ vi.mock('../../proxy-filter', async (importOriginal) => ({
     })),
 }));
 
-const { assertNothingLostMock } = vi.hoisted(() => ({ assertNothingLostMock: vi.fn(async () => undefined) }));
+const { assertNothingLostMock, destroyedMock, controllersMock } = vi.hoisted(() => ({
+    assertNothingLostMock: vi.fn(async () => undefined),
+    destroyedMock: vi.fn(async (): Promise<string[]> => []),
+    controllersMock: vi.fn(async (): Promise<unknown[]> => []),
+}));
 vi.mock('../../proxy-chain', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../proxy-chain')>()),
     assertNothingLost: assertNothingLostMock,
+    pureProxiesDestroyedBy: destroyedMock,
+    queryChainProxies: controllersMock,
+}));
+
+/** The hashes here are made up: by default each record's bytes are its call's. */
+const { makesCallHashMock } = vi.hoisted(() => ({ makesCallHashMock: vi.fn(() => true) }));
+vi.mock('../../call-hash', () => ({
+    makesCallHash: makesCallHashMock,
+    keptCall: (calls: Record<string, string> | undefined, callHash: string) => calls?.[callHash],
 }));
 
 const { mockWsRpcCall, mockChainHandle, mockDebug } = vi.hoisted(() => ({
@@ -663,8 +676,8 @@ describe('executeAnnouncement — executorAddress', () => {
         expect(ctx.createAdapterFromUnlockedState).toHaveBeenCalledWith(expect.anything(), '5Signatory');
     });
 
-    it.each(['success', 'execution failure', 'cleanup failure'] as const)(
-        'gates pure-account cleanup on successful execution: %s',
+    it.each(['success', 'execution failure', 'cleanup failure', 'another record', 'interrupted batch'] as const)(
+        'forgets a pure proxy once the call that destroys it is executed: %s',
         async (outcome) => {
             vi.clearAllMocks();
             const { executeAnnouncement } = await import('../announcements');
@@ -678,9 +691,11 @@ describe('executeAnnouncement — executorAddress', () => {
                     blockNumber: '1',
                     events: [],
                 });
-            const ann = makeExecutableAnnouncement({
-                postExecuteAction: { kind: 'remove_account', address: '5PureAddr' },
-            });
+            destroyedMock.mockResolvedValue(outcome === 'another record' ? [] : ['5PureAddr']);
+            controllersMock.mockResolvedValue(outcome === 'interrupted batch' ? [{ delegate: '5Delegate' }] : []);
+            // Only the call decides which account is forgotten.
+            const extra = { postExecuteAction: { kind: 'remove_account', address: '5Delegate' } } as object;
+            const ann = makeExecutableAnnouncement(outcome === 'another record' ? extra : {});
             const operation = {
                 operationId: 'op_cleanup_failure',
                 phase: 'signing',
@@ -700,6 +715,7 @@ describe('executeAnnouncement — executorAddress', () => {
                 accounts: [
                     makeAccount({ address: '5TestAddr' }),
                     makeAccount({ address: '5Delegate', signer: { kind: 'software' } }),
+                    makeAccount({ address: '5PureAddr', signer: { kind: 'pure_proxy' } }),
                 ],
                 pendingAnnouncements: [ann],
                 proxyRelationships: [],
@@ -718,6 +734,7 @@ describe('executeAnnouncement — executorAddress', () => {
                     requireUnlockedState: () => state,
                     unlockedState: state,
                     updatePureProxyCacheForAddress: vi.fn(async () => undefined),
+                    patchAndPersistVault: vi.fn(async (patch) => patch(state)),
                 },
                 permissionCoordinator,
                 verifyAuthForTransaction: vi.fn(),
@@ -745,6 +762,13 @@ describe('executeAnnouncement — executorAddress', () => {
                 expect(removeAccountFromVault).not.toHaveBeenCalled();
                 return;
             }
+            if (outcome === 'another record' || outcome === 'interrupted batch') {
+                await vi.waitFor(() => expect(removePendingAnnouncement).toHaveBeenCalledWith(state, ann.id));
+                expect(removeAccountFromVault).not.toHaveBeenCalled();
+                return;
+            }
+            expect(destroyedMock).toHaveBeenCalledWith(mockChainHandle, 'wss://test', ann.callDataHex);
+            expect(controllersMock).toHaveBeenCalledWith('wss://test', '5PureAddr', '0xblock');
             expect(permissionCoordinator.mutate).toHaveBeenCalledTimes(1);
             expect(updateTxOperation).toHaveBeenCalledWith(
                 operation.operationId,
@@ -2235,6 +2259,51 @@ describe('refreshAnnouncements — on-chain discovery', () => {
             expect.anything(),
             expect.objectContaining({ id: 'heal1', description: 'balances.transferKeepAlive' }),
         );
+    });
+
+    describe('a record written by another wallet', () => {
+        const refreshed = async (stored: Partial<PendingAnnouncement>) => {
+            const { refreshAnnouncements } = await import('../announcements');
+            mockWsRpcCall.mockReset().mockResolvedValueOnce({ number: '0xc8' });
+            const announced = { real: '5Real', call_hash: '0xcomputed', height: 150 };
+            mockChainHandle.getStorage.mockReset().mockResolvedValueOnce([[announced], 0n]);
+            const network = { rpcEndpoint: 'wss://test' };
+            const record = { id: 'theirs', realAddress: '5Real', delegateAddress: '5Real', callHash: '0xcomputed' };
+            const ctx = {
+                requireInitialized: vi.fn(),
+                blockTimeSeconds: 12,
+                vault: {
+                    requireUnlockedState: () => ({
+                        accounts: [makeAccount({ address: '5Real' })],
+                        pendingAnnouncements: [makeAnnouncement({ ...record, ...stored })],
+                        proxyRelationships: [],
+                        settings: { network },
+                    }),
+                    patchAndPersistVault: vi.fn(async (patch) => patch({ updatedAt: '', networkData: {} })),
+                },
+            } as any;
+            return refreshAnnouncements(ctx, { accountAddress: '5Real' });
+        };
+
+        it.each([
+            { description: 'system.remark' },
+            { description: 'balances.transferKeepAlive', decodedArgs: [{ name: 'dest', value: '5Else' }] },
+        ])('is told in the words of this one, from its call, and not as %j', async (words) => {
+            const { announcements } = await refreshed(words);
+            const told = { id: 'theirs', description: 'balances.transferKeepAlive', decodedArgs: [] };
+            expect(announcements).toEqual([expect.objectContaining(told)]);
+            expect(addPendingAnnouncement).toHaveBeenCalledWith(expect.anything(), expect.objectContaining(told));
+        });
+
+        it('gives way to what the chain says when its bytes are not the announced call', async () => {
+            makesCallHashMock.mockReturnValueOnce(false);
+            const { announcements, removedIds } = await refreshed({ description: 'system.remark' });
+            expect(removedIds).toEqual(['theirs']);
+            expect(removePendingAnnouncement).toHaveBeenCalledWith(expect.anything(), 'theirs');
+            expect(announcements).toEqual([
+                expect.objectContaining({ callHash: '0xcomputed', callDataHex: '', description: '' }),
+            ]);
+        });
     });
 
     it('sets confirmedOnChain true on discovered announcements', async () => {

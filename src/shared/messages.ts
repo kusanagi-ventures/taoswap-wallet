@@ -1429,6 +1429,27 @@ export interface ImportMultisigSetupPayload {
     passphrase: string;
 }
 
+/** A pure proxy that a shared setup names and the wallet left out. */
+export interface LeftOutPureProxy {
+    address: string;
+    /** Its creation makes another address, the multisig does not control it, or its network could not be read. */
+    reason: 'terms' | 'controller' | 'unread';
+}
+
+/** The accounts that act for a pure proxy beside the multisig whose setup named it. */
+export interface OtherControllers {
+    address: string;
+    controllers: string[];
+}
+
+export interface ImportMultisigSetupResult {
+    state: PopupState;
+    /** The network of the setup, when the wallet is on another. */
+    importedForNetwork?: string;
+    leftOut?: LeftOutPureProxy[];
+    otherControllers?: OtherControllers[];
+}
+
 /** Input for `get_account_balances` (popup action / controller). */
 export interface GetAccountBalancesPayload {
     addresses: string[];
@@ -1756,8 +1777,7 @@ export type PopupActionResultMap = {
     verify_multisig_pure_proxy: VerifyMultisigPureProxyResult;
     remove_pure_proxy_record: PopupState;
     export_multisig_setup: { encryptedData: string };
-    /** `leftOut`: the pure proxies the setup named whose address its creation terms do not make. */
-    import_multisig_setup: { state: PopupState; importedForNetwork?: string; leftOut?: string[] };
+    import_multisig_setup: ImportMultisigSetupResult;
     get_account_balances: Record<string, string | null>;
     get_portfolio_aggregate: PortfolioAggregate;
     get_block_details: BlockDetailsResult;

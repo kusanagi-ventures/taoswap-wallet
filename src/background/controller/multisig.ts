@@ -29,7 +29,8 @@ import {
     type VaultWriteContext,
 } from './context';
 import { assertString } from '../../shared/guards';
-import { BITTENSOR_SS58_PREFIX, STORAGE_KEYS } from '../../shared/constants';
+import { BITTENSOR_SS58_PREFIX, STORAGE_KEYS, getNetworkChainLabel } from '../../shared/constants';
+import { safeIdentityName } from '../../shared/identity-links';
 import type {
     MultisigOperationType,
     NetworkConfig,
@@ -41,13 +42,7 @@ import type {
     VaultUnlockedState,
 } from '../../shared/types';
 import type { PureProxyMeta } from '../../shared/types';
-import {
-    isMultisig as isMultisigHelper,
-    isPureProxy,
-    getPureProxyMeta,
-    KIND,
-    POST_EXECUTE_ACTION,
-} from '../../shared/types';
+import { isMultisig as isMultisigHelper, isPureProxy, getPureProxyMeta, KIND } from '../../shared/types';
 import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import type { SignerAdapter } from '../signing';
 import { InnerDispatchError } from '../signing';
@@ -79,13 +74,14 @@ import {
 import { decodeProxyProxyCall, decodeProxyAnnounceCall, enrichChainError, getProxyPalletIndex } from '../chain-utils';
 import { encryptMultisigSetup, decryptMultisigSetup } from '../multisig-sharing';
 import type { MultisigSharePayload } from '../multisig-sharing';
+import { keptCall } from '../call-hash';
+import { callsOfTheirHash, readSharedPureProxies } from '../shared-setup';
 import {
     parsePureCreatedEvent,
     estimateCreatePureProxyFee,
     assertPureCreationQuote,
     assertPureProxySetupCompatible,
     buildPureProxyCalls,
-    isPureProxyOf,
     assertNothingLost,
     estimateControlTransferFee,
     queryChainProxies,
@@ -100,7 +96,6 @@ import {
     removePendingOperation,
     getNetworkData,
     withNetworkData,
-    getNetworkDataForHash,
     withNetworkDataForHash,
     withGenesisHash,
     assertNoDuplicateAnnouncement,
@@ -146,13 +141,13 @@ import type {
     VerifyMultisigPureProxyPayload,
     ExportMultisigSetupPayload,
     ImportMultisigSetupPayload,
+    ImportMultisigSetupResult,
     CacheCallDataPayload,
 } from '../../shared/messages';
 import type { EstimateFeeResult } from '../../shared/messages';
 import type { StartSendTaoResult } from '../../shared/messages';
 import type { VerifyMultisigPureProxyResult } from '../../shared/messages';
 import type { TransferPureProxyOwnershipPayload, MultisigOperationParams } from '../../shared/messages';
-import type { PopupState } from '../../shared/types';
 
 export interface MultisigExecutionParams {
     transferQuote?: PreparedTransferQuote;
@@ -312,7 +307,7 @@ async function fetchAndEnrichOps(
                         realAddress: encodeAddress(ann.realAddressRaw, BITTENSOR_SS58_PREFIX),
                         callHash: ann.callHash,
                         callDataHex:
-                            state.announcementCallDataCache?.[ann.callHash] ||
+                            keptCall(state.announcementCallDataCache, ann.callHash) ||
                             findMultisigCallData(state.multisigCallDataCache, multisigAddress, ann.callHash),
                     };
                 } catch (err) {
@@ -1293,10 +1288,6 @@ async function runMultisigExecution(
                     delegateAddress: params.multisigAddress,
                     proxyType: params.viaPureProxy.proxyType,
                     multisigAddress: params.multisigAddress,
-                    postExecuteAction:
-                        params.operationType === 'kill_pure_proxy'
-                            ? { kind: POST_EXECUTE_ACTION.remove_account, address: params.viaPureProxy.address }
-                            : undefined,
                 };
             } else {
                 const proxyCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, [
@@ -1435,17 +1426,6 @@ async function runMultisigExecution(
                     if (cachedInner) {
                         const rel = await announcedGrant(state, realAddress, params.multisigAddress, cachedInner);
                         if (rel) {
-                            let innerCallName: string | null = null;
-                            let isKillPureCall = false;
-                            try {
-                                const decoded2 = chain.decodeCall(cachedInner);
-                                innerCallName = decoded2.methodName;
-                                isKillPureCall =
-                                    decoded2.palletName === PALLETS.Proxy &&
-                                    decoded2.methodName === CALLS.Proxy.kill_pure;
-                            } catch (err) {
-                                debug('[multisig]', 'decode inner call for announcement failed', errDetail(err));
-                            }
                             await persistAnnouncementFromApproval(ctx, params.rpcEndpoint, {
                                 callHash: decoded.callHash,
                                 callDataHex: cachedInner,
@@ -1454,14 +1434,8 @@ async function runMultisigExecution(
                                 delegateAddress: params.multisigAddress,
                                 proxyType: rel.proxyType,
                                 multisigAddress: params.multisigAddress,
-                                postExecuteAction: isKillPureCall
-                                    ? { kind: POST_EXECUTE_ACTION.remove_account, address: realAddress }
-                                    : undefined,
                             });
-                            debug('[multisig]', 'announcement persisted from approval path', {
-                                callHash: decoded.callHash,
-                                innerCallName: innerCallName ?? 'unknown',
-                            });
+                            debug('[multisig]', 'announcement persisted from approval path', decoded.callHash);
                         }
                     }
                 }
@@ -2440,121 +2414,73 @@ export async function exportMultisigSetup(
     return { encryptedData };
 }
 
-/** Imports a shared multisig setup blob. */
+const MAX_SHARED_LABEL = 64;
+
+/** The name that someone else gave an account, as far as it can be shown for one. */
+const sharedLabel = (label: string | undefined) => safeIdentityName(label, MAX_SHARED_LABEL) || undefined;
+
+/** Takes in what a shared setup says of a multisig, each part once the chain or a hash says the same. */
 export async function importMultisigSetup(
     ctx: ControllerContext,
     payload: ImportMultisigSetupPayload,
-): Promise<{ state: PopupState; importedForNetwork?: string; leftOut?: string[] }> {
+): Promise<ImportMultisigSetupResult> {
     ctx.requireInitialized();
-    const state = ctx.vault.requireUnlockedState();
+    const { accounts, settings } = ctx.vault.requireUnlockedState();
+    const { network } = settings;
 
     const encryptedData = assertString(payload.encryptedData, 'Encrypted data');
     const passphrase = assertString(payload.passphrase, 'Passphrase');
 
-    const shared = await decryptMultisigSetup(encryptedData, passphrase);
-    const multisigAddress = shared.multisigAddress;
-    const targetHash = shared.genesisHash;
+    const setup = await decryptMultisigSetup(encryptedData, passphrase);
+    const { multisigAddress, signatories, threshold } = setup;
+    if (deriveMultisigAddress(signatories, threshold) !== multisigAddress) {
+        throw new Error('Invalid share data: the address does not match its signatories.');
+    }
+    if (!signatories.some((signatory) => accounts.some(({ address }) => address === signatory))) {
+        throw new Error('You are not a signatory of this multisig. Import rejected.');
+    }
 
-    const localAddresses = new Set(state.accounts.map((a) => a.address));
-    const isSignatory = shared.signatories.some((s) => localAddresses.has(s));
-    if (!isSignatory) throw new Error('You are not a signatory of this multisig. Import rejected.');
-
-    const pureProxies = shared.linkedPureProxies ?? [];
-    const proven = await Promise.all(
-        pureProxies.map((pp) => isPureProxyOf(state.settings.network.rpcEndpoint, pp.address, pp.meta)),
+    const genesisHash = setup.genesisHash || network.genesisHash;
+    const isOnItsNetwork = genesisHash === network.genesisHash;
+    const { controlled, leftOut, otherControllers } = await readSharedPureProxies(
+        setup,
+        isOnItsNetwork ? network.rpcEndpoint : null,
     );
-    const linkedPureProxies = pureProxies.filter((_, i) => proven[i]);
-    const leftOut = pureProxies.filter((_, i) => !proven[i]).map((pp) => pp.address);
+    const operations = callsOfTheirHash(Object.entries(setup.pendingCallData ?? {}));
+    // The chain says the rest of an announcement: whose it is, since when and for how long it waits.
+    const announced = callsOfTheirHash(
+        Object.values(setup.pendingAnnouncements ?? {}).flatMap((announcements) =>
+            announcements.map(({ callHash, callDataHex }) => [callHash, callDataHex] as const),
+        ),
+    );
 
-    const existingMultisig = state.accounts.find((a) => a.address === multisigAddress);
-    if (!existingMultisig) {
-        await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((v) => {
-            const originalHash = v.settings.network.genesisHash;
-            const effectiveHash = targetHash || originalHash;
-
-            let patched = addMultisigAccountToVault(v, shared.signatories, shared.threshold, shared.label);
-
-            if (linkedPureProxies.length) {
-                patched = withGenesisHash(patched, effectiveHash);
-                for (const pp of linkedPureProxies) {
-                    if (!patched.accounts.some((a) => a.address === pp.address)) {
-                        patched = addPureProxyAccount(patched, pp.address, pp.meta, pp.label).vault;
-                    }
-                }
-                patched = withGenesisHash(patched, originalHash);
-            }
-
-            return { patched, result: undefined };
-        });
-    } else {
-        if (linkedPureProxies.length) {
-            await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((v) => {
-                const originalHash = v.settings.network.genesisHash;
-                const effectiveHash = targetHash || originalHash;
-
-                let patched = withGenesisHash(v, effectiveHash);
-                for (const pp of linkedPureProxies) {
-                    if (!patched.accounts.some((a) => a.address === pp.address)) {
-                        patched = addPureProxyAccount(patched, pp.address, pp.meta, pp.label).vault;
-                    }
-                }
-                patched = withGenesisHash(patched, originalHash);
-
-                return { patched, result: undefined };
-            });
+    await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((vault) => {
+        let patched = withGenesisHash(vault, genesisHash);
+        const isNew = (address: string) => !patched.accounts.some((account) => account.address === address);
+        if (isNew(multisigAddress)) {
+            patched = addMultisigAccountToVault(patched, signatories, threshold, sharedLabel(setup.label));
         }
-    }
+        for (const { address, meta, label } of controlled) {
+            if (isNew(address)) patched = addPureProxyAccount(patched, address, meta, sharedLabel(label)).vault;
+        }
+        const ofTheMultisig = Object.entries(operations).map(([callHash, callDataHex]) => [
+            multisigCacheKey(multisigAddress, callHash),
+            callDataHex,
+        ]);
+        patched = withNetworkData(patched, (nd) => ({
+            ...nd,
+            multisigCallDataCache: { ...nd.multisigCallDataCache, ...Object.fromEntries(ofTheMultisig) },
+            announcementCallDataCache: { ...nd.announcementCallDataCache, ...announced },
+        }));
+        return { patched: withGenesisHash(patched, vault.settings.network.genesisHash), result: undefined };
+    });
 
-    if (shared.pendingCallData && Object.keys(shared.pendingCallData).length > 0) {
-        await ctx.vault.patchAndPersistVault((v) => {
-            const originalHash = v.settings.network.genesisHash;
-            const effectiveHash = targetHash || originalHash;
-
-            const existingCache = getNetworkDataForHash(v, effectiveHash).multisigCallDataCache ?? {};
-            const newEntries: Record<string, string> = {};
-            for (const [callHash, callDataHex] of Object.entries(shared.pendingCallData!)) {
-                const key = multisigCacheKey(multisigAddress, callHash);
-                if (!existingCache[key]) {
-                    newEntries[key] = callDataHex;
-                }
-            }
-            const patched = withNetworkDataForHash(v, effectiveHash, (nd) => ({
-                ...nd,
-                multisigCallDataCache: { ...(nd.multisigCallDataCache ?? {}), ...newEntries },
-            }));
-            return { patched, result: undefined };
-        });
-    }
-
-    if (shared.pendingAnnouncements && Object.keys(shared.pendingAnnouncements).length > 0) {
-        await ctx.vault.patchAndPersistVault((v) => {
-            const originalHash = v.settings.network.genesisHash;
-            const effectiveHash = targetHash || originalHash;
-
-            let patched = v;
-            for (const [addr, announcements] of Object.entries(shared.pendingAnnouncements!)) {
-                const acct = patched.accounts.find((a) => a.address === addr);
-                if (!acct) continue;
-                const nd = getNetworkDataForHash(patched, effectiveHash);
-                const existing = new Set(nd.pendingAnnouncements.map((a) => a.id));
-                const toAdd = announcements.filter((a) => !existing.has(a.id));
-                if (toAdd.length > 0) {
-                    patched = withNetworkDataForHash(patched, effectiveHash, (nd2) => ({
-                        ...nd2,
-                        pendingAnnouncements: [...nd2.pendingAnnouncements, ...toAdd],
-                    }));
-                    for (const a of toAdd) existing.add(a.id);
-                }
-            }
-            return { patched, result: undefined };
-        });
-    }
-
-    const popupState = ctx.getPopupState();
-    const currentHash = popupState.network.genesisHash;
-    const importedForNetwork =
-        targetHash && targetHash !== currentHash ? shared.networkName || 'Unknown network' : undefined;
-    return { state: popupState, importedForNetwork, ...(leftOut.length > 0 ? { leftOut } : {}) };
+    return {
+        state: ctx.getPopupState(),
+        ...(isOnItsNetwork ? {} : { importedForNetwork: getNetworkChainLabel(genesisHash) }),
+        ...(leftOut.length > 0 ? { leftOut } : {}),
+        ...(otherControllers.length > 0 ? { otherControllers } : {}),
+    };
 }
 
 async function runTwoStepPureProxySetup(

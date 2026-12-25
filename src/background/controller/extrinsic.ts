@@ -663,7 +663,6 @@ export async function persistAnnouncementAfterSend(
         createdAt: nowIso(),
         genesisHash,
         multisigAddress: meta.multisigAddress,
-        postExecuteAction: meta.postExecuteAction,
         confirmedOnChain,
         mevShield: meta.mevShield,
     };

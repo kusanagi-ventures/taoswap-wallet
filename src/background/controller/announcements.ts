@@ -11,7 +11,7 @@ import type {
     ProxyRelationship,
     VaultAccountPublicInfo,
 } from '../../shared/types';
-import { KIND, POST_EXECUTE_ACTION, resolveSignerKind } from '../../shared/types';
+import { KIND, resolveSignerKind } from '../../shared/types';
 import type {
     RefreshAnnouncementsPayload,
     RefreshAnnouncementsResult,
@@ -29,7 +29,8 @@ import { ANNOUNCEMENT_GRACE_PERIOD_MS, RPC_TIMEOUT_MS, UNKNOWN_CALL_DESCRIPTION 
 import { getFinalizedBlockHeader, type FinalizedBlockHeader } from '../rpc';
 import { trackCallStart, trackCallEnd } from '../chain/transport';
 import { withTimeout } from '../utils';
-import { assertNothingLost } from '../proxy-chain';
+import { keptCall, makesCallHash } from '../call-hash';
+import { assertNothingLost, pureProxiesDestroyedBy, queryChainProxies } from '../proxy-chain';
 import { prepareEncryptedFeeQuote, signAndSendExtrinsic, signAndSubmitEncrypted } from '../signing/engine-papi';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { enrichChainError } from '../chain-utils';
@@ -203,6 +204,14 @@ function announcementValidFromAt(chain: ChainHandle, finalized: FinalizedBlockHe
     return read;
 }
 
+/** Whether a record of an announced call says what its bytes do. */
+function saysTheSame(
+    words: ReturnType<typeof decodeAnnouncementDescription>,
+    { description, decodedArgs = [] }: PendingAnnouncement,
+): boolean {
+    return words.description === description && JSON.stringify(words.decodedArgs ?? []) === JSON.stringify(decodedArgs);
+}
+
 function reconciledAnnouncementStatus(
     height: number,
     delay: number,
@@ -254,14 +263,17 @@ export async function reconcileAnnouncementsForDelegate(
     const onChainMap = new Map(onChainEntries.map((e) => [announcementKey(e.real, e.call_hash), e.height]));
 
     const exactAnnouncementIds = target.exactAnnouncementIds ? new Set(target.exactAnnouncementIds) : null;
-    const vaultAnnouncements = state.pendingAnnouncements.filter(
+    const recorded = state.pendingAnnouncements.filter(
         (announcement) =>
             accountAddressesEqual(announcement.delegateAddress, delegateAddress) &&
             (!exactAnnouncementIds || exactAnnouncementIds.has(announcement.id)),
     );
+    // A record that came with the bytes of another call goes, and the chain gives the announcement back.
+    const mistaken = recorded.filter((ann) => ann.callDataHex && !makesCallHash(ann.callDataHex, ann.callHash));
+    const vaultAnnouncements = recorded.filter((ann) => !mistaken.includes(ann));
     const updatedAnnouncements: PendingAnnouncement[] = [];
     const gracePeriodAnnouncements: PendingAnnouncement[] = [];
-    const removedIds: string[] = [];
+    const removedIds = mistaken.map(({ id }) => id);
     // Announcements whose label was re-derived from cached bytes; persisted via upsert so the
     // decoded description/args survive (updateAnnouncementStatus only touches status flags).
     const redecodedIds = new Set<string>();
@@ -270,7 +282,7 @@ export async function reconcileAnnouncementsForDelegate(
     // multisig's — a multisig delegate keeps the announced call under its address when its
     // operation is opened, the only copy when another wallet gives the approval that announces.
     const announcedCallData = (callHash: string): string =>
-        state.announcementCallDataCache?.[callHash] ||
+        keptCall(state.announcementCallDataCache, callHash) ||
         findMultisigCallData(state.multisigCallDataCache, delegateAddress, callHash) ||
         '';
 
@@ -305,16 +317,12 @@ export async function reconcileAnnouncementsForDelegate(
                     redecodedIds.add(ann.id);
                 }
             }
-            const needsLabel =
-                !!healed.callDataHex && (!healed.description || healed.description === UNKNOWN_CALL_DESCRIPTION);
-            if (needsLabel) {
-                const chain = await getDecodeChain();
-                if (chain) {
-                    const { description, decodedArgs } = decodeAnnouncementDescription(chain, healed.callDataHex);
-                    if (description) {
-                        healed = { ...healed, description, decodedArgs };
-                        redecodedIds.add(ann.id);
-                    }
+            const reader = healed.callDataHex ? await getDecodeChain() : null;
+            if (reader) {
+                const words = decodeAnnouncementDescription(reader, healed.callDataHex);
+                if (!saysTheSame(words, healed)) {
+                    healed = { ...healed, decodedArgs: undefined, ...words };
+                    redecodedIds.add(ann.id);
                 }
             }
             const status = reconciledAnnouncementStatus(onChainHeight, healed.delay, currentBlock, validFrom);
@@ -649,6 +657,19 @@ export async function assertAnnouncedCallReady(
     if (validFrom !== null && entry.height < validFrom) throw new Error('common:announcement.invalidated');
 }
 
+/** The pure proxies that a call was to destroy and that nobody acts for once it has run: a batch may have stopped. */
+async function pureProxiesGoneWith(
+    chain: ChainHandle,
+    { rpcEndpoint, ann }: { rpcEndpoint: string; ann: PendingAnnouncement },
+    blockHash: string | undefined,
+): Promise<string[]> {
+    const destroyed = await pureProxiesDestroyedBy(chain, rpcEndpoint, ann.callDataHex);
+    const controllers = await Promise.all(
+        destroyed.map((address) => queryChainProxies(rpcEndpoint, address, blockHash)),
+    );
+    return destroyed.filter((_, i) => controllers[i].length === 0);
+}
+
 async function runExecuteAnnouncement(
     ctx: ControllerContext,
     operationId: string,
@@ -785,17 +806,17 @@ async function runExecuteAnnouncement(
         });
 
         try {
-            if (params.ann.postExecuteAction?.kind === POST_EXECUTE_ACTION.remove_account) {
+            const destroyed = await pureProxiesGoneWith(chain, params, blockHash).catch((error): string[] => {
+                debug('[announcements]', 'read of what the call destroyed failed', errDetail(error));
+                return [];
+            });
+            if (destroyed.length > 0) {
                 await requirePermissionCoordinator(ctx).mutate((vault) => {
                     let patched = removePendingAnnouncement(vault, params.announcementId);
-                    try {
-                        patched = removeAccountFromVault(patched, params.ann.postExecuteAction!.address, true);
-                    } catch (error) {
-                        debug(
-                            '[announcements]',
-                            'remove account after execute (may already be removed)',
-                            errDetail(error),
-                        );
+                    for (const address of destroyed) {
+                        if (findAccountByAddress(patched.accounts, address)) {
+                            patched = removeAccountFromVault(patched, address, true);
+                        }
                     }
                     return { patched, result: undefined };
                 });

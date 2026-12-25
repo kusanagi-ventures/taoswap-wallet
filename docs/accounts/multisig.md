@@ -128,9 +128,13 @@ To import it:
 1. Open **Add Account** > **Add Multisig** > **Import**.
 2. Paste the setup text.
 3. Enter the passphrase.
-4. Review and save.
+4. Choose **Import**.
 
-The import can include linked proxy and pure proxy metadata, so members see the same operation context.
+The import can include linked pure proxies and the calls that wait for approvals, so members see the same operation context.
+
+- A pure proxy is added only when the network says that this multisig controls it. The wallet shows the address of each one it leaves out, with the reason, and names the other accounts that control one it adds.
+- A call is shown as the wallet reads it, never in the words of whoever shared the setup.
+- The accounts keep the names that this person gave them. Rename them as you like.
 
 ## Things to check before approving
 

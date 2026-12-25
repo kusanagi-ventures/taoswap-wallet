@@ -89,7 +89,7 @@ When delay is zero, the wallet wraps the inner call with `proxy.proxy(real, forc
 
 Non-zero delay uses `proxy.announce(real, callHash)` to register intent on-chain. After the delay in blocks, execution continues via `proxy.proxyAnnounced`. The wallet surfaces these operations in the Pending UI; see [Pending operations](../pending-operations.md).
 
-`buildProxyCallDataOrAnnounce` in `src/background/proxy-chain.ts` centralizes the announce versus direct decision.
+`buildProxyCallDataOrAnnounce` in `src/background/proxy-chain.ts` centralizes the announce versus direct decision. Once the call has run, the wallet forgets the pure proxies that it was to destroy and that have no proxy left (`pureProxiesGoneWith`), and no other account.
 
 ### Proxy-pallet calls
 

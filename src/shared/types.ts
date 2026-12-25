@@ -20,10 +20,6 @@ export const KIND = {
     pure: 'pure',
 } as const;
 
-export const POST_EXECUTE_ACTION = {
-    remove_account: 'remove_account',
-} as const;
-
 /** Account crypto profile. Hardware and legacy keypairs use only LegacyAccountType. */
 export type LegacyAccountType = 'sr25519' | 'ed25519';
 export type AccountType = LegacyAccountType | CryptoProfile;
@@ -175,7 +171,6 @@ export interface PendingAnnouncement {
     multisigAddress?: string;
     announcementDepositRao?: string;
     decodedArgs?: Array<{ name: string; value: string }>;
-    postExecuteAction?: { kind: typeof POST_EXECUTE_ACTION.remove_account; address: string };
     confirmedOnChain?: boolean;
     mevShield?: boolean;
 }

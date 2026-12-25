@@ -138,12 +138,41 @@ export async function decryptMultisigSetup(
     return { ...payload, multisigAddress };
 }
 
+type Check = (value: unknown) => boolean;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+const isText: Check = (value) => typeof value === 'string';
+const isListOf =
+    (check: Check): Check =>
+    (value) =>
+        Array.isArray(value) && value.every(check);
+const isMapOf =
+    (check: Check): Check =>
+    (value) =>
+        isRecord(value) && Object.values(value).every(check);
+
+/** What a field that may be left out is, when it is there. */
+const OPTIONAL_FIELDS: Record<string, Check> = {
+    genesisHash: (value) => value === '' || /^0x[\da-f]{64}$/.test(String(value)),
+    networkName: isText,
+    label: isText,
+    linkedPureProxies: isListOf(
+        (pure) => isRecord(pure) && isText(pure.address) && isRecord(pure.meta) && isText(pure.label ?? ''),
+    ),
+    pendingCallData: isMapOf(isText),
+    pendingAnnouncements: isMapOf(isListOf((ann) => isRecord(ann) && isText(ann.callHash) && isText(ann.callDataHex))),
+};
+
 function assertSharePayload(parsed: unknown): MultisigSharePayload {
-    if (!parsed || typeof parsed !== 'object') throw new Error('Invalid share data.');
-    const v = parsed as Record<string, unknown>;
-    if (v.version !== 1) throw new Error(`Unsupported payload version: ${v.version}`);
-    if (!Array.isArray(v.signatories) || v.signatories.length === 0)
+    if (!isRecord(parsed)) throw new Error('Invalid share data.');
+    const { version, signatories, threshold } = parsed;
+    if (version !== 1) throw new Error(`Unsupported payload version: ${version}`);
+    if (!Array.isArray(signatories) || signatories.length === 0 || !signatories.every(isText))
         throw new Error('Invalid share data: missing signatories.');
-    if (typeof v.threshold !== 'number' || v.threshold < 1) throw new Error('Invalid share data: invalid threshold.');
-    return parsed as MultisigSharePayload;
+    if (!Number.isSafeInteger(threshold) || (threshold as number) < 1)
+        throw new Error('Invalid share data: invalid threshold.');
+    for (const [field, isValid] of Object.entries(OPTIONAL_FIELDS)) {
+        if (parsed[field] != null && !isValid(parsed[field])) throw new Error(`Invalid share data: invalid ${field}.`);
+    }
+    return parsed as unknown as MultisigSharePayload;
 }

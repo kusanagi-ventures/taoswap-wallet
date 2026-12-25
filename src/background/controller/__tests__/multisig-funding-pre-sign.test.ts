@@ -1094,22 +1094,16 @@ describe('multisig delayed announcement recovery', () => {
         });
     }
 
-    it.each([
-        { palletName: 'Proxy', methodName: 'kill_pure', removesAccount: true },
-        { palletName: 'Proxy', methodName: 'add_proxy', removesAccount: false },
-        { palletName: 'Balances', methodName: 'kill_pure', removesAccount: false },
-        { palletName: 'Proxy', methodName: 'killPure', removesAccount: false },
-        { palletName: 'decode failure', methodName: '', removesAccount: false },
-    ])('recovers cleanup intent for %j', async ({ palletName, methodName, removesAccount }) => {
+    it('keeps an announced call, and the account that it is to destroy until it does', async () => {
         const chain = makeChain({ free: 1000n, reserved: 0n, frozen: 0n });
         chain.buildCall.mockImplementation((_pallet, method) =>
             method === 'announce' ? new Uint8Array(hexToU8a(announceHex)) : new Uint8Array([5, 0]),
         );
-        chain.decodeCall.mockImplementation((hex?: string) => {
-            if (hex === announceHex) return { palletName: 'Proxy', methodName: 'announce', args: {} };
-            if (palletName === 'decode failure') throw new Error('invalid call');
-            return { palletName, methodName, args: {} };
-        });
+        chain.decodeCall.mockImplementation((hex?: string) => ({
+            palletName: 'Proxy',
+            methodName: hex === announceHex ? 'announce' : 'kill_pure',
+            args: {},
+        }));
         getChainHandleMock.mockResolvedValue(chain);
         signAndSendExtrinsicMock.mockResolvedValue({ txHash: '0xtx', events: [] });
         const { ctx, updateTxOperation, getPersistedVault } = recoveryContext();
@@ -1120,9 +1114,6 @@ describe('multisig delayed announcement recovery', () => {
         const announcements = getPersistedVault().networkData[FINAL_PAYLOAD.genesisHash].pendingAnnouncements;
         expect(announcements).toHaveLength(1);
         expect(announcements[0]).toMatchObject({ realAddress: pureAddress, callDataHex: FINAL_CALL_HEX });
-        expect(announcements[0].postExecuteAction).toEqual(
-            removesAccount ? { kind: 'remove_account', address: pureAddress } : undefined,
-        );
         expect(ctx.permissionCoordinator!.mutate).not.toHaveBeenCalled();
         expect(getPersistedVault().accounts.some((account) => account.address === pureAddress)).toBe(true);
     });

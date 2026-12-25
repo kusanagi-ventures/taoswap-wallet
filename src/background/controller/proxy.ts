@@ -12,7 +12,6 @@ import {
     isPureProxy,
     isWatchOnly as isWatchOnlyHelper,
     KIND,
-    POST_EXECUTE_ACTION,
     resolveSignerKind,
 } from '../../shared/types';
 import type { SignerAdapter } from '../signing';
@@ -1009,7 +1008,6 @@ export async function killPureProxyOnChain(
                     realAddress: pureProxyAddress,
                     delegateAddress: controllerAddress,
                     proxyType: controllerRes.proxyFor.proxyType,
-                    postExecuteAction: { kind: POST_EXECUTE_ACTION.remove_account, address: pureProxyAddress },
                 });
             } else {
                 try {

@@ -9,13 +9,7 @@ import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import { BITTENSOR_SS58_PREFIX, PURE_CREATED_EVENT } from '../shared/constants';
 import { parseExtrinsicIndexFromEventValue } from '../shared/utils';
-import type {
-    SignPayloadRequest,
-    PendingAnnouncement,
-    PureProxyChainDelegate,
-    PureProxyHoldings,
-    PureProxyMeta,
-} from '../shared/types';
+import type { SignPayloadRequest, PureProxyChainDelegate, PureProxyHoldings, PureProxyMeta } from '../shared/types';
 import { trackCallStart, trackCallEnd } from './chain/transport';
 import { getProxyFilterData, getProxyTypeIndex } from './proxy-filter';
 import { withTimeout } from './utils';
@@ -239,7 +233,11 @@ interface KillPureTerms {
 }
 
 /** The pure proxies a call destroys, whatever wraps it: only the account its own terms derive can dispatch `kill_pure`. */
-async function pureProxiesDestroyedBy(chain: ChainHandle, rpcEndpoint: string, callDataHex: string): Promise<string[]> {
+export async function pureProxiesDestroyedBy(
+    chain: ChainHandle,
+    rpcEndpoint: string,
+    callDataHex: string,
+): Promise<string[]> {
     const destructions: KillPureTerms[] = [];
     const visit = ({ palletName, methodName, args, innerCalls }: RawDecodedCall): void => {
         innerCalls?.forEach(visit);
@@ -675,7 +673,6 @@ export interface AnnounceMetadata {
     delegateAddress: string;
     proxyType: string;
     multisigAddress?: string;
-    postExecuteAction?: PendingAnnouncement['postExecuteAction'];
     mevShield?: boolean;
 }
 

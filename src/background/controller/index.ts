@@ -247,6 +247,7 @@ import type {
     VerifyMultisigPureProxyResult,
     ExportMultisigSetupPayload,
     ImportMultisigSetupPayload,
+    ImportMultisigSetupResult,
     AddQrSignerAccountPayload,
     GetQrSigningPayloadPayload,
     GetQrSigningPayloadResult,
@@ -1751,9 +1752,7 @@ export class WalletController {
     async exportMultisigSetup(payload: ExportMultisigSetupPayload): Promise<{ encryptedData: string }> {
         return multisigOps.exportMultisigSetup(this, payload);
     }
-    async importMultisigSetup(
-        payload: ImportMultisigSetupPayload,
-    ): Promise<{ state: PopupState; importedForNetwork?: string; leftOut?: string[] }> {
+    async importMultisigSetup(payload: ImportMultisigSetupPayload): Promise<ImportMultisigSetupResult> {
         return multisigOps.importMultisigSetup(this, payload);
     }
 

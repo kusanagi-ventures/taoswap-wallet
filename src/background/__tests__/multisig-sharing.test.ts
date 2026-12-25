@@ -15,7 +15,7 @@ if (!globalThis.crypto) {
 
 const ENCRYPTION_ADDRESS = '5TestAddr';
 const TEST_PASSPHRASE = 'testpassphrase';
-const TEST_GENESIS_HASH = '0xabcdef1234567890';
+const TEST_GENESIS_HASH = `0x${'ab'.repeat(32)}`;
 const TEST_NETWORK_NAME = 'Testnet';
 
 const samplePayload: MultisigSharePayload = {
@@ -159,6 +159,45 @@ describe('multisig-sharing', () => {
 
         expect(decrypted.genesisHash).toBeUndefined();
         expect(decrypted.networkName).toBeUndefined();
+    });
+});
+
+describe('a setup that is not one', () => {
+    const announcement = { callHash: '0xaa', callDataHex: '' };
+    const taken = {
+        label: null,
+        genesisHash: '',
+        linkedPureProxies: [{ address: '5Pure', meta: {} }],
+        pendingCallData: {},
+        pendingAnnouncements: { '5Pure': [announcement] },
+    };
+
+    it.each<[string, object]>([
+        ['signatories', { signatories: ['5Addr1', 7] }],
+        ['threshold', { threshold: 1.5 }],
+        ['genesisHash', { genesisHash: '__proto__' }],
+        ['networkName', { networkName: ['Finney'] }],
+        ['label', { label: { toString: 1 } }],
+        ['linkedPureProxies', { linkedPureProxies: { '5Pure': {} } }],
+        ['linkedPureProxies', { linkedPureProxies: [{ address: '5Pure', meta: null }] }],
+        ['linkedPureProxies', { linkedPureProxies: [{ address: '5Pure', meta: {}, label: 7 }] }],
+        ['pendingCallData', { pendingCallData: ['0xaa'] }],
+        ['pendingCallData', { pendingCallData: { '0xaa': 7 } }],
+        ['pendingAnnouncements', { pendingAnnouncements: [announcement] }],
+        ['pendingAnnouncements', { pendingAnnouncements: { '5Pure': announcement } }],
+        ['pendingAnnouncements', { pendingAnnouncements: { '5Pure': [{ callHash: '0xaa' }] } }],
+    ])('is refused for its %s: %j', async (field, odd) => {
+        const payload = { ...samplePayload, ...taken, ...odd } as unknown as MultisigSharePayload;
+        const encrypted = await encryptMultisigSetup(ENCRYPTION_ADDRESS, payload, TEST_PASSPHRASE);
+        await expect(decryptMultisigSetup(encrypted, TEST_PASSPHRASE)).rejects.toThrow(
+            new RegExp(`^Invalid share data: .*${field}\\.$`),
+        );
+    });
+
+    it('is one with what an older wallet left out', async () => {
+        const payload = { ...samplePayload, ...taken } as unknown as MultisigSharePayload;
+        const encrypted = await encryptMultisigSetup(ENCRYPTION_ADDRESS, payload, TEST_PASSPHRASE);
+        await expect(decryptMultisigSetup(encrypted, TEST_PASSPHRASE)).resolves.toMatchObject(taken);
     });
 });
 
