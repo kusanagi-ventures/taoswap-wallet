@@ -181,7 +181,10 @@ finalization runs its last recheck inside the existing store queue.
 Versioned results carry their full SDK-encoded signed extrinsic; the engine never
 parses them as legacy 64/65-byte signatures. Fee/payment-info calls carry the actual
 signer's profile and use upstream SCALE-encoded zero proofs from the WASM wrapper,
-without deriving a key or producing a real signature. The node prices an order (stake,
+without deriving a key or producing a real signature. Such a proof carries a mortal era, as
+the wallet's own transactions do, since its check weighs in the fee. For a rotating account
+it carries generation 0 in the first transaction, to which the runtime adds a registration,
+and 1 in all the later ones (`quotedGeneration`). The node prices an order (stake,
 swap, short, long or fund share, alone or carried by a batch, a proxy or a multisig of
 one) on its twin (`src/background/chain/fee-twin.ts`): the same calls in as many bytes,
 without its accounts, subnets, amounts or limits. A fund's hotkey stays, since its declared

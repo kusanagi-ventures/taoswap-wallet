@@ -391,7 +391,11 @@ export async function prepareEncryptedFeeQuote(
             era: INNER_ERA_PERIOD,
             nonce: innerNonce,
         });
-        const innerPayload = { ...payload, authorizationProfile: options.authorizationProfile };
+        const innerPayload = {
+            ...payload,
+            authorizationProfile: options.authorizationProfile,
+            generationOffset: hasRelay ? 0 : MEV_INNER_NONCE_OFFSET,
+        };
         const dummySigned = await buildFeeEstimateExtrinsic(parsed, innerPayload);
         // The wrapper pays for the size of its ciphertext alone.
         const dummyCipher = await encryptForMevShield(pkBytes, new Uint8Array(dummySigned.length));

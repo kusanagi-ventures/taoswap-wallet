@@ -23,6 +23,7 @@
 - An auto-lock delay of zero is saved as one minute, the shortest.
 - A subnet's page shows a dash for the validators and miners it could not count, and counts them again at the next opening.
 - The review of a purchase or a sale names your available TAO, not the root subnet.
+- A rotating account is quoted the fee it pays: its registration counts in its first transaction alone.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)

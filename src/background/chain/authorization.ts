@@ -8,6 +8,13 @@ import { RPC_METHODS } from './consts';
 import { PALLETS, STORAGE } from './pallets';
 import { parseMetadataHex } from './metadata';
 
+/** Where the chain holds the generation and the commitment that a rotating account signs with next. */
+export function authorityStorage(profile: CryptoProfile) {
+    return CRYPTO_PROFILES[profile].authorization === 'subtensor-authorization-v1'
+        ? STORAGE.HashedAccounts.Accounts
+        : STORAGE.HashedAccounts.MlDsaAccounts;
+}
+
 /** Check finalized metadata before accessing storage absent from older runtimes. */
 export async function requireCryptoNetworkSupport(chain: ChainHandle, blockHash: string, profile?: CryptoProfile) {
     return (await requireCryptoNetworkProfiles(chain, blockHash, profile ? [profile] : [])).version;

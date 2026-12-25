@@ -112,6 +112,7 @@ async function estimateFeeForCallData(
     address: string,
     label: string,
     authorizationProfile?: CryptoProfile,
+    generationOffset = 0,
 ): Promise<bigint> {
     const { payload } = await withTimeout(
         chain.getSignerPayload(callData, address),
@@ -119,7 +120,7 @@ async function estimateFeeForCallData(
         `${label} payload`,
     );
     return withTimeout(
-        chain.getFeeEstimate(authorizationProfile ? { ...payload, authorizationProfile } : payload),
+        chain.getFeeEstimate(authorizationProfile ? { ...payload, authorizationProfile, generationOffset } : payload),
         PROXY_QUERY_TIMEOUT_MS,
         label,
     );
@@ -735,6 +736,9 @@ export async function maybeWrapForProxy(
     }
 }
 
+/** What sets up a new pure proxy is signed by its controller right after the transaction that creates it. */
+const AFTER_CREATION = 1;
+
 export async function estimateCreatePureProxyFee(
     rpcEndpoint: string,
     controllerAddress: string,
@@ -826,6 +830,7 @@ export async function estimateCreatePureProxyFee(
                 controllerAddress,
                 'Set real pays fee (Pure Proxy) fee estimation',
                 authorizationProfile,
+                AFTER_CREATION,
             );
             out.realPaysFeeEstimateRao = realPaysFee.toString();
         }
@@ -893,6 +898,7 @@ export async function estimateControlTransferFee(
             controllerAddress,
             'Control transfer fee estimation',
             authorizationProfile,
+            AFTER_CREATION,
         );
 
         return {

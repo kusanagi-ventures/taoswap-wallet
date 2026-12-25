@@ -16,7 +16,7 @@ import { PALLETS, STORAGE } from '../chain/pallets';
 import { getChainHandle, RPC_METHODS } from '../chain';
 import type { PreparedCryptoContext } from './subtensor';
 import { toBytes } from '../../shared/codec';
-import { requireCryptoNetworkSupport } from '../chain/authorization';
+import { authorityStorage, requireCryptoNetworkSupport } from '../chain/authorization';
 
 export class MessageAuthorityRequiredError extends Error {
     readonly i18nKey = 'accounts:messageAuthority.error';
@@ -50,10 +50,7 @@ export async function readCryptoAuthority(
     const blockHash = (await chain.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
     const version = await requireCryptoNetworkSupport(chain, blockHash, profile);
     const config = CRYPTO_PROFILES[profile];
-    const entry =
-        config.authorization === 'subtensor-authorization-v1'
-            ? STORAGE.HashedAccounts.Accounts
-            : STORAGE.HashedAccounts.MlDsaAccounts;
+    const entry = authorityStorage(profile);
     const [header, account, record, pending] = await Promise.all([
         chain.request(RPC_METHODS.chain_getHeader, [blockHash]) as Promise<{ number: string }>,
         chain.getStorage(PALLETS.System, STORAGE.System.Account, [address], blockHash) as Promise<{ nonce: unknown }>,

@@ -20,7 +20,8 @@ const metadata = {
 import { parseMetadataHex } from '../chain/metadata';
 import { buildCall, flattenBatch } from '../chain/call';
 import { decodeCallRecursive } from '../chain/call-decoder';
-import { buildFeeEstimateExtrinsic } from '../chain/fee-estimate';
+import { decodeExtrinsicSigner } from '../chain/authorization';
+import { buildFeeEstimateExtrinsic, getFeeEstimate } from '../chain/fee-estimate';
 import { feeTwin } from '../chain/fee-twin';
 import type { ChainHandle, SignerPayloadJSON } from '../chain/types';
 import type { NetworkConfig, VaultAccount } from '../../shared/types';
@@ -50,6 +51,7 @@ import { estimateExecuteAnnouncementFee } from '../controller/announcements';
 import type { ControllerContext } from '../controller/context';
 import { SoftwareSignerAdapter } from './software';
 import {
+    prepareEncryptedFeeQuote,
     signAndSubmitEncrypted,
     signAndSubmitWrapperOnly,
     signEncryptAndSubmitViaRelay,
@@ -88,12 +90,28 @@ beforeAll(async () => {
     [publicKey, secretKey] = receiver.generateKeyPair();
 });
 beforeEach(() => vi.clearAllMocks());
-async function signer(profile: CryptoProfile, seed = 41, nonce = 7) {
+
+const REGISTRATION_RAO = 833_954n;
+/** What the runtime charges for signed bytes: their length, and a registration in all that is signed at generation 0. */
+async function feeOf(bytes: Uint8Array): Promise<bigint> {
+    const { profile, generation } = (await decodeExtrinsicSigner(getExtrinsicDecoder(fromHex(metadata.hex))(bytes)))!;
+    const isFirst = profile && CRYPTO_PROFILES[profile].mode === 'rotating' && generation === 0n;
+    return BigInt(bytes.length) * 100n + (isFirst ? REGISTRATION_RAO : 0n);
+}
+/** What the chain holds of the rotating accounts, by storage key. */
+const authorities = new Map<string, string>();
+function holdAt(generation: bigint, profile: CryptoProfile, address: string) {
+    const isClassical = CRYPTO_PROFILES[profile].authorization === 'subtensor-authorization-v1';
+    const { keys, value } = parsed.builder.buildStorage('HashedAccounts', isClassical ? 'Accounts' : 'MlDsaAccounts');
+    authorities.set(keys.enc(address), toHex(value.enc({ ...value.dec(new Uint8Array(512).fill(1)), generation })));
+}
+
+async function signer(profile: CryptoProfile, seed = 41, nonce = 7, held = 1n) {
     const fixed = CRYPTO_PROFILES[profile].mode === 'fixed';
     const identity = await withCryptoKey(
         profile,
         { kind: 'seed', bytes: new Uint8Array(32).fill(seed) },
-        fixed ? 0n : 1n,
+        fixed ? 0n : held,
         readCryptoIdentity,
     );
     const account: VaultAccount = {
@@ -104,9 +122,10 @@ async function signer(profile: CryptoProfile, seed = 41, nonce = 7) {
         cryptoType: profile,
         signer: { kind: 'software', recovery: { kind: 'seed', seedHex: `0x${seed.toString(16).repeat(32)}` } },
     };
+    if (!fixed) holdAt(held, profile, account.address);
     const contexts: { offset: bigint; generation: bigint }[] = [];
     const resolve = vi.fn(async (_network, _mode, offset: bigint) => {
-        const generation = fixed ? 0n : 1n + offset;
+        const generation = fixed ? 0n : held + offset;
         const identity = await withCryptoKey(
             profile,
             { kind: 'seed', bytes: new Uint8Array(32).fill(seed) },
@@ -130,6 +149,18 @@ async function signer(profile: CryptoProfile, seed = 41, nonce = 7) {
 function harness(innerAddress: string, outerAddress = innerAddress, nonce = 7) {
     const signed: Uint8Array[] = [];
     const estimated: { payload: SignerPayloadJSON; bytes: Uint8Array }[] = [];
+    const blockHash = `0x${'21'.repeat(32)}`;
+    let asked!: Uint8Array;
+    const node = {
+        request: async (method: string, [value, at]: [string, string?]) => {
+            if (method === 'state_getStorage') {
+                expect(at).toBe(blockHash);
+                return authorities.get(value) ?? null;
+            }
+            asked = fromHex(value);
+            return { partialFee: String(await feeOf(asked)) };
+        },
+    };
     const chain = {
         getMetadataHex: () => metadata.hex,
         getMetadataAtBlock: vi.fn(async () => metadata.hex),
@@ -140,7 +171,7 @@ function harness(innerAddress: string, outerAddress = innerAddress, nonce = 7) {
                 method: toHex(call),
                 nonce: String(opts?.nonce ?? (address === innerAddress ? nonce : 13)),
                 era: opts?.era === 16 ? '0xa300' : opts?.era === 8 ? '0x2200' : '0xa500',
-                blockHash: `0x${'21'.repeat(32)}`,
+                blockHash,
                 blockNumber: '10',
                 genesisHash: network.genesisHash,
                 specVersion: '487',
@@ -159,9 +190,9 @@ function harness(innerAddress: string, outerAddress = innerAddress, nonce = 7) {
         decodeCall: (hex: string) => decodeCallRecursive(parsed, hex),
         ensureAlive: async () => {},
         getFeeEstimate: vi.fn(async (payload: SignerPayloadJSON) => {
-            const bytes = await buildFeeEstimateExtrinsic(parsed, payload);
-            estimated.push({ payload, bytes });
-            return BigInt(bytes.length) * 100n;
+            const fee = await getFeeEstimate(node as never, parsed, payload);
+            estimated.push({ payload, bytes: asked });
+            return fee;
         }),
         assembleSignedExtrinsic: vi.fn((...args: Parameters<ChainHandle['assembleSignedExtrinsic']>) =>
             assembleSignedExtrinsic(parsed, ...args),
@@ -639,12 +670,8 @@ describe('controller MEV previews against final signed bytes', () => {
                 },
             );
             const actualInner = decrypt(fromHex(ready.mock.calls[0][0]));
-            expect(result.estimatedWrapperFeeRao, `${family}/${separate}`).toBe(
-                (BigInt(signed[0].length) * 100n).toString(),
-            );
-            expect(result.estimatedFeeRao, `${family}/${separate} inner`).toBe(
-                (BigInt(actualInner.length) * 100n).toString(),
-            );
+            expect(result.estimatedWrapperFeeRao, `${family}/${separate}`).toBe(String(await feeOf(signed[0])));
+            expect(result.estimatedFeeRao, `${family}/${separate} inner`).toBe(String(await feeOf(actualInner)));
             const decode = getExtrinsicDecoder(fromHex(metadata.hex));
             expect(toHex(decode(actualInner).callData)).toBe(previewInner.payload.method);
             expect(previewOuter.bytes.length).toBe(signed[0].length);
@@ -709,7 +736,7 @@ describe('pure management canonical controller fees', () => {
                     network,
                     { era: 64 },
                 );
-                expect(result.estimatedFeeRao).toBe((BigInt(final.signedBytes.length) * 100n).toString());
+                expect(result.estimatedFeeRao).toBe(String(await feeOf(final.signedBytes)));
                 const legacyBytes = await buildFeeEstimateExtrinsic(parsed, {
                     ...quote.payload,
                     authorizationProfile: undefined,
@@ -720,6 +747,71 @@ describe('pure management canonical controller fees', () => {
             }
         },
     );
+});
+
+describe('the registration a rotating account pays in its first transaction', () => {
+    const rotating = profiles.filter((profile) => CRYPTO_PROFILES[profile].mode === 'rotating');
+    /** What a transaction tells the runtime of its era and of its signer's generation. */
+    async function read(bytes: Uint8Array) {
+        const decoded = getExtrinsicDecoder(fromHex(metadata.hex))(bytes);
+        const { extra } = decoded as unknown as { extra: { CheckMortality: unknown } };
+        return { era: extra.CheckMortality, generation: (await decodeExtrinsicSigner(decoded))!.generation };
+    }
+
+    it.each(rotating.flatMap((profile) => [0n, 1n, 22n].map((held) => [profile, held] as const)))(
+        '%s held at generation %s is quoted what the signed bytes cost, alone, shielded and through a relay',
+        async (profile, held) => {
+            const owner = await signer(profile, 41, 7, held);
+            const relay = await signer('falcon512-rotating', 42, 13, held === 0n ? 1n : 0n);
+            const { address } = owner.account;
+            const { chain, signed, estimated } = harness(address, relay.account.address);
+            const stake = { hotkey: relay.account.address, netuid: 1, amount_staked: 1_000_000n };
+            const call = chain.buildCall('SubtensorModule', 'add_stake', stake);
+            const send = [network.rpcEndpoint, address, call, owner.adapter, network] as const;
+            const expectCostOf = async (bytes: Uint8Array, quotedRao: bigint) => {
+                expect(quotedRao).toBe(await feeOf(bytes));
+                const { era, generation } = await read(bytes);
+                // One number stands for all the later generations: a quote names no account.
+                const quoted = { era, generation: generation === 0n ? 0n : 1n };
+                expect(await read(estimated.at(-1)!.bytes)).toEqual(quoted);
+            };
+
+            const { payload } = await chain.getSignerPayload(call, address);
+            const alone = await chain.getFeeEstimate({
+                ...payload,
+                authorizationProfile: profile,
+            } as SignerPayloadJSON);
+            await expectCostOf((await signExtrinsicOnly(...send, { era: 64 })).signedBytes, alone);
+
+            for (const outer of [undefined, relay]) {
+                const relayAddress = outer?.account.address;
+                const quote = await prepareEncryptedFeeQuote(mocks.chain, network.rpcEndpoint, address, call, {
+                    authorizationProfile: profile,
+                    relayAddress,
+                    wrapperAuthorizationProfile: 'falcon512-rotating',
+                });
+                const ready = vi.fn();
+                await signAndSubmitEncrypted(...send, {
+                    relayAddress,
+                    relayAdapter: outer?.adapter,
+                    onCiphertextReady: ready,
+                });
+                await expectCostOf(signed.at(-1)!, quote.wrapperFee);
+                const inner = await chain.getFeeEstimate(quote.innerPayload);
+                await expectCostOf(decrypt(fromHex(ready.mock.calls[0][0])), inner);
+            }
+        },
+    );
+
+    it.each(rotating)('counts it for a %s account that the chain does not hold yet', async (profile) => {
+        const { account } = await signer(profile);
+        authorities.clear();
+        const { chain, estimated } = harness(account.address);
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array(3) });
+        const { payload } = await chain.getSignerPayload(call, account.address);
+        await chain.getFeeEstimate({ ...payload, authorizationProfile: profile } as SignerPayloadJSON);
+        expect(await read(estimated[0].bytes)).toMatchObject({ generation: 0n });
+    });
 });
 
 describe('external relay preview', () => {
@@ -754,7 +846,7 @@ describe('external relay preview', () => {
             network,
         );
         const inner = decrypt(fromHex(mocks.relay.mock.calls[0][1]));
-        expect(result.estimatedFeeRao).toBe((BigInt(inner.length) * 100n).toString());
+        expect(result.estimatedFeeRao).toBe(String(await feeOf(inner)));
         expect(result.estimatedWrapperFeeRao).toBeUndefined();
         const fees: StakingFeeContext = {
             operation: 'stake',
@@ -849,7 +941,7 @@ describe('proxy staking fee preview', () => {
         expect(toHex(getExtrinsicDecoder(fromHex(metadata.hex))(actualInner).callData)).toBe(
             innerEstimate.payload.method,
         );
-        expect(result.estimatedFeeRao).toBe((BigInt(actualInner.length) * 100n).toString());
-        expect(result.estimatedWrapperFeeRao).toBe((BigInt(signed[0].length) * 100n).toString());
+        expect(result.estimatedFeeRao).toBe(String(await feeOf(actualInner)));
+        expect(result.estimatedWrapperFeeRao).toBe(String(await feeOf(signed[0])));
     });
 });

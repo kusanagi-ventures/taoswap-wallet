@@ -24,6 +24,8 @@ export interface RawDecodedCall {
 export interface SignerPayloadJSON {
     /** Internal fee context, never copied from an untrusted dApp request. */
     authorizationProfile?: import('../../domain/subtensor-crypto/types').CryptoProfile;
+    /** Internal fee context too: how many transactions its own signer sends before this one. */
+    generationOffset?: number;
     address: string;
     blockHash: string;
     blockNumber: string;

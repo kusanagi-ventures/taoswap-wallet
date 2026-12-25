@@ -9,8 +9,11 @@ import { getPjsTxHelper } from '@polkadot-api/tx-utils';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { decodeAddress } from '@polkadot/util-crypto';
 import { CRYPTO_PROFILES, loadCryptoSdk } from '../../platform/subtensor-crypto';
+import { authorityStorage } from './authorization';
+import { RPC_METHODS } from './consts';
 import { feeTwin } from './fee-twin';
 import type { ParsedMetadata } from './metadata';
+import { PALLETS } from './pallets';
 import type { PaymentInfo, SignerPayloadJSON } from './types';
 
 interface QueryInfoResponse {
@@ -28,6 +31,7 @@ interface QueryInfoResponse {
 export async function buildFeeEstimateExtrinsic(
     parsed: ParsedMetadata,
     payload: SignerPayloadJSON,
+    generation = 0n,
 ): Promise<Uint8Array> {
     let extrinsicHex: string;
     if (payload.authorizationProfile) {
@@ -41,7 +45,7 @@ export async function buildFeeEstimateExtrinsic(
         try {
             const code = CRYPTO_PROFILES[payload.authorizationProfile].code;
             const account = decodeAddress(payload.address);
-            const proof = sdk.dummyAuthorization(code, account, 0n);
+            const proof = sdk.dummyAuthorization(code, account, generation);
             extrinsicHex = toHex(
                 runtime.signedExtrinsic(
                     fromHex(payload.method),
@@ -69,12 +73,32 @@ export async function buildFeeEstimateExtrinsic(
     return fromHex(extrinsicHex);
 }
 
+/**
+ * The runtime adds a registration to the first transaction of a rotating account, its generation 0, and weighs all the
+ * later ones alike: 1 stands for those, since a twin tells nothing of the account it prices.
+ */
+async function quotedGeneration(
+    client: SubstrateClient,
+    parsed: ParsedMetadata,
+    { authorizationProfile, generationOffset = 0, address, blockHash }: SignerPayloadJSON,
+): Promise<bigint> {
+    if (!authorizationProfile || CRYPTO_PROFILES[authorizationProfile].mode === 'fixed') return 0n;
+    if (generationOffset > 0) return 1n;
+    const { keys, value } = parsed.builder.buildStorage(PALLETS.HashedAccounts, authorityStorage(authorizationProfile));
+    const record = (await client.request(RPC_METHODS.state_getStorage, [keys.enc(address), blockHash])) as
+        string | null;
+    return record && (value.dec(fromHex(record)) as { generation: bigint }).generation > 0n ? 1n : 0n;
+}
+
+/** What the node says of `priced`, the payload itself or its twin, signed as `payload` will be. */
 async function queryPaymentInfo(
     client: SubstrateClient,
     parsed: ParsedMetadata,
     payload: SignerPayloadJSON,
+    priced = payload,
 ): Promise<QueryInfoResponse> {
-    const extrinsic = await buildFeeEstimateExtrinsic(parsed, payload);
+    const generation = await quotedGeneration(client, parsed, payload);
+    const extrinsic = await buildFeeEstimateExtrinsic(parsed, priced, generation);
     return (await client.request('payment_queryInfo', [toHex(extrinsic)])) as QueryInfoResponse;
 }
 
@@ -114,6 +138,6 @@ export async function getFeeEstimate(
     parsed: ParsedMetadata,
     payload: SignerPayloadJSON,
 ): Promise<bigint> {
-    const result = await queryPaymentInfo(client, parsed, feeTwin(parsed, payload));
+    const result = await queryPaymentInfo(client, parsed, payload, feeTwin(parsed, payload));
     return BigInt(result.partialFee);
 }

@@ -276,6 +276,8 @@ describe('canonical fee authorization', () => {
             try {
                 const info = await getPaymentInfo({ request } as never, parseMetadataHex(`0x${metadataFixture.hex}`), {
                     authorizationProfile: profile,
+                    // This synthetic runtime holds no record to read a generation in.
+                    generationOffset: 1,
                     address: encodeAddress(bytes(transaction.accountId), 42),
                     blockHash: `0x${transaction.blockHash}`,
                     blockNumber: '0x03',

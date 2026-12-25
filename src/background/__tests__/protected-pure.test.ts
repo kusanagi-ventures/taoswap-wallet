@@ -6,9 +6,10 @@ import { encodeAddress } from '@polkadot/util-crypto';
 import { parseMetadataHex } from '../chain/metadata';
 import { buildBatch, buildBatchAll, buildCall } from '../chain/call';
 import { decodeCall, decodeCallRecursive } from '../chain/call-decoder';
-import type { RawDecodedCall } from '../chain/types';
+import type { RawDecodedCall, SignerPayloadJSON } from '../chain/types';
 import { CRYPTO_PROFILES, type CryptoProfile } from '../../domain/subtensor-crypto/types';
 import {
+    estimateControlTransferFee,
     estimateCreatePureProxyFee,
     assertPureCreationQuote,
     assertPureProxySetupCompatible,
@@ -116,6 +117,21 @@ describe('protected pure creation policy and costs', () => {
         expect(() => assertPureCreationQuote(quote)).not.toThrow();
         expect(() => assertPureCreationQuote({ ...quote, feeRao: '11' }, quote)).toThrow();
         expect(() => assertPureCreationQuote({ ...quote, depositRao: '121' }, quote)).toThrow();
+    });
+    it('quotes what its controller signs after the creation one generation later', async () => {
+        const quote = vi.fn(async (_payload: SignerPayloadJSON) => 10n);
+        mocks.chain.getFeeEstimate = quote;
+        await estimateCreatePureProxyFee('rpc', owner, 'Any', 0, true, 'mldsa65-rotating');
+        await estimateControlTransferFee('rpc', owner, target, 'Any', 0, target, 'mldsa65-rotating');
+        const quoted = quote.mock.calls.map(([{ method, generationOffset = 0 }]) => [
+            decodeCall(parsed, method).methodName,
+            generationOffset,
+        ]);
+        expect(quoted).toEqual([
+            ['create_pure', 0],
+            ['proxy', 1],
+            ['batch_all', 1],
+        ]);
     });
     it('retains legacy derivation independent of registration policy', async () => {
         const before = derivePureProxyAddress(owner, 'Any', 0, 100, 2);
