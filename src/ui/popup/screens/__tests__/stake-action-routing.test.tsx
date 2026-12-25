@@ -1238,6 +1238,8 @@ describe('the least an order may be', () => {
     const position = { netuid: 1, hotkey: ADDR_SOFTWARE, alphaAmount: 20, taoValue: 20, alphaAmountRao: '20000000000' };
     const free = { kind: 'freeTao' as const };
     const subnet = (netuid: number) => ({ kind: 'netuid' as const, netuid });
+    /** What the form holds before an amount is typed: a sale opens on the whole position, once it is read. */
+    const opensOn = ({ kind }: { kind: 'freeTao' | 'netuid' }) => (kind === 'netuid' ? '20.000000000' : '');
 
     it.each([
         ['a purchase, its fee on top', free, subnet(1), '0.002001006', '0.002001007', '0.002001007'],
@@ -1283,6 +1285,7 @@ describe('the least an order may be', () => {
                 patch: { source, dest, hotkey: ADDR_SOFTWARE, sidesTouched: true },
             });
         });
+        await vi.waitFor(() => expect(ctx.state.amountStr).toBe(opensOn(source)));
         for (const [amount, below] of [
             [refused, true],
             [accepted, false],
@@ -1341,7 +1344,10 @@ describe('the least an order may be', () => {
                 patch: { source, dest, hotkey: ADDR_SOFTWARE, sidesTouched: true },
             });
         });
-        await vi.waitFor(() => expect(ctx.data.alphaPrices).toEqual({ '1': 0.5 }));
+        await vi.waitFor(() => {
+            expect(ctx.data.alphaPrices).toEqual({ '1': 0.5 });
+            expect(ctx.state.amountStr).toBe(opensOn(source));
+        });
         act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount }));
         await vi.waitFor(() => expect(ctx.quote.isCurrent).toBe(true));
         expect(ctx.derived.belowMinStake).toBe(below);
