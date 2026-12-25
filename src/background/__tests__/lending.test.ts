@@ -241,8 +241,26 @@ describe('fetchLendingPositions', () => {
         expect(positions[BOB]?.map(({ taoValue }) => taoValue)).toEqual([4]);
         const lending = mocks.chain.runtimeCall.mock.calls.filter(([api]) => api === 'LendingRuntimeApi');
         expect(new Set(lending.map((args) => args[3]))).toEqual(new Set([BLOCK]));
-        expect(new Set(mocks.chain.getStorage.mock.calls.map((args) => args[3]))).toEqual(new Set([BLOCK]));
+        expect(new Set(mocks.chain.batchGetStorage.mock.calls.slice(1).map((args) => args[3]))).toEqual(
+            new Set([BLOCK]),
+        );
         expect(mocks.chain.runtimeCall).toHaveBeenCalledTimes(lending.length + 1);
+    });
+
+    it('asks one read for the root stake behind every short, and one for what they sold', async () => {
+        const sold = { quote: { interest: 0n, cost: 3n * TAO, refund: 0n }, proceeds: 4n * TAO };
+        answer({
+            shorts: [
+                { netuid: 3, locked: 2n * TAO, ...sold },
+                { netuid: 9, quote: refund(TAO) },
+                { netuid: 12, holder: BOB, locked: 5n * TAO, ...sold, proceeds: TAO },
+            ],
+        });
+        const positions = await fetchLendingPositions([ALICE, BOB], RPC);
+        expect(positions[ALICE]?.map(({ taoValue }) => taoValue)).toEqual([0, 1]);
+        expect(positions[BOB]?.map(({ taoValue }) => taoValue)).toEqual([-2]);
+        expect(mocks.chain.batchGetStorage).toHaveBeenCalledTimes(3);
+        expect(mocks.chain.getStorage).not.toHaveBeenCalled();
     });
 
     it('closes three positions at a time', async () => {

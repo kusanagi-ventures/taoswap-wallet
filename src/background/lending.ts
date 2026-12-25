@@ -21,6 +21,9 @@ interface OpenPosition {
     /** The runtime's own name of it. */
     side: string;
     netuid: number;
+    /** Of a short, once read: the root stake it locks, and what its sale brought. */
+    lockedRao: bigint;
+    proceedsRao: bigint;
 }
 
 /** What the pallet answers to a close: a refusal keeps the position open. */
@@ -42,18 +45,12 @@ const orZero = (rao: bigint) => (rao > 0n ? rao : 0n);
 
 /** The TAO that closing a short adds to its holder's balances. The staked one counts the root stake it locks whole, so a
  *  short on root stake adds its gain or its loss alone. */
-async function closeShort({ ask, stored }: Reads): Promise<{ taoRao: bigint; lockedRao: bigint }> {
-    const [quote, root] = await Promise.all([
-        ask<Quote<{ interest: bigint; cost: bigint; refund: bigint }>>(METHODS.quoteCloseShort),
-        stored<{ locked: bigint } | undefined>(STORAGE.Lending.ShortRootCollateral),
-    ]);
-    const lockedRao = root?.locked ?? 0n;
-    if (!quote.success) return { taoRao: -lockedRao, lockedRao };
+async function closeShort({ ask }: Reads, { lockedRao, proceedsRao }: OpenPosition): Promise<bigint> {
+    const quote = await ask<Quote<{ interest: bigint; cost: bigint; refund: bigint }>>(METHODS.quoteCloseShort);
+    if (!quote.success) return -lockedRao;
     const { interest, cost, refund } = quote.value;
-    if (lockedRao === 0n) return { taoRao: refund, lockedRao };
-    const { proceeds } = await stored<{ proceeds: bigint }>(STORAGE.Lending.Positions);
-    const unlocked = orZero(lockedRao - interest - orZero(cost - proceeds));
-    return { taoRao: refund + unlocked - lockedRao, lockedRao };
+    if (lockedRao === 0n) return refund;
+    return refund + orZero(lockedRao - interest - orZero(cost - proceedsRao)) - lockedRao;
 }
 
 /** The alpha that closing a long returns. The pallet also calls insolvent a long whose holder has locked its alpha: what the
@@ -75,12 +72,13 @@ async function closeLong({ ask, stored }: Reads, netuid: number): Promise<bigint
 
 async function readPosition(
     reads: Reads,
-    { side, netuid }: OpenPosition,
+    position: OpenPosition,
     prices: () => Promise<Map<number, number>>,
 ): Promise<LendingPosition> {
+    const { side, netuid } = position;
     if (side === 'Short') {
-        const { taoRao, lockedRao } = await closeShort(reads);
-        return { side: 'short', netuid, taoValue: Number(taoRao) / RAO_PER_TAO, rootBacked: lockedRao > 0n };
+        const taoRao = await closeShort(reads, position);
+        return { side: 'short', netuid, taoValue: Number(taoRao) / RAO_PER_TAO, rootBacked: position.lockedRao > 0n };
     }
     if (side !== 'BuyLong') throw new Error(`Unknown lending side: ${side}`);
     const stake = await closeLong(reads, netuid);
@@ -109,11 +107,24 @@ export async function fetchLendingPositions(
         const open: OpenPosition[] = addresses.flatMap((address, i) =>
             (held[i] ?? [])
                 .filter(([side]) => side.type !== 'Long')
-                .map(([side, netuid]) => ({ address, side: side.type, netuid })),
+                .map(([side, netuid]) => ({ address, side: side.type, netuid, lockedRao: 0n, proceedsRao: 0n })),
         );
         if (open.length === 0) return positions;
 
         const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [])) as string;
+        const shorts = open.filter(({ side }) => side === 'Short');
+        if (shorts.length > 0) {
+            const keys = shorts.map(({ netuid, address }) => [netuid, address]);
+            const [roots, sales] = await Promise.all(
+                [STORAGE.Lending.ShortRootCollateral, STORAGE.Lending.Positions].map((entry) =>
+                    chain.batchGetStorage(PALLETS.Lending, entry, keys, blockHash),
+                ),
+            );
+            shorts.forEach((short, i) => {
+                short.lockedRao = (roots[i] as { locked: bigint } | undefined)?.locked ?? 0n;
+                short.proceedsRao = (sales[i] as { proceeds: bigint } | undefined)?.proceeds ?? 0n;
+            });
+        }
         let priceMap: Promise<Map<number, number>> | undefined;
         const prices = () => (priceMap ??= fetchAllSubnetPrices(rpcEndpoint));
         const read = await mapWithConcurrency(open, CLOSE_CONCURRENCY, (position) =>
