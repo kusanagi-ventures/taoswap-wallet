@@ -3,9 +3,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { ComponentChildren } from 'preact';
 import { i18n, initLanguage } from '../../../../i18n';
+import frenchAccounts from '../../../../i18n/locales/fr/accounts.json';
 import { fromBufferToBase58 } from '@polkadot-api/substrate-bindings';
 import { DEFAULT_NETWORK } from '../../../../shared/constants';
 import { KIND, type PopupState, type VaultAccountPublicInfo } from '../../../../shared/types';
+import { formatProxyBadge } from '../../../../domain/proxy';
 import {
     activeAccount,
     addProxyViaMultisig,
@@ -487,6 +489,45 @@ describe('MultisigInitiate preliminary funding', () => {
         fireEvent.click(within(sheet).getByText('Regular Proxy').closest('button')!);
         expect(screen.queryByTestId('bottom-sheet')).toBeNull();
         expect(screen.getByText('Regular Proxy')).toBeDefined();
+    });
+
+    it('shows every proxy the multisig may act through for the account picked', async () => {
+        const state = makeState(2, 'software', true);
+        state.proxyRelationships.push({
+            ...state.proxyRelationships[0],
+            id: 'rel-staking',
+            proxyType: 'Staking',
+            delay: 0,
+        });
+        walletState.value = state;
+        selectedAddress.value = MULTISIG;
+        setPreview({ estimatedFeeRao: '10' } as FeePreview);
+
+        render(<MultisigInitiate />);
+        await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+        fireEvent.click(screen.getByLabelText('Execute via Proxy'));
+
+        const picked = screen.getByText('Delayed Proxy').closest('button')!;
+        expect(picked.textContent).toContain(formatProxyBadge('Any', 5));
+        expect(picked.textContent).toContain(formatProxyBadge('Staking', 0));
+    });
+
+    it('names its operations in the language of the wallet', async () => {
+        walletState.value = makeState(2, 'software');
+        selectedAddress.value = MULTISIG;
+        i18n.addResourceBundle('fr', 'accounts', frenchAccounts);
+        await i18n.changeLanguage('fr');
+        try {
+            render(<MultisigInitiate />);
+            await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+            fireEvent.click(screen.getByText('Envoyer des TAO à une autre adresse').closest('button')!);
+            const sheet = screen.getByTestId('bottom-sheet').textContent!;
+            expect(sheet).toContain('Échanger du stake');
+            for (const english of ['Transfer Stake', 'Swap Stake', 'Send ', 'Delegate ', 'Execute a '])
+                expect(sheet).not.toContain(english);
+        } finally {
+            await i18n.changeLanguage('en');
+        }
     });
 
     it('requires an exact amount and rejects a canonical self destination for stake transfer', async () => {

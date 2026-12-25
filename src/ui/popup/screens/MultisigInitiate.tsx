@@ -439,6 +439,10 @@ export function MultisigInitiate() {
         pureProxyEntries.find((e) => e.account.address === selectedPureProxy) ??
         regularProxyEntries.find((e) => e.account.address === selectedPureProxy) ??
         null;
+    /** The operation goes through the one of these that its call allows, chosen when it is built. */
+    const pickedRelationships = [...pureProxyEntries, ...regularProxyEntries]
+        .filter(({ account }) => account.address === selectedPureProxy)
+        .map(({ relationship }) => relationship);
     const isPureProxySelected = pureProxyEntries.some((e) => e.account.address === selectedPureProxy);
 
     useEffect(() => {
@@ -505,30 +509,8 @@ export function MultisigInitiate() {
         };
     }, []);
 
-    const OPERATION_LABELS: Record<MultisigOperationType, string> = {
-        transfer: 'Transfer',
-        stake: 'Stake',
-        unstake: 'Unstake',
-        transferStake: 'Transfer Stake',
-        swapStake: 'Swap Stake',
-        raw: 'Raw',
-        kill_pure_proxy: 'Kill Pure Proxy',
-        transfer_pure_proxy_ownership: 'Transfer Pure Proxy Ownership',
-        add_proxy_type: 'Add Proxy Type',
-        revoke_proxy_type: 'Revoke Proxy Type',
-    };
-    const OPERATION_DESCS: Record<MultisigOperationType, string> = {
-        transfer: 'Send TAO to another address',
-        stake: 'Delegate TAO to a hotkey on a subnet',
-        unstake: 'Sell staked alpha back to TAO',
-        transferStake: 'Send staked alpha to another coldkey',
-        swapStake: 'Swap staked alpha between subnets',
-        raw: 'Execute a custom runtime call (advanced)',
-        kill_pure_proxy: 'Permanently remove a Pure Proxy from the network',
-        transfer_pure_proxy_ownership: 'Transfer ownership of a Pure Proxy to another account',
-        add_proxy_type: 'Add proxy type to an account',
-        revoke_proxy_type: 'Revoke proxy types from an account',
-    };
+    const operationLabel = (type: MultisigOperationType) => t(`multisig.initiate.operation.${type}`);
+    const operationDesc = (type: MultisigOperationType) => t(`multisig.initiate.operation.${type}Desc`);
     const OPERATION_TYPES: MultisigOperationType[] = [
         'transfer',
         'stake',
@@ -607,12 +589,13 @@ export function MultisigInitiate() {
     const stakingLimitPrice = supportsStakingLimitPrice
         ? (stakingQuote.limitPriceRao ?? unstakeAllFallbackLimitPrice)
         : '0';
+    const slippageSummary = t('multisig.initiate.slippageSummary', { percent: slippagePercent });
     const safetySummary = supportsStakingLimitPrice
         ? supportsStakingAllowPartial
-            ? `${slippagePercent}% slippage · ${
+            ? `${slippageSummary} · ${
                   effectiveStakingAllowPartial ? t('multisig.initiate.partialOn') : t('multisig.initiate.partialOff')
               }`
-            : `${slippagePercent}% slippage`
+            : slippageSummary
         : t('multisig.initiate.priceProtectionUnavailable');
     const requiresLimitPrice = supportsStakingLimitPrice;
 
@@ -1016,7 +999,7 @@ export function MultisigInitiate() {
                     <div class="u-flex u-items-center u-justify-between">
                         <Badge variant="accent">
                             {t('multisig.initiate.labelOperation')}
-                            {OPERATION_LABELS[operationType]}
+                            {operationLabel(operationType)}
                         </Badge>
                         <Badge variant="default">
                             {t('multisig.initiate.labelThreshold')}
@@ -1152,7 +1135,7 @@ export function MultisigInitiate() {
                                     <div class="u-flex u-items-center u-justify-between">
                                         <span class="card-role-label">{i18n.t('common:allowPartial')}</span>
                                         <span class="account-label u-color-2 u-text-xs">
-                                            {effectiveStakingAllowPartial ? 'Yes' : 'No'}
+                                            {t(effectiveStakingAllowPartial ? 'common:yes' : 'common:no')}
                                         </span>
                                     </div>
                                 )}
@@ -1260,7 +1243,7 @@ export function MultisigInitiate() {
                                     <div class="u-flex u-items-center u-justify-between">
                                         <span class="card-role-label">{i18n.t('common:allowPartial')}</span>
                                         <span class="account-label u-color-2 u-text-xs">
-                                            {effectiveStakingAllowPartial ? 'Yes' : 'No'}
+                                            {t(effectiveStakingAllowPartial ? 'common:yes' : 'common:no')}
                                         </span>
                                     </div>
                                 )}
@@ -1841,8 +1824,8 @@ export function MultisigInitiate() {
                         class="multisig-op-trigger"
                     >
                         <div class="u-flex-col u-gap-1 u-flex-1 u-min-w-0">
-                            <span class="u-role-medium">{OPERATION_LABELS[operationType]}</span>
-                            <span class="u-text-xs u-color-3">{OPERATION_DESCS[operationType]}</span>
+                            <span class="u-role-medium">{operationLabel(operationType)}</span>
+                            <span class="u-text-xs u-color-3">{operationDesc(operationType)}</span>
                         </div>
                         <ChevronDownIcon size={16} color="var(--text-3)" class="u-flex-shrink-0" />
                     </button>
@@ -1868,12 +1851,13 @@ export function MultisigInitiate() {
                                                     truncateMiddle(selectedEntry.account.address, 8, 6)}
                                             </span>
                                         </div>
-                                        <Badge variant="proxy">
-                                            {formatProxyBadge(
-                                                selectedEntry.relationship.proxyType,
-                                                selectedEntry.relationship.delay,
-                                            )}
-                                        </Badge>
+                                        <div class="u-flex u-gap-1 u-flex-wrap">
+                                            {pickedRelationships.map(({ id, proxyType, delay }) => (
+                                                <Badge key={id} variant="proxy">
+                                                    {formatProxyBadge(proxyType, delay)}
+                                                </Badge>
+                                            ))}
+                                        </div>
                                     </>
                                 ) : (
                                     <span class="u-flex-1 u-color-3 u-text-sm">
@@ -2058,8 +2042,8 @@ export function MultisigInitiate() {
                                 selected={active}
                             >
                                 <div class="u-flex-1 u-min-w-0 u-text-left">
-                                    <div class="account-label">{OPERATION_LABELS[type]}</div>
-                                    <div class="u-color-3 u-text-xs">{OPERATION_DESCS[type]}</div>
+                                    <div class="account-label">{operationLabel(type)}</div>
+                                    <div class="u-color-3 u-text-xs">{operationDesc(type)}</div>
                                 </div>
                             </RadioRow>
                         );

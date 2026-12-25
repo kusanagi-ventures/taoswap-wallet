@@ -994,7 +994,7 @@ export function MultisigDetails() {
                 <Button fullWidth variant="primary" onClick={() => push('multisig-initiate')}>
                     <span class="u-flex u-items-center u-gap-2">
                         <NewOperationIcon size={16} />
-                        New Operation
+                        {t('multisig.details.newOperation')}
                     </span>
                 </Button>
             </div>
