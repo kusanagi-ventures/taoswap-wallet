@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
+import { metadata as codec } from '@polkadot-api/substrate-bindings';
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
 import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
 import { fromHex, toHex } from '@polkadot-api/utils';
@@ -252,6 +253,25 @@ describe('feeTwin', () => {
         const order = buildCall(parsed, 'Lending', 'close_buy_long', { netuid: 64 });
         const payload = payloadOf(new Uint8Array([...order, 0, 0]));
         expect(feeTwin(parsed, payload)).toBe(payload);
+    });
+
+    it('stays blank after an upgrade that names an argument otherwise', () => {
+        const decoded = codec.dec(fromHex(metadataHex));
+        const { lookup, pallets } = decoded.metadata.value as Extract<typeof decoded.metadata, { tag: 'v15' }>['value'];
+        const { def } = lookup[pallets.find(({ name }) => name === 'SubtensorModule')!.calls!];
+        const orders = def.tag === 'variant' ? def.value : [];
+        const { fields } = orders.find(({ name }) => name === 'add_stake_limit')!;
+        fields.find(({ name }) => name === 'limit_price')!.name = 'worst_price';
+        const former = parseMetadataHex(toHex(codec.enc(decoded)));
+
+        // Amounts that no other case builds, since a call is refused once it was read otherwise.
+        const args = [HOTKEY, 64, AMOUNT + 1n, AMOUNT + 2n, true];
+        const quoted = feeTwin(former, payloadOf(buildCall(former, 'SubtensorModule', 'add_stake_limit', args)));
+        const next = [HOTKEY, 64, AMOUNT + 3n, AMOUNT + 4n, true];
+        expect(feeTwin(parsed, payloadOf(buildCall(parsed, 'SubtensorModule', 'add_stake_limit', next)))).toEqual(
+            quoted,
+        );
+        for (const secret of secrets) expect(quoted.method).not.toContain(secret);
     });
 
     it('leaves any other call, and a batch without an order, as they stand', () => {

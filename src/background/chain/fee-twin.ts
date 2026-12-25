@@ -4,7 +4,7 @@
  */
 import { toHex } from '@polkadot-api/utils';
 import { debug, errDetail } from '../../shared/logger';
-import { buildCall } from './call';
+import { encodeCall } from './call';
 import { BATCH_METHODS, decodeCall } from './call-decoder';
 import { ZERO_ACCOUNT } from './consts';
 import type { ParsedMetadata } from './metadata';
@@ -120,7 +120,7 @@ export function feeTwin(parsed: ParsedMetadata, payload: SignerPayloadJSON): Sig
         const { palletName, methodName, args } = decodeCall(parsed, payload.method);
         const twin = twinOf({ type: palletName, value: { type: methodName, value: args } });
         if (!twin) return payload;
-        const method = toHex(buildCall(parsed, twin.type, twin.value.type, twin.value.value));
+        const method = toHex(encodeCall(parsed, twin.type, twin.value.type, twin.value.value));
         // A call followed by stray bytes, or an argument this runtime encodes otherwise: another length, another fee.
         if (method.length !== payload.method.length) throw new Error('the twin has another length');
         const nonce = `0x${sameWidth(BigInt(payload.nonce)).toString(16).padStart(8, '0')}`;

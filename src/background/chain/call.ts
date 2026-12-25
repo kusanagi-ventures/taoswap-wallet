@@ -171,19 +171,8 @@ function normalizeCallArgs(
 // Public API
 // ---------------------------------------------------------------------------
 
-/**
- * Encode a call to raw SCALE bytes.
- * Sync: operates on pre-loaded metadata builder.
- *
- * Transparently normalizes PJS-style args to PAPI format:
- *   {Id: addr}     → {type: "Id", value: addr}
- *   "Any"          → {type: "Any", value: undefined}
- *   Uint8Array     → decoded structured call (for Call-type fields)
- *
- * @param args - Either a named object matching metadata field names,
- *               or a positional array that will be zipped with field names.
- */
-export function buildCall(parsed: ParsedMetadata, pallet: string, method: string, args: unknown): Uint8Array {
+/** The bytes of a call that is neither shown nor signed, whatever was read in them before. */
+export function encodeCall(parsed: ParsedMetadata, pallet: string, method: string, args: unknown): Uint8Array {
     const { codec, location } = parsed.builder.buildCall(pallet, method);
 
     let namedArgs: Record<string, unknown>;
@@ -208,7 +197,23 @@ export function buildCall(parsed: ParsedMetadata, pallet: string, method: string
     callData[0] = location[0];
     callData[1] = location[1];
     callData.set(encodedArgs, 2);
-    return sameCall(parsed, callData);
+    return callData;
+}
+
+/**
+ * Encode a call to raw SCALE bytes.
+ * Sync: operates on pre-loaded metadata builder.
+ *
+ * Transparently normalizes PJS-style args to PAPI format:
+ *   {Id: addr}     → {type: "Id", value: addr}
+ *   "Any"          → {type: "Any", value: undefined}
+ *   Uint8Array     → decoded structured call (for Call-type fields)
+ *
+ * @param args - Either a named object matching metadata field names,
+ *               or a positional array that will be zipped with field names.
+ */
+export function buildCall(parsed: ParsedMetadata, pallet: string, method: string, args: unknown): Uint8Array {
+    return sameCall(parsed, encodeCall(parsed, pallet, method, args));
 }
 
 /**

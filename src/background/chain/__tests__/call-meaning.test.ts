@@ -37,7 +37,7 @@ vi.mock('../../../platform/storage', () => ({
     setSessionStorageValue: async (key: string, value: unknown) => void (session[key] = value),
 }));
 
-import { CALL_MEANING_TTL_MS, SESSION_KEYS } from '../../../shared/constants';
+import { CALL_MEANING_TTL_MS } from '../../../shared/constants';
 import { getChainHandle, invalidateChainHandle } from '..';
 
 const REAL = new Uint8Array(
@@ -187,14 +187,22 @@ describe('a call shown before the runtime changed', () => {
         clock.mockRestore();
     });
 
-    it('is refused after the service worker restarts too', async () => {
+    it('is refused after the service worker restarts too, by the time it was last shown', async () => {
         const kept = SHOWN.replace('8eaf', '8eae');
-        (await afterChange(RENUMBERED)).decodeCall(kept);
-        await vi.waitFor(() => expect(session[SESSION_KEYS.callMeanings]).toBeTruthy());
+        const first = await afterChange(RENUMBERED);
+        const start = Date.now();
+        const clock = vi.spyOn(Date, 'now');
+        for (const shownAt of [start, start + CALL_MEANING_TTL_MS - 1]) {
+            clock.mockReturnValue(shownAt);
+            first.decodeCall(kept);
+            await Promise.resolve();
+        }
         vi.resetModules();
         const { getChainHandle: afterRestart } = await import('..');
         node.metadataHex = toHex(REAL);
+        clock.mockReturnValue(start + CALL_MEANING_TTL_MS + 1);
         const chain = await afterRestart(ENDPOINT);
         expect(() => chain.decodeCall(kept)).toThrow(CHANGED);
+        clock.mockRestore();
     });
 });

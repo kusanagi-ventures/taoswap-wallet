@@ -88,7 +88,7 @@ export function readCall(parsed: ParsedMetadata, callDataHex: string): RawDecode
     meanings.delete(call);
     meanings.set(call, { callDataHex, hash, readAt: Date.now() });
     if (meanings.size > MAX_MEANINGS) meanings.delete(meanings.keys().next().value!);
-    if (!last) save();
+    save();
     return read;
 }
 
