@@ -125,6 +125,8 @@ You can sell from a single validator position or, when the screen offers it, fro
 
 If part of the position is locked, the wallet only lets you sell what is available. If the locked amount blocks the action, the screen explains the limit.
 
+When a partial sale leaves less than the network's minimum with a validator you do not own, the network sells the rest too, without a price limit. The review screen then shows how much goes with your sale.
+
 ## Swap stake
 
 Use **Swap** when you want to move stake from one subnet or validator to another.
@@ -210,6 +212,7 @@ The confirmation screen shows whether MEV Shield and a relay are active. A perso
 You may see warnings for:
 
 - locked stake that cannot be sold;
+- a partial sale whose rest the network sells too;
 - a proxy type that cannot perform this staking action;
 - a delayed proxy that must wait before execution;
 - a pure proxy with no controller in this wallet;

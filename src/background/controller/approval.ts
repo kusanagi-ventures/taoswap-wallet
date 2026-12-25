@@ -111,6 +111,7 @@ import {
 import { getProxyFilterData } from '../proxy-filter';
 import { isVaultV7Enabled } from '../../shared/vault-settings';
 import { fetchStakeAvailability } from '../lock-state';
+import { readSweptRests } from '../swept-rest';
 
 type ApprovalMap = Record<string, ApprovalRequestRecord>;
 
@@ -437,6 +438,17 @@ export async function enrichSignPayloadApprovalRecord(
                 enriched = true;
             } catch (err) {
                 debug('[approval]', 'read what a destroyed Pure Proxy holds failed', errDetail(err));
+            }
+        }
+
+        if (record.sweptRests === undefined) {
+            try {
+                record.sweptRests = await readSweptRests(ctx.lastNetwork.rpcEndpoint, signData.request.address, {
+                    callDataHex: methodHex,
+                });
+                enriched = true;
+            } catch (err) {
+                debug('[approval]', 'read what a partial sale leaves failed', errDetail(err));
             }
         }
 

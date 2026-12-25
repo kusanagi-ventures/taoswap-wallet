@@ -6,6 +6,7 @@ import { Badge, Button, Tooltip, OrbitSpinner } from '../../../components/ui';
 import { FeeBreakdown } from '../../../components/FeeBreakdown';
 import { TxProgressInline } from '../../../components/TxProgressInline';
 import { QrSigningFlow } from '../../../components/QrSigningFlow';
+import { SweptRestCallout } from '../../../components/SweptRestCallout';
 import { WarningIndicator } from '../../../components/WarningIndicator';
 import { WizardSteps } from '../../../components/WizardSteps';
 import { OperationDetailsSheet, type DetailRowData } from '../../../components/OperationDetailsSheet';
@@ -181,6 +182,17 @@ export function StakeConfirmStep() {
     const confirmAmountRao = batchEntries
         ? batchEntries.reduce((sum, { amountRao }) => sum + BigInt(amountRao), 0n).toString()
         : taoStringToRao(state.amountStr).toString();
+
+    const partialSale =
+        derived.operation === 'unstake' && derived.selectedNetuid !== null && !state.unstakeAll && !batchEntries
+            ? {
+                  address: sourceColdkey,
+                  hotkey: state.hotkey.trim(),
+                  netuid: derived.selectedNetuid,
+                  amountRao: confirmAmountRao,
+                  limitPriceRao: derived.confirmLimitPrice,
+              }
+            : null;
 
     const sellingTokenSymbol =
         derived.operation !== 'stake'
@@ -486,6 +498,7 @@ export function StakeConfirmStep() {
                     <span class="u-min-w-0">{COPY.operationDetailsLabel}</span>
                     <ChevronRightIcon size={14} class="u-flex-shrink-0" />
                 </Button>
+                <SweptRestCallout sale={partialSale} />
                 <FeeBreakdown items={confirmFeeBreakdownItems} headerRow={feePayerBalanceRow} />
 
                 {!derived.skipAuth && (

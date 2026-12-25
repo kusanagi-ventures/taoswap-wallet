@@ -250,6 +250,28 @@ describe('SignRequest password confirmation', () => {
         expect(cost).toContain(total);
     });
 
+    it('says what the network unstakes with a partial sale', async () => {
+        const request = makeSignPayloadRequest('software');
+        request.sweptRests = [{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }];
+        render(
+            <SignRequest
+                request={request}
+                accounts={[]}
+                proxyRelationships={[]}
+                autoLockMinutes={15}
+                isLocked={true}
+                networkName="Test"
+                blockTimeSeconds={12}
+                genesisHash="0xabcd"
+                rpcEndpoint="wss://test"
+                onDone={onDoneMock}
+            />,
+        );
+        await navigateToConfirm();
+        const sentence = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
+        expect(screen.getByText(sentence)).toBeTruthy();
+    });
+
     it('forgets a password typed once the wallet locks', async () => {
         sendMessageMock.mockResolvedValue({ status: 'approved' });
         const window = (isLocked: boolean) => (

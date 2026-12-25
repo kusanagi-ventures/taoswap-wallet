@@ -78,6 +78,7 @@ import { DEFAULT_SLIPPAGE_SETTING, type SlippageSetting, type LimitPriceDescript
 import { OperationResultScreen } from '../../components/OperationResultScreen';
 import { buildSingleResult } from '../../lib/result-builders';
 import { BalanceSpinner } from '../../components/BalanceSpinner';
+import { SweptRestCallout } from '../../components/SweptRestCallout';
 import { WarningCallout } from '../../components/WarningCallout';
 import { filterDecimalInput, filterIntegerInput } from '../../lib/input-filters';
 import { proxyTypeDescription } from '../../lib/proxy-type-description';
@@ -963,6 +964,18 @@ export function MultisigInitiate() {
     }
 
     if (stage === 'confirm') {
+        const soldStake =
+            operationType === 'raw'
+                ? { address: operationalAddress, callDataHex: callDataHex.trim() }
+                : operationType === 'unstake' && !unstakeAll
+                  ? {
+                        address: operationalAddress,
+                        hotkey: hotkey.trim(),
+                        netuid: Number(netuid),
+                        amountRao: taoStringToRao(amountTao).toString(),
+                        limitPriceRao: stakingLimitPrice,
+                    }
+                  : null;
         const needsPassword = Boolean(
             selectedSignatory &&
             state.accounts.find((account) => account.address === selectedSignatory && !isDeviceSigner(account)),
@@ -1382,6 +1395,7 @@ export function MultisigInitiate() {
                     />
 
                     {fundingWarningMessages.length > 0 && <WarningCallout messages={fundingWarningMessages} />}
+                    <SweptRestCallout sale={soldStake} />
 
                     {needsPassword && (
                         <AuthConfirm

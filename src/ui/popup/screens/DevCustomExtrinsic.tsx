@@ -16,6 +16,7 @@ import { resolveTranslation } from '../../../i18n/resolve-translation';
 import { QrSigningFlow } from '../../components/QrSigningFlow';
 import { BalanceSpinner } from '../../components/BalanceSpinner';
 import { FeeBreakdown } from '../../components/FeeBreakdown';
+import { SweptRestCallout } from '../../components/SweptRestCallout';
 import { BottomSheet } from '../../components/BottomSheet';
 import { DeviceErrorSheet } from '../../components/DeviceErrorSheet';
 import { ChevronDownIcon } from '../../components/icons';
@@ -367,6 +368,7 @@ export function DevCustomExtrinsic() {
                         ]}
                     />
                 )}
+                {estimatedFee && <SweptRestCallout sale={{ address: selectedAddress, callDataHex }} />}
 
                 {estimatedFee && !isDeviceAccount && (
                     <AuthConfirm

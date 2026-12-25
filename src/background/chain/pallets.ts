@@ -116,6 +116,7 @@ export const STORAGE = {
         SubnetExcessTao: 'SubnetExcessTao',
         SubnetProtocolAlpha: 'SubnetProtocolAlpha',
         Owner: 'Owner',
+        NominatorMinRequiredStake: 'NominatorMinRequiredStake',
         Lock: 'Lock',
         DecayingLock: 'DecayingLock',
         MinerCollateral: 'MinerCollateral',

@@ -14,6 +14,7 @@ import { AuthConfirm, type AuthResult } from './AuthConfirm';
 import { BottomSheet } from './BottomSheet';
 import { AlertSheet } from './AlertSheet';
 import { useHoldingsGate } from './HoldingsGate';
+import { SweptRestCallout } from './SweptRestCallout';
 import { Button, AccountListItem, CopyButton, Badge } from './ui';
 import { truncateMiddle } from '../lib/format';
 import { DeviceErrorSheet } from './DeviceErrorSheet';
@@ -876,6 +877,11 @@ export function AnnouncementSection({
                                             </Badge>
                                         </div>
                                     </div>
+                                )}
+                                {ann?.callDataHex && pendingAction.kind === 'execute' && (
+                                    <SweptRestCallout
+                                        sale={{ address: ann.realAddress, callDataHex: ann.callDataHex }}
+                                    />
                                 )}
                                 {showCancelSignatoryPicker && activeMultisigAccount ? (
                                     <>

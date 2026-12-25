@@ -195,6 +195,8 @@ vi.mock('../../../lib/useDeviceError', () => ({
 }));
 
 const { decodeState } = vi.hoisted(() => ({ decodeState: { data: null as unknown } }));
+const sweptRests = vi.hoisted(() => ({ rests: [] as object[] }));
+const REST = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
 
 vi.mock('../../../lib/useDecodeCallData', () => ({
     useDecodeCallData: () => ({ data: decodeState.data, loading: false, error: null }),
@@ -329,6 +331,7 @@ function setPreview(preview: FeePreview): void {
         if (action === 'get_alpha_prices') return { prices: {} };
         if (action === 'estimate_multisig_fee') return preview;
         if (action === 'start_multisig_operation') return { operationId: 'operation-1' };
+        if (action === 'get_swept_rests') return sweptRests.rests;
         return {};
     });
 }
@@ -383,6 +386,7 @@ beforeAll(async () => {
 beforeEach(() => {
     vi.clearAllMocks();
     decodeState.data = null;
+    sweptRests.rests = [];
     operationState.done = false;
     switchTab('home');
     selectedAddress.value = null;
@@ -638,6 +642,27 @@ describe('MultisigInitiate preliminary funding', () => {
         },
     );
 
+    it.each([
+        ['multisig', false, MULTISIG],
+        ['account it acts for', true, PROXY],
+    ])('says what the network unstakes with a partial sale, out of the stake of the %s', async (_, proxy, address) => {
+        sweptRests.rests = [{ netuid: 1, amountRao: '300000000', minimumRao: '20000000' }];
+        await renderConfirm({
+            operation: 'unstake',
+            delayedProxy: proxy,
+            preview: { estimatedFeeRao: '10', signatoryFreeBalanceRao: '30', operationalAddress: address },
+        });
+
+        await waitFor(() => expect(screen.getByText(REST)).toBeDefined());
+        expect(sendMessageMock).toHaveBeenCalledWith('get_swept_rests', {
+            address,
+            hotkey: RECIPIENT,
+            netuid: 1,
+            amountRao: '1000000000',
+            limitPriceRao: '4960000',
+        });
+    });
+
     it('reads a stake in TAO', async () => {
         await renderConfirm({
             operation: 'stake',
@@ -778,6 +803,17 @@ describe('MultisigInitiate raw call confirmation layout', () => {
         expect(card!.closest('.multisig-confirm')).not.toBeNull();
         expect(within(card!).getByText(RAW_CALL_HEX)).toBeDefined();
         expect(view.container.querySelector('[style*="margin-top"]')).toBeNull();
+    });
+
+    it('says what the network unstakes with a partial sale in the call', async () => {
+        sweptRests.rests = [{ netuid: 1, amountRao: '300000000', minimumRao: '20000000' }];
+        await renderRawConfirm({ section: 'subtensorModule', method: 'removeStake', args: [] });
+
+        await waitFor(() => expect(screen.getByText(REST)).toBeDefined());
+        expect(sendMessageMock).toHaveBeenCalledWith('get_swept_rests', {
+            address: MULTISIG,
+            callDataHex: RAW_CALL_HEX,
+        });
     });
 
     it('shows nested decoded calls as a standalone sheet below the summary card', async () => {

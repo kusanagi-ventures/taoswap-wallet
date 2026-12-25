@@ -547,6 +547,15 @@ export interface PureProxyHoldings {
     lendingPositions: number;
 }
 
+/** What a partial sale leaves of a stake when it is worth too little for the chain, which then sells it too. */
+export interface SweptRest {
+    netuid: number;
+    /** In the subnet's alpha (TAO on root). */
+    amountRao: string;
+    /** The least TAO the chain lets a nominator leave staked. */
+    minimumRao: string;
+}
+
 /** Persisted pending approval shown in UI and approval window. */
 export interface ApprovalRequestRecord {
     id: string;
@@ -572,6 +581,8 @@ export interface ApprovalRequestRecord {
     lockWarning?: string | null;
     /** What the Pure Proxies this call destroys still hold; absent until read. */
     destroyedHoldings?: PureProxyHoldings[];
+    /** What its partial sales leave for the chain to sell too; absent until read. */
+    sweptRests?: SweptRest[];
 }
 
 /** Background-tracked tx operation category. */

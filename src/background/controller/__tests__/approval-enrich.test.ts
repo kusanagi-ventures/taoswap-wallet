@@ -60,6 +60,10 @@ vi.mock('../../lock-state', () => ({
     fetchStakeAvailability: vi.fn(),
 }));
 
+vi.mock('../../swept-rest', () => ({
+    readSweptRests: vi.fn(async () => []),
+}));
+
 vi.mock('../../../shared/logger', () => ({
     debug: vi.fn(),
     errDetail: vi.fn((e: unknown) => String(e)),
@@ -69,6 +73,7 @@ import { decodeCallInfo } from '../extrinsic';
 import { getChainHandle } from '../../chain';
 import { preflightLockedProxyRelationships, preflightUnlockedProxyRelationships } from '../../approval-preflight';
 import { fetchStakeAvailability } from '../../lock-state';
+import { readSweptRests } from '../../swept-rest';
 
 const ADDR_SIGNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ADDR_DELEGATE = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
@@ -397,6 +402,25 @@ describe('lock warning enrichment', () => {
 
         if (warning === null) expect(record.lockWarning).toBeNull();
         else expect(record.lockWarning).toContain(warning);
+    });
+});
+
+describe('the rest of a partial sale', () => {
+    it("is read for the account a site names, and asked again only while it can't be", async () => {
+        const rests = [{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }];
+        vi.mocked(readSweptRests).mockRejectedValueOnce(new Error('RPC unavailable')).mockResolvedValue(rests);
+        const ctx = makeCtx(true);
+        const record = makeSignPayloadRecord();
+
+        await enrichSignPayloadApprovalRecord(ctx, record);
+        expect(record.sweptRests).toBeUndefined();
+
+        for (let pass = 0; pass < 2; pass++) {
+            await enrichSignPayloadApprovalRecord(ctx, record);
+            expect(record.sweptRests).toEqual(rests);
+        }
+        const asked = [ctx.lastNetwork!.rpcEndpoint, ADDR_SIGNER, { callDataHex: '0x0503ff' }];
+        expect(vi.mocked(readSweptRests).mock.calls).toEqual([asked, asked]);
     });
 });
 

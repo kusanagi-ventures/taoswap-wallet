@@ -4,7 +4,7 @@ import { getFeeAuthorizationProfile, withFeeAuthorization } from './context';
  */
 import type { WrapperRetryData, ControllerContext } from './context';
 import { assertString } from '../../shared/guards';
-import type { NetworkConfig } from '../../shared/types';
+import type { NetworkConfig, SweptRest } from '../../shared/types';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
 import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE } from '../chain';
 import type { SignerAdapter } from '../signing';
@@ -45,6 +45,7 @@ import type {
     SimulateSwapResult,
     CheckSubtokenEnabledPayload,
     CheckSubtokenEnabledResult,
+    GetSweptRestsPayload,
 } from '../../shared/messages';
 import { isValidSS58Address, raoToTaoString } from '../../shared/utils';
 import { debug, errDetail } from '../../shared/logger';
@@ -63,6 +64,7 @@ import type { StakingRoute } from '../../shared/staking-transaction-routes';
 import { accountAddressesEqual } from '../../shared/identity';
 import { fetchStakeAvailability } from '../lock-state';
 import { fetchPools, quoteSwap } from '../swap-pools';
+import { readSweptRests } from '../swept-rest';
 import {
     EXTERNAL_RELAY,
     MIN_RELAY_BALANCE_RAO,
@@ -1654,6 +1656,13 @@ export async function simulateSwap(ctx: ControllerContext, payload: SimulateSwap
     const pool = (await fetchPools(state.settings.network.rpcEndpoint)).get(payload.netuid);
     if (!pool) throw new Error(`Subnet ${payload.netuid} has no pool.`);
     return quoteSwap(pool, payload);
+}
+
+/** What partial sales leave for the chain to sell too, asked before they are signed. */
+export async function getSweptRests(ctx: ControllerContext, payload: GetSweptRestsPayload): Promise<SweptRest[]> {
+    ctx.requireInitialized();
+    const { rpcEndpoint } = ctx.vault.requireUnlockedState().settings.network;
+    return readSweptRests(rpcEndpoint, payload.address, payload);
 }
 
 export async function checkSubtokenEnabled(

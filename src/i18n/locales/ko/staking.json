@@ -60,6 +60,7 @@
     "confirm.shieldSignTitle": "쉴드 서명",
     "confirm.relaySignDesc": "기기에서 MEV Shield 래퍼 트랜잭션을 확인하세요.",
     "confirm.relayDeviceWarning": "릴레이 계정은 기본 서명 후 기기 확인이 필요합니다.",
+    "confirm.sweptRestWarning": "남는 스테이킹({{amount}})의 가치가 {{minimum}} 미만이므로 네트워크가 이것도 언스테이킹합니다.",
     "confirm.transactionWarningsTitle": "트랜잭션 경고",
     "confirm.sellingLabel": "매도",
     "confirm.buyingLabel": "매수",

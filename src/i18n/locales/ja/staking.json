@@ -60,6 +60,7 @@
     "confirm.shieldSignTitle": "シールドに署名",
     "confirm.relaySignDesc": "デバイスでMEV Shieldラッパートランザクションを確認してください。",
     "confirm.relayDeviceWarning": "リレーアカウントはメイン署名後にデバイスでの確認が必要です。",
+    "confirm.sweptRestWarning": "残り（{{amount}}）の価値は {{minimum}} 未満のため、ネットワークがこれもアンステークします。",
     "confirm.transactionWarningsTitle": "トランザクション警告",
     "confirm.sellingLabel": "売却",
     "confirm.buyingLabel": "購入",

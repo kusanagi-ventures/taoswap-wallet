@@ -39,6 +39,7 @@ import { TxProgressInline } from './TxProgressInline';
 import { QrSigningFlow } from './QrSigningFlow';
 import { BalanceAlertSheet } from './BalanceAlertSheet';
 import { useHoldingsGate } from './HoldingsGate';
+import { SweptRestCallout } from './SweptRestCallout';
 import { FeeBreakdown, InfoLabel } from './FeeBreakdown';
 import { SignatoryPicker } from '../popup/components/SignatoryPicker';
 
@@ -424,6 +425,7 @@ export function MultisigOperationSection({
 
     const manualHexTrimmed = manualCallDataHex.trim();
     const manualHexForDecode = isPlausibleCallDataHex(manualHexTrimmed) ? manualHexTrimmed : null;
+    const approvedCallDataHex = pendingAction?.operation.callDataHex ?? manualHexForDecode;
     const { data: manualDecodedCall } = useDecodeCallData(manualHexForDecode, '');
 
     const inspectRows = useMemo(() => {
@@ -1085,6 +1087,15 @@ export function MultisigOperationSection({
                                 </Badge>
                             </div>
                         </div>
+                        {pendingAction.kind !== 'cancel' && (
+                            <SweptRestCallout
+                                sale={
+                                    approvedCallDataHex
+                                        ? { address: multisigAccount.address, callDataHex: approvedCallDataHex }
+                                        : null
+                                }
+                            />
+                        )}
                         {pendingAction.kind === 'cancel' ? (
                             <div>
                                 <div class="u-text-xs u-color-3 u-mb-1">

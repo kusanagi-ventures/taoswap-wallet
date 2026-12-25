@@ -109,6 +109,7 @@ import type {
     PopupState,
     PendingAnnouncement,
     PureProxyHoldings,
+    SweptRest,
     PendingMultisigOp,
     TxOperationStatus,
     TxSignerKind,
@@ -226,6 +227,7 @@ import type {
     EstimateProxyFeePayload,
     CreatePureProxyPayload,
     GetDestroyedHoldingsPayload,
+    GetSweptRestsPayload,
     KillPureProxyPayload,
     TransferPureProxyOwnershipPayload,
     EstimatePureProxyFeePayload,
@@ -1549,6 +1551,9 @@ export class WalletController {
     }
     async checkSubtokenEnabled(payload: any) {
         return stakingOps.checkSubtokenEnabled(this, payload);
+    }
+    async getSweptRests(payload: GetSweptRestsPayload): Promise<SweptRest[]> {
+        return stakingOps.getSweptRests(this, payload);
     }
     async getValidatorsForSubnet(payload: { netuid: number }) {
         this.requireInitialized();

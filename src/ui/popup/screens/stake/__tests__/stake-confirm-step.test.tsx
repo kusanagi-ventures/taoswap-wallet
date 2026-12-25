@@ -88,6 +88,7 @@ vi.mock('../../../../components/icons', () => ({
     ArrowDownIcon: () => null,
     ChevronRightIcon: () => null,
     InfoCircleIcon: () => null,
+    WarningTriangleIcon: () => null,
 }));
 vi.mock('../../../../lib/signer-ui', () => ({
     signerButtonVariant: () => 'primary',
@@ -286,6 +287,62 @@ function transferWizard() {
 function endpointLabels(container: Element) {
     return Array.from(container.querySelectorAll('.stake-review-card__endpoint-label')).map((e) => e.textContent);
 }
+
+describe('What the network unstakes with a partial sale', () => {
+    const REST = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
+
+    function sale(state: Partial<StakeWizardContextValue['state']> = {}, operation = 'unstake') {
+        const value = createWizard(1);
+        value.state = { ...value.state, entryIntent: 'unstake', hotkey: HOTKEY, amountStr: '4.7', ...state };
+        value.derived = {
+            ...value.derived,
+            operation,
+            usingMoveStake: false,
+            stakingAccountAddress: OWNER,
+            selectedNetuid: 64,
+            confirmLimitPrice: '50000000',
+        } as typeof value.derived;
+        return value;
+    }
+    const asked = () => sendMessageMock.mock.calls.filter(([action]) => action === 'get_swept_rests');
+
+    beforeEach(() => {
+        sendMessageMock.mockImplementation(async (action: string) =>
+            action === 'get_swept_rests' ? [{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }] : {},
+        );
+    });
+
+    it('is said in the review, for the account and the sale reviewed', async () => {
+        wizard = sale();
+        const { container } = render(<StakeConfirmStep />);
+        await waitFor(() => expect(container.querySelector('.inline-warning')?.textContent).toBe(REST));
+        expect(asked().map(([, payload]) => payload)).toEqual([
+            { address: OWNER, hotkey: HOTKEY, netuid: 64, amountRao: '4700000000', limitPriceRao: '50000000' },
+        ]);
+    });
+
+    it.each<[string, StakeWizardContextValue]>([
+        ['a whole stake sold', sale({ unstakeAll: true })],
+        [
+            'every stake sold',
+            sale({
+                confirmQuote: {
+                    ...createWizard(1).state.confirmQuote!,
+                    batchEntries: [{ hotkey: HOTKEY, amountRao: '4700000000' }],
+                },
+            }),
+        ],
+        ['a purchase', sale({}, 'stake')],
+        ['a swap', sale({}, 'swap')],
+        ['a transfer', sale({}, 'transfer')],
+    ])('is not asked for %s', async (_, value) => {
+        wizard = value;
+        const { container } = render(<StakeConfirmStep />);
+        await act(async () => {});
+        expect(asked()).toEqual([]);
+        expect(container.querySelector('.inline-warning')).toBeNull();
+    });
+});
 
 describe('Transfer coldkey review identities', () => {
     it.each([false, true])('shows owner and recipient SS58, never the validator, while loading=%s', async (loading) => {

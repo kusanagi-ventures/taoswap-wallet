@@ -408,25 +408,32 @@ function readLendingCall({ methodName, args }: RawDecodedCall): DecodedLendingIn
 }
 
 /**
- * The lending calls in `call`, through the wrappers the rest of the description unwraps and no other: a lone one is
- * shown by its card alone, so nothing beside it may go unseen.
+ * The calls that `call` runs, in order, each with the account a proxy runs it for. It goes through the wrappers the rest
+ * of the description unwraps and no other, which stands for what it holds.
  */
-function lendingCallsIn(call: RawDecodedCall, realAddress?: string): DecodedLendingInfo[] {
+export function callsRunBy(
+    call: RawDecodedCall,
+    realAddress?: string,
+): Array<{ call: RawDecodedCall; realAddress?: string }> {
     const inner = call.innerCalls ?? [];
-    if (call.palletName === PALLETS.Lending) {
-        const lending = readLendingCall(call);
-        return lending ? [realAddress ? { ...lending, realAddress } : lending] : [];
-    }
     if (call.palletName === PALLETS.Proxy && call.methodName === CALLS.Proxy.proxy) {
         const real = call.args.real as { type?: string; value?: unknown } | undefined;
         const address = real?.value;
         if (real?.type !== 'Id' || typeof address !== 'string') return [];
-        return inner.flatMap((nested) => lendingCallsIn(nested, address));
+        return inner.flatMap((nested) => callsRunBy(nested, address));
     }
     if (call.palletName === PALLETS.Utility && BATCH_METHOD_NAMES.has(stringCamelCase(call.methodName))) {
-        return inner.flatMap((nested) => lendingCallsIn(nested, realAddress));
+        return inner.flatMap((nested) => callsRunBy(nested, realAddress));
     }
-    return [];
+    return [{ call, realAddress }];
+}
+
+/** The lending calls among those `root` runs: a lone one is shown by its card alone, so nothing beside it may go unseen. */
+function lendingCallsIn(root: RawDecodedCall): DecodedLendingInfo[] {
+    return callsRunBy(root).flatMap(({ call, realAddress }) => {
+        const lending = call.palletName === PALLETS.Lending ? readLendingCall(call) : null;
+        return lending ? [realAddress ? { ...lending, realAddress } : lending] : [];
+    });
 }
 
 function decodeLendingCalls(methodHex: string, source: ChainHandle): DecodedLendingInfo[] {

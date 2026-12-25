@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The review of a partial unstake says when the network unstakes the rest too, and how much that is.
+
 ## 0.6.6 (2026-12-25)
 
 - The signing screen lists every call of a request, whatever carries it, each amount and limit in its own unit, and names the account whose funds move.

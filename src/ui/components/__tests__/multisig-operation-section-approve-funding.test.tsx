@@ -186,6 +186,7 @@ beforeEach(() => {
         if (type === 'approve_multisig_operation') return Promise.resolve({ operationId: 'operation-1' });
         if (type === 'cancel_multisig_operation') return Promise.resolve({ operationId: 'operation-2' });
         if (type === 'get_destroyed_holdings') return Promise.resolve([]);
+        if (type === 'get_swept_rests') return Promise.resolve([]);
         return Promise.resolve({});
     });
 });
@@ -676,6 +677,48 @@ describe('MultisigOperationSection final Execute funding gate', () => {
             text: i18n.t('common:multisigOp.labelTransactionFee'),
             tooltip: i18n.t('common:multisigOp.executeFeeTooltip'),
         });
+    });
+});
+
+describe('MultisigOperationSection partial sale', () => {
+    const REST = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
+    const asked = () => sendMessageMock.mock.calls.filter(([type]) => type === 'get_swept_rests');
+
+    beforeEach(() => {
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation((type: string, payload: any) =>
+            type === 'get_swept_rests'
+                ? Promise.resolve([{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }])
+                : base(type, payload),
+        );
+    });
+
+    it.each([
+        ['approved', () => renderSection(), openApprove],
+        ['executed', () => renderSection(executableOp()), openExecute],
+    ])('says what the network unstakes with it when it is %s', async (_, renderIt, open) => {
+        renderIt();
+        open();
+        expect(await screen.findByText(REST)).toBeTruthy();
+        expect(asked()).toEqual([['get_swept_rests', { address: MULTISIG, callDataHex: '0x0400' }]]);
+    });
+
+    it('asks once the call data is entered, and never to cancel', async () => {
+        renderSection(executableOp({ callDataHex: null }));
+        openExecute();
+        await act(async () => {});
+        expect(asked()).toEqual([]);
+        const input = within(screen.getByTestId('bottom-sheet')).getByPlaceholderText('0x...');
+        fireEvent.input(input, { target: { value: '0x0400' } });
+        expect(await screen.findByText(REST)).toBeTruthy();
+        cleanup();
+
+        sendMessageMock.mockClear();
+        renderSection();
+        fireEvent.click(screen.getByText(i18n.t('common:multisigOp.cancelAction')));
+        fireEvent.click(screen.getByText(i18n.t('common:multisigOp.cancelAlertConfirm')));
+        await act(async () => {});
+        expect(asked()).toEqual([]);
     });
 });
 

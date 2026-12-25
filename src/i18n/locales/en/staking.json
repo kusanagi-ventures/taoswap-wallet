@@ -60,6 +60,7 @@
     "confirm.shieldSignTitle": "Sign shield",
     "confirm.relaySignDesc": "Confirm the MEV Shield wrapper transaction on your device.",
     "confirm.relayDeviceWarning": "Relay account requires device confirmation after main signing.",
+    "confirm.sweptRestWarning": "What stays ({{amount}}) is worth under {{minimum}}, so the network unstakes it too.",
     "confirm.transactionWarningsTitle": "Transaction warnings",
     "confirm.sellingLabel": "Selling",
     "confirm.buyingLabel": "Buying",

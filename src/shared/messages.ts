@@ -22,6 +22,7 @@ import type {
     StakingPreferences,
     PortfolioSummary,
     StakePositionsResult,
+    SweptRest,
     TxOperationStatus,
     WalletBackupEnvelope,
     AccountTransferEnvelope,
@@ -127,6 +128,7 @@ export type PopupAction =
     | 'create_pure_proxy_onchain'
     | 'kill_pure_proxy_onchain'
     | 'get_destroyed_holdings'
+    | 'get_swept_rests'
     | 'estimate_pure_proxy_fee'
     | 'import_pure_proxy'
     | 'verify_pure_proxy_meta'
@@ -1495,6 +1497,17 @@ export interface ExecuteAnnouncementPayload {
 /** Input for `get_destroyed_holdings`: a pure proxy, or a call that may destroy some. */
 export type GetDestroyedHoldingsPayload = { pureProxyAddress: string } | { callDataHex: string };
 
+/** A sale out of one stake, its limit left out or zero for none. */
+export interface StakeSale {
+    hotkey: string;
+    netuid: number;
+    amountRao: string;
+    limitPriceRao?: string;
+}
+
+/** Input for `get_swept_rests`: a call with the account it runs for, or a sale with the account whose stake is sold. */
+export type GetSweptRestsPayload = { address: string } & ({ callDataHex: string } | StakeSale);
+
 export interface EstimateExecuteAnnouncementFeePayload {
     accountAddress: string;
     announcementId: string;
@@ -1718,6 +1731,7 @@ export type PopupActionResultMap = {
     create_pure_proxy_onchain: StartSendTaoResult;
     kill_pure_proxy_onchain: StartSendTaoResult;
     get_destroyed_holdings: PureProxyHoldings[];
+    get_swept_rests: SweptRest[];
     transfer_pure_proxy_ownership: StartSendTaoResult;
     estimate_pure_proxy_fee: EstimateFeeResult;
     import_pure_proxy: PopupState;

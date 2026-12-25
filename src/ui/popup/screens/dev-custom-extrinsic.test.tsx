@@ -144,4 +144,26 @@ describe('DevCustomExtrinsic', () => {
         fireEvent.click(screen.getByText('Back'));
         expect(popMock).toHaveBeenCalled();
     });
+
+    it('says what the network unstakes with a partial sale, once the call is priced', async () => {
+        setup();
+        const baseMock = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation((action: string, payload?: unknown) => {
+            if (action === 'estimate_custom_extrinsic_fee') return Promise.resolve({ estimatedFeeRao: '1000' });
+            if (action === 'get_swept_rests')
+                return Promise.resolve([{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }]);
+            return baseMock(action, payload);
+        });
+        render(<DevCustomExtrinsic />);
+        fireEvent.input(screen.getByPlaceholderText('0x...'), { target: { value: '0x1234abcd' } });
+        expect(sendMessageMock).not.toHaveBeenCalledWith('get_swept_rests', expect.anything());
+        fireEvent.click(screen.getByText('Estimate Fee'));
+
+        const rest = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
+        await vi.waitFor(() => expect(screen.getByText(rest)).toBeTruthy());
+        expect(sendMessageMock).toHaveBeenCalledWith('get_swept_rests', {
+            address: SIGNER_ADDRESS,
+            callDataHex: '0x1234abcd',
+        });
+    });
 });

@@ -217,6 +217,7 @@ beforeEach(async () => {
         if (action === 'get_account_balances') return { [DELEGATE]: '1000000000' };
         if (action === 'estimate_execute_announcement_fee') return { estimatedFeeRao: '1000' };
         if (action === 'get_destroyed_holdings') return [];
+        if (action === 'get_swept_rests') return [];
         return undefined;
     });
     ({ AnnouncementSection } = await import('../AnnouncementSection'));
@@ -292,6 +293,37 @@ describe('AnnouncementSection — signer auth gating', () => {
         fireEvent.click(await screen.findByTestId('do-execute'));
 
         await waitFor(() => expect(screen.getByTestId('auth-confirm')).toBeDefined());
+    });
+});
+
+describe('AnnouncementSection — partial sale', () => {
+    it.each([
+        ['do-execute', [['get_swept_rests', { address: REAL, callDataHex: '0x0400' }]]],
+        ['do-cancel', []],
+    ])('says what the network unstakes with it before it runs: %s', async (button, expected) => {
+        walletState.value = makeState([makeAccount('software')], [makeAnnouncement()]);
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload: unknown) =>
+            action === 'get_swept_rests'
+                ? [{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }]
+                : base(action, payload),
+        );
+        render(
+            <AnnouncementSection
+                accountAddress={DELEGATE}
+                cancelMode="direct"
+                announcementIds={[ANN_ID]}
+                initialCurrentBlock={1011}
+                onResult={vi.fn()}
+            />,
+        );
+        fireEvent.click(await screen.findByTestId(button));
+        await waitFor(() => expect(screen.getByTestId('fee-breakdown')).toBeDefined());
+        await act(async () => {});
+
+        expect(sendMessageMock.mock.calls.filter(([action]) => action === 'get_swept_rests')).toEqual(expected);
+        const rest = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
+        expect(screen.queryAllByText(rest)).toHaveLength(expected.length);
     });
 });
 
@@ -380,6 +412,7 @@ describe('AnnouncementSection — fee estimate failure', () => {
             if (action === 'get_state') return walletState.value;
             if (action === 'get_account_balances') return { [DELEGATE]: '1000000000' };
             if (action === 'estimate_execute_announcement_fee') throw new Error('RPC timeout');
+            if (action === 'get_swept_rests') return [];
             return undefined;
         });
 
@@ -419,6 +452,7 @@ describe('AnnouncementSection — insufficient signer balance', () => {
             if (action === 'estimate_execute_announcement_fee') {
                 return { estimatedFeeRao: '1000', estimatedWrapperFeeRao: '2000' };
             }
+            if (action === 'get_swept_rests') return [];
             return undefined;
         });
 
@@ -450,6 +484,7 @@ describe('AnnouncementSection — insufficient signer balance', () => {
             if (action === 'estimate_execute_announcement_fee') {
                 return { estimatedFeeRao: '1000', estimatedWrapperFeeRao: '2000' };
             }
+            if (action === 'get_swept_rests') return [];
             return undefined;
         });
 

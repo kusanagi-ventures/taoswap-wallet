@@ -60,6 +60,7 @@
     "confirm.shieldSignTitle": "Firmar shield",
     "confirm.relaySignDesc": "Confirma el wrapper MEV Shield en tu dispositivo.",
     "confirm.relayDeviceWarning": "La cuenta relay requiere confirmación del dispositivo tras la firma.",
+    "confirm.sweptRestWarning": "Lo que queda ({{amount}}) vale menos de {{minimum}}, así que la red también lo retira del stake.",
     "confirm.transactionWarningsTitle": "Advertencias",
     "confirm.sellingLabel": "Vendiendo",
     "confirm.buyingLabel": "Comprando",

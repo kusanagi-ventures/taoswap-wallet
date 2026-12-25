@@ -17,7 +17,7 @@ import {
 } from '../../shared/call-labels';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from '../../shared/lending';
 import { RAO_PER_TAO, ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
-import type { DecodedStakingInfo, PureProxyHoldings } from '../../shared/types';
+import type { DecodedStakingInfo, PureProxyHoldings, SweptRest } from '../../shared/types';
 import { debug, errDetail } from '../../shared/logger';
 import { i18n } from '../../i18n/index';
 
@@ -279,6 +279,17 @@ export function formatDestroyedHoldings({ taoRao, stakes, lendingPositions }: Pu
             : []),
     ];
     return i18n.t('accounts:pureProxy.details.destroyHasFundsDescription', { holdings: held.join(', ') });
+}
+
+/** What the network sells along with each partial sale, in a sentence. Of several, each names its subnet. */
+export function formatSweptRests(rests: readonly SweptRest[]): string[] {
+    return rests.map(({ netuid, amountRao, minimumRao }) => {
+        const amount = `${raoToTaoString(BigInt(amountRao))} ${netuid === ROOT_SUBNET.netuid ? 'TAO' : 'Alpha'}`;
+        return i18n.t('staking:confirm.sweptRestWarning', {
+            amount: rests.length > 1 ? `${amount}, SN${netuid}` : amount,
+            minimum: `${raoToTaoString(BigInt(minimumRao))} TAO`,
+        });
+    });
 }
 
 /** A purchase accepts any price from a limit above every TAO there will be, a sale from none at all. */
