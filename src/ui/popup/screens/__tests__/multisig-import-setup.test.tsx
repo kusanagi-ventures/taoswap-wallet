@@ -73,7 +73,7 @@ it('names each pure proxy left out, whole, under its reason', async () => {
     expect(screen.queryByText('What does importing enable?')).toBeNull();
     const text = container.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain(
-        `because this multisig does not control it: what is sent there belongs to someone else. Ask who shared this setup:${ONE}${FOUR}`,
+        `because this multisig does not control it: you could not get back what is sent there. Ask who shared this setup:${ONE}${FOUR}`,
     );
     expect(text).toMatch(new RegExp(`the address does not match how the Pure Proxy was created[^:]*:${TWO}`));
     expect(text).toContain(

@@ -215,7 +215,7 @@
     "multisig.importSuccessTitle": "Import successful",
     "multisig.importSuccessDesc": "Data was imported for network {{network}}. Switch to this network to see all imported accounts and settings.",
     "multisig.importLeftOut": "Not added, because the address does not match how the Pure Proxy was created. Send nothing there before you have asked who shared this setup:",
-    "multisig.importNotControlled": "Not added, because this multisig does not control it: what is sent there belongs to someone else. Ask who shared this setup:",
+    "multisig.importNotControlled": "Not added, because this multisig does not control it: you could not get back what is sent there. Ask who shared this setup:",
     "multisig.importUnread": "Not added, because the wallet could not ask {{network}} who controls it. Connect to {{network}} and import this setup again:",
     "multisig.importOtherControllers": "{{address}} was added, but these accounts control it too and can act without this multisig. Make sure you know them before you send anything there:",
     "multisig.importPassphrasePlaceholder": "Enter the passphrase used during export",

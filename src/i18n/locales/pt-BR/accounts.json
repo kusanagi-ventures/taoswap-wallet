@@ -215,7 +215,7 @@
     "multisig.importSuccessTitle": "Importado",
     "multisig.importSuccessDesc": "Dados importados para a rede {{network}}. Mude para ela para ver tudo.",
     "multisig.importLeftOut": "Não adicionado, porque o endereço não corresponde à criação do Pure Proxy. Não envie nada para lá antes de perguntar a quem compartilhou esta configuração:",
-    "multisig.importNotControlled": "Não adicionado, porque este multisig não o controla: o que for enviado para lá é de outra pessoa. Pergunte a quem compartilhou esta configuração:",
+    "multisig.importNotControlled": "Não adicionado, porque este multisig não o controla: não daria para recuperar o que for enviado para lá. Pergunte a quem compartilhou esta configuração:",
     "multisig.importUnread": "Não adicionado, porque a carteira não conseguiu perguntar a {{network}} quem o controla. Conecte-se a {{network}} e importe esta configuração de novo:",
     "multisig.importOtherControllers": "{{address}} foi adicionado, mas estas contas também o controlam e podem agir sem este multisig. Confira se você as conhece antes de enviar algo para lá:",
     "multisig.importPassphrasePlaceholder": "Frase secreta usada ao exportar",
