@@ -335,6 +335,36 @@ describe('estimateStakeFee', () => {
         expect(mockChainHandle.getFeeEstimate).toHaveBeenCalled();
     });
 
+    it.each([
+        ['cannot carry a batch', 0, 'removeStakeFullLimit', 'batchAll'],
+        ['cannot run the calls of a batch', 0, 'batchAll', 'removeStakeFullLimit'],
+        ['announces each call of a batch', 5, 'removeStakeFullLimit', null],
+    ])('asks of a proxy the batch it signs: a type that %s', async (_, delay, granted, refused) => {
+        mockCtx.vault.requireUnlockedState.mockReturnValue({
+            ...defaultUnlockedState,
+            proxyRelationships: [{ ...defaultUnlockedState.proxyRelationships[0], delay }],
+        });
+        const palletName = granted === 'batchAll' ? 'utility' : SUBTENSOR_MODULE_PALLET;
+        vi.mocked(getProxyFilterData).mockResolvedValueOnce({
+            specVersion: 1,
+            types: [{ name: 'Staking', index: 8, deprecated: false }],
+            filters: [{ proxyType: 'Staking', mode: 'Allow', calls: [{ palletName, callName: granted }] }],
+        });
+        const estimate = estimateStakeFee(mockCtx, {
+            fromAddress: '5Delegate',
+            selectedExecutionRouteId: ROUTE_ID,
+            netuid: 1,
+            amountRao: '0',
+            operation: 'unstake',
+            batchEntries: [
+                { hotkey: VALID_HOTKEY, amountRao: '1000000000' },
+                { hotkey: VALID_DESTINATION_COLDKEY, amountRao: '1000000000' },
+            ],
+        });
+        if (refused) await expect(estimate).rejects.toThrow(`Proxy type "Staking" cannot execute ${refused}.`);
+        else expect((await estimate).estimatedFeeRao).toBe('100000');
+    });
+
     it('rejects frontend-provided proxyFor even when a route id is present', async () => {
         await expect(
             estimateStakeFee(mockCtx, {

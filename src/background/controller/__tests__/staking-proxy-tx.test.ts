@@ -43,18 +43,25 @@ describe('staking proxy callData builders', () => {
         expect(chain.buildBatchAll).not.toHaveBeenCalled();
     });
 
-    it('builds batch proxy staking as batchAll of proxy.proxy calls', () => {
+    it('carries a batch whole, inside one proxy.proxy', () => {
         const chain = makeChain();
-        const callA = new Uint8Array([10, 1]);
-        const callB = new Uint8Array([10, 2]);
-        buildProxyBatchStakeCallData(chain, [callA, callB], {
-            realAddress: '5Real',
-            proxyType: 'Staking',
-            delay: 0,
-        });
+        const calls = [new Uint8Array([10, 1]), new Uint8Array([10, 2])];
+        const proxy = { realAddress: '5Real', proxyType: 'Staking', delay: 0 };
+        buildProxyBatchStakeCallData(chain, calls, proxy);
 
-        expect(chain.buildCall).toHaveBeenCalledTimes(2);
-        expect(chain.buildBatchAll).toHaveBeenCalled();
+        expect(chain.buildBatchAll).toHaveBeenCalledExactlyOnceWith(calls);
+        expect(chain.buildCall.mock.calls).toEqual([
+            [PALLETS.Proxy, CALLS.Proxy.proxy, ['5Real', 'Staking', batchBytes]],
+        ]);
+    });
+
+    it('carries a batch of one call without a batch', () => {
+        const chain = makeChain();
+        const call = new Uint8Array([10, 1]);
+        buildProxyBatchStakeCallData(chain, [call], { realAddress: '5Real', proxyType: 'Staking', delay: 0 });
+
+        expect(chain.buildBatchAll).not.toHaveBeenCalled();
+        expect(chain.buildCall.mock.calls).toEqual([[PALLETS.Proxy, CALLS.Proxy.proxy, ['5Real', 'Staking', call]]]);
     });
 
     it('rejects delayed proxy input in zero-delay proxy builders', () => {

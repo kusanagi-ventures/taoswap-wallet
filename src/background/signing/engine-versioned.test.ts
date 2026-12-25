@@ -782,7 +782,7 @@ describe('external relay preview', () => {
 });
 
 describe('proxy staking fee preview', () => {
-    it('keeps batch(proxy(call)) inside MEV and never compensates a personal relay for proxy staking', async () => {
+    it('keeps proxy(batch(call)) inside MEV and never compensates a personal relay for proxy staking', async () => {
         const owner = await signer('mldsa65-rotating');
         const relay = await signer('falcon512-fixed', 42, 13);
         const { chain, signed, estimated } = harness(owner.account.address, relay.account.address);
@@ -826,9 +826,9 @@ describe('proxy staking fee preview', () => {
         expect(relay.resolve).not.toHaveBeenCalled();
         const innerEstimate = estimated.at(-1)!;
         const decoded = decodeCallRecursive(parsed, innerEstimate.payload.method);
-        expect(decoded.methodName).toBe('batch_all');
-        expect(decoded.innerCalls?.map((call) => call.methodName)).toEqual(['proxy', 'proxy']);
-        expect(decoded.innerCalls?.map((call) => call.innerCalls?.[0]?.methodName)).toEqual([
+        expect(decoded.methodName).toBe('proxy');
+        expect(decoded.innerCalls?.map((call) => call.methodName)).toEqual(['batch_all']);
+        expect(decoded.innerCalls?.[0]?.innerCalls?.map((call) => call.methodName)).toEqual([
             'remove_stake_full_limit',
             'remove_stake_full_limit',
         ]);

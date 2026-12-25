@@ -87,6 +87,19 @@ describe('positive scoped dispatch evidence', () => {
             execution: 'approval',
         });
     });
+    it('reads the batch that a proxy carries', () => {
+        const args = { calls: [transfer, transfer] };
+        const batch: RawDecodedCall = { ...proxy, palletName: 'Utility', methodName: 'batch_all', args };
+        const carried = { ...proxy, innerCalls: [{ ...batch, innerCalls: [transfer, transfer] }] };
+        const outcome = (...events: InclusionEvent[]) => verifyDispatchOutcome([...events, success], 3, carried, chain);
+        const completed = event('utility', 'BatchCompleted');
+        expect(outcome(completed, event('proxy', 'ProxyExecuted', ok))).toEqual({
+            outcome: 'success',
+            execution: 'executed',
+        });
+        expect(outcome(event('proxy', 'ProxyExecuted', ok)).outcome).toBe('unknown');
+        expect(outcome(event('proxy', 'ProxyExecuted', err)).outcome).toBe('failure');
+    });
     it('requires utility completion and rejects partial failure', () => {
         const batch: RawDecodedCall = {
             palletName: 'Utility',

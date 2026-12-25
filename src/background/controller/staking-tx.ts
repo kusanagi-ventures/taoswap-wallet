@@ -218,6 +218,7 @@ export function buildProxyStakeCallData(
     return chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy, [proxyFor.realAddress, proxyFor.proxyType, innerCallData]);
 }
 
+/** The batch goes inside, all of it or none: a proxy succeeds whatever becomes of the call it carries. */
 export function buildProxyBatchStakeCallData(
     chain: ChainHandle,
     innerCalls: Uint8Array[],
@@ -226,8 +227,11 @@ export function buildProxyBatchStakeCallData(
     if (proxyFor.delay > 0) {
         throw new Error('Delayed proxy staking batches must be built as announcements.');
     }
-    const wrapped = innerCalls.map((call) => buildProxyStakeCallData(chain, call, proxyFor));
-    return wrapped.length === 1 ? wrapped[0] : chain.buildBatchAll(wrapped);
+    return buildProxyStakeCallData(
+        chain,
+        innerCalls.length === 1 ? innerCalls[0] : chain.buildBatchAll(innerCalls),
+        proxyFor,
+    );
 }
 
 export function buildProxyAnnouncementCallData(

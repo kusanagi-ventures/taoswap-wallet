@@ -255,8 +255,9 @@ function resolveEffectiveMevRelayFields(
 
 async function assertProxyCanPerformStakingCall(
     rpcEndpoint: string,
-    proxyFor: { proxyType: string } | undefined,
+    proxyFor: { proxyType: string; delay: number } | undefined,
     callName: string,
+    batchSize = 1,
 ): Promise<void> {
     if (!proxyFor) return;
     let filters: readonly ProxyFilterInfo[] = EMPTY_PROXY_FILTERS;
@@ -267,13 +268,12 @@ async function assertProxyCanPerformStakingCall(
     } catch (err) {
         debug('[staking]', 'proxy filter fetch failed; treating capability as unverified', errDetail(err));
     }
-    const capability = evaluateProxyCallCapability(filters, proxyFor.proxyType, {
-        palletName: SUBTENSOR_MODULE_PALLET,
-        callName,
-    });
-    if (capability === PROXY_CALL_CAPABILITY.denied) {
-        throw new Error(`Proxy type "${proxyFor.proxyType}" cannot execute ${callName}.`);
-    }
+    const calls: { palletName: string; callName: string }[] = [{ palletName: SUBTENSOR_MODULE_PALLET, callName }];
+    if (batchSize > 1 && !proxyFor.delay) calls.push({ palletName: 'utility', callName: 'batchAll' });
+    const denied = calls.find(
+        (call) => evaluateProxyCallCapability(filters, proxyFor.proxyType, call) === PROXY_CALL_CAPABILITY.denied,
+    );
+    if (denied) throw new Error(`Proxy type "${proxyFor.proxyType}" cannot execute ${denied.callName}.`);
 }
 
 function swapCallName(
@@ -600,6 +600,7 @@ export async function estimateStakeFee(
             rpcEndpoint,
             normalized.proxyFor,
             payload.netuid === ROOT_SUBNET.netuid ? 'removeStake' : 'removeStakeFullLimit',
+            payload.batchEntries.length,
         );
         const calls = buildBatchUnstakeCalls(chain, payload.batchEntries, payload.netuid, limitPrice);
         callData = buildMaybeProxyBatchCallData(chain, calls, normalized.proxyFor, normalized.executionSignerAddress);
@@ -677,7 +678,12 @@ export async function estimateSwapStakeFee(
             payload.destinationNetuid,
             payload.destinationHotkey,
         );
-        await assertProxyCanPerformStakingCall(rpcEndpoint, normalized.proxyFor, swapCallName(payload, useMoveStake));
+        await assertProxyCanPerformStakingCall(
+            rpcEndpoint,
+            normalized.proxyFor,
+            swapCallName(payload, useMoveStake),
+            payload.batchEntries.length,
+        );
         const calls = useMoveStake
             ? buildBatchMoveStakeCalls(
                   chain,
