@@ -21,10 +21,11 @@ export function SettingsSecurityAutolock() {
     const autoLockDirty = autoLock !== '' && parseInt(autoLock) !== savedMinutes;
 
     const handleSaveAutoLock = async () => {
-        const minutes = Math.max(1, parseInt(autoLock) || 15);
+        const minutes = Math.max(1, parseInt(autoLock));
         try {
             const newState = await sendMessage('update_auto_lock', { minutes });
             walletState.value = newState;
+            setAutoLock(String(minutes));
         } catch (err) {
             debug('[SettingsAutolock]', 'update auto-lock failed', errDetail(err));
             setError((err as Error).message);
