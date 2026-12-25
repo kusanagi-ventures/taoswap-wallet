@@ -17,7 +17,7 @@ import {
 } from '../../shared/call-labels';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from '../../shared/lending';
 import { RAO_PER_TAO, ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
-import type { DecodedStakingInfo, PureProxyHoldings, SweptRest } from '../../shared/types';
+import type { DecodedStakingInfo, LockedSale, PureProxyHoldings, SweptRest } from '../../shared/types';
 import { debug, errDetail } from '../../shared/logger';
 import { i18n } from '../../i18n/index';
 
@@ -279,6 +279,13 @@ export function formatDestroyedHoldings({ taoRao, stakes, lendingPositions }: Pu
             : []),
     ];
     return i18n.t('accounts:pureProxy.details.destroyHasFundsDescription', { holdings: held.join(', ') });
+}
+
+/** What a lock holds of the stake a call sells, in a sentence for each subnet. */
+export function formatLockedSales(sales: readonly LockedSale[]): string[] {
+    return sales.map(({ netuid, isWhole }) =>
+        i18n.t(`staking:confirm.${isWhole ? 'lockedSaleWhole' : 'lockedSalePart'}`, { netuid }),
+    );
 }
 
 /** What the network sells along with each partial sale, in a sentence. Of several, each names its subnet. */

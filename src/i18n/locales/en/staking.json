@@ -61,6 +61,8 @@
     "confirm.relaySignDesc": "Confirm the MEV Shield wrapper transaction on your device.",
     "confirm.relayDeviceWarning": "Relay account requires device confirmation after main signing.",
     "confirm.sweptRestWarning": "What stays ({{amount}}) is worth under {{minimum}}, so the network unstakes it too.",
+    "confirm.lockedSalePart": "Part of the stake on SN{{netuid}} is locked. The sale fails if it takes more than the unlocked part.",
+    "confirm.lockedSaleWhole": "None of the stake on SN{{netuid}} can be sold now: it is locked.",
     "confirm.transactionWarningsTitle": "Transaction warnings",
     "confirm.sellingLabel": "Selling",
     "confirm.buyingLabel": "Buying",

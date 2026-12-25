@@ -47,7 +47,7 @@ The final step shows the selected execution method and fee breakdown. Select **A
 - Polkadot Vault uses the transaction and signed-response QR exchange;
 - multisig can create or continue a threshold operation.
 
-When the request sells part of a stake and leaves less than the network's minimum, this step shows the rest, which the network sells too. See [Staking](./staking.md#sell-or-unstake).
+When the request sells part of a stake and leaves less than the network's minimum, this step shows the rest, which the network sells too. It also names each subnet where a lock holds the stake being sold: the sale fails if it takes more than the unlocked part. See [Staking](./staking.md#sell-or-unstake).
 
 When no routed execution is needed, Review and Confirm can appear together on one screen.
 

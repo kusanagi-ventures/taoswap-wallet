@@ -61,6 +61,8 @@
     "confirm.relaySignDesc": "Confirme a transação wrapper do MEV Shield no seu dispositivo.",
     "confirm.relayDeviceWarning": "A conta relay exige confirmação do dispositivo após a assinatura.",
     "confirm.sweptRestWarning": "O que resta ({{amount}}) vale menos de {{minimum}}, então a rede também o remove do stake.",
+    "confirm.lockedSalePart": "Parte do stake na SN{{netuid}} está bloqueada. A venda falha se passar da parte livre.",
+    "confirm.lockedSaleWhole": "O stake na SN{{netuid}} não pode ser vendido agora: está todo bloqueado.",
     "confirm.transactionWarningsTitle": "Avisos da transação",
     "confirm.sellingLabel": "Vendendo",
     "confirm.buyingLabel": "Comprando",

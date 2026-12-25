@@ -61,6 +61,8 @@
     "confirm.relaySignDesc": "デバイスでMEV Shieldラッパートランザクションを確認してください。",
     "confirm.relayDeviceWarning": "リレーアカウントはメイン署名後にデバイスでの確認が必要です。",
     "confirm.sweptRestWarning": "残り（{{amount}}）の価値は {{minimum}} 未満のため、ネットワークがこれもアンステークします。",
+    "confirm.lockedSalePart": "SN{{netuid}} のステークの一部はロックされています。ロックされていない分を超える売却は失敗します。",
+    "confirm.lockedSaleWhole": "SN{{netuid}} のステークはすべてロックされているため、今は売却できません。",
     "confirm.transactionWarningsTitle": "トランザクション警告",
     "confirm.sellingLabel": "売却",
     "confirm.buyingLabel": "購入",

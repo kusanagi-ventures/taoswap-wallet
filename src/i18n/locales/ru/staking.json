@@ -61,6 +61,8 @@
     "confirm.relaySignDesc": "Подтвердите обёрточную транзакцию MEV Shield на вашем устройстве.",
     "confirm.relayDeviceWarning": "Аккаунт relay требует подтверждения на устройстве после подписи.",
     "confirm.sweptRestWarning": "Остаток ({{amount}}) стоит меньше {{minimum}}, поэтому сеть выведет из стейка и его.",
+    "confirm.lockedSalePart": "Часть стейка в SN{{netuid}} заблокирована. Продажа не пройдёт, если превысит свободную часть.",
+    "confirm.lockedSaleWhole": "Стейк в SN{{netuid}} сейчас нельзя продать: он полностью заблокирован.",
     "confirm.transactionWarningsTitle": "Предупреждения",
     "confirm.sellingLabel": "Продажа",
     "confirm.buyingLabel": "Покупка",

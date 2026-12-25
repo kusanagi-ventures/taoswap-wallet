@@ -32,7 +32,7 @@ vi.mock('../swap-pools', async (importOriginal) => ({
     fetchPools: reads.fetchPools,
 }));
 
-const { readSweptRests, sweptRest } = await import('../swept-rest');
+const { readLockedSales, readSweptRests, sweptRest } = await import('../swept-rest');
 
 const RPC = 'wss://node';
 const ALICE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
@@ -165,6 +165,53 @@ beforeEach(() => {
         104: { totalRao: '5000000000', lockedRao: '0', availableRao: '5000000000' },
     });
     ownedBy({ [VALIDATOR]: BOB, [OTHER_VALIDATOR]: BOB });
+});
+
+describe('the stake a lock holds of a sale', () => {
+    const readLocked = (signed: Call) => readLockedSales(RPC, ALICE, hex(signed));
+    const locks = (held: Record<number, [locked: string, available: string]>) =>
+        reads.fetchStakeAvailability.mockResolvedValue(
+            Object.fromEntries(
+                Object.entries(held).map(([netuid, [lockedRao, availableRao]]) => [
+                    netuid,
+                    { totalRao: '10', lockedRao, availableRao },
+                ]),
+            ),
+        );
+    const ofMultisig = call('Multisig', 'as_multi_threshold_1', { other_signatories: [BOB], call: LEAVES_LITTLE });
+
+    it.each([
+        ['one sale', LEAVES_LITTLE, ALICE],
+        ['a whole one', SELLS_ALL, ALICE],
+        ['two of a batch', batch(pays, LEAVES_LITTLE, OTHER_LEAVES_LITTLE), ALICE],
+        ['one through a proxy', proxied(LEAVES_LITTLE), BOB],
+        ['one of a multisig', ofMultisig, MULTISIG.as_multi_threshold_1],
+    ])('is read for the account that sells: %s', async (_, signed, account) => {
+        locks({ 64: ['4', '6'] });
+        await expect(readLocked(signed)).resolves.toEqual([{ netuid: 64, isWhole: false }]);
+        locks({ 64: ['10', '0'] });
+        await expect(readLocked(signed)).resolves.toEqual([{ netuid: 64, isWhole: true }]);
+        locks({ 64: ['0', '10'], 104: ['10', '0'] });
+        await expect(readLocked(signed)).resolves.toEqual([]);
+        expect(reads.fetchStakeAvailability.mock.calls).toEqual(
+            Array(3).fill([RPC, account, { requireRuntime: true }]),
+        );
+    });
+
+    it('is told of each subnet a call sells on', async () => {
+        locks({ 64: ['4', '6'], 104: ['10', '0'] });
+        await expect(readLocked(batch(LEAVES_LITTLE, sells(1n, { netuid: 104 })))).resolves.toEqual([
+            { netuid: 64, isWhole: false },
+            { netuid: 104, isWhole: true },
+        ]);
+    });
+
+    it('is asked of no node for a call that sells nothing, and unknown when none answers', async () => {
+        await expect(readLocked(pays)).resolves.toEqual([]);
+        expect(reads.fetchStakeAvailability).not.toHaveBeenCalled();
+        reads.fetchStakeAvailability.mockRejectedValue(new Error('node away'));
+        await expect(readLocked(LEAVES_LITTLE)).rejects.toThrow('node away');
+    });
 });
 
 describe('what a call sells with a partial sale', () => {

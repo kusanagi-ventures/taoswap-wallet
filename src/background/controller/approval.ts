@@ -84,7 +84,6 @@ import { cacheMultisigCallData } from './multisig';
 import { closeApprovalWindow, focusApprovalWindow, openApprovalWindow } from '../../platform/windows';
 import { setSessionStorageValue } from '../../platform/storage';
 import { createId } from '../../shared/utils';
-import { STAKING_REMOVAL_METHODS } from '../../shared/call-labels';
 import { debug, errDetail } from '../../shared/logger';
 import type { GetRequestPayload, ReopenRequestPayload, ResolveRequestPayload } from '../../shared/messages';
 import { getChainHandle, invalidateChainHandle, type ChainHandle } from '../chain';
@@ -110,8 +109,7 @@ import {
 } from '../../shared/proxy-filter';
 import { getProxyFilterData } from '../proxy-filter';
 import { isVaultV7Enabled } from '../../shared/vault-settings';
-import { fetchStakeAvailability } from '../lock-state';
-import { readSweptRests } from '../swept-rest';
+import { readLockedSales, readSweptRests } from '../swept-rest';
 
 type ApprovalMap = Record<string, ApprovalRequestRecord>;
 
@@ -459,13 +457,16 @@ export async function enrichSignPayloadApprovalRecord(
             }
         }
 
-        if (record.lockWarning === undefined) {
-            // Marked as checked only once the answer is known: a call that can never carry a warning
-            // must not re-run this on every poll — that stamps a fresh `updatedAt` and re-renders the
-            // wizard — while a lookup that failed has to stay retryable.
-            if (await enrichLockWarning(record, ctx.lastNetwork.rpcEndpoint)) {
-                record.lockWarning = record.lockWarning ?? null;
+        if (record.lockedSales === undefined) {
+            try {
+                record.lockedSales = await readLockedSales(
+                    ctx.lastNetwork.rpcEndpoint,
+                    signData.request.address,
+                    methodHex,
+                );
                 enriched = true;
+            } catch (err) {
+                debug('[approval]', 'read what a lock holds of a sale failed', errDetail(err));
             }
         }
     } catch (err) {
@@ -476,31 +477,6 @@ export async function enrichSignPayloadApprovalRecord(
         record.updatedAt = Date.now();
     }
     return enriched;
-}
-
-/** Returns whether the answer is known; a failed lookup leaves the record for a later pass to retry. */
-async function enrichLockWarning(record: ApprovalRequestRecord, rpcEndpoint: string): Promise<boolean> {
-    const callName = record.decodedCall?.callName;
-    if (!callName || !STAKING_REMOVAL_METHODS.has(callName)) return true;
-
-    const netuid = record.description?.staking?.netuid;
-    const signingAddress = (record.data as SignPayloadRequestData).request.address;
-    if (netuid === undefined || !signingAddress) return true;
-
-    try {
-        const availability = await fetchStakeAvailability(rpcEndpoint, signingAddress, { requireRuntime: true });
-        const { lockedRao = '0', availableRao = '0' } = availability[netuid] ?? {};
-        if (BigInt(lockedRao) > 0n) {
-            record.lockWarning =
-                BigInt(availableRao) === 0n
-                    ? 'None of the stake on this subnet can be unstaked now: it is locked.'
-                    : 'Part of the stake on this subnet is locked. The unstake may fail if the amount exceeds the unlocked balance.';
-        }
-        return true;
-    } catch (err) {
-        debug('[approval]', 'lock warning enrichment failed', errDetail(err));
-        return false;
-    }
 }
 
 function findPendingConnectRequest(ctx: ApprovalControllerContext, origin: string): ApprovalRequestRecord | null {

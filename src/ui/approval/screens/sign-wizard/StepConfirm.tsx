@@ -26,7 +26,7 @@ import {
 } from '../../../../shared/tx-messages';
 import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import type { TransactionDescription, WizardSelections } from './types';
-import { formatDestroyedHoldings, formatSweptRests } from '../../../lib/format';
+import { formatDestroyedHoldings, formatLockedSales, formatSweptRests } from '../../../lib/format';
 import { buildResolvePayload } from './buildResolvePayload';
 import { TransactionCard } from './TransactionCard';
 import { debug, errDetail } from '../../../../shared/logger';
@@ -407,7 +407,7 @@ export function StepConfirm({
                         <p class="u-text-xs u-color-3 u-text-center">{t('sign.confirmDescriptionAnnounce')}</p>
                     )}
 
-                    {request.lockWarning && <WarningCallout messages={[request.lockWarning]} />}
+                    <WarningCallout messages={formatLockedSales(request.lockedSales ?? [])} />
 
                     {request.destroyedHoldings && request.destroyedHoldings.length > 0 && (
                         <WarningCallout messages={request.destroyedHoldings.map(formatDestroyedHoldings)} />

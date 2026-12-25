@@ -57,12 +57,9 @@ vi.mock('../../approval-preflight', async (importOriginal) => {
     };
 });
 
-vi.mock('../../lock-state', () => ({
-    fetchStakeAvailability: vi.fn(),
-}));
-
 vi.mock('../../swept-rest', () => ({
     readSweptRests: vi.fn(async () => []),
+    readLockedSales: vi.fn(async () => []),
 }));
 
 vi.mock('../../../shared/logger', () => ({
@@ -73,8 +70,7 @@ vi.mock('../../../shared/logger', () => ({
 import { decodeCallInfo } from '../extrinsic';
 import { getChainHandle, invalidateChainHandle } from '../../chain';
 import { preflightLockedProxyRelationships, preflightUnlockedProxyRelationships } from '../../approval-preflight';
-import { fetchStakeAvailability } from '../../lock-state';
-import { readSweptRests } from '../../swept-rest';
+import { readLockedSales, readSweptRests } from '../../swept-rest';
 
 const ADDR_SIGNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ADDR_DELEGATE = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
@@ -359,15 +355,6 @@ describe('enrichSignPayloadApprovalRecord is idempotent', () => {
         expect(await enrichSignPayloadApprovalRecord(ctx, record)).toBe(false);
         expect(record.updatedAt).toBe(stampedAt);
     });
-
-    it('marks a call that cannot carry a lock warning as checked', async () => {
-        const ctx = makeCtx(true);
-        const record = makeSignPayloadRecord();
-
-        await enrichSignPayloadApprovalRecord(ctx, record);
-
-        expect(record.lockWarning).toBeNull();
-    });
 });
 
 describe('pruneBlockedPlanTracking', () => {
@@ -394,75 +381,29 @@ describe('pruneBlockedPlanTracking', () => {
     });
 });
 
-describe('lock warning enrichment', () => {
-    function makeUnstakeRecord(): ApprovalRequestRecord {
-        const record = makeSignPayloadRecord({ id: 'req_unstake' });
-        record.decodedCall = { palletName: 'subtensorModule', callName: 'removeStake' };
-        record.callDecodeStatus = 'ok';
-        record.conditionContext = { args: {} };
-        record.description = {
-            transfer: null,
-            staking: { callName: 'removeStake', netuid: 1 },
-            mevShield: false,
-            batchLabel: null,
-        } as never;
-        return record;
-    }
-
-    const chainSays = (lockedRao: string, availableRao: string) =>
-        vi.mocked(fetchStakeAvailability).mockResolvedValue({
-            1: { totalRao: '10', lockedRao, availableRao },
-            2: { totalRao: '10', lockedRao: '0', availableRao: '10' },
-        });
-
-    it('retries after a failed lock lookup instead of marking the warning as checked', async () => {
-        vi.mocked(fetchStakeAvailability).mockRejectedValue(new Error('RPC unavailable'));
-        const ctx = makeCtx(true);
-        const record = makeUnstakeRecord();
-
-        await enrichSignPayloadApprovalRecord(ctx, record);
-        expect(record.lockWarning).toBeUndefined();
-
-        chainSays('10', '0');
-        await enrichSignPayloadApprovalRecord(ctx, record);
-
-        expect(record.lockWarning).toBe('None of the stake on this subnet can be unstaked now: it is locked.');
-        const { address } = (record.data as { request: { address: string } }).request;
-        expect(vi.mocked(fetchStakeAvailability).mock.calls).toEqual(
-            Array(2).fill([ctx.lastNetwork!.rpcEndpoint, address, { requireRuntime: true }]),
-        );
-    });
-
-    it.each<[what: string, locked: string, available: string, warning: string | null]>([
-        ['part of the stake is locked', '4', '6', 'Part of the stake on this subnet is locked.'],
-        ['an unstake carries no lock', '0', '10', null],
-    ])('records that %s', async (_what, locked, available, warning) => {
-        chainSays(locked, available);
-        const record = makeUnstakeRecord();
-
-        await enrichSignPayloadApprovalRecord(makeCtx(true), record);
-
-        if (warning === null) expect(record.lockWarning).toBeNull();
-        else expect(record.lockWarning).toContain(warning);
-    });
-});
-
-describe('the rest of a partial sale', () => {
-    it("is read for the account a site names, and asked again only while it can't be", async () => {
-        const rests = [{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }];
-        vi.mocked(readSweptRests).mockRejectedValueOnce(new Error('RPC unavailable')).mockResolvedValue(rests);
+describe('what the review of a sale warns of', () => {
+    const RESTS = [{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }];
+    const LOCKS = [{ netuid: 64, isWhole: true }];
+    it.each([
+        ['the rest of a partial one', 'sweptRests' as const, readSweptRests, RESTS, { callDataHex: '0x0503ff' }],
+        ['the stake a lock holds', 'lockedSales' as const, readLockedSales, LOCKS, '0x0503ff'],
+    ])("is read for the account a site names, and asked again only while it can't be: %s", async (...row) => {
+        const [, field, read, found, call] = row;
+        vi.mocked(read as typeof readLockedSales)
+            .mockRejectedValueOnce(new Error('RPC unavailable'))
+            .mockResolvedValue(found as typeof LOCKS);
         const ctx = makeCtx(true);
         const record = makeSignPayloadRecord();
 
         await enrichSignPayloadApprovalRecord(ctx, record);
-        expect(record.sweptRests).toBeUndefined();
+        expect(record[field]).toBeUndefined();
 
         for (let pass = 0; pass < 2; pass++) {
             await enrichSignPayloadApprovalRecord(ctx, record);
-            expect(record.sweptRests).toEqual(rests);
+            expect(record[field]).toEqual(found);
         }
-        const asked = [ctx.lastNetwork!.rpcEndpoint, ADDR_SIGNER, { callDataHex: '0x0503ff' }];
-        expect(vi.mocked(readSweptRests).mock.calls).toEqual([asked, asked]);
+        const asked = [ctx.lastNetwork!.rpcEndpoint, ADDR_SIGNER, call];
+        expect(vi.mocked(read).mock.calls).toEqual([asked, asked]);
     });
 });
 

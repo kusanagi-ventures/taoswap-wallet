@@ -250,9 +250,13 @@ describe('SignRequest password confirmation', () => {
         expect(cost).toContain(total);
     });
 
-    it('says what the network unstakes with a partial sale', async () => {
+    it('says what a lock holds and what the network unstakes with a partial sale', async () => {
         const request = makeSignPayloadRequest('software');
         request.sweptRests = [{ netuid: 64, amountRao: '300000000', minimumRao: '20000000' }];
+        request.lockedSales = [
+            { netuid: 9, isWhole: false },
+            { netuid: 64, isWhole: true },
+        ];
         render(
             <SignRequest
                 request={request}
@@ -268,8 +272,12 @@ describe('SignRequest password confirmation', () => {
             />,
         );
         await navigateToConfirm();
-        const sentence = 'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.';
-        expect(screen.getByText(sentence)).toBeTruthy();
+        for (const sentence of [
+            'What stays (0.3 Alpha) is worth under 0.02 TAO, so the network unstakes it too.',
+            'Part of the stake on SN9 is locked. The sale fails if it takes more than the unlocked part.',
+            'None of the stake on SN64 can be sold now: it is locked.',
+        ])
+            expect(screen.getByText(sentence)).toBeTruthy();
     });
 
     it('forgets a password typed once the wallet locks', async () => {

@@ -1,11 +1,12 @@
 /**
  * What `remove_stake` and `remove_stake_limit` sell besides their amount: a rest worth under a nominator's minimum, without
  * a limit (`clear_small_nomination_if_required`). A move, a swap and a transfer leave it where it is.
+ * And what a lock holds of the stake that a call sells.
  */
 import { POOL_FEE_SCALE, RAO_PER_TAO, ROOT_SUBNET } from '../shared/constants';
 import { accountAddressesEqual } from '../shared/identity';
 import type { StakeSale } from '../shared/messages';
-import type { SweptRest } from '../shared/types';
+import type { LockedSale, SweptRest } from '../shared/types';
 import { fetchStakePositions, invalidateStakePositions } from './balance';
 import { type ChainHandle, getChainHandle, type RawDecodedCall } from './chain';
 import { CALLS, CONSTANTS, PALLETS, STORAGE } from './chain/pallets';
@@ -189,4 +190,25 @@ export async function readSweptRests(
             ? [{ netuid: outcome.netuid, amountRao: String(outcome.restRao), minimumRao: String(minimumRao) }]
             : [],
     );
+}
+
+/** The subnets where `callDataHex`, signed by `address`, sells stake that a lock holds. */
+export async function readLockedSales(
+    rpcEndpoint: string,
+    address: string,
+    callDataHex: string,
+): Promise<LockedSale[]> {
+    const chain = await getChainHandle(rpcEndpoint);
+    const sales = salesIn(chain.decodeCallRecursive(callDataHex), address);
+    const accounts = [...new Set(sales.map(({ account }) => account))];
+    const stakes = await Promise.all(
+        accounts.map((account) => fetchStakeAvailability(rpcEndpoint, account, { requireRuntime: true })),
+    );
+    return accounts.flatMap((account, i) => {
+        const netuids = new Set(sales.filter((sale) => sale.account === account).map(({ netuid }) => netuid));
+        return [...netuids].flatMap((netuid) => {
+            const { lockedRao = '0', availableRao = '0' } = stakes[i][netuid] ?? {};
+            return BigInt(lockedRao) > 0n ? [{ netuid, isWhole: BigInt(availableRao) === 0n }] : [];
+        });
+    });
 }

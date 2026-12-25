@@ -556,6 +556,12 @@ export interface SweptRest {
     minimumRao: string;
 }
 
+/** A subnet where a call sells stake that a lock holds, in part or `isWhole`. */
+export interface LockedSale {
+    netuid: number;
+    isWhole: boolean;
+}
+
 /** Persisted pending approval shown in UI and approval window. */
 export interface ApprovalRequestRecord {
     id: string;
@@ -580,7 +586,8 @@ export interface ApprovalRequestRecord {
     /** Relationship ids used when `proxyPlan` was last computed. */
     proxyPlanSourceFingerprint?: string;
     conditionContext?: import('./proxy-filter').ProxyFilterCallContext | null;
-    lockWarning?: string | null;
+    /** Where a lock holds stake that this call sells; absent until read. */
+    lockedSales?: LockedSale[];
     /** What the Pure Proxies this call destroys still hold; absent until read. */
     destroyedHoldings?: PureProxyHoldings[];
     /** What its partial sales leave for the chain to sell too; absent until read. */

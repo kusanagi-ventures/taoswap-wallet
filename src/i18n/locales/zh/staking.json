@@ -61,6 +61,8 @@
     "confirm.relaySignDesc": "在设备上确认 MEV Shield 包装交易。",
     "confirm.relayDeviceWarning": "中继账户在主签名后需要设备确认。",
     "confirm.sweptRestWarning": "剩余部分（{{amount}}）价值低于 {{minimum}}，因此网络也会将其解除质押。",
+    "confirm.lockedSalePart": "SN{{netuid}} 的部分质押已锁定。卖出数量超过未锁定部分时会失败。",
+    "confirm.lockedSaleWhole": "SN{{netuid}} 的质押已全部锁定，目前无法卖出。",
     "confirm.transactionWarningsTitle": "交易警告",
     "confirm.sellingLabel": "卖出",
     "confirm.buyingLabel": "买入",
