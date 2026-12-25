@@ -305,6 +305,37 @@ describe('SignRequest for a transaction', () => {
         await waitFor(() => expect(approvals()).toHaveLength(1));
     });
 
+    it('that could not be read: says so, and tells of no call, in its details either', async () => {
+        sendMessageMock
+            .mockReset()
+            .mockImplementation((action: string) => Promise.resolve(action === 'decode_call_data' ? other : {}));
+        render(
+            <SignRequest
+                request={{
+                    ...makeSignPayloadRequest('software'),
+                    decodedCall: null,
+                    callDecodeStatus: 'metadata_missing',
+                }}
+                accounts={[]}
+                proxyRelationships={[]}
+                autoLockMinutes={15}
+                isLocked={false}
+                networkName="Test"
+                blockTimeSeconds={12}
+                genesisHash="0xabcd"
+                rpcEndpoint="wss://test"
+                onDone={onDoneMock}
+            />,
+        );
+        expect(screen.getAllByText(/^This call cannot be verified/).length).toBeGreaterThan(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Request details' }));
+        expect(await screen.findByText('Unable to decode this call data.')).toBeTruthy();
+        await flushMicrotasks();
+        expect(sendMessageMock.mock.calls.map(([action]) => action)).not.toContain('decode_call_data');
+        expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    });
+
     it('that places none: asks nothing more', async () => {
         open({ section: 'utility', method: 'batchAll', args: [], innerCalls: [other, other] } as typeof batch);
         const password = await screen.findByTestId('password-input');

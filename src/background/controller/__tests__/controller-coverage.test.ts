@@ -13,7 +13,12 @@ import {
     type AccountSigningKey,
     type ProxyRelationship,
 } from '../../../shared/types';
-import { DEFAULT_NETWORK, SESSION_KEYS, TX_NOTIFY_RATE_LIMIT_MAX_EVENTS } from '../../../shared/constants';
+import {
+    DEFAULT_NETWORK,
+    SESSION_KEYS,
+    TESTNET_GENESIS_HASH,
+    TX_NOTIFY_RATE_LIMIT_MAX_EVENTS,
+} from '../../../shared/constants';
 import { APPROVAL_ERROR_MESSAGES } from '../../../shared/tx-messages';
 import { WalletController } from '..';
 import { resolveLockedDeviceSigner } from '../approval';
@@ -159,6 +164,7 @@ const mockChainHandle = {
 
 vi.mock('../../chain', () => ({
     getChainHandle: vi.fn(() => Promise.resolve(mockChainHandle)),
+    CallDecodeError: class extends Error {},
     PALLETS: { Balances: 'Balances', Proxy: 'Proxy' },
     CALLS: {
         Balances: { transfer_keep_alive: 'transfer_keep_alive', transfer_all: 'transfer_all' },
@@ -983,7 +989,7 @@ describe('WalletController.pageRpc sign flows', () => {
                 address: ledgerAddress,
                 blockHash: '0x' + 'ab'.repeat(32),
                 era: '0x0000',
-                genesisHash: '0x' + 'cd'.repeat(32),
+                genesisHash: DEFAULT_NETWORK.genesisHash,
                 method: '0x0501',
                 specVersion: '0x00000001',
                 transactionVersion: '0x00000001',
@@ -1037,7 +1043,7 @@ describe('WalletController.pageRpc sign flows', () => {
                 address: ledgerAddress,
                 blockHash: '0x' + 'ab'.repeat(32),
                 era: '0x0000',
-                genesisHash: '0x' + 'cd'.repeat(32),
+                genesisHash: DEFAULT_NETWORK.genesisHash,
                 method: '0x0501',
                 specVersion: '0x00000001',
                 transactionVersion: '0x00000001',
@@ -2262,6 +2268,71 @@ describe('account-scoped dApp authorization', () => {
         const result = await controller.approveRequest({ requestId: 'req_upgraded' });
         expect(result.status).toBe('error');
         expect((result as any).error).toBe(APPROVAL_ERROR_MESSAGES.runtimeContextChanged);
+    });
+
+    it.each([
+        ['signs a call that the node still reads as it was shown', undefined],
+        ['signs nothing once the node reads something else in the call', APPROVAL_ERROR_MESSAGES.runtimeContextChanged],
+        ['signs nothing for the network that the wallet has left', APPROVAL_ERROR_MESSAGES.networkMismatch],
+    ])('approveRequest %s', async (_, error) => {
+        const now = Date.now();
+        const controller = new WalletController();
+        (controller as any).initialized = true;
+        controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
+        controller.vault.unlockedState = makeUnlockedState([{ id: 'acc_1', label: 'Main', address: ADDRESS_A }]);
+        controller.vault.signingKeys = new Map();
+        authorizeOrigin(controller, ADDRESS_A);
+        (controller as any).approvalRequests = {
+            req_read: {
+                id: 'req_read',
+                kind: 'sign_payload',
+                origin: 'https://dapp.example',
+                status: 'pending',
+                approvalWindowId: null,
+                createdAt: now,
+                updatedAt: now,
+                expiresAt: now + 60_000,
+                logicalAccountId: ADDRESS_A,
+                decodedCall: { palletName: 'Balances', callName: 'transfer_keep_alive' },
+                callDecodeStatus: 'ok',
+                describedSpecVersion: 1,
+                data: {
+                    request: {
+                        address: ADDRESS_A,
+                        blockHash: '0x' + 'ab'.repeat(32),
+                        blockNumber: '0x00',
+                        era: '0x0000',
+                        genesisHash: DEFAULT_NETWORK.genesisHash,
+                        method: '0x050300',
+                        nonce: '0x00',
+                        specVersion: '0x00000001',
+                        tip: '0x00',
+                        transactionVersion: '0x00000001',
+                        version: 4,
+                        signedExtensions: [],
+                    },
+                    signerKind: KIND.software,
+                },
+            },
+        };
+        signPayloadUnifiedMock.mockReset().mockResolvedValue({ signature: '0x01' });
+        const decode = vi.spyOn(mockChainHandle, 'decodeCallRecursive');
+        if (error === APPROVAL_ERROR_MESSAGES.runtimeContextChanged) {
+            decode.mockImplementation(() => {
+                throw new Error('accounts:messageAuthority.changed');
+            });
+        }
+        if (error === APPROVAL_ERROR_MESSAGES.networkMismatch) {
+            controller.vault.unlockedState.settings.network = {
+                ...DEFAULT_NETWORK,
+                genesisHash: TESTNET_GENESIS_HASH,
+            };
+        }
+
+        const result = await controller.approveRequest({ requestId: 'req_read' });
+        decode.mockRestore();
+        expect(result).toMatchObject(error ? { status: 'error', error } : { status: 'approved' });
+        expect(signPayloadUnifiedMock).toHaveBeenCalledTimes(error ? 0 : 1);
     });
 
     it('approveRequest returns error when the chain is unreachable for runtime-context revalidation', async () => {

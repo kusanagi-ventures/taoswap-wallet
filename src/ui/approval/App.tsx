@@ -138,7 +138,7 @@ export function ApprovalApp() {
             blockMs > 0
                 ? Math.min(Math.max(blockMs, APPROVAL_PROXY_PLAN_POLL_MIN_MS), APPROVAL_PROXY_PLAN_POLL_MS)
                 : APPROVAL_PROXY_PLAN_POLL_MS;
-        const timer = setInterval(() => {
+        const poll = () =>
             void sendMessage('get_request', { requestId })
                 .then((req) =>
                     // Keep the previous object when nothing moved: the backend stamps `updatedAt`
@@ -151,10 +151,20 @@ export function ApprovalApp() {
                     ),
                 )
                 .catch((err) => debug('[approval]', 'proxyPlan poll get_request failed', errDetail(err)));
-        }, pollIntervalMs);
+        // A request for another network is read only once the wallet has joined it.
+        if (request.callDecodeStatus === undefined) poll();
+        const timer = setInterval(poll, pollIntervalMs);
 
         return () => clearInterval(timer);
-    }, [requestId, request?.id, request?.kind, request?.status, expired, popupState?.blockTimeSeconds]);
+    }, [
+        requestId,
+        request?.id,
+        request?.kind,
+        request?.status,
+        expired,
+        popupState?.blockTimeSeconds,
+        popupState?.network?.genesisHash,
+    ]);
 
     useEffect(() => {
         if (!popupState) {
@@ -256,7 +266,8 @@ export function ApprovalApp() {
 
     const isSignPayload = request.kind === APPROVAL_KIND.sign_payload;
     const dAppGenesisHash = isSignPayload ? (request.data as SignPayloadRequestData).request.genesisHash : null;
-    const isNetworkMismatch = isSignPayload && !!dAppGenesisHash && dAppGenesisHash !== popupState.network.genesisHash;
+    const isNetworkMismatch =
+        !!dAppGenesisHash && dAppGenesisHash.toLowerCase() !== popupState.network.genesisHash.toLowerCase();
 
     const isSignRequest = request.kind === APPROVAL_KIND.sign_payload || request.kind === APPROVAL_KIND.sign_raw;
     const signAddress = isSignRequest

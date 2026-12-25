@@ -3,7 +3,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APPROVAL_KIND, KIND, type ApprovalRequestRecord, type SignPayloadRequestData } from '../../../shared/types';
-import { APPROVAL_INCOMPLETE_PLAN_REFRESH_MIN_MS, DEFAULT_NETWORK } from '../../../shared/constants';
+import {
+    APPROVAL_INCOMPLETE_PLAN_REFRESH_MIN_MS,
+    DEFAULT_NETWORK,
+    TESTNET_GENESIS_HASH,
+} from '../../../shared/constants';
 import { enrichSignPayloadApprovalRecord, getRequest, pruneBlockedPlanTracking } from '../approval';
 import type { ApprovalControllerContext } from '../approval';
 import { ANY_PROXY_TYPE } from '../../../shared/proxy-filter';
@@ -11,6 +15,7 @@ import { ANY_PROXY_TYPE } from '../../../shared/proxy-filter';
 const mockChain = {
     getPalletIndex: vi.fn(() => -1),
     decodeCallRecursive: vi.fn(),
+    getMetadataHex: vi.fn(() => '0x6d657461'),
     genesisHash: '0x123',
     specVersion: 1,
 };
@@ -19,6 +24,8 @@ vi.mock('../../chain', () => ({
     getChainHandle: vi.fn(async () => mockChain),
     invalidateChainHandle: vi.fn(),
 }));
+
+vi.mock('../../chain/metadata-hash', () => ({ computeMetadataHash: vi.fn(() => `0x${'ab'.repeat(32)}`) }));
 
 vi.mock('../../rpc', () => ({
     wsRpcCall: vi.fn(),
@@ -69,6 +76,8 @@ vi.mock('../../../shared/logger', () => ({
 
 import { decodeCallInfo } from '../extrinsic';
 import { getChainHandle, invalidateChainHandle } from '../../chain';
+import { buildTransactionDescription } from '../../chain-utils';
+import { computeMetadataHash } from '../../chain/metadata-hash';
 import { preflightLockedProxyRelationships, preflightUnlockedProxyRelationships } from '../../approval-preflight';
 import { readLockedSales, readSweptRests } from '../../swept-rest';
 
@@ -227,6 +236,88 @@ describe('enrichSignPayloadApprovalRecord', () => {
         expect(record.callDecodeStatus).toBe('pallet_unknown');
         expect(record.conditionContext).toBeNull();
         expect(record.proxyPlan?.kind).toBe('regular_proxy_options');
+    });
+
+    describe('a call', () => {
+        const naming = (fields: Partial<SignPayloadRequestData['request']>) => {
+            const record = makeSignPayloadRecord();
+            Object.assign((record.data as SignPayloadRequestData).request, fields);
+            return record;
+        };
+        const told = ({
+            callDecodeStatus,
+            decodedCall,
+            description,
+            sweptRests,
+            lockedSales,
+        }: ApprovalRequestRecord) => ({
+            callDecodeStatus,
+            tells: [decodedCall, description, sweptRests, lockedSales].map(Boolean),
+        });
+        const READ = { callDecodeStatus: 'ok', tells: [true, true, true, true] };
+        const UNREAD = { callDecodeStatus: 'metadata_missing', tells: [false, false, false, false] };
+        const DIGEST = `0x${'ab'.repeat(32)}`;
+
+        it.each<[string, { mode?: number; metadataHash?: string | null }]>([
+            ['names no metadata', {}],
+            ['says that it names none', { mode: 0, metadataHash: null }],
+            ['names the metadata that reads it', { mode: 1, metadataHash: DIGEST }],
+            ['names it in capitals', { mode: 1, metadataHash: `0x${'AB'.repeat(32)}` }],
+        ])('is told when its payload %s', async (_, fields) => {
+            const record = naming(fields);
+            await enrichSignPayloadApprovalRecord(makeCtx(true), record);
+            expect(told(record)).toEqual(READ);
+        });
+
+        it.each<[string, { mode?: number; metadataHash?: string | null }]>([
+            ['names another metadata', { mode: 1, metadataHash: `0x${'cd'.repeat(32)}` }],
+            ['should name one and does not', { mode: 1, metadataHash: null }],
+        ])('is not told when its payload %s', async (_, fields) => {
+            const record = naming(fields);
+            await enrichSignPayloadApprovalRecord(makeCtx(true), record);
+            expect(told(record)).toEqual(UNREAD);
+            expect(buildTransactionDescription).not.toHaveBeenCalled();
+        });
+
+        it('is not told when no digest can be made of the metadata that reads it', async () => {
+            vi.mocked(computeMetadataHash).mockImplementationOnce(() => {
+                throw new Error('Wrong metadata version');
+            });
+            const record = naming({ mode: 1, metadataHash: DIGEST });
+            await enrichSignPayloadApprovalRecord(makeCtx(true), record);
+            expect(told(record)).toEqual(UNREAD);
+        });
+
+        it.each([
+            ['', TESTNET_GENESIS_HASH],
+            [', named in capitals', TESTNET_GENESIS_HASH.toUpperCase().replace('0X', '0x')],
+        ])('for another network is not read until the wallet is on it%s', async (_, genesisHash) => {
+            const ctx = makeCtx(true);
+            const record = naming({ genesisHash });
+            expect(await enrichSignPayloadApprovalRecord(ctx, record)).toBe(false);
+            expect(told(record)).toEqual({ ...UNREAD, callDecodeStatus: undefined });
+
+            ctx.lastNetwork = { ...DEFAULT_NETWORK, genesisHash: TESTNET_GENESIS_HASH };
+            expect(await enrichSignPayloadApprovalRecord(ctx, record)).toBe(true);
+            expect(told(record)).toEqual(READ);
+        });
+
+        it.each([17, '17', '0x11', '0x00000011'])(
+            'is told for the runtime that its payload writes %j',
+            async (spec) => {
+                mockChain.specVersion = 17;
+                await enrichSignPayloadApprovalRecord(makeCtx(true), naming({ specVersion: spec }));
+                mockChain.specVersion = 1;
+                expect(invalidateChainHandle).not.toHaveBeenCalled();
+            },
+        );
+
+        it('is not told when it cannot be read', async () => {
+            vi.mocked(decodeCallInfo).mockReturnValue({ status: 'args_failed', info: null });
+            const record = naming({});
+            await enrichSignPayloadApprovalRecord(makeCtx(true), record);
+            expect(told(record)).toEqual({ ...UNREAD, callDecodeStatus: 'args_failed' });
+        });
     });
 
     it('recomputes proxyPlan when cached relationships fingerprint changes', async () => {

@@ -84,6 +84,14 @@ export function parseSignRawRequest(value: unknown): SignRawRequest {
     };
 }
 
+/** A whole number in a form that reads the same wherever it is shown or signed: a number, its digits or its hex. */
+function parseWholeNumber(request: Record<string, unknown>, field: string): string | number {
+    const value = request[field] ?? '0';
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
+    if (typeof value === 'string' && /^(0x[\da-f]+|\d+)$/i.test(value)) return value;
+    throw new Error(`signPayload ${field} must be a whole number.`);
+}
+
 /** Parses and bounds-checks `wallet_signPayload` params from a page. */
 export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
     if (!value || typeof value !== 'object') {
@@ -114,6 +122,11 @@ export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
 
     if ((method.length - 2) / 2 > MAX_SIGN_PAYLOAD_METHOD_BYTES) {
         throw new Error('signPayload method is too large.');
+    }
+
+    const era = String(request.era);
+    if (era !== '0x00' && era.length !== 6) {
+        throw new Error('signPayload era must be 0x00 or 2 bytes.');
     }
 
     const address = String(request.address ?? '');
@@ -154,22 +167,19 @@ export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
         signedExtensions = normalized;
     }
 
-    const assetIdRaw = request.assetId;
-    const assetId = assetIdRaw === undefined || assetIdRaw === null ? null : String(assetIdRaw).trim() || null;
-
-    const metadataHashRaw = request.metadataHash;
-    const metadataHash =
-        metadataHashRaw === undefined || metadataHashRaw === null ? null : String(metadataHashRaw).trim() || null;
-
-    if (metadataHash && !isHexString(metadataHash)) {
-        throw new Error('signPayload metadataHash must be a hex string.');
+    if (String(request.assetId ?? '').trim()) {
+        throw new Error('signPayload assetId is not supported: fees are paid in TAO.');
     }
 
-    const modeRaw = request.mode;
-    const mode = modeRaw === undefined || modeRaw === null ? undefined : Number(modeRaw);
+    const mode = request.mode === undefined || request.mode === null ? undefined : Number(request.mode);
+    if (mode !== undefined && mode !== 0 && mode !== 1) {
+        throw new Error('signPayload mode must be 0 or 1.');
+    }
 
-    if (mode !== undefined && (!Number.isInteger(mode) || mode < 0 || mode > 255)) {
-        throw new Error('signPayload mode must be an integer in range 0..255.');
+    // The mode that signs no digest leaves this one out, so nothing after it takes the request at its word.
+    const metadataHash = mode === 1 ? String(request.metadataHash ?? '') : null;
+    if (metadataHash !== null && (!isHexString(metadataHash) || metadataHash.length !== 66)) {
+        throw new Error('signPayload metadataHash must be 32-byte hex in mode 1.');
     }
 
     return {
@@ -177,16 +187,15 @@ export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
         address,
         blockHash,
         blockNumber: (request.blockNumber as string | number) ?? '0',
-        era: String(request.era),
+        era,
         genesisHash,
         method,
-        nonce: (request.nonce as string | number) ?? '0',
-        specVersion: (request.specVersion as string | number) ?? '0',
-        tip: (request.tip as string | number) ?? '0',
-        transactionVersion: (request.transactionVersion as string | number) ?? '0',
+        nonce: parseWholeNumber(request, 'nonce'),
+        specVersion: parseWholeNumber(request, 'specVersion'),
+        tip: parseWholeNumber(request, 'tip'),
+        transactionVersion: parseWholeNumber(request, 'transactionVersion'),
         version,
         signedExtensions,
-        assetId,
         metadataHash,
         mode,
         withSignedTransaction: Boolean(request.withSignedTransaction),

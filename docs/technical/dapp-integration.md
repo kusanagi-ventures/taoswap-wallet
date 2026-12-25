@@ -113,6 +113,19 @@ const result = await extension.signer.signPayload({
 // { id?, signature, signedTransaction? }
 ```
 
+A request opens the approval, says what is wrong and cannot be approved unless:
+
+- `genesisHash` is the genesis of the network the wallet is on;
+- `method` holds one call and nothing after it;
+- with `mode: 1`, `metadataHash` is the digest of the metadata of the runtime that `specVersion` names.
+
+One written otherwise is rejected before the approval opens (`parseSignPayloadRequest` in `src/shared/guards.ts`):
+
+- `nonce`, `tip`, `specVersion` and `transactionVersion` are whole numbers, as a number, its digits or its hex;
+- `era` is `0x00` or 2 bytes;
+- `mode` is 0, the default, or 1;
+- `assetId` is empty, since fees are paid in TAO.
+
 If the signing account has proxy or multisig configuration inside the wallet, the approval UI walks through the right wrapping path. The wallet may embed the call in `proxy.proxy` or multisig pallets before signing.
 
 When `withSignedTransaction` is true and the adapter can produce it (Ledger always can; software and Vault use `buildSignedExtrinsic` in `src/background/signing/build-extrinsic.ts`), `signedTransaction` contains the hex-encoded extrinsic ready for submission.

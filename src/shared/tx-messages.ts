@@ -335,6 +335,7 @@ export const APPROVAL_ERROR_MESSAGES = {
     mevCarrierWrappingUnsupported: 'tx:approvalError.mevCarrierWrappingUnsupported',
     ledgerSignerUnavailableLocked: 'tx:approvalError.ledgerSignerUnavailableLocked',
     qrSignerUnavailableLocked: 'tx:approvalError.qrSignerUnavailableLocked',
+    networkMismatch: 'approval:sign.networkMismatchTitle',
     watchOnlyCannotSign: 'common:execution.watchOnlyCannotSign',
     accountCannotSign: 'common:execution.accountCannotSign',
     invalidSigningAddress: 'Invalid signing account address.',

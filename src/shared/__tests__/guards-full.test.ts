@@ -125,6 +125,73 @@ describe('parseSignPayloadRequest', () => {
         expect(req.transactionVersion).toBe('0');
     });
 
+    // What is signed is what these say, so they are only taken in the forms that the approval reads as the signer does.
+    describe.each(['nonce', 'tip', 'specVersion', 'transactionVersion'])('%s', (field) => {
+        it.each([0, 7, '0', '120297160704', '0x0', '0x0000000000000007', '0xFF', undefined, null])(
+            'takes %j',
+            (value) => {
+                const parsed = parseSignPayloadRequest({ ...valid, [field]: value });
+                expect(parsed[field as 'tip']).toBe(value ?? '0');
+            },
+        );
+
+        it.each([-1, 1.5, NaN, 2 ** 53, '', ' 7', '-7', '1e9', '0b11', '0o17', '0x', 'seven', true, [['7']], {}])(
+            'refuses %j',
+            (value) => {
+                expect(() => parseSignPayloadRequest({ ...valid, [field]: value })).toThrow(
+                    `signPayload ${field} must be a whole number.`,
+                );
+            },
+        );
+    });
+
+    it.each(['0x00', '0x0000', '0x4502', '0xC501'])('takes the era %s', (era) => {
+        expect(parseSignPayloadRequest({ ...valid, era }).era).toBe(era);
+    });
+
+    it.each(['0x45', '0x450200', '0x45021c0b0000'])('refuses the era %s', (era) => {
+        expect(() => parseSignPayloadRequest({ ...valid, era })).toThrow('signPayload era must be 0x00 or 2 bytes.');
+    });
+
+    describe('the digest of the metadata', () => {
+        const metadataHash = `0x${'ef'.repeat(32)}`;
+
+        it('goes with the mode that signs it', () => {
+            expect(parseSignPayloadRequest({ ...valid, mode: 1, metadataHash })).toMatchObject({
+                mode: 1,
+                metadataHash,
+            });
+        });
+
+        it.each([undefined, 0])('is left out with the mode %s', (mode) => {
+            expect(parseSignPayloadRequest({ ...valid, mode, metadataHash }).metadataHash).toBeNull();
+        });
+
+        it.each([undefined, null, '0x00', metadataHash.slice(0, -2), `${metadataHash}00`])(
+            'is not %s in the mode that signs it',
+            (value) => {
+                expect(() => parseSignPayloadRequest({ ...valid, mode: 1, metadataHash: value })).toThrow(
+                    'signPayload metadataHash must be 32-byte hex in mode 1.',
+                );
+            },
+        );
+
+        it.each([-1, 2, 255, 1.5, 'on'])('has no mode %s', (mode) => {
+            expect(() => parseSignPayloadRequest({ ...valid, mode, metadataHash })).toThrow(
+                'signPayload mode must be 0 or 1.',
+            );
+        });
+    });
+
+    it('takes no asset to pay the fee with, which the approval would not show', () => {
+        for (const assetId of [undefined, null, '']) {
+            expect(parseSignPayloadRequest({ ...valid, assetId })).not.toHaveProperty('assetId');
+        }
+        expect(() => parseSignPayloadRequest({ ...valid, assetId: '0x01' })).toThrow(
+            'signPayload assetId is not supported: fees are paid in TAO.',
+        );
+    });
+
     it('parses signedExtensions array', () => {
         const req = parseSignPayloadRequest({ ...valid, signedExtensions: ['CheckNonce', 'ChargeTransactionPayment'] });
         expect(req.signedExtensions).toEqual(['CheckNonce', 'ChargeTransactionPayment']);

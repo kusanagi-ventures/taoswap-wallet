@@ -139,12 +139,34 @@ async function maybeInjectVaultV7MetadataHash(
     return { ...request, mode: 1, metadataHash: computeMetadataHash(request.metadataRpc) };
 }
 
+const isFor = ({ genesisHash }: SignPayloadRequest, network: NetworkConfig) =>
+    genesisHash.toLowerCase() === network.genesisHash.toLowerCase();
+
+/** Reads the call of a request, unless its payload names another metadata than the one that reads it. */
+function readRequestCall(chain: ChainHandle, { method, mode, metadataHash }: SignPayloadRequest): DecodeCallInfoResult {
+    if (mode === 1) {
+        let digest: string | undefined;
+        try {
+            digest = computeMetadataHash(chain.getMetadataHex());
+        } catch (err) {
+            debug('[approval]', 'digest of the metadata failed', errDetail(err));
+        }
+        if (!digest || metadataHash?.toLowerCase() !== digest) return { status: 'metadata_missing', info: null };
+    }
+    return decodeCallInfo(chain, method);
+}
+
+/** The metadata that lays out the bytes to sign, once it reads in the call what the review showed. */
 async function ensureMetadataRpc(
     request: SignPayloadRequest,
-    rpcEndpoint: string,
+    network: NetworkConfig,
 ): Promise<SignPayloadRequest & { metadataRpc: string }> {
     if (request.metadataRpc) return { ...request, metadataRpc: request.metadataRpc };
-    const chain = await getChainHandle(rpcEndpoint);
+    if (!isFor(request, network)) throw new Error(APPROVAL_ERROR_MESSAGES.networkMismatch);
+    const chain = await getChainHandle(network.rpcEndpoint);
+    if (readRequestCall(chain, request).status !== 'ok') {
+        throw new Error(APPROVAL_ERROR_MESSAGES.runtimeContextChanged);
+    }
     return { ...request, metadataRpc: chain.getMetadataHex() };
 }
 
@@ -356,7 +378,8 @@ export async function enrichSignPayloadApprovalRecord(
     if (record.kind !== APPROVAL_KIND.sign_payload) return false;
     const signData = record.data as SignPayloadRequestData;
     const methodHex = signData.request.method ?? '';
-    if (!methodHex) return false;
+    // A request for another network says so by itself, and is read once the wallet is on that network.
+    if (!methodHex || !isFor(signData.request, ctx.lastNetwork)) return false;
 
     let enriched = false;
     try {
@@ -373,7 +396,7 @@ export async function enrichSignPayloadApprovalRecord(
             record.conditionContext === undefined ||
             record.callDecodeStatus === undefined
         ) {
-            const decodeResult: DecodeCallInfoResult = decodeCallInfo(chain, methodHex);
+            const decodeResult = readRequestCall(chain, signData.request);
             const decoded = decodeResult.status === 'ok' ? decodeResult.info : undefined;
             if (record.decodedCall === undefined) {
                 record.decodedCall = decoded ? { palletName: decoded.section, callName: decoded.method } : null;
@@ -388,11 +411,6 @@ export async function enrichSignPayloadApprovalRecord(
                 record.conditionContext = decoded ? proxyCallContext(decoded) : null;
                 enriched = true;
             }
-        }
-
-        if (!record.description) {
-            record.description = buildTransactionDescription(methodHex, chain, signData.request.address);
-            enriched = true;
         }
 
         const accounts = ctx.vault.unlockedState?.accounts ?? ctx.vault.getAccountsPublicMetadataForUi();
@@ -437,6 +455,13 @@ export async function enrichSignPayloadApprovalRecord(
             } catch (err) {
                 debug('[approval]', 'pre-compute proxyPlan failed', errDetail(err));
             }
+        }
+
+        if (record.callDecodeStatus !== 'ok') return enriched;
+
+        if (!record.description) {
+            record.description = buildTransactionDescription(methodHex, chain, signData.request.address);
+            enriched = true;
         }
 
         if (record.destroyedHoldings === undefined) {
@@ -1239,7 +1264,7 @@ export async function approveRequest(
                 if (finalMethodUnlocked !== signPayloadData.request.method) {
                     await assertWrappedCallVerified(finalMethodUnlocked, state.settings.network.rpcEndpoint);
                 }
-                const withMeta = await ensureMetadataRpc(multisigResult.request, state.settings.network.rpcEndpoint);
+                const withMeta = await ensureMetadataRpc(multisigResult.request, state.settings.network);
                 const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
                 const result = await signApprovalPayloadWithProxyRevalidation(
                     v7Request,
@@ -1442,7 +1467,7 @@ export async function approveRequest(
                 if (finalMethodLedger !== signPayloadData.request.method) {
                     await assertWrappedCallVerified(finalMethodLedger, network.rpcEndpoint);
                 }
-                const withMeta = await ensureMetadataRpc(multisigResult.request, network.rpcEndpoint);
+                const withMeta = await ensureMetadataRpc(multisigResult.request, network);
                 const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
                 const result = await signApprovalPayloadWithProxyRevalidation(
                     v7Request,
@@ -1599,7 +1624,7 @@ export async function approveRequest(
                 if (finalMethodQr !== signPayloadData.request.method) {
                     await assertWrappedCallVerified(finalMethodQr, network.rpcEndpoint);
                 }
-                const withMeta = await ensureMetadataRpc(multisigResult.request, network.rpcEndpoint);
+                const withMeta = await ensureMetadataRpc(multisigResult.request, network);
                 const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
                 const result = await signApprovalPayloadWithProxyRevalidation(
                     v7Request,
@@ -1799,7 +1824,7 @@ export async function approveRequest(
             if (finalMethodVault !== signPayloadData.request.method) {
                 await assertWrappedCallVerified(finalMethodVault, vault.settings.network.rpcEndpoint);
             }
-            const withMeta = await ensureMetadataRpc(multisigResult.request, vault.settings.network.rpcEndpoint);
+            const withMeta = await ensureMetadataRpc(multisigResult.request, vault.settings.network);
             const v7Request = await maybeInjectVaultV7MetadataHash(withMeta, adapter);
             const result = await signApprovalPayloadWithProxyRevalidation(
                 v7Request,
@@ -1984,9 +2009,9 @@ function assertCallVerified(record: ApprovalRequestRecord): void {
     }
 }
 
-/** A runtime version as a site sends it: a number, or its hex. */
+/** A runtime version as a site sends it: a number, its digits or its hex. */
 function parseVersion(version: number | string | undefined): number {
-    return typeof version === 'number' ? version : parseInt(String(version ?? '0'), 16);
+    return Number(version ?? 0);
 }
 
 /**

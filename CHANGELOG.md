@@ -29,6 +29,7 @@
 - A request that can place a limit order, a message or a transaction, says so before it is signed, and waits for you to confirm that you are placing one.
 - A node whose description of the network contradicts itself is refused, in a sentence that says so.
 - What you approve is what you reviewed: if the network reads your transaction otherwise by then, the wallet asks you to review it again.
+- A site's request whose call cannot be read whole, or by the runtime it names, shows no call and cannot be approved.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 
 ## 0.6.6 (2026-12-25)

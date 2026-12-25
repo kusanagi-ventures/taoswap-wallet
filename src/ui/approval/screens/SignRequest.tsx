@@ -97,7 +97,11 @@ export function SignRequest({
     const { t } = useTranslation('approval');
     const [showDetailsSheet, setShowDetailsSheet] = useState(false);
     const listed = !isRaw && listsCalls(description, request.decodedCall);
-    const calls = useDecodeCallData(listed || showDetailsSheet ? methodHex || null : null, t('sign.innerCallsError'));
+    const isUnread = !isRaw && request.callDecodeStatus !== 'ok';
+    const calls = useDecodeCallData(
+        !isUnread && (listed || showDetailsSheet) ? methodHex || null : null,
+        t('sign.innerCallsError'),
+    );
     // A request told by its calls alone is approved once they are on screen, never before.
     const callsUnread = listed && !calls.data;
     const [orderConfirmed, setOrderConfirmed] = useState(false);
@@ -336,7 +340,7 @@ export function SignRequest({
                 mevShield={description.mevShield}
                 decodedCall={calls.data}
                 decodedCallLoading={calls.loading}
-                decodedCallError={calls.error && t('sign.detailsSheetDecodeError')}
+                decodedCallError={isUnread || calls.error ? t('sign.detailsSheetDecodeError') : null}
                 callDataHex={methodHex || null}
             />
         </div>
