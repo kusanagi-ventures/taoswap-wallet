@@ -121,7 +121,7 @@ Use **Sell** when you want to remove stake.
 
 You can sell from a single validator position or, when the screen offers it, from all available positions on a subnet.
 
-**Use all positions** includes eligible validator entries for the selected source. Dust positions are excluded. For a same-subnet swap, a position already using the destination validator is also excluded.
+**Use all positions** includes eligible validator entries for the selected source. Dust positions are excluded: sell each one alone. For a same-subnet swap, a position already using the destination validator is also excluded.
 
 If part of the position is locked, the wallet only lets you sell what is available. If the locked amount blocks the action, the screen explains the limit.
 
@@ -143,7 +143,7 @@ For market-sensitive actions, open the advanced price control and choose either 
 
 Allowing partial execution can leave some stake in the source position. Leaving it off can cause the whole action to fail if the complete amount no longer satisfies the limit.
 
-The wallet warns when a position is below the minimum stake threshold. A dust position can be blocked from Swap, and a Sell can still fail on-chain if the remaining amount does not satisfy chain rules.
+A dust position, worth less than the chain's minimum stake, cannot be swapped. It can be sold, whole only: the chain asks no minimum of a sale that empties its position. Under about 0.000002 TAO the chain refuses that sale too, since the pool cannot buy its fee.
 
 ## Check the estimate
 

@@ -8,6 +8,7 @@ import {
     getEligiblePositionCountForNetuid,
     getEligibleStakePositionsForNetuid,
     getStakeForHotkey,
+    isDustPosition,
 } from './stakeHelpers';
 import {
     resolveRecommendedValidator,
@@ -196,12 +197,12 @@ export function resolveValidatorSlots(args: {
         op === 'swap' && destNetuidForExclude !== null && selectedNetuid === destNetuidForExclude && destHotkey.trim()
             ? destHotkey.trim()
             : undefined;
-    const sourceEligible = getEligibleStakePositionsForNetuid(
-        [...args.positions],
-        selectedNetuid,
-        op === 'transfer' ? null : args.minStakeRao,
-        sourceExcludeHotkey,
-    );
+    const held = getEligibleStakePositionsForNetuid([...args.positions], selectedNetuid, null, sourceExcludeHotkey);
+    const aboveMinimum = held.filter((p) => !isDustPosition(p, args.minStakeRao));
+    const isHeldIn = (entries: StakePositionEntry[]) => entries.some((p) => p.hotkey === hotkey);
+    // The chain asks no minimum of a sale that empties a position: dust sells when picked, or when nothing else is held.
+    const sellsDust = op === 'unstake' && (aboveMinimum.length === 0 || (!isHeldIn(aboveMinimum) && isHeldIn(held)));
+    const sourceEligible = op === 'transfer' || sellsDust ? held : aboveMinimum;
 
     if (sourceEligible.length === 1) {
         const only = sourceEligible[0];
@@ -306,6 +307,8 @@ export function resolveAmountSlots(args: {
         const stake = getStakeForHotkey(selectedNetuid, args.hotkey, [...args.positions]);
         if (stake > 0) {
             amountStr = stake.toFixed(9);
+            const position = args.positions.find((p) => p.netuid === selectedNetuid && p.hotkey === args.hotkey);
+            if (args.operation === 'unstake' && isDustPosition(position!, args.minStakeRao)) unstakeAll = true;
         }
     }
 

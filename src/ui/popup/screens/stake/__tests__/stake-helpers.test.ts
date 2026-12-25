@@ -241,7 +241,8 @@ describe('leastOrderRao', () => {
         ['a stake on root, without a fee', order, 0, 2_000_000n],
         ['a sale', { ...order, operation: 'unstake' as const }, 0, 2_000_000n],
         ['a swap, which must pass it', { ...order, operation: 'swap' as const }, 0, 2_000_001n],
-        ['a position sold whole', { ...order, operation: 'unstake' as const, sellsWhole: true }, 0, null],
+        ['a whole stake on root', { ...order, operation: 'unstake' as const, sellsWhole: true }, 0, null],
+        ['a position sold whole', { ...order, operation: 'unstake' as const, sellsWhole: true }, 33, 1_986n],
         ['a move within a subnet', { ...order, operation: 'swap' as const, staysOnSubnet: true }, 0, null],
         ['a transfer', { ...order, operation: 'transfer' as const }, 0, null],
     ])('holds %s to the minimum of the runtime', (_, asked, feeRate, least) => {

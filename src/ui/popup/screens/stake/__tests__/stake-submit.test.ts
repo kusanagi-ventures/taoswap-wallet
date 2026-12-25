@@ -121,7 +121,7 @@ function makeQuote(overrides: Partial<StakingQuote> = {}): StakingQuote {
         destPriceImpact: null,
         limitPriceRao: '123456789',
         saleTaoRao: null,
-        purchaseFeeRate: 33,
+        feeRate: 33,
         loading: false,
         isCurrent: true,
         ...overrides,

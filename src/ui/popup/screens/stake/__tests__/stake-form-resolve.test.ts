@@ -735,6 +735,59 @@ describe('resolveAmountSlots', () => {
     });
 });
 
+describe('a position worth less than the minimum', () => {
+    const small = pos(5, '5Small', 0.001);
+    const large = pos(5, '5Large', 10);
+    const resolve = (over: Partial<StakeFormResolveState>, positions: StakePositionEntry[]) => {
+        const state = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            hadPrefillNetuid: true,
+            allPositions: true,
+            ...over,
+        });
+        const patch = resolveStakeFormPatch({
+            state,
+            reason: 'positions',
+            positions,
+            positionsLoaded: true,
+            minStakeRao: '2000000',
+            isFinney: true,
+            validatorNames: {},
+        });
+        return { ...state, ...patch };
+    };
+
+    it.each([
+        ['held alone', { hotkey: '' }, [small]],
+        ['opened from its own row', { hotkey: '5Small' }, [small]],
+        ['picked beside a larger one', { hotkey: '5Small', allPositions: false }, [small, large]],
+        ['picked beside two larger ones', { hotkey: '5Small', allPositions: false }, [small, large, pos(5, '5Other')]],
+        [
+            'picked beside another small one',
+            { hotkey: '5Small', allPositions: false },
+            [small, pos(5, '5Tiny', 0.0005)],
+        ],
+    ])('is sold whole when %s', (_, over, positions) => {
+        expect(resolve(over, positions)).toMatchObject({
+            hotkey: '5Small',
+            amountStr: '0.001000000',
+            unstakeAll: true,
+        });
+    });
+
+    it('is not the one a sale proposes beside a larger one', () => {
+        expect(resolve({}, [small, large])).toMatchObject({ hotkey: '5Large', unstakeAll: false });
+    });
+
+    it('stays out of a swap', () => {
+        const swap = { entryIntent: 'swap' as const, dest: netuidSide(7), hotkey: '5Small', allPositions: false };
+        expect(resolve(swap, [small]).hotkey).toBe('');
+        expect(resolve(swap, [small, large]).hotkey).toBe('5Large');
+    });
+});
+
 describe('resolveAfterRecommended', () => {
     it('disables automatic recommendations without clearing the selected Finney validator', () => {
         const state = baseState({

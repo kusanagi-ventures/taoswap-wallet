@@ -754,7 +754,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
             sellsWhole: operation === 'unstake' && (allPositionsMode || wizardState.unstakeAll),
         },
         ws.minStakeRao,
-        quote.purchaseFeeRate,
+        quote.feeRate,
     );
     const sellsToPool = operation !== 'stake' && selectedNetuid !== ROOT_SUBNET.netuid;
     const orderTaoRao = sellsToPool ? quote.saleTaoRao : effectiveInputRao;

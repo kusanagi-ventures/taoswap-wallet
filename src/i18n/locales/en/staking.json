@@ -94,7 +94,7 @@
     "warning.allPositionsDust": "All stakes are below the minimum stake threshold and cannot be processed.",
     "warning.sameValidatorBlocked": "Source and destination validator are the same. Select a different destination.",
     "warning.dustSwapBlocked": "Position is below the minimum stake threshold ({{minTao}} TAO) and cannot be swapped.",
-    "warning.dustSellWarning": "This position is below the minimum stake threshold ({{minTao}} TAO). The transaction may fail on-chain.",
+    "warning.dustSellWarning": "This position is worth less than {{minTao}} TAO: it can only be sold whole.",
     "multisig.proxyChoiceDescription": "This multisig account also has proxy delegates. You can execute staking through a proxy delegate or create a multisig staking operation.",
     "multisig.redirectDescriptionDirect": "To stake from a multisig, create a multisig staking operation.",
     "multisig.redirectDescriptionPureProxy": "This Pure Proxy is controlled by multisig \"{{label}}\". To stake, create a multisig staking operation.",

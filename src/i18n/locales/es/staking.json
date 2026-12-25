@@ -94,7 +94,7 @@
     "warning.allPositionsDust": "Todos los stakes están bajo el mínimo y no se procesan.",
     "warning.sameValidatorBlocked": "El validador de origen y destino son iguales. Selecciona un destino diferente.",
     "warning.dustSwapBlocked": "La posición está bajo el mínimo ({{minTao}} TAO) y no se puede cambiar.",
-    "warning.dustSellWarning": "Esta posición está por debajo del umbral mínimo de stake ({{minTao}} TAO). La transacción puede fallar on-chain.",
+    "warning.dustSellWarning": "Esta posición vale menos de {{minTao}} TAO: solo se puede vender entera.",
     "multisig.proxyChoiceDescription": "Esta cuenta multisig también tiene delegados proxy. Puedes ejecutar staking a través de un delegado proxy o crear una operación de staking multisig.",
     "multisig.redirectDescriptionDirect": "Para stake desde un multisig, crea una operación multisig.",
     "multisig.redirectDescriptionPureProxy": "Este Pure Proxy lo controla el multisig \"{{label}}\". Crea una operación de staking multisig.",

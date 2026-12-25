@@ -94,7 +94,7 @@
     "warning.allPositionsDust": "Все стейки ниже минимального порога стейка и не могут быть обработаны.",
     "warning.sameValidatorBlocked": "Исходный и целевой валидатор совпадают. Выберите другого целевого валидатора.",
     "warning.dustSwapBlocked": "Позиция ниже минимального порога стейка ({{minTao}} TAO) и не может быть обменена.",
-    "warning.dustSellWarning": "Эта позиция ниже минимального порога стейка ({{minTao}} TAO). Транзакция может не пройти в блокчейне.",
+    "warning.dustSellWarning": "Эта позиция стоит меньше {{minTao}} TAO, продать её можно только целиком.",
     "multisig.proxyChoiceDescription": "У этого Multisig-аккаунта также есть Proxy-делегаты. Вы можете выполнить стейкинг через Proxy-делегата или создать Multisig-операцию стейкинга.",
     "multisig.redirectDescriptionDirect": "Для стейкинга с Multisigа создайте Multisig-операцию стейкинга.",
     "multisig.redirectDescriptionPureProxy": "Этот Pure Proxy управляется Multisigом «{{label}}». Для стейкинга создайте Multisig-операцию стейкинга.",

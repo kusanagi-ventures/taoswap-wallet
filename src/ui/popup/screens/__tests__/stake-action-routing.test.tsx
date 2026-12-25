@@ -1192,7 +1192,7 @@ describe('Transfer Stake quote recovery', () => {
             destPriceImpact: null,
             limitPriceRao: null,
             saleTaoRao: null,
-            purchaseFeeRate: 0,
+            feeRate: 0,
             loading: false,
             isCurrent: false,
             error: 'simulation',
@@ -1345,6 +1345,59 @@ describe('the least an order may be', () => {
         act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount }));
         await vi.waitFor(() => expect(ctx.quote.isCurrent).toBe(true));
         expect(ctx.derived.belowMinStake).toBe(below);
+    });
+});
+
+it.each([
+    ['is sold whole', 0.05, '1000000', { disabled: false, label: 'Review order' }],
+    [
+        'stays when its fee is worth less than a rao',
+        0.000045866,
+        '1091',
+        { disabled: true, danger: true, label: 'Below min. stake (0.000001986 TAO)' },
+    ],
+])('a position worth less than the minimum %s', async (_, alphaAmount, taoAmountRao, ctaState) => {
+    const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+    let ctx!: ReturnType<typeof useStakeWizard>;
+    function Probe() {
+        ctx = useStakeWizard();
+        return null;
+    }
+    const alphaAmountRao = String(Math.round(alphaAmount * 1e9));
+    const small = { netuid: 9, hotkey: ADDR_SOFTWARE, alphaAmount, alphaAmountRao, taoValue: alphaAmount / 50 };
+    setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE, [], [small]);
+    walletStateSig.value = { ...walletStateSig.value, minStakeRao: '2000000' };
+    stakingEntryIntentPrefillSig.value = 'unstake';
+    stakingNetuidPrefillSig.value = 9;
+    stakingHotkeyPrefillSig.value = ADDR_SOFTWARE;
+    const answers = sendMessageMock.getMockImplementation()!;
+    sendMessageMock.mockImplementation((action, payload) =>
+        action === 'simulate_swap'
+            ? Promise.resolve({
+                  taoAmountRao,
+                  alphaAmountRao: payload.amountRao,
+                  price: 0.02,
+                  priceAfter: 0.02,
+                  feeRate: 33,
+                  taoReserveRao: '1000',
+                  alphaReserveRao: '1000',
+              })
+            : answers(action, payload),
+    );
+    render(
+        <StakeWizardProvider
+            account={SOFTWARE_ACCOUNT}
+            walletState={walletStateSig.value}
+            accounts={walletStateSig.value.accounts}
+        >
+            <Probe />
+        </StakeWizardProvider>,
+    );
+    act(() => ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT }));
+    await vi.waitFor(() => {
+        expect(ctx.state).toMatchObject({ hotkey: ADDR_SOFTWARE, unstakeAll: true });
+        expect(ctx.quote).toMatchObject({ isCurrent: true, saleTaoRao: taoAmountRao });
+        expect(ctx.derived.ctaState).toEqual(ctaState);
     });
 });
 

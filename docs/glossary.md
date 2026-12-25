@@ -119,7 +119,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
   </div>
   <div class="glossary-entry">
     <dt id="dust"><a class="glossary-term-link" href="#dust">Dust</a></dt>
-    <dd>A position at or below a chain minimum. The wallet can block a dust Swap or warn that a Sell may fail on-chain.</dd>
+    <dd>A position worth less than the chain's minimum stake. It cannot be swapped, and it is only sold whole.</dd>
   </div>
 </dl>
 

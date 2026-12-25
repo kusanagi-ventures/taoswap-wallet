@@ -27,9 +27,9 @@ interface Figures {
     priceImpact: string | null;
     destPriceImpact: string | null;
     limitPriceRao: string | null;
-    /** What the runtime holds to its minimum: the TAO a sale returns, or the fee a purchase pays before it is counted. */
+    /** What the runtime holds to its minimum: the TAO a sale returns, and the fee an order pays, out of `POOL_FEE_SCALE`. */
     saleTaoRao: string | null;
-    purchaseFeeRate: number;
+    feeRate: number;
 }
 
 export interface StakingQuote extends Figures {
@@ -59,7 +59,7 @@ const NO_FIGURES: Figures = {
     destPriceImpact: null,
     limitPriceRao: null,
     saleTaoRao: null,
-    purchaseFeeRate: 0,
+    feeRate: 0,
 };
 
 /** Both halves of an order, the TAO of one being the other's: as they run, or backwards from the output typed. */
@@ -188,7 +188,7 @@ export function useStakingQuote({
                         destPriceImpact: operation === 'stake' ? null : purchaseImpact,
                         limitPriceRao,
                         saleTaoRao: sale?.taoAmountRao ?? null,
-                        purchaseFeeRate: purchase?.feeRate ?? 0,
+                        feeRate: last.feeRate,
                     });
                 })
                 .catch((err) => {
@@ -200,7 +200,7 @@ export function useStakingQuote({
                             ...NO_FIGURES,
                             limitPriceRao: spotLimitPrice(pools, alphaPrices, slippagePercent),
                             saleTaoRao: price > 0 ? String(BigInt(Math.floor(Number(typed) * price))) : null,
-                            purchaseFeeRate: DEFAULT_POOL_FEE_RATE,
+                            feeRate: DEFAULT_POOL_FEE_RATE,
                         });
                         return;
                     }

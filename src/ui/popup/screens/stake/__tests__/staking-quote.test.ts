@@ -37,7 +37,7 @@ const NOTHING = {
     destPriceImpact: null,
     limitPriceRao: null,
     saleTaoRao: null,
-    purchaseFeeRate: 0,
+    feeRate: 0,
 };
 
 const settle = () =>
@@ -321,10 +321,10 @@ describe('what is shown', () => {
         simulate();
         const { result, rerender } = quote(STAKE);
         await settle();
-        expect(result.current).toMatchObject({ saleTaoRao: null, purchaseFeeRate: 33 });
+        expect(result.current).toMatchObject({ saleTaoRao: null, feeRate: 33 });
         rerender(SWAP);
         await settle();
-        expect(result.current).toMatchObject({ saleTaoRao: '1800000000', purchaseFeeRate: 0 });
+        expect(result.current).toMatchObject({ saleTaoRao: '1800000000', feeRate: 0 });
     });
 
     it.each(MODES)('keeps the last figures of an order typed by its %s until the new ones come', async (field) => {
@@ -416,7 +416,7 @@ describe('when a pool cannot be read', () => {
             isCurrent: true,
             limitPriceRao: limit,
             saleTaoRao,
-            purchaseFeeRate: 33,
+            feeRate: 33,
         });
     });
 

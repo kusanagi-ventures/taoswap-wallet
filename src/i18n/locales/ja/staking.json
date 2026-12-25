@@ -94,7 +94,7 @@
     "warning.allPositionsDust": "すべてのステークが最小ステーク閾値を下回っており、処理できません。",
     "warning.sameValidatorBlocked": "移動元と移動先のバリデーターが同じです。異なる移動先を選択してください。",
     "warning.dustSwapBlocked": "ポジションが最小ステーク閾値 ({{minTao}} TAO) を下回っており、交換できません。",
-    "warning.dustSellWarning": "このポジションは最小ステーク閾値 ({{minTao}} TAO) を下回っています。トランザクションはオンチェーンで失敗する可能性があります。",
+    "warning.dustSellWarning": "このポジションの価値は {{minTao}} TAO 未満のため、全量でのみ売却できます。",
     "multisig.proxyChoiceDescription": "このMultisigアカウントにはProxyデリゲートもあります。Proxyデリゲートを通じてステーキングを実行するか、Multisigステーキングオペレーションを作成できます。",
     "multisig.redirectDescriptionDirect": "Multisigからステーキングするには、Multisigステーキングオペレーションを作成してください。",
     "multisig.redirectDescriptionPureProxy": "このPure ProxyはMultisig「{{label}}」によって管理されています。ステーキングするには、Multisigステーキングオペレーションを作成してください。",

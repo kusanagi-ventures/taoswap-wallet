@@ -61,17 +61,19 @@ export function isDustPosition(position: StakePositionEntry, minStakeRao: string
 }
 
 /**
- * The least TAO the runtime takes for an order. A purchase pays its fee first, and a swap must pass the minimum, not
- * meet it. Null when nothing is asked: a stake that stays on its subnet, a transfer, a position sold whole.
+ * The least TAO the runtime takes for an order. A purchase pays its fee first, a swap must pass the minimum, not meet
+ * it, and a position sold whole only has to return enough for its fee to sell for a rao. Null when nothing is asked: a
+ * stake that stays on its subnet, a transfer, a whole stake on root.
  */
 export function leastOrderRao(
     order: { operation: StakingOperation; staysOnSubnet: boolean; sellsWhole: boolean },
     minStakeRao: string | null,
-    purchaseFeeRate: number,
+    feeRate: number,
 ): bigint | null {
-    if (minStakeRao === null || order.operation === 'transfer' || order.staysOnSubnet || order.sellsWhole) return null;
+    if (minStakeRao === null || order.operation === 'transfer' || order.staysOnSubnet) return null;
+    if (order.sellsWhole) return feeRate > 0 ? POOL_FEE_SCALE / BigInt(feeRate) + 1n : null;
     const minimum = BigInt(minStakeRao);
-    if (order.operation === 'stake') return minimum + (minimum * BigInt(purchaseFeeRate)) / POOL_FEE_SCALE;
+    if (order.operation === 'stake') return minimum + (minimum * BigInt(feeRate)) / POOL_FEE_SCALE;
     return order.operation === 'swap' ? minimum + 1n : minimum;
 }
 
