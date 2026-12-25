@@ -118,14 +118,14 @@ describe('ledger-signing domain', () => {
     });
 
     it('createLedgerSigningPayload mode=1 selects candidate matching metadataHash', async () => {
-        const blockDigest = `0x${'05'.repeat(32)}`;
+        const latestDigest = `0x${'09'.repeat(32)}`;
 
         const payload = await createLedgerSigningPayload(
-            { ...makeRequest(), mode: 1, metadataHash: blockDigest },
+            { ...makeRequest(), mode: 1, metadataHash: latestDigest },
             makeNetwork(),
         );
 
-        expect(payload.metadataProof).toEqual(new Uint8Array([5, 99]));
+        expect(payload.metadataProof).toEqual(new Uint8Array([9, 99]));
     });
 
     it('createLedgerSigningPayload mode=1 throws when no candidate hash matches', async () => {

@@ -26,7 +26,7 @@ vi.mock('../chain', async (original) => ({
     ),
 }));
 
-import { computeMetadataHash } from '../chain/metadata-hash';
+import { computeMetadataHash } from '../../domain/metadata-hash';
 import { createLedgerSigningPayload } from '../ledger';
 import { QrSignerAdapter } from '../qr-signer/adapter';
 import { signSubtensorPayload } from './subtensor';
@@ -94,7 +94,13 @@ const SIGNERS: [string, (metadata: Uint8Array) => Promise<unknown>][] = [
             return signSubtensorPayload(context, requestOn(metadata, encodeAddress(identity.accountId, 42)), network);
         },
     ],
-    ['a Ledger', (metadata) => createLedgerSigningPayload(requestOn(metadata, alice.address), network)],
+    [
+        'a Ledger',
+        async (metadata) => {
+            const request = requestOn(metadata, alice.address);
+            return createLedgerSigningPayload({ ...request, metadataBytesHex: request.metadataRpc }, network);
+        },
+    ],
     [
         'Polkadot Vault',
         async (metadata) => {
@@ -136,7 +142,9 @@ describe('a request, whatever the node gives once it is made', () => {
     const asked = () => {
         const request = requestOn(REAL, alice.address);
         const { bytes } = bytesToSign(node.metadataHex, request);
-        expect(toHex(bytesToSign(REORDERED, request).bytes)).not.toBe(toHex(bytes));
+        const plain = { ...request, mode: 0, metadataHash: null };
+        const [laidOut, otherwise] = [node.metadataHex, REORDERED].map((hex) => toHex(bytesToSign(hex, plain).bytes));
+        expect(otherwise).not.toBe(laidOut);
         return { request, bytes };
     };
 

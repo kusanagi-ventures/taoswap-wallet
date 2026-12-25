@@ -87,7 +87,7 @@ import { createId } from '../../shared/utils';
 import { debug, errDetail } from '../../shared/logger';
 import type { GetRequestPayload, ReopenRequestPayload, ResolveRequestPayload } from '../../shared/messages';
 import { getChainHandle, invalidateChainHandle, type ChainHandle } from '../chain';
-import { computeMetadataHash } from '../chain/metadata-hash';
+import { computeMetadataHash } from '../../domain/metadata-hash';
 import { isProxyWrapperCall } from '../chain/wrapper-calls';
 import { CALLS, PALLETS } from '../chain/pallets';
 import { stringCamelCase } from '@polkadot/util';

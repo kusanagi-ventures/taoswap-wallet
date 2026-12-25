@@ -221,7 +221,6 @@ function createChainHandle(
             return buildSignerPayload(
                 client,
                 parsed,
-                endpoint,
                 info.genesisHash,
                 info.specVersion,
                 info.transactionVersion,

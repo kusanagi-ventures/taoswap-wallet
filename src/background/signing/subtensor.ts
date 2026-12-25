@@ -131,7 +131,7 @@ export async function signSubtensorPayload(
                     metadata,
                 );
                 const payload = u8aConcat(call, parts);
-                assertEndsWithDigest(payload, request);
+                assertEndsWithDigest(payload, request.metadataRpc!, request);
                 const proof = key.signAuthorization(payload);
                 const code = CRYPTO_PROFILES[context.profile].code;
                 if (

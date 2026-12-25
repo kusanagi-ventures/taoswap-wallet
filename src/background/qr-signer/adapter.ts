@@ -16,7 +16,7 @@ import { bytesToSign } from '../../domain/signed-payload';
 import { buildSignedExtrinsic, buildSignedExtrinsicParamsFromRequest } from '../signing/build-extrinsic';
 import type { SignerAdapter, SignPayloadResult } from '../signing/types';
 import { getChainHandle } from '../chain';
-import { getOrComputeMerkleized, computeMetadataHash } from '../chain/metadata-hash';
+import { getOrComputeMerkleized, computeMetadataHash } from '../../domain/metadata-hash';
 import { encodeScaleCompact } from '../chain-utils';
 import {
     createSignPayload,

@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { computeMetadataHash, createMerkleized } from '../metadata-hash';
 
 const REAL = new Uint8Array(
-    gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-602.scale.gz', import.meta.url))),
+    gunzipSync(readFileSync(new URL('../../background/signing/__fixtures__/runtime-602.scale.gz', import.meta.url))),
 );
 
 it('gives the digest of Finney for its runtime 602, as the chain computes it', () => {

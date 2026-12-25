@@ -6,7 +6,7 @@
  */
 import { merkleizeMetadata } from '@polkadot-api/merkleize-metadata';
 import { fromHex, toHex } from '@polkadot-api/utils';
-import { METADATA_HASH_TOKEN_SYMBOL, METADATA_HASH_DECIMALS } from '../../shared/constants';
+import { METADATA_HASH_TOKEN_SYMBOL, METADATA_HASH_DECIMALS } from '../shared/constants';
 
 type Merkleized = ReturnType<typeof merkleizeMetadata>;
 

@@ -8,7 +8,7 @@ import type { SubstrateClient } from '@polkadot-api/substrate-client';
 import { toHex } from '@polkadot-api/utils';
 import { sameCall } from './call-meaning';
 import type { ParsedMetadata } from './metadata';
-import { computeMetadataHash } from './metadata-hash';
+import { computeMetadataHash } from '../../domain/metadata-hash';
 import type { SignerPayloadJSON, SignerPayloadOpts, SignerPayloadResult } from './types';
 import { RPC_METHODS, DEFAULT_ERA_PERIOD, MAX_ERA_PERIOD, ERA_QUANTIZE_SHIFT } from './consts';
 import { BITTENSOR_SIGNED_EXTENSIONS_ALLOWLIST } from '../../shared/constants';
@@ -31,7 +31,6 @@ function computeMortalEra(period: number, currentBlock: number): string {
 export async function buildSignerPayload(
     client: SubstrateClient,
     parsed: ParsedMetadata,
-    endpoint: string,
     genesisHash: string,
     specVersion: number,
     transactionVersion: number,

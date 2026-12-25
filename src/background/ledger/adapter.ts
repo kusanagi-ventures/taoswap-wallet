@@ -15,7 +15,7 @@ import type { SignerAdapter, SignPayloadResult } from '../signing';
 import { ledgerService, type LedgerDeviceVerify } from './service';
 import { createLedgerSigningPayload } from './signing';
 import { getChainHandle } from '../chain';
-import { computeMetadataHash } from '../chain/metadata-hash';
+import { computeMetadataHash } from '../../domain/metadata-hash';
 
 function isLedgerAccount(account: VaultAccount): account is VaultAccount & { signer: LedgerSigner } {
     return account.signer.kind === KIND.ledger;

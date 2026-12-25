@@ -5,6 +5,7 @@ import { metadata as codec } from '@polkadot-api/substrate-bindings';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { describe, expect, it } from 'vitest';
 import { CONTRADICTORY_NODE_ERROR } from '../../shared/tx-messages';
+import { computeMetadataHash } from '../metadata-hash';
 import { assertEndsWithDigest, bytesToSign } from '../signed-payload';
 
 const REAL = new Uint8Array(
@@ -19,7 +20,8 @@ function withExtensions(change: (extensions: Extensions['signedExtensions']) => 
     return toHex(codec.enc(decoded));
 }
 
-const HASH = `0x${'ab'.repeat(32)}`;
+const FINNEY = toHex(REAL);
+const HASH = computeMetadataHash(FINNEY);
 const payload = {
     address: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
     blockHash: `0x${'22'.repeat(32)}`,
@@ -45,13 +47,13 @@ const digestAt = (extensions: Extensions['signedExtensions']) =>
 
 describe('bytesToSign', () => {
     it('ends with the digest of the metadata when the payload names it', () => {
-        const { callData, bytes } = bytesToSign(toHex(REAL), payload);
+        const { callData, bytes } = bytesToSign(FINNEY, payload);
         expect(toHex(callData)).toBe(payload.method);
         expect(toHex(bytes)).toBe(`0x${BEFORE}01${SIGNED}01${HASH.slice(2)}`);
     });
 
     it('names no digest in the other mode', () => {
-        const { bytes } = bytesToSign(toHex(REAL), { ...payload, mode: 0, metadataHash: null });
+        const { bytes } = bytesToSign(FINNEY, { ...payload, mode: 0, metadataHash: null });
         expect(toHex(bytes)).toBe(`0x${BEFORE}00${SIGNED}00`);
     });
 
@@ -66,20 +68,25 @@ describe('bytesToSign', () => {
         ],
     ])('refuses a runtime that %s', (_, change) => {
         const metadataHex = withExtensions(change);
-        expect(() => bytesToSign(metadataHex, payload)).toThrow(CONTRADICTORY_NODE_ERROR);
+        const named = { ...payload, metadataHash: computeMetadataHash(metadataHex) };
+        expect(() => bytesToSign(metadataHex, named)).toThrow(CONTRADICTORY_NODE_ERROR);
         expect(() => bytesToSign(metadataHex, { ...payload, mode: 0, metadataHash: null })).not.toThrow();
     });
 
     it('refuses a digest that is not signed as one', () => {
         const named = { mode: 1, metadataHash: HASH };
         const ending = (option: string) => fromHex(`0x${BEFORE}${option}${HASH.slice(2)}`);
-        expect(() => assertEndsWithDigest(ending('01'), named)).not.toThrow();
-        expect(() => assertEndsWithDigest(ending('00'), named)).toThrow(CONTRADICTORY_NODE_ERROR);
+        expect(() => assertEndsWithDigest(ending('01'), FINNEY, named)).not.toThrow();
+        expect(() => assertEndsWithDigest(ending('00'), FINNEY, named)).toThrow(CONTRADICTORY_NODE_ERROR);
+    });
+
+    it('refuses the digest of another metadata than the one that lays them out', () => {
+        const other = withExtensions((extensions) => [...extensions].reverse());
+        const metadataHash = computeMetadataHash(other);
+        expect(() => bytesToSign(FINNEY, { ...payload, metadataHash })).toThrow(CONTRADICTORY_NODE_ERROR);
     });
 
     it('refuses the mode that names a digest without one', () => {
-        expect(() => bytesToSign(toHex(REAL), { ...payload, metadataHash: null })).toThrow(
-            'Metadata hash is required.',
-        );
+        expect(() => bytesToSign(FINNEY, { ...payload, metadataHash: null })).toThrow('Metadata hash is required.');
     });
 });

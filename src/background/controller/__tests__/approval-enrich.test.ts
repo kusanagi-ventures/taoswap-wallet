@@ -25,7 +25,7 @@ vi.mock('../../chain', () => ({
     invalidateChainHandle: vi.fn(),
 }));
 
-vi.mock('../../chain/metadata-hash', () => ({ computeMetadataHash: vi.fn(() => `0x${'ab'.repeat(32)}`) }));
+vi.mock('../../../domain/metadata-hash', () => ({ computeMetadataHash: vi.fn(() => `0x${'ab'.repeat(32)}`) }));
 
 vi.mock('../../rpc', () => ({
     wsRpcCall: vi.fn(),
@@ -77,7 +77,7 @@ vi.mock('../../../shared/logger', () => ({
 import { decodeCallInfo } from '../extrinsic';
 import { getChainHandle, invalidateChainHandle } from '../../chain';
 import { buildTransactionDescription } from '../../chain-utils';
-import { computeMetadataHash } from '../../chain/metadata-hash';
+import { computeMetadataHash } from '../../../domain/metadata-hash';
 import { preflightLockedProxyRelationships, preflightUnlockedProxyRelationships } from '../../approval-preflight';
 import { readLockedSales, readSweptRests } from '../../swept-rest';
 

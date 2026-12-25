@@ -14,7 +14,7 @@ vi.mock('../ledger/signing', () => ({
     createLedgerSigningPayload: createLedgerSigningPayloadMock,
 }));
 
-vi.mock('../chain/metadata-hash', () => ({ computeMetadataHash: vi.fn(() => '0x01020304') }));
+vi.mock('../../domain/metadata-hash', () => ({ computeMetadataHash: vi.fn(() => '0x01020304') }));
 
 vi.mock('../ledger/service', () => ({
     ledgerService: {

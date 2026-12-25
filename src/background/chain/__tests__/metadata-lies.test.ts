@@ -83,7 +83,7 @@ vi.mock('../../../platform/storage', () => ({
 }));
 
 import { bytesToSign } from '../../../domain/signed-payload';
-import { computeMetadataHash } from '../metadata-hash';
+import { computeMetadataHash } from '../../../domain/metadata-hash';
 import type { ChainHandle, RawDecodedCall } from '..';
 
 const SIGNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';

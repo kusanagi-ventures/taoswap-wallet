@@ -12,7 +12,7 @@ import type { NetworkConfig, SignPayloadRequest } from '../../shared/types';
 import { bytesToSign } from '../../domain/signed-payload';
 import type { SignerPayloadJSON } from '../chain/types';
 import { getChainHandle } from '../chain';
-import { createMerkleized, getOrComputeMerkleized } from '../chain/metadata-hash';
+import { createMerkleized, getOrComputeMerkleized } from '../../domain/metadata-hash';
 import { withTimeout } from '../utils';
 
 const BLOCK_HASH_REGEX = /^0x[0-9a-fA-F]{64}$/;

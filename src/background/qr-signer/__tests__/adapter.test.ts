@@ -21,8 +21,9 @@ vi.mock('../../chain', () => ({
 }));
 
 const getOrComputeMerkleizedFacadeMock = vi.fn();
-const computeMetadataHashMock = vi.fn();
-vi.mock('../../chain/metadata-hash', () => ({
+const DIGEST = `0x${'ab'.repeat(32)}`;
+const computeMetadataHashMock = vi.fn((..._: unknown[]) => DIGEST);
+vi.mock('../../../domain/metadata-hash', () => ({
     getOrComputeMerkleized: (...args: unknown[]) => getOrComputeMerkleizedFacadeMock(...args),
     computeMetadataHash: (...args: unknown[]) => computeMetadataHashMock(...args),
 }));
@@ -221,7 +222,7 @@ describe('QrSignerAdapter', () => {
         });
 
         const adapter = new QrSignerAdapter('sr25519');
-        const request = { ...BASE_REQUEST, mode: 1, metadataHash: '0x' + 'ff'.repeat(32) };
+        const request = { ...BASE_REQUEST, mode: 1, metadataHash: DIGEST };
 
         const promise = adapter.signPayload(request, NETWORK);
         await adapter.payloadReady;
@@ -235,7 +236,7 @@ describe('QrSignerAdapter', () => {
 
         // Proof is computed over the bare payload (no compact prefix):
         // callData(50×0xbb) ++ extra(30×0xcc) ++ additional(0x01 ++ digest)
-        expect(getProofMock).toHaveBeenCalledWith('0x' + 'bb'.repeat(50) + 'cc'.repeat(30) + '01' + 'ff'.repeat(32));
+        expect(getProofMock).toHaveBeenCalledWith('0x' + 'bb'.repeat(50) + 'cc'.repeat(30) + '01' + DIGEST.slice(2));
 
         // Layout: header(3) + address(32) + proof(4), then compact(50)=0xc8 prefix + callData
         expect(payload[35]).toBe(0xde);
@@ -288,7 +289,7 @@ describe('QrSignerAdapter', () => {
         });
 
         const adapter = new QrSignerAdapter('sr25519');
-        const request = { ...BASE_REQUEST, mode: 1, metadataHash: '0x' + 'ff'.repeat(32) };
+        const request = { ...BASE_REQUEST, mode: 1, metadataHash: DIGEST };
 
         const signPromise = adapter.signPayload(request, NETWORK);
         await adapter.payloadReady;
@@ -303,7 +304,6 @@ describe('QrSignerAdapter', () => {
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: vi.fn().mockReturnValue(fakeProof),
             });
-            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
 
             const adapter = new QrSignerAdapter('sr25519');
             const request = { ...BASE_REQUEST, mode: 0, withSignedTransaction: true };
@@ -318,7 +318,7 @@ describe('QrSignerAdapter', () => {
             expect(computeMetadataHashMock).toHaveBeenCalled();
 
             adapter.submitSignature('0xsig');
-            const signedMode = { mode: 1, metadataHash: '0x' + 'ab'.repeat(32) };
+            const signedMode = { mode: 1, metadataHash: DIGEST };
             expect((await signing).signedMode).toEqual(signedMode);
         });
 
@@ -327,13 +327,12 @@ describe('QrSignerAdapter', () => {
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: vi.fn().mockReturnValue(fakeProof),
             });
-            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
 
             const adapter = new QrSignerAdapter('sr25519');
             const request = {
                 ...BASE_REQUEST,
                 mode: 1,
-                metadataHash: '0x' + 'ff'.repeat(32),
+                metadataHash: DIGEST,
                 withSignedTransaction: true,
             };
             const signing = adapter.signPayload(request, NETWORK);
@@ -351,7 +350,6 @@ describe('QrSignerAdapter', () => {
         });
 
         it('keeps the code and its mode when the other one cannot be made', async () => {
-            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: () => {
                     throw new Error('no proof');
@@ -370,7 +368,6 @@ describe('QrSignerAdapter', () => {
         });
 
         it('keeps the last mode chosen, whichever code is ready first', async () => {
-            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
             });
@@ -397,7 +394,6 @@ describe('QrSignerAdapter', () => {
         });
 
         it('leaves the next signature alone when a code comes after its own', async () => {
-            computeMetadataHashMock.mockReturnValue('0x' + 'ab'.repeat(32));
             getOrComputeMerkleizedFacadeMock.mockReturnValue({
                 getProofForExtrinsicPayload: () => new Uint8Array([0xde, 0xad]),
             });

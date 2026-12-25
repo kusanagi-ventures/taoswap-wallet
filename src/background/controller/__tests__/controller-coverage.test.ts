@@ -216,7 +216,6 @@ vi.mock('../../signing/engine-papi', () => ({
 vi.mock('../../signing', () => ({
     signAndSendExtrinsic: (...args: unknown[]) => signAndSendExtrinsicMock(...args),
     signPayloadUnified: (...args: unknown[]) => signPayloadUnifiedMock(...args),
-    getOrComputeMetadataHash: vi.fn(async () => '0x' + '44'.repeat(32)),
     SoftwareSignerAdapter: class {
         constructor(
             _account: unknown,
