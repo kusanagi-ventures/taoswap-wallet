@@ -6,6 +6,7 @@
 - The review of a partial unstake says when the network unstakes the rest too, and how much that is.
 - A swap to another subnet takes your price tolerance when it changes validator too.
 - A multisig that unstakes a whole position counts its price tolerance from where the sale leaves the price.
+- Swapping every position of a subnet at once counts the tolerance for the last one after the others have moved the prices.
 
 ## 0.6.6 (2026-12-25)
 

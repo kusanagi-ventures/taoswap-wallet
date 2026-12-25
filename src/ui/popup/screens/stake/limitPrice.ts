@@ -34,13 +34,25 @@ export function calcLimitPriceUnstake(price: number, slippagePercent: number): s
     return price > 0 ? Math.floor(price * (1 - slippagePercent / 100) * RAO_PER_TAO).toString() : '0';
 }
 
+type QuotedPool = Pick<SimulateSwapResult, 'price' | 'taoReserveRao' | 'alphaReserveRao'>;
+
+/** The pool as a quoted swap leaves it to the next call of a batch, the fee of a sale having gone through it too. */
+export function poolLeftBy(quote: SimulateSwapResult, sells: boolean): QuotedPool {
+    const [tao, alpha] = [BigInt(quote.taoAmountRao), BigInt(quote.alphaAmountRao)];
+    return {
+        price: quote.priceAfter ?? quote.price,
+        taoReserveRao: String(BigInt(quote.taoReserveRao) + (sells ? -tao : tao)),
+        alphaReserveRao: String(BigInt(quote.alphaReserveRao) + (sells ? alpha : -alpha)),
+    };
+}
+
 /**
  * The least alpha a swap between two subnets may buy per alpha sold. The runtime takes no limit over the ratio of the two
  * prices, and bounds the swap by a closed form on the reserves alone, without the fee nor the weights of the pools.
  */
 export function calcLimitPriceSwap(
-    from: Pick<SimulateSwapResult, 'price' | 'taoReserveRao' | 'alphaReserveRao'>,
-    to: Pick<SimulateSwapResult, 'price' | 'taoReserveRao' | 'alphaReserveRao'>,
+    from: QuotedPool,
+    to: QuotedPool,
     sourceAlphaRao: string,
     slippagePercent: number,
 ): string {

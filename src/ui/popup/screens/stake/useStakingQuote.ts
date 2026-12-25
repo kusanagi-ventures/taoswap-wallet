@@ -14,6 +14,7 @@ import {
     calcLimitPriceSwap,
     calcLimitPriceUnstake,
     orderPools,
+    poolLeftBy,
     spotLimitPrice,
     type OrderPools,
 } from './limitPrice';
@@ -47,6 +48,8 @@ interface UseStakingQuoteParams {
     lastEditedField: 'input' | 'output';
     alphaPrices: Record<string, number>;
     slippagePercent: number;
+    /** What the last call of a batch sells: the chain holds it to the limit once the others have moved the pools. */
+    lastCallRao?: string;
 }
 
 const NO_FIGURES: Figures = {
@@ -103,6 +106,7 @@ export function useStakingQuote({
     lastEditedField,
     alphaPrices,
     slippagePercent,
+    lastCallRao,
 }: UseStakingQuoteParams): StakingQuote {
     const [figures, setFigures] = useState(NO_FIGURES);
     const [loading, setLoading] = useState(false);
@@ -121,6 +125,7 @@ export function useStakingQuote({
         alphaPrices[String(selectedNetuid)] ?? 0,
         alphaPrices[String(destNetuid)] ?? 0,
         slippagePercent,
+        lastCallRao,
         retryVersion,
     ]);
     const request = useMemo(() => ({}), [queryKey]);
@@ -149,16 +154,29 @@ export function useStakingQuote({
         const needsLoadingUi = (exactOutput ? figures.estimatedInputRao : figures.estimatedOutputRao) === null;
         if (needsLoadingUi) setLoading(true);
         let cancelled = false;
+        const formerRao =
+            pools.sold !== null && pools.bought !== null ? typedRao - BigInt(lastCallRao ?? typedRao) : 0n;
         const timer = setTimeout(() => {
-            simulate(pools, typed, exactOutput)
-                .then(({ sale, purchase }) => {
+            Promise.all([
+                simulate(pools, typed, exactOutput),
+                formerRao > 0n ? simulate(pools, formerRao.toString(), false) : null,
+            ])
+                .then(([{ sale, purchase }, former]) => {
                     if (cancelled) return;
                     const first = sale ?? purchase!;
                     const last = purchase ?? sale!;
                     const inputRao = sale ? first.alphaAmountRao : first.taoAmountRao;
                     const purchaseImpact = halfImpact(purchase, false);
                     let limitPriceRao;
-                    if (sale && purchase) limitPriceRao = calcLimitPriceSwap(sale, purchase, inputRao, slippagePercent);
+                    if (former)
+                        limitPriceRao = calcLimitPriceSwap(
+                            poolLeftBy(former.sale!, true),
+                            poolLeftBy(former.purchase!, false),
+                            lastCallRao!,
+                            slippagePercent,
+                        );
+                    else if (sale && purchase)
+                        limitPriceRao = calcLimitPriceSwap(sale, purchase, inputRao, slippagePercent);
                     else if (last.priceAfter === null)
                         limitPriceRao = spotLimitPrice(pools, alphaPrices, slippagePercent);
                     else if (purchase) limitPriceRao = calcLimitPriceStake(last.priceAfter, slippagePercent);

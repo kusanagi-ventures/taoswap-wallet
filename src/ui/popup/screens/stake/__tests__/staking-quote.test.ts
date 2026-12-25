@@ -11,6 +11,7 @@ vi.mock('../../../../lib/api', () => ({
 
 let useStakingQuote: typeof import('../useStakingQuote').useStakingQuote;
 let quoteSwap: typeof import('../../../../../background/swap-pools').quoteSwap;
+let swapOutput: typeof import('../../../../../background/swap-pools').swapOutput;
 
 type Params = Parameters<typeof useStakingQuote>[0];
 const MODES = ['input', 'output'] as const;
@@ -68,7 +69,7 @@ beforeEach(async () => {
     sendMessageMock.mockReset();
     vi.useFakeTimers();
     ({ useStakingQuote } = await import('../useStakingQuote'));
-    ({ quoteSwap } = await import('../../../../../background/swap-pools'));
+    ({ quoteSwap, swapOutput } = await import('../../../../../background/swap-pools'));
 });
 
 afterEach(() => {
@@ -100,12 +101,51 @@ describe('against the staking pallet', () => {
         return 2 + (Number(alphaRao) / Number(taoRao)) * (taoWeight / (1 - taoWeight));
     };
 
+    const poolOf = (netuid: number) => {
+        const { taoRao, alphaRao, quote: weight, feeRate } = pools[netuid];
+        const taoWeight = Number(weight) / 1e18;
+        return { taoRao: BigInt(taoRao), alphaRao: BigInt(alphaRao), feeRate, taoWeight, open: true };
+    };
+
     beforeEach(() => {
-        sendMessageMock.mockImplementation((_type, { netuid, ...payload }: SimulateSwapPayload) => {
-            const { taoRao, alphaRao, quote: weight, feeRate } = pools[netuid];
-            const pool = { taoRao: BigInt(taoRao), alphaRao: BigInt(alphaRao), feeRate, open: true };
-            return Promise.resolve(quoteSwap({ ...pool, taoWeight: Number(weight) / 1e18 }, payload));
-        });
+        sendMessageMock.mockImplementation((_type, { netuid, ...payload }: SimulateSwapPayload) =>
+            Promise.resolve(quoteSwap(poolOf(netuid), payload)),
+        );
+    });
+
+    /** The tightest limit of the last call of a batch, run after a first one that sells `firstRao` through both pools. */
+    function tightestAfter(firstRao: bigint, lastRao: bigint, from: number, to: number) {
+        const [sold, bought] = [poolOf(from), poolOf(to)];
+        const taoRao = swapOutput(sold, firstRao, 'alpha_to_tao');
+        // The fee goes through the pool too, sold for the block's author.
+        sold.taoRao -= swapOutput({ ...sold, feeRate: 0 }, firstRao, 'alpha_to_tao');
+        sold.alphaRao += firstRao;
+        bought.alphaRao -= swapOutput({ ...bought, feeRate: 0 }, taoRao, 'tao_to_alpha');
+        bought.taoRao += taoRao;
+        const [t1, a1, t2, a2] = [sold.taoRao, sold.alphaRao, bought.taoRao, bought.alphaRao].map(Number);
+        const priceOf = (tao: number, alpha: number, weight: number) => (((1 - weight) / weight) * tao) / alpha;
+        const ratio = priceOf(t1, a1, sold.taoWeight) / priceOf(t2, a2, bought.taoWeight);
+        // `get_max_amount_move`, solved for the limit.
+        return Math.min(ratio, (a2 * t1) / (t2 * a1 + Number(lastRao) * (t1 + t2))) * 1e9;
+    }
+
+    it('signs for a batch between two subnets the limit its last call is filled at', async () => {
+        const off: string[] = [];
+        const { result, rerender } = quote(STAKE);
+        for (const { from, to, amountRao } of pallet.trades.filter((trade) => trade.from && trade.to)) {
+            for (const share of [10n, 50n, 90n]) {
+                const [sold, last] = [BigInt(amountRao), (BigInt(amountRao) * share) / 100n];
+                const swap = { ...SWAP, selectedNetuid: from, destNetuid: to, amountStr: tao(sold) };
+                rerender({ ...swap, slippagePercent: 0, lastCallRao: last.toString() });
+                await settle();
+                const signed = Number(result.current.limitPriceRao);
+                const gap = signed / tightestAfter(sold - last, last, from, to) - 1;
+                // To within the fee, whose own sale the quote of the former calls leaves out.
+                if (Math.abs(gap) > pools[from].feeRate / 65_535)
+                    off.push(`${from} > ${to}, ${amountRao}, ${share} %: ${gap}`);
+            }
+        }
+        expect(off).toEqual([]);
     });
 
     it('returns what each trade received and signs the tightest limit it is filled at', async () => {

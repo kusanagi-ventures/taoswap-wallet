@@ -1348,6 +1348,69 @@ describe('the least an order may be', () => {
     });
 });
 
+it('quotes a swap of every position whole, then what its calls sell before the last one', async () => {
+    const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+    let ctx!: ReturnType<typeof useStakeWizard>;
+    function Probe() {
+        ctx = useStakeWizard();
+        return null;
+    }
+    const held = (hotkey: string, alpha: number, netuid = 1) => ({
+        netuid,
+        hotkey,
+        alphaAmount: alpha,
+        taoValue: alpha,
+        alphaAmountRao: String(alpha * 1e9),
+    });
+    const dust = { ...held(ADDR_SOFTWARE, 0.001) };
+    setupAccounts(
+        [SOFTWARE_ACCOUNT],
+        ADDR_SOFTWARE,
+        [],
+        [held(ADDR_LEDGER, 20), held(ADDR_DELEGATE, 5), dust, held(ADDR_LEDGER, 7, 2)],
+    );
+    walletStateSig.value = { ...walletStateSig.value, minStakeRao: '2000000' };
+    const answers = sendMessageMock.getMockImplementation()!;
+    const sold: string[] = [];
+    sendMessageMock.mockImplementation((action, payload) => {
+        if (action !== 'simulate_swap') return answers(action, payload);
+        if (payload.direction === 'alpha_to_tao') sold.push(payload.amountRao);
+        return Promise.resolve({
+            taoAmountRao: payload.amountRao,
+            alphaAmountRao: payload.amountRao,
+            price: 1,
+            priceAfter: 1,
+            feeRate: 33,
+            taoReserveRao: '1000000000000',
+            alphaReserveRao: '1000000000000',
+        });
+    });
+    render(
+        <StakeWizardProvider
+            account={SOFTWARE_ACCOUNT}
+            walletState={walletStateSig.value}
+            accounts={walletStateSig.value.accounts}
+        >
+            <Probe />
+        </StakeWizardProvider>,
+    );
+    act(() => {
+        ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+        ctx.dispatch({
+            type: 'APPLY_FORM_PATCH',
+            patch: {
+                source: { kind: 'netuid', netuid: 1 },
+                dest: { kind: 'netuid', netuid: 2 },
+                hotkey: '',
+                allPositions: true,
+                sidesTouched: true,
+            },
+        });
+    });
+    await vi.waitFor(() => expect(ctx.derived.allPositionsMode).toBe(true));
+    await vi.waitFor(() => expect(sold.slice(-2)).toEqual(['25000000000', '20000000000']));
+});
+
 describe('Transfer Stake relay execution transitions', () => {
     async function mountRelayProvider(delegate = delegateAccount(), relay = LEDGER_ACCOUNT) {
         const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');

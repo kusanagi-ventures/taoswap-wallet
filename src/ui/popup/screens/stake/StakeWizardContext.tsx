@@ -450,6 +450,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         lastEditedField: wizardState.lastEditedField,
         alphaPrices: data.alphaPrices,
         slippagePercent: effectiveSlippagePercent,
+        lastCallRao: allPositionsMode ? eligibleSourcePositions.at(-1)?.alphaAmountRao : undefined,
     });
 
     const executionSignerAccount = useMemo(() => {
