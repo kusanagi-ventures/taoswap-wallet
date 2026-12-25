@@ -418,9 +418,9 @@ export function callsRunBy(
 ): Array<{ call: RawDecodedCall; realAddress?: string }> {
     const inner = call.innerCalls ?? [];
     if (isProxyWrapperCall(call.palletName, call.methodName)) {
-        const real = call.args.real as { type?: string; value?: unknown } | undefined;
+        const { real, delegate = real } = call.args as Record<string, { type?: string; value?: unknown } | undefined>;
         const address = real?.value;
-        if (real?.type !== 'Id' || typeof address !== 'string') return [];
+        if (real?.type !== 'Id' || delegate?.type !== 'Id' || typeof address !== 'string') return [];
         return inner.flatMap((nested) => callsRunBy(nested, address));
     }
     if (call.palletName === PALLETS.Utility && BATCH_METHOD_NAMES.has(stringCamelCase(call.methodName))) {

@@ -44,13 +44,16 @@ const transfer = call('Balances', 'transfer_keep_alive', {
 const batch = (...calls: Call[]) => call('Utility', 'batch_all', { calls });
 const proxied = (inner: Call, real: unknown = { type: 'Id', value: BOB }) =>
     call('Proxy', 'proxy', { real, force_proxy_type: undefined, call: inner });
-const announced = (inner: Call) =>
+const announced = (inner: Call, delegate: unknown = { type: 'Id', value: HOTKEY }) =>
     call('Proxy', 'proxy_announced', {
-        delegate: { type: 'Id', value: HOTKEY },
+        delegate,
         real: { type: 'Id', value: BOB },
         force_proxy_type: undefined,
         call: inner,
     });
+
+/** An account written in a form that the runtime does not resolve. */
+const UNRESOLVED = { type: 'Address32', value: `0x${'07'.repeat(32)}` };
 
 const describeCall = ({ type, value }: Call) =>
     buildTransactionDescription(toHex(buildCall(runtime, type, value.type, value.value)), chain);
@@ -156,15 +159,14 @@ describe('lending calls of a transaction', () => {
     it('never reads one lending call out of a request whose batch goes unseen', () => {
         const hidden = batch(lending('open_short', SHORT), transfer);
         const deep = proxied(proxied(proxied(proxied(hidden))));
-        for (const request of [announced(hidden), deep]) {
+        for (const request of [announced(hidden), announced(hidden, UNRESOLVED), deep]) {
             const { lending, batchLabel } = describeCall(request);
             expect(lending.length === 0 || batchLabel !== null).toBe(true);
         }
     });
 
     it('reads no lending call behind a real account it cannot name', () => {
-        const real = { type: 'Address32', value: new Uint8Array(32).fill(7) };
-        expect(describeCall(proxied(lending('open_short', SHORT), real)).lending).toEqual([]);
+        expect(describeCall(proxied(lending('open_short', SHORT), UNRESOLVED)).lending).toEqual([]);
     });
 
     it("leaves root's setters to the generic card", () => {
