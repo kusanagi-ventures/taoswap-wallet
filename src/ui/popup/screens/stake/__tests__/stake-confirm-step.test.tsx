@@ -235,6 +235,17 @@ describe('StakeConfirmStep review route', () => {
         ).toEqual(['SN0', 'SN0']);
     });
 
+    it.each([
+        ['stake', 0],
+        ['unstake', 1],
+    ] as const)('names free TAO, not a stake on root: %s', (operation, side) => {
+        wizard = createWizard(1);
+        Object.assign(wizard.derived, { operation, selectedNetuid: 7, destNetuid: null });
+        const { container } = render(<StakeConfirmStep />);
+        const endpoint = container.querySelectorAll('.stake-review-card__endpoint')[side];
+        expect(endpoint.textContent).toBe('Available TAO');
+    });
+
     it('states the positions reviewed, not those the account holds since', () => {
         wizard = createWizard(2);
         wizard.derived.eligibleSourcePositions = [];

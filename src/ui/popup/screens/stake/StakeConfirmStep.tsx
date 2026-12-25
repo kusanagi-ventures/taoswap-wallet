@@ -296,16 +296,16 @@ export function StakeConfirmStep() {
         destinationSubnetName: destSubnetName,
         fallbackAddressLabel: truncateMiddle(state.destHotkey.trim(), 8, 6),
     });
+    const freeTao = {
+        label: i18n.t('staking:form.availableTao'),
+        logoUrl: '',
+        tokenSymbol: ROOT_SUBNET.tokenSymbol,
+    };
     const reviewSummary = buildStakeReviewSummary({
         operation: derived.operation,
         source:
             derived.operation === 'stake'
-                ? {
-                      label: ROOT_SUBNET.name,
-                      detail: `SN${ROOT_SUBNET.netuid}`,
-                      logoUrl: '',
-                      tokenSymbol: ROOT_SUBNET.tokenSymbol,
-                  }
+                ? freeTao
                 : {
                       label:
                           derived.operation === 'transfer'
@@ -318,12 +318,7 @@ export function StakeConfirmStep() {
                   },
         destination:
             derived.operation === 'unstake'
-                ? {
-                      label: ROOT_SUBNET.name,
-                      detail: `SN${ROOT_SUBNET.netuid}`,
-                      logoUrl: '',
-                      tokenSymbol: ROOT_SUBNET.tokenSymbol,
-                  }
+                ? freeTao
                 : derived.operation === 'swap'
                   ? {
                         label: destValidatorDisplay,
