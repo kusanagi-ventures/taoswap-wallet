@@ -20,6 +20,7 @@ Current implementation sources:
 - Never build `proxy.proxy(real, ..., mevShield.submitEncrypted(...))`.
 - Batch proxy staking with zero delay is `proxy.proxy(real, proxyType, utility.batchAll(calls))`: the chain keeps every call of the batch or none, where a proxy succeeds whatever becomes of the call it carries.
 - Never put that proxy in another `utility.batchAll`: the runtime refuses a batch inside a batch, through a proxy too.
+- Every proxy type of runtime 602 that may make a staking call may also make `utility.batchAll` (`ProxyFilterRuntimeApi.get_proxy_filters`). The estimate refuses a type that may not, before anything is signed.
 - Batch delayed proxy staking announces each inner call and stores each pending announcement for later execution.
 - Proxy fee compensation is unavailable for direct staking through proxy or pure proxy.
 - External HTTP relay is unavailable for direct staking through proxy or pure proxy in this implementation.
