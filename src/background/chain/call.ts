@@ -13,6 +13,7 @@
  */
 import type { ParsedMetadata } from './metadata';
 import { getCallFieldNames, getCallFieldInfo } from './metadata';
+import { sameCall } from './call-meaning';
 import { PALLETS, CALLS } from './pallets';
 import { toHex } from '@polkadot-api/utils';
 
@@ -129,7 +130,7 @@ export function normalizeFieldValue(parsed: ParsedMetadata, typeId: number, valu
         // Call-type variant: decode raw bytes to structured object
         if (value instanceof Uint8Array && typeId === getCallTypeId(parsed)) {
             const callCodec = parsed.builder.buildDefinition(typeId);
-            return callCodec.dec(value);
+            return callCodec.dec(sameCall(parsed, value));
         }
     }
 
@@ -207,7 +208,7 @@ export function buildCall(parsed: ParsedMetadata, pallet: string, method: string
     callData[0] = location[0];
     callData[1] = location[1];
     callData.set(encodedArgs, 2);
-    return callData;
+    return sameCall(parsed, callData);
 }
 
 /**
@@ -223,7 +224,7 @@ function composeBatch(parsed: ParsedMetadata, method: 'batch_all' | 'batch', cal
 
     const callTypeId = getCallTypeId(parsed);
     const callCodec = parsed.builder.buildDefinition(callTypeId);
-    const structuredCalls = calls.map((c) => callCodec.dec(c));
+    const structuredCalls = calls.map((c) => callCodec.dec(sameCall(parsed, c)));
 
     const { codec: batchCodec, location: batchLoc } = parsed.builder.buildCall(PALLETS.Utility, CALLS.Utility[method]);
 
@@ -232,7 +233,7 @@ function composeBatch(parsed: ParsedMetadata, method: 'batch_all' | 'batch', cal
     batchCallData[0] = batchLoc[0];
     batchCallData[1] = batchLoc[1];
     batchCallData.set(encodedArgs, 2);
-    return batchCallData;
+    return sameCall(parsed, batchCallData);
 }
 
 /** Every call or none: one refused undoes those before it. */
@@ -267,7 +268,8 @@ export function flattenBatch(
 
     const callTypeId = getCallTypeId(parsed);
     const callCodec = parsed.builder.buildDefinition(callTypeId);
-    const extraDecoded = callCodec.dec(extraCallData);
+    const extraDecoded = callCodec.dec(sameCall(parsed, extraCallData));
+    sameCall(parsed, existingCallData);
 
     const isBatchAll =
         existingCallData.length >= 2 &&
@@ -289,7 +291,7 @@ export function flattenBatch(
     result[0] = batchLoc[0];
     result[1] = batchLoc[1];
     result.set(encodedArgs, 2);
-    return result;
+    return sameCall(parsed, result);
 }
 
 /**

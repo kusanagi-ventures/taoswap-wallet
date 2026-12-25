@@ -4,6 +4,8 @@ import { buildBatchAll, flattenBatch } from '../call';
 import type { ParsedMetadata } from '../metadata';
 import { PALLETS, CALLS } from '../pallets';
 
+vi.mock('../call-meaning', () => ({ sameCall: (_parsed: unknown, callData: Uint8Array) => callData }));
+
 const BATCH_PALLET_IDX = 0x0b;
 const BATCH_METHOD_IDX = 0x02;
 

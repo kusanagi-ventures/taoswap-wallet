@@ -6,6 +6,7 @@
  */
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
 import { toHex } from '@polkadot-api/utils';
+import { sameCall } from './call-meaning';
 import type { ParsedMetadata } from './metadata';
 import { computeMetadataHash } from './metadata-hash';
 import type { SignerPayloadJSON, SignerPayloadOpts, SignerPayloadResult } from './types';
@@ -38,6 +39,7 @@ export async function buildSignerPayload(
     address: string,
     opts?: SignerPayloadOpts,
 ): Promise<SignerPayloadResult> {
+    sameCall(parsed, callData);
     const [nonce, blockHash] = await Promise.all([
         opts?.nonce != null
             ? opts.nonce

@@ -114,13 +114,13 @@ export interface ChainHandle {
     /** Read a runtime constant. Sync (metadata pre-loaded). */
     getConstant(pallet: string, name: string): unknown;
 
-    /** Decode SCALE-encoded call data. Sync. */
+    /** Decode SCALE-encoded call data; throws on a call that was read otherwise since it was shown. Sync. */
     decodeCall(callDataHex: string): RawDecodedCall;
 
     /** Decode the `method` field from a SignerPayloadJSON. Sync. */
     decodeCallFromPayload(payload: SignerPayloadJSON): RawDecodedCall;
 
-    /** Decode call data and every call its arguments hold, run at once or stored for later. Sync. */
+    /** `decodeCall`, with every call that the arguments hold, run at once or stored for later. Sync. */
     decodeCallRecursive(callDataHex: string): RawDecodedCall;
 
     /** Decode a module dispatch error from metadata. Sync. */

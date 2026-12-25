@@ -82,6 +82,7 @@ vi.mock('../../../platform/storage', () => ({
     getLocalStorageValue: vi.fn(async () => undefined),
     setLocalStorageValue: vi.fn(async () => {}),
     removeLocalStorageValue: vi.fn(),
+    setSessionStorageValue: vi.fn(async () => {}),
 }));
 const network = {
     name: 'test',

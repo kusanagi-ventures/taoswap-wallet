@@ -1,8 +1,11 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { toHex } from '@polkadot-api/utils';
 import { describe, it, expect } from 'vitest';
 import { decodeCall } from '../call-decoder';
 import { CallDecodeError } from '../types';
-import type { ParsedMetadata } from '../metadata';
+import { parseMetadataHex, type ParsedMetadata } from '../metadata';
 
 function makeMockParsed({
     palletIndex = 0x05,
@@ -31,7 +34,10 @@ function makeMockParsed({
             ? () => {
                   throw new Error('codec error');
               }
-            : () => argsResult,
+            : (bytes: Uint8Array & { i: number }) => {
+                  bytes.i = bytes.byteLength;
+                  return argsResult;
+              },
     };
     return {
         unified: {
@@ -124,6 +130,25 @@ describe('decodeCall', () => {
             decodeCall(parsed, '0x0503');
         } catch (err) {
             expect((err as CallDecodeError).reason).toBe('args_failed');
+        }
+    });
+});
+
+describe('the bytes of a call, on the real runtime 602', () => {
+    const parsed = parseMetadataHex(
+        toHex(gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-602.scale.gz', import.meta.url)))),
+    );
+
+    it.each([
+        ['System.remark', '0x000008aabb'],
+        ['Balances.transfer_keep_alive', `0x050300${'8e'.repeat(32)}04`],
+        ['Utility.batch', `0x0b0004050300${'8e'.repeat(32)}04`],
+        ['SafeMode.enter', '0x1400'],
+    ])('are read whole or not at all: %s', (name, call) => {
+        const { palletName, methodName } = decodeCall(parsed, call);
+        expect(`${palletName}.${methodName}`).toBe(name);
+        for (const after of ['00', '45021c0b0000']) {
+            expect(() => decodeCall(parsed, call + after)).toThrow(new CallDecodeError('args_failed'));
         }
     });
 });

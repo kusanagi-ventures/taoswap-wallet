@@ -18,11 +18,8 @@ import {
     buildBatchAll as buildBatchAllImpl,
     flattenBatch as flattenBatchImpl,
 } from './call';
-import {
-    decodeCall as decodeCallImpl,
-    decodeCallFromPayload as decodeCallFromPayloadImpl,
-    decodeCallRecursive as decodeCallRecursiveImpl,
-} from './call-decoder';
+import { withInnerCalls } from './call-decoder';
+import { readCall, restoreMeanings } from './call-meaning';
 import { buildSignerPayload } from './signer-payload';
 import { assembleSignedExtrinsic as assembleSignedExtrinsicImpl } from './signed-extrinsic';
 import { getFeeEstimate as getFeeEstimateImpl, getPaymentInfo as getPaymentInfoImpl } from './fee-estimate';
@@ -121,6 +118,7 @@ export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
         try {
             const client = await getClient(endpoint);
             const { parsed, chainInfo } = await fetchAndParseMetadata(client, endpoint);
+            await restoreMeanings();
 
             const handle = createChainHandle(endpoint, parsed, chainInfo);
 
@@ -199,15 +197,15 @@ function createChainHandle(
         },
 
         decodeCall(callDataHex: string): RawDecodedCall {
-            return decodeCallImpl(parsed, callDataHex);
+            return readCall(parsed, callDataHex);
         },
 
         decodeCallFromPayload(payload: SignerPayloadJSON): RawDecodedCall {
-            return decodeCallFromPayloadImpl(parsed, payload);
+            return readCall(parsed, payload.method);
         },
 
         decodeCallRecursive(callDataHex: string): RawDecodedCall {
-            return decodeCallRecursiveImpl(parsed, callDataHex);
+            return withInnerCalls(readCall(parsed, callDataHex));
         },
 
         decodeModuleError(errorIndex: number, moduleIndex: number): string {

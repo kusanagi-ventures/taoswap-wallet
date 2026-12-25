@@ -11,3 +11,4 @@ crypto/target/
 
 src/background/__fixtures__/lending_total_vectors.json
 src/shared/__tests__/fixtures/chain_name_vectors.json
+src/background/chain/__tests__/fixtures/metadata-lies.json
