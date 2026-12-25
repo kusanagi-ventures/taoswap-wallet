@@ -1845,18 +1845,18 @@ export function MultisigInitiate() {
                                 {selectedEntry ? (
                                     <>
                                         <Identicon address={selectedEntry.account.address} size={24} />
-                                        <div class="u-flex-1 u-min-w-0">
+                                        <div class="u-flex u-flex-wrap u-items-center u-justify-between u-gap-1 u-flex-1 u-min-w-0">
                                             <span class="u-role-address u-text-sm truncate">
                                                 {selectedEntry.account.label ||
                                                     truncateMiddle(selectedEntry.account.address, 8, 6)}
                                             </span>
-                                        </div>
-                                        <div class="u-flex u-gap-1 u-flex-wrap">
-                                            {pickedRelationships.map(({ id, proxyType, delay }) => (
-                                                <Badge key={id} variant="proxy">
-                                                    {formatProxyBadge(proxyType, delay)}
-                                                </Badge>
-                                            ))}
+                                            <div class="u-flex u-gap-1 u-flex-wrap">
+                                                {pickedRelationships.map(({ id, proxyType, delay }) => (
+                                                    <Badge key={id} variant="proxy">
+                                                        {formatProxyBadge(proxyType, delay)}
+                                                    </Badge>
+                                                ))}
+                                            </div>
                                         </div>
                                     </>
                                 ) : (
