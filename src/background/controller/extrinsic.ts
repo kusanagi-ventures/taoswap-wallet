@@ -879,9 +879,6 @@ export async function estimateCustomExtrinsicFee(
     }
 }
 
-/**
- * Fee preview for signing an approval extrinsic.
- */
 const MULTISIG_OPENINGS: ReadonlySet<string> = new Set([
     CALLS.Multisig.as_multi,
     CALLS.Multisig.approve_as_multi,
@@ -889,16 +886,17 @@ const MULTISIG_OPENINGS: ReadonlySet<string> = new Set([
     CALLS.Multisig.approve_as_multi_safe,
 ]);
 
-/** What the multisig operations that a site's own call opens reserve on their signer; undefined when it opens none. */
+/** What the multisig operations that a site's own call opens reserve on their signer; undefined when it opens none. One
+ *  opened through a proxy reserves it on the account the proxy acts for. */
 async function openedMultisigsDeposit(
     chain: ChainHandle,
     rpcEndpoint: string,
     callHex: string,
 ): Promise<string | undefined> {
-    const thresholds = callsRunBy(chain.decodeCallRecursive(callHex)).flatMap(({ call }) => {
+    const thresholds = callsRunBy(chain.decodeCallRecursive(callHex)).flatMap(({ call, realAddress }) => {
         const { threshold = 1, maybe_timepoint } = call.args as { threshold?: number; maybe_timepoint?: unknown };
         const isOpening = call.palletName === PALLETS.Multisig && MULTISIG_OPENINGS.has(call.methodName);
-        return isOpening && maybe_timepoint === undefined && threshold > 1 ? [threshold] : [];
+        return isOpening && !realAddress && maybe_timepoint === undefined && threshold > 1 ? [threshold] : [];
     });
     if (thresholds.length === 0) return undefined;
     const { depositBase, depositFactor } = await getMultisigDepositInfo(rpcEndpoint);
@@ -907,6 +905,9 @@ async function openedMultisigsDeposit(
         .toString();
 }
 
+/**
+ * Fee preview for signing an approval extrinsic.
+ */
 export async function estimateSignRequestFee(
     ctx: ControllerContext,
     payload: EstimateSignRequestFeePayload,
@@ -968,7 +969,7 @@ export async function estimateSignRequestFee(
             const delegate = payload.multisigFor?.multisigAddress ?? payload.delegateAddress ?? fromAddress;
             const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [])) as string;
             announcementDepositRao = (await prepareAnnouncementReserve(chain, delegate, blockHash, false)).toString();
-        } else if (!payload.multisigFor) {
+        } else if (!payload.multisigFor && !payload.proxyFor) {
             multisigDepositRao = await openedMultisigsDeposit(chain, rpcEndpoint, payload.callDataHex);
         }
     } catch (err) {

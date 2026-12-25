@@ -75,16 +75,21 @@ describe('what a request of a site sets aside', () => {
                 expect(
                     await asks({ palletName: 'Utility', methodName: 'batch_all', args: {}, innerCalls: [call, call] }),
                 ).toBe('456000000');
-                expect(await asks(call, { proxyFor: proxyFor(0) })).toBe('228000000');
             },
         );
 
-        it('counts none for an operation already open, a cancellation, or a call that waits a delay', async () => {
+        it('counts none for an operation already open, a cancellation, or one opened for another account', async () => {
             const timepoint = { height: 1, index: 2 };
             expect(await asks(operation('as_multi', { ...opens, maybe_timepoint: timepoint }))).toBeUndefined();
             expect(await asks(operation('cancel_as_multi', { ...opens, timepoint }))).toBeUndefined();
             expect(await asks(operation('as_multi_threshold_1', { other_signatories: ['5B'] }))).toBeUndefined();
-            expect(await asks(operation('as_multi', opens), { proxyFor: proxyFor(10) })).toBeUndefined();
+            for (const delay of [0, 10])
+                expect(await asks(operation('as_multi', opens), { proxyFor: proxyFor(delay) })).toBeUndefined();
+            const real = { type: 'Id', value: '5Real' };
+            const innerCalls = [operation('as_multi', opens)];
+            expect(
+                await asks({ palletName: 'Proxy', methodName: 'proxy', args: { real }, innerCalls }),
+            ).toBeUndefined();
             expect(await asks({ palletName: 'Balances', methodName: 'transfer_all', args: {} })).toBeUndefined();
         });
     });
