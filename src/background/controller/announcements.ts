@@ -637,6 +637,8 @@ export async function assertAnnouncedCallReady(
     network: NetworkConfig,
 ): Promise<void> {
     assertCallDataMatchesHash(ann.callDataHex, ann.callHash);
+    if (!saysTheSame(decodeAnnouncementDescription(chain, ann.callDataHex), ann))
+        throw new Error('accounts:messageAuthority.changed');
     if ((await chain.request(RPC_METHODS.chain_getBlockHash, [0])) !== network.genesisHash)
         throw new Error('Network changed during authentication.');
     const blockHash = (await chain.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;

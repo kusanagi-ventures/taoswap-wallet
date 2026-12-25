@@ -48,6 +48,7 @@ vi.mock('../../shared/constants', async (importOriginal) => ({
     EXTERNAL_RELAY: TEST_RELAY,
 }));
 import { estimateExecuteAnnouncementFee } from '../controller/announcements';
+import { decodeAnnouncementDescription } from '../controller/extrinsic';
 import type { ControllerContext } from '../controller/context';
 import { SoftwareSignerAdapter } from './software';
 import {
@@ -562,6 +563,7 @@ describe('controller MEV previews against final signed bytes', () => {
                 realAddress: target,
                 callDataHex: toHex(baseCall),
                 callHash: blake2AsHex(baseCall),
+                ...decodeAnnouncementDescription(chain as unknown as ChainHandle, toHex(baseCall)),
                 proxyType: 'Any',
                 mevShield: true,
             };

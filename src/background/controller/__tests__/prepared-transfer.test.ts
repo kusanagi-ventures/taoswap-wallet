@@ -25,6 +25,7 @@ import {
     assertTransferQuote,
     estimateFee,
     startSendTao,
+    decodeAnnouncementDescription,
 } from '../extrinsic';
 import {
     estimateMultisigFee,
@@ -1013,6 +1014,7 @@ describe('prepared transfer runtime487 contract', () => {
                     delegateAddress: sender,
                     callDataHex: original.innerCallHex,
                     callHash: original.innerCallHash,
+                    ...decodeAnnouncementDescription(mocks.chain, original.innerCallHex),
                     proxyType: 'Any',
                 },
             ];
@@ -1099,6 +1101,7 @@ describe('prepared transfer runtime487 contract', () => {
         const ann = {
             callHash: q.innerCallHash,
             callDataHex: q.innerCallHex,
+            ...decodeAnnouncementDescription(mocks.chain, q.innerCallHex),
             realAddress: real,
             delegateAddress: sender,
         } as PendingAnnouncement;

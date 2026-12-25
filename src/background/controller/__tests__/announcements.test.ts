@@ -676,6 +676,34 @@ describe('executeAnnouncement — executorAddress', () => {
         expect(ctx.createAdapterFromUnlockedState).toHaveBeenCalledWith(expect.anything(), '5Signatory');
     });
 
+    it.each<Partial<PendingAnnouncement>>([
+        { description: 'system.remark' },
+        { decodedArgs: [{ name: 'dest', value: '5Else' }] },
+    ])('signs nothing under other words than those of the call: %j', async (words) => {
+        vi.clearAllMocks();
+        const { executeAnnouncement, estimateExecuteAnnouncementFee } = await import('../announcements');
+        const { signAndSendExtrinsic } = await import('../../signing/engine-papi');
+        const state = {
+            accounts: [makeAccount({ address: '5TestAddr' }), makeAccount({ address: '5Delegate' })],
+            pendingAnnouncements: [makeExecutableAnnouncement(words)],
+            proxyRelationships: [],
+            settings: { network: { rpcEndpoint: 'wss://test', genesisHash: `0x${'00'.repeat(32)}` } },
+        };
+        const ctx = {
+            requireInitialized: vi.fn(),
+            vault: { requireUnlockedState: () => state },
+            verifyAuthForTransaction: vi.fn(),
+            createAdapterFromUnlockedState: vi.fn(() => ({ signerKind: 'software' })),
+            createTxOperation: vi.fn(async () => ({ operationId: 'op' })),
+            updateTxOperation: vi.fn(),
+        } as any;
+        const request = { accountAddress: '5TestAddr', announcementId: 'ann_1' };
+        const changed = 'accounts:messageAuthority.changed';
+        await expect(estimateExecuteAnnouncementFee(ctx, { ...request, kind: 'execute' })).rejects.toThrow(changed);
+        await expect(executeAnnouncement(ctx, { ...request, password: 'pass' })).rejects.toThrow(changed);
+        expect(signAndSendExtrinsic).not.toHaveBeenCalled();
+    });
+
     it.each(['success', 'execution failure', 'cleanup failure', 'another record', 'interrupted batch'] as const)(
         'forgets a pure proxy once the call that destroys it is executed: %s',
         async (outcome) => {
