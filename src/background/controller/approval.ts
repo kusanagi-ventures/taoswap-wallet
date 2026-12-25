@@ -139,8 +139,7 @@ async function maybeInjectVaultV7MetadataHash(
     return { ...request, mode: 1, metadataHash: computeMetadataHash(request.metadataRpc) };
 }
 
-const isFor = ({ genesisHash }: SignPayloadRequest, network: NetworkConfig) =>
-    genesisHash.toLowerCase() === network.genesisHash.toLowerCase();
+const isFor = ({ genesisHash }: SignPayloadRequest, network: NetworkConfig) => genesisHash === network.genesisHash;
 
 /** Reads the call of a request, unless its payload names another metadata than the one that reads it. */
 function readRequestCall(chain: ChainHandle, { method, mode, metadataHash }: SignPayloadRequest): DecodeCallInfoResult {

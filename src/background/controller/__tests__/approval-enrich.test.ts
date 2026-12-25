@@ -288,12 +288,9 @@ describe('enrichSignPayloadApprovalRecord', () => {
             expect(told(record)).toEqual(UNREAD);
         });
 
-        it.each([
-            ['', TESTNET_GENESIS_HASH],
-            [', named in capitals', TESTNET_GENESIS_HASH.toUpperCase().replace('0X', '0x')],
-        ])('for another network is not read until the wallet is on it%s', async (_, genesisHash) => {
+        it('for another network is not read until the wallet is on it', async () => {
             const ctx = makeCtx(true);
-            const record = naming({ genesisHash });
+            const record = naming({ genesisHash: TESTNET_GENESIS_HASH });
             expect(await enrichSignPayloadApprovalRecord(ctx, record)).toBe(false);
             expect(told(record)).toEqual({ ...UNREAD, callDecodeStatus: undefined });
 

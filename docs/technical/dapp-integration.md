@@ -122,7 +122,7 @@ A request opens the approval, says what is wrong and cannot be approved unless:
 One written otherwise is rejected before the approval opens (`parseSignPayloadRequest` in `src/shared/guards.ts`):
 
 - `nonce`, `tip`, `specVersion` and `transactionVersion` are whole numbers, as a number, its digits or its hex;
-- `era` is `0x00` or 2 bytes;
+- `era` is `0x00`, or 2 bytes that start with another;
 - `mode` is 0, the default, or 1;
 - `assetId` is empty, since fees are paid in TAO.
 

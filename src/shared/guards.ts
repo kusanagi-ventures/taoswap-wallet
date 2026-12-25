@@ -100,17 +100,12 @@ export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
 
     const request = value as Record<string, unknown>;
 
-    const requiredHexFields = ['blockHash', 'era', 'genesisHash', 'method'];
-    for (const field of requiredHexFields) {
-        const fieldValue = String(request[field] ?? '');
-        if (!isHexString(fieldValue)) {
-            throw new Error(`signPayload field ${field} must be a hex string.`);
-        }
-    }
-
-    const blockHash = String(request.blockHash);
-    const genesisHash = String(request.genesisHash);
-    const method = String(request.method);
+    // Whole bytes, written as the wallet writes its own: all that reads or compares them then finds the same.
+    const [blockHash, era, genesisHash, method] = ['blockHash', 'era', 'genesisHash', 'method'].map((field) => {
+        const hex = String(request[field] ?? '').toLowerCase();
+        if (!/^0x([\da-f]{2})+$/.test(hex)) throw new Error(`signPayload field ${field} must be a hex string.`);
+        return hex;
+    });
 
     if (blockHash.length !== 66) {
         throw new Error('signPayload blockHash must be 32-byte hex.');
@@ -124,9 +119,9 @@ export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
         throw new Error('signPayload method is too large.');
     }
 
-    const era = String(request.era);
-    if (era !== '0x00' && era.length !== 6) {
-        throw new Error('signPayload era must be 0x00 or 2 bytes.');
+    // A first byte of zero is an era by itself, and what follows it is read as the start of the nonce.
+    if (era !== '0x00' && (era.length !== 6 || era.startsWith('0x00'))) {
+        throw new Error('signPayload era must be 0x00, or 2 bytes that start with another.');
     }
 
     const address = String(request.address ?? '');
@@ -177,7 +172,7 @@ export function parseSignPayloadRequest(value: unknown): SignPayloadRequest {
     }
 
     // The mode that signs no digest leaves this one out, so nothing after it takes the request at its word.
-    const metadataHash = mode === 1 ? String(request.metadataHash ?? '') : null;
+    const metadataHash = mode === 1 ? String(request.metadataHash ?? '').toLowerCase() : null;
     if (metadataHash !== null && (!isHexString(metadataHash) || metadataHash.length !== 66)) {
         throw new Error('signPayload metadataHash must be 32-byte hex in mode 1.');
     }

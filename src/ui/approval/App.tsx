@@ -266,8 +266,7 @@ export function ApprovalApp() {
 
     const isSignPayload = request.kind === APPROVAL_KIND.sign_payload;
     const dAppGenesisHash = isSignPayload ? (request.data as SignPayloadRequestData).request.genesisHash : null;
-    const isNetworkMismatch =
-        !!dAppGenesisHash && dAppGenesisHash.toLowerCase() !== popupState.network.genesisHash.toLowerCase();
+    const isNetworkMismatch = !!dAppGenesisHash && dAppGenesisHash !== popupState.network.genesisHash;
 
     const isSignRequest = request.kind === APPROVAL_KIND.sign_payload || request.kind === APPROVAL_KIND.sign_raw;
     const signAddress = isSignRequest

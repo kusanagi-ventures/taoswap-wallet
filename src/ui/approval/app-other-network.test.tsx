@@ -34,7 +34,7 @@ let wallet: PopupState;
 
 /** The worker reads a request only once the wallet is on its network. */
 function requestFor(genesisHash: string): ApprovalRequestRecord {
-    const isRead = genesisHash.toLowerCase() === wallet.network.genesisHash;
+    const isRead = genesisHash === wallet.network.genesisHash;
     return {
         id: 'req-network',
         kind: APPROVAL_KIND.sign_payload,
@@ -86,8 +86,8 @@ it('names both networks and approves nothing, then is read at once when the wall
     expect(await screen.findByText('review: ok')).toBeTruthy();
 });
 
-it('is for the wallet’s network in capitals too, and is asked for once', async () => {
-    await open(DEFAULT_NETWORK.genesisHash.toUpperCase().replace('0X', '0x'));
+it('is asked for once when it is for the wallet’s network', async () => {
+    await open(DEFAULT_NETWORK.genesisHash);
     expect(await screen.findByText('review: ok')).toBeTruthy();
     expect(sendMessageMock.mock.calls.filter(([type]) => type === 'get_request')).toHaveLength(1);
 });

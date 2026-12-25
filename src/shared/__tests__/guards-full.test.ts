@@ -69,7 +69,7 @@ describe('parseSignPayloadRequest', () => {
         address: '5F3sa2TJAWMqDhXG6jhV4N8ko9fT5MgQnYQvH2fPjRj8T9kX',
         blockHash: '0x' + 'ab'.repeat(32),
         blockNumber: '1',
-        era: '0x0000',
+        era: '0x00',
         genesisHash: '0x' + 'cd'.repeat(32),
         method: '0x0501',
         nonce: '0',
@@ -145,12 +145,32 @@ describe('parseSignPayloadRequest', () => {
         );
     });
 
-    it.each(['0x00', '0x0000', '0x4502', '0xC501'])('takes the era %s', (era) => {
-        expect(parseSignPayloadRequest({ ...valid, era }).era).toBe(era);
+    it.each(['0x00', '0x4502', '0xC501'])('takes the era %s', (era) => {
+        expect(parseSignPayloadRequest({ ...valid, era }).era).toBe(era.toLowerCase());
     });
 
-    it.each(['0x45', '0x450200', '0x45021c0b0000'])('refuses the era %s', (era) => {
-        expect(() => parseSignPayloadRequest({ ...valid, era })).toThrow('signPayload era must be 0x00 or 2 bytes.');
+    it.each(['0x45', '0x0000', '0x0009', '0x450200', '0x45021c0b0000'])('refuses the era %s', (era) => {
+        expect(() => parseSignPayloadRequest({ ...valid, era })).toThrow('signPayload era must be 0x00, or 2 bytes');
+    });
+
+    it.each(['0x', '0x5', '0x050', '0x05g1', '0501'])(
+        'refuses the call %s, whose bytes are not all written',
+        (method) => {
+            expect(() => parseSignPayloadRequest({ ...valid, method })).toThrow(
+                'signPayload field method must be a hex',
+            );
+        },
+    );
+
+    it('takes a hash or a call in capitals, and keeps it as the wallet writes its own', () => {
+        const hashes = { blockHash: `0x${'AB'.repeat(32)}`, genesisHash: `0x${'CD'.repeat(32)}`, method: '0x0501Ff' };
+        const metadataHash = `0x${'EF'.repeat(32)}`;
+        expect(parseSignPayloadRequest({ ...valid, ...hashes, mode: 1, metadataHash })).toMatchObject({
+            blockHash: valid.blockHash,
+            genesisHash: valid.genesisHash,
+            method: '0x0501ff',
+            metadataHash: metadataHash.toLowerCase(),
+        });
     });
 
     describe('the digest of the metadata', () => {
