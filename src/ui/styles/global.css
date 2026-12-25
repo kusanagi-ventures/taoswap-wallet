@@ -5268,7 +5268,7 @@ button.stake-form-account-picker {
 .segmented__option:not(:disabled):hover {
     color: var(--text-1);
 }
-.segmented__option--active:hover {
+.segmented__option--active:not(:disabled):hover {
     color: var(--text-on-action);
 }
 .segmented__option--active {

@@ -44,6 +44,14 @@ describe('control selection styles', () => {
         expect(resetCss).toMatch(/button\[role='switch'\]\s*{[^}]*text-align:\s*left;/s);
     });
 
+    it('keeps the label of a chosen option readable under the pointer', () => {
+        const [any, chosen] = ['.segmented__option', '.segmented__option--active'].map(
+            (option) => `${option}:not(:disabled):hover`,
+        );
+        expect(cssRule(chosen)).toContain('color: var(--text-on-action);');
+        expect(globalCss.indexOf(chosen)).toBeGreaterThan(globalCss.indexOf(any));
+    });
+
     it('uses the control selection token for home action icon hover', () => {
         expect(cssRule('.action-link--vertical:hover svg')).toContain('color: var(--control-selection);');
         expect(cssRule('.action-link--vertical:hover svg')).toContain('stroke: var(--control-selection);');
