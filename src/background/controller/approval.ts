@@ -121,6 +121,7 @@ export interface ApprovalControllerContext extends ControllerContext {
     readonly approvalStore: ApprovalRequestStore;
     approvalRequests: ApprovalMap;
     passwordRememberedAt: number | null;
+    qrSigningSessions: Map<string, QrSignerAdapter>;
 
     cleanupApprovalRequests(now?: number, force?: boolean): Promise<void>;
     ensureRequestTxOperation(requestId: string, signerKind: TxSignerKind): Promise<TxOperationStatus>;
@@ -720,6 +721,11 @@ export async function updateApprovalRequest(
     if (resolved.status !== 'pending') {
         blockedPlanRefreshAt.delete(requestId);
         blockedPlanRelationships.delete(requestId);
+    }
+    // A signer still waiting for a scan has nobody left to make it.
+    if (resolved.status === 'rejected') {
+        const operation = ctx.getTxOperationByRequestId(requestId);
+        if (operation) ctx.qrSigningSessions.get(operation.operationId)?.cancel();
     }
     return resolved;
 }

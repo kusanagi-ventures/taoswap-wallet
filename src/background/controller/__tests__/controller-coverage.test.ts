@@ -258,7 +258,11 @@ vi.mock('../../qr-signer/adapter', () => ({
             qrAdapterInstances.push(this);
         }
 
+        private rejectScan: ((error: Error) => void) | undefined;
+        signRaw = () => new Promise<string>((_, reject) => (this.rejectScan = reject));
+
         cancel = vi.fn(() => {
+            this.rejectScan?.(new Error('QR signing was cancelled.'));
             this.resolvePayloadReady?.();
             this.pendingUosPayload = null;
             this.payloadReady = new Promise<void>((resolve) => {
@@ -2698,6 +2702,42 @@ describe('approveRequest — delayed proxy announcement wrapped in a multisig', 
             const result = await controller.approveRequest({ requestId: 'req_raw' });
 
             expect(result).toMatchObject({ status: 'approved' });
+        });
+
+        it.each<[string, (controller: WalletController) => Promise<unknown>]>([
+            ['its window is closed', (controller) => controller.handleApprovalWindowClosed(777)],
+            ['its request is rejected', (controller) => controller.rejectRequest({ requestId: 'req_scan' })],
+        ])('stops waiting for a scan once %s', async (_, close) => {
+            const signer = { kind: KIND.qr_signer, publicKeyHex: '0x' + '22'.repeat(32), cryptoType: 'sr25519' };
+            const controller = makeLockedDeviceController([{ ...LEDGER_PUBLIC_ACCOUNT, signer }]);
+            const now = Date.now();
+            (controller as any).approvalRequests = {
+                req_scan: {
+                    id: 'req_scan',
+                    kind: 'sign_raw',
+                    origin: 'https://dapp.example',
+                    status: 'pending',
+                    approvalWindowId: 777,
+                    createdAt: now,
+                    updatedAt: now,
+                    expiresAt: now + 60_000,
+                    logicalAccountId: ADDRESS_A,
+                    data: {
+                        verificationContext: DEFAULT_NETWORK,
+                        request: { address: ADDRESS_A, data: '0x1234', type: 'bytes' },
+                        signerKind: KIND.qr_signer,
+                    },
+                },
+            };
+            const approval = expect(controller.approveRequest({ requestId: 'req_scan' })).rejects.toThrow('cancelled');
+            await vi.waitFor(() => expect(controller.qrSigningSessions.size).toBe(1));
+
+            await close(controller);
+
+            await approval;
+            expect(controller.approvalRequests.req_scan.status).toBe('rejected');
+            expect(controller.qrSigningSessions.size).toBe(0);
+            expect(controller.getTxOperationByRequestId('req_scan')).toMatchObject({ phase: 'error' });
         });
 
         it('resolves a Ledger device signer for a raw signing request', () => {
