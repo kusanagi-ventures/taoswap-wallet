@@ -118,7 +118,7 @@
     "forgot.deleteAndStartOver": "删除钱包并重新开始",
     "forgot.deleteTitle": "删除钱包",
     "forgot.permanentAction": "永久操作",
-    "forgot.deleteWarning": "所有账户、助记词、设置和已连接网站权限将被永久删除。",
+    "forgot.deleteWarning": "所有账户、助记词、设置和已连接网站权限将从扩展中移除。",
     "forgot.typeDeleteLabel": "输入「DELETE」以确认",
     "forgot.deletePlaceholder": "DELETE",
     "forgot.deleting": "正在删除...",

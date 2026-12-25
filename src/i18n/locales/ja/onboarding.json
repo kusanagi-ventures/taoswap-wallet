@@ -118,7 +118,7 @@
     "forgot.deleteAndStartOver": "ウォレットを削除してやり直す",
     "forgot.deleteTitle": "ウォレットを削除",
     "forgot.permanentAction": "永久的な操作",
-    "forgot.deleteWarning": "すべてのアカウント、シードフレーズ、設定、接続サイトの権限が永久に削除されます。",
+    "forgot.deleteWarning": "すべてのアカウント、シードフレーズ、設定、接続サイトの権限が拡張機能から削除されます。",
     "forgot.typeDeleteLabel": "確認のため「DELETE」と入力してください",
     "forgot.deletePlaceholder": "DELETE",
     "forgot.deleting": "削除中...",

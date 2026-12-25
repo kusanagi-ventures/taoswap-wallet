@@ -13,8 +13,8 @@ which hosts it contacts.
 ## Local wallet data
 
 The extension stores its encrypted vault in `chrome.storage.local`. Recovery material is
-stored inside that encrypted vault. Public account metadata, network choices, display
-preferences, and chain caches can be stored locally without encryption.
+stored inside that encrypted vault. Public account metadata, the names you give your accounts,
+network choices, display preferences, and chain caches can be stored locally without encryption.
 
 Unlock state and temporary operation data use memory-backed `chrome.storage.session`.
 That session can survive service-worker suspension and is cleared when the browser session
@@ -66,9 +66,12 @@ loading after reload but cannot delete data already received by a provider.
 
 ## Deletion and questions
 
-The wallet's Delete Wallet action removes its local wallet data. It cannot erase public
-blockchain records, another service's records, clipboard contents, or backups you exported.
-Uninstalling the extension also does not remove those external copies.
+The wallet's Delete Wallet action removes the wallet from the extension. An encrypted copy can
+stay in the browser's own files until the browser clears its data, its profile is deleted or you
+uninstall the extension, and an older copy opens with the password of its time.
+
+None of these can erase public blockchain records, another service's records, clipboard contents,
+or backups you exported.
 
 For a privacy question, read the
 [privacy policy](https://github.com/kusanagi-ventures/taoswap-wallet/blob/HEAD/PRIVACY.md) or write to

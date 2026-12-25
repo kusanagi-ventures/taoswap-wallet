@@ -119,7 +119,7 @@
     "forgot.deleteAndStartOver": "Delete Wallet and Start Over",
     "forgot.deleteTitle": "Delete Wallet",
     "forgot.permanentAction": "Permanent action",
-    "forgot.deleteWarning": "All accounts, seed phrases, settings, and connected-site permissions will be permanently deleted.",
+    "forgot.deleteWarning": "All accounts, seed phrases, settings, and connected-site permissions will be removed from the extension.",
     "forgot.typeDeleteLabel": "Type \"DELETE\" to confirm",
     "forgot.deletePlaceholder": "DELETE",
     "forgot.deleting": "Deleting...",

@@ -21,7 +21,9 @@ The settings screen groups wallet options by area. Tap any row to open that sect
 
 The danger zone has a permanent wallet delete action.
 
-This deletes all local wallet data: accounts, settings, and the encrypted vault. It cannot be undone.
+This removes the wallet from the extension: accounts, settings, and the encrypted vault. It cannot be undone.
+
+An encrypted copy can stay in the browser's own files. If you give the computer away, uninstall the extension too, which deletes them.
 
 To delete: enter your password, type DELETE in the confirmation field, then tap "Permanently Delete Wallet." The wallet returns to the welcome screen.
 

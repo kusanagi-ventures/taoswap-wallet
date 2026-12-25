@@ -118,7 +118,7 @@
     "forgot.deleteAndStartOver": "Удалить кошелёк и начать заново",
     "forgot.deleteTitle": "Удалить кошелёк",
     "forgot.permanentAction": "Необратимое действие",
-    "forgot.deleteWarning": "Все аккаунты, сид-фразы, настройки и разрешения подключённых сайтов будут безвозвратно удалены.",
+    "forgot.deleteWarning": "Все аккаунты, сид-фразы, настройки и разрешения подключённых сайтов будут удалены из расширения.",
     "forgot.typeDeleteLabel": "Напишите «DELETE»",
     "forgot.deletePlaceholder": "DELETE",
     "forgot.deleting": "Удаление...",

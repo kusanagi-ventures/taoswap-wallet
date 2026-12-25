@@ -51,6 +51,7 @@ export function ForgotPassword() {
                     </div>
 
                     <div class="card u-flex-col u-gap-3">
+                        <div class="option-desc u-lh-relaxed">{t('settings:delete.uninstallAdvice')}</div>
                         <Input
                             label={t('forgot.typeDeleteLabel')}
                             value={confirmDelete}

@@ -54,6 +54,7 @@ export function SettingsAccountDelete() {
 
                 <div class="card u-flex-col u-gap-3">
                     <div class="option-desc u-lh-relaxed">{t('delete.backupAdvice')}</div>
+                    <div class="option-desc u-lh-relaxed">{t('delete.uninstallAdvice')}</div>
                     <AuthConfirm
                         onAuth={() => void handleDeleteWallet()}
                         password={deletePassword}

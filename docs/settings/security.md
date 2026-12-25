@@ -14,6 +14,8 @@ description: 'Change your wallet password, configure passkey unlock, and control
 
 After a successful change, you're optionally prompted to set up or update passkey unlock.
 
+A copy of the wallet made before the change, such as a backup or one left in the browser's own files, still opens with the password of its time. If someone may know that password, move your funds to a new wallet.
+
 ## Set up or turn off passkey unlock
 
 Passkey uses your device's biometric sensor (fingerprint, face) or a hardware security key to unlock the wallet without typing a password.

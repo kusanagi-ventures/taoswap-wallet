@@ -137,6 +137,7 @@ export function SettingsSecurityPassword() {
                         error={confirmPwd && !passwordsMatch ? t('password.mismatch') : ''}
                         onEnter={handleChangePassword}
                     />
+                    <div class="option-desc u-lh-relaxed">{t('password.earlierCopies')}</div>
                 </div>
             </div>
             <div class="screen-footer">

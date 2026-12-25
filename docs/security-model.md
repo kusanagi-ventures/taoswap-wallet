@@ -32,9 +32,11 @@ format v1. Mixed/new-profile exports use plaintext v2 inside outer format v2.
 
 The `EncryptedVault` structure contains the KDF parameters (salt, iterations), cipher parameters (IV), and ciphertext. Plaintext account secrets are not written to persistent storage.
 
+The browser writes this storage as a log in its profile, so a value that the wallet replaces or deletes can stay in those files for a while. A password change and Delete Wallet leave earlier encrypted vaults there, each of which opens with the password of its time. The wallet cannot erase them: they go when the browser rewrites those files in its own time, clears its data, deletes the profile or uninstalls the extension.
+
 Persistent local storage also contains data that serves a different purpose:
 
-- **Public account cache** - addresses, labels, and account types used while the vault is locked;
+- **Public account cache** - addresses, the names you give your accounts, and account types used while the vault is locked;
 - **Proxy relationship cache** - public on-chain proxy topology;
 - **Network cache** - the selected endpoint and network identifiers;
 - **Passkey metadata** - credential identifiers, authenticator information, salt, IV, and an encrypted wrapped session;
@@ -89,7 +91,7 @@ The wallet separates local data into four practical categories:
 
 - **Secret material** - recovery phrases, optional recovery passphrases, and imported seeds or legacy secrets persist only inside the encrypted vault. New SDK derived keys are scoped to one request and freed afterward.
 - **Encrypted private data** - the vault, wrapped passkey session, and encrypted call-data shadow.
-- **Public blockchain and configuration data** - addresses, proxy relationships, network information, runtime metadata, prices, and subnet caches. These may be stored unencrypted.
+- **Public blockchain and configuration data** - addresses, the names you give your accounts, proxy relationships, network information, runtime metadata, prices, and subnet caches. These may be stored unencrypted.
 - **Temporary session data** - unlock state, pending requests, and in-progress operation metadata held in memory-backed session storage.
 
 Public caches do not contain seed phrases or private keys. These caches are separate from encrypted recovery material.
@@ -99,7 +101,7 @@ Public caches do not contain seed phrases or private keys. These caches are sepa
 These are accepted trade-offs with full rationale:
 
 - **AES key in session storage** - the derived AES-GCM key is exported as raw bytes (base64) into `chrome.storage.session` while unlocked, because MV3 service workers cannot hold a `CryptoKey` handle across suspensions. Memory-backed and cleared on browser close. A compromised browser or extension runtime can expose an unlocked session.
-- **Metadata on disk without encryption** - public addresses and network topology are cached unencrypted for performance. No secrets exposed.
+- **Metadata on disk without encryption** - public addresses, the names you give your accounts and network topology are cached unencrypted for performance. No key or recovery phrase is among them, but anyone who reads the browser's files reads those names.
 - **Secret clipboard contents** - the wallet writes a recovery phrase or hex seed to the clipboard only after an explicit Copy action. It does not automatically clear or overwrite the clipboard. After a successful copy, the wallet warns the user to clear the clipboard after storing the secret safely; clearing it remains the user's responsibility.
 
 ## Threat model

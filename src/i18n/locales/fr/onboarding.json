@@ -118,7 +118,7 @@
     "forgot.deleteAndStartOver": "Supprimer et recommencer",
     "forgot.deleteTitle": "Supprimer",
     "forgot.permanentAction": "Action permanente",
-    "forgot.deleteWarning": "Tous les comptes, phrases, paramètres et permissions seront supprimés.",
+    "forgot.deleteWarning": "Tous les comptes, phrases, paramètres et permissions seront retirés de l'extension.",
     "forgot.typeDeleteLabel": "Tapez « DELETE »",
     "forgot.deletePlaceholder": "DELETE",
     "forgot.deleting": "Suppression...",

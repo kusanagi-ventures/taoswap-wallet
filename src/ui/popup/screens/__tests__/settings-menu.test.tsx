@@ -82,7 +82,7 @@ describe('Settings menu', () => {
 
             const help = screen.getByRole('button', { name: /About\s+v\d/ });
             const deleteWallet = screen.getByRole('button', {
-                name: /Delete Wallet\s+Permanently erase all wallet data/,
+                name: /Delete Wallet\s+Remove the wallet from this extension/,
             });
             const content = container.querySelector('.screen-content');
             const sections = Array.from(container.querySelectorAll('.screen-content > section'));

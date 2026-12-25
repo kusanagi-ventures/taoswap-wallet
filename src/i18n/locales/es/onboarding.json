@@ -118,7 +118,7 @@
     "forgot.deleteAndStartOver": "Borrar billetera y reiniciar",
     "forgot.deleteTitle": "Borrar billetera",
     "forgot.permanentAction": "Acción permanente",
-    "forgot.deleteWarning": "Se borrarán todas las cuentas, frases, ajustes y permisos de sitios.",
+    "forgot.deleteWarning": "Se quitarán de la extensión todas las cuentas, frases, ajustes y permisos de sitios.",
     "forgot.typeDeleteLabel": "Escribe \"DELETE\"",
     "forgot.deletePlaceholder": "DELETE",
     "forgot.deleting": "Eliminando...",

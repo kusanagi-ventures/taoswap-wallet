@@ -70,4 +70,4 @@ After the first account is ready, the wallet offers a home tour. It introduces a
 
 ## Recover when you forgot the password
 
-There is no server-side password reset. Restore an encrypted backup, re-import accounts from their seed phrases or devices, or use **Delete Wallet and Start Over**. Deletion requires typing `DELETE` and permanently removes the local wallet data.
+There is no server-side password reset. Restore an encrypted backup, re-import accounts from their seed phrases or devices, or use **Delete Wallet and Start Over**. Deletion requires typing `DELETE` and removes the wallet from the extension for good.

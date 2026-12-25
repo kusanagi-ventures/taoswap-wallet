@@ -16,8 +16,8 @@ Its source code is public in this repository, so every statement here can be che
 - The vault: your recovery phrases, private keys, accounts, settings and the sites you connected,
   encrypted with a key derived from your password (PBKDF2 with SHA-256, then AES-256-GCM) and kept
   in the browser's extension storage.
-- Public account details, the network you chose, display preferences and chain caches, which are
-  not secret and are stored unencrypted.
+- Public account details, the names you give your accounts, the network you chose, display
+  preferences and chain caches, which hold no key and are stored unencrypted.
 - While the wallet is unlocked, its unlock state in the browser's session storage, cleared when it
   locks or when the browser closes.
 - For passkey unlock, the passkey's details and an encrypted copy of the wallet's key.
@@ -63,9 +63,10 @@ reads a QR code only while you scan one, on your device; no frame is kept or sen
 
 ## Deleting your data
 
-Delete Wallet, in Settings, removes the wallet's data from your device, and so does uninstalling
-the extension. Neither can remove public blockchain records, what the services above hold, or the
-backups and copies you made.
+Delete Wallet, in Settings, removes the wallet from the extension. An encrypted copy can stay in
+the browser's own files until the browser clears its data, its profile is deleted or you uninstall
+the extension, and an older copy opens with the password of its time. Nothing here can remove public
+blockchain records, what the services above hold, or the backups and copies you made.
 
 ## Changes and contact
 

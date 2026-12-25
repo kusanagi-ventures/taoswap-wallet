@@ -118,7 +118,7 @@
     "forgot.deleteAndStartOver": "Excluir carteira e recomeçar",
     "forgot.deleteTitle": "Excluir carteira",
     "forgot.permanentAction": "Ação permanente",
-    "forgot.deleteWarning": "Todas as contas, frases, ajustes e permissões de sites serão excluídos.",
+    "forgot.deleteWarning": "Todas as contas, frases, ajustes e permissões de sites serão removidos da extensão.",
     "forgot.typeDeleteLabel": "Digite \"DELETE\"",
     "forgot.deletePlaceholder": "DELETE",
     "forgot.deleting": "Excluindo...",
