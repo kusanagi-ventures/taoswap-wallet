@@ -340,7 +340,7 @@ export function Home() {
                     </div>
                 </ListRowButton>
                 {otherParts.map(({ label, tao }) => (
-                    <ListRow key={label}>
+                    <ListRow key={label} style={{ padding: 'var(--sp-2)' }}>
                         <CurrencyIcon kind="tau" />
                         <div class="u-flex-1 u-min-w-0">
                             <div class="u-text-base u-role-display">{label}</div>

@@ -343,7 +343,9 @@ describe('Home — lending positions', () => {
         act(() => {
             portfolioSig.value = { ...summary, staked: null, reserved: 0.126, rewards: null };
         });
-        const figure = (label: string) => screen.getByText(label).closest('[data-list-row="true"]')?.textContent;
+        const rowOf = (label: string) => screen.getByText(label).closest<HTMLElement>('[data-list-row="true"]');
+        const figure = (label: string) => rowOf(label)?.textContent;
+        expect(rowOf('Reserved deposits')?.style.padding).toBe('var(--sp-2)');
         expect(figure('Reserved deposits')).toContain('0.1260 τ');
         expect(figure('Root dividends')).toContain('—');
         expect(figure('Staked positions')).toContain('—');
