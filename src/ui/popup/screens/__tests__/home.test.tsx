@@ -14,7 +14,13 @@ import {
     type PortfolioSummary,
     type VaultAccountPublicInfo,
 } from '../../../../shared/types';
-import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES, DEFAULT_BLOCK_TIME_SECONDS } from '../../../../shared/constants';
+import {
+    DEFAULT_NETWORK,
+    DEFAULT_AUTO_LOCK_MINUTES,
+    DEFAULT_BLOCK_TIME_SECONDS,
+    FINNEY_GENESIS_HASH,
+    TESTNET_GENESIS_HASH,
+} from '../../../../shared/constants';
 import { TOUR_TARGETS } from '../../../tour/tourTargets';
 
 const walletStateSig = signal<PopupState>({
@@ -249,6 +255,19 @@ describe('Home — rendering', () => {
             vi.advanceTimersByTime(401);
         });
         expect(screen.getByRole('tooltip').textContent).toContain('250 ms');
+    });
+
+    it('marks its network dot on any chain but Finney, whatever endpoint serves it', () => {
+        const { network } = walletStateSig.value;
+        const isMarked = (genesisHash: string) => {
+            walletStateSig.value = { ...walletStateSig.value, network: { ...network, genesisHash } };
+            const { container, unmount } = render(<Home />);
+            const marked = container.querySelector('.home-network-dot--warning') !== null;
+            unmount();
+            return marked;
+        };
+        expect(isMarked(FINNEY_GENESIS_HASH)).toBe(false);
+        expect(isMarked(TESTNET_GENESIS_HASH)).toBe(true);
     });
 
     it('does not include block time in dot tooltip for default block time', () => {

@@ -8,7 +8,13 @@ import { DEFAULT_STAKING_PREFERENCES } from '../../../shared/staking-preferences
 import { signal } from '@preact/signals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import type { PopupState } from '../../../shared/types';
-import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES, DEFAULT_BLOCK_TIME_SECONDS } from '../../../shared/constants';
+import {
+    DEFAULT_NETWORK,
+    DEFAULT_AUTO_LOCK_MINUTES,
+    DEFAULT_BLOCK_TIME_SECONDS,
+    FINNEY_GENESIS_HASH,
+    TESTNET_GENESIS_HASH,
+} from '../../../shared/constants';
 
 const walletStateSig = signal<PopupState>({
     hasVault: true,
@@ -173,6 +179,16 @@ describe('QuickControlsSheet — title / subtitle', () => {
         const sheet = screen.getByTestId('qcs-sheet');
         expect(sheet.dataset.subtitle).toContain('Finney');
         expect(sheet.dataset.subtitle).not.toContain('TAO');
+    });
+
+    it.each([
+        ['Finney: Custom', FINNEY_GENESIS_HASH],
+        ['Testnet: Custom', TESTNET_GENESIS_HASH],
+        ['Custom', `0x${'ab'.repeat(32)}`],
+    ])('names the chain that a custom endpoint serves: %s', (label, genesisHash) => {
+        setupState({ network: { ...DEFAULT_NETWORK, rpcEndpoint: 'wss://node.example', genesisHash } });
+        render(<QuickControlsSheet open={true} onClose={onClose} onError={onError} />);
+        expect(screen.getByTestId('qcs-sheet').dataset.subtitle).toBe(label);
     });
 
     it('shows network label without price for non-Finney networks', () => {

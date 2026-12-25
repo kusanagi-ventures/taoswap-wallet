@@ -64,6 +64,7 @@ import {
 import {
     getNetworkDisplayName,
     DEFAULT_BLOCK_TIME_SECONDS,
+    FINNEY_GENESIS_HASH,
     ROOT_SUBNET,
     ALPHA_SYMBOL,
 } from '../../../shared/constants';
@@ -195,7 +196,7 @@ export function Home() {
                         class="account-action-btn u-cursor-pointer"
                     >
                         <span
-                            class={`home-network-dot u-flex-shrink-0${health === 'error' ? ' home-network-dot--error' : state.network.chainId !== 'bittensor-finney' ? ' home-network-dot--warning' : ''}`}
+                            class={`home-network-dot u-flex-shrink-0${health === 'error' ? ' home-network-dot--error' : state.network.genesisHash !== FINNEY_GENESIS_HASH ? ' home-network-dot--warning' : ''}`}
                         />
                     </button>
                 </Tooltip>

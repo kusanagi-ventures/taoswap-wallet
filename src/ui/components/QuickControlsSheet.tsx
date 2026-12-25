@@ -133,7 +133,7 @@ export function QuickControlsSheet({ open, onClose, onError }: QuickControlsShee
         }
     };
 
-    const chainLabel = getNetworkChainLabel(state.network.chainId);
+    const chainLabel = getNetworkChainLabel(state.network.genesisHash);
     const presetLabel = getNetworkDisplayName(state.network.rpcEndpoint);
     const networkLabel = chainLabel === presetLabel ? chainLabel : `${chainLabel}: ${presetLabel}`;
 

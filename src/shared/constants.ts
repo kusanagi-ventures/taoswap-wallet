@@ -325,9 +325,10 @@ export function getNetworkDisplayName(rpcEndpoint: string): string {
     return preset ? preset.label : 'Custom';
 }
 
-export function getNetworkChainLabel(chainId: string): string {
-    if (chainId === 'bittensor-finney') return 'Finney';
-    if (chainId === 'bittensor-testnet') return 'Testnet';
+/** A chain is known by its genesis, whatever endpoint serves it. */
+export function getNetworkChainLabel(genesisHash: string): string {
+    if (genesisHash === FINNEY_GENESIS_HASH) return 'Finney';
+    if (genesisHash === TESTNET_GENESIS_HASH) return 'Testnet';
     return 'Custom';
 }
 
