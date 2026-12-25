@@ -14,7 +14,8 @@ import { CRYPTO_TYPE } from '../../shared/types';
 import { debug } from '../../shared/logger';
 import { decodeKeyJson, KEY_JSON_MAX_FILE_BYTES, KeyJsonImportError } from '../key-json';
 import { addKeyJsonAccountToVault } from '../vault';
-import { buildSigningKey, signRawWithAccount, signableMessageBytes } from '../accounts';
+import { buildSigningKey, signRawWithAccount } from '../accounts';
+import { signableMessageBytes } from '../../shared/codec';
 import { makeVault } from '../../test-helpers/vault-fixtures';
 import { KEY_JSON_FIXTURES } from './fixtures/key-json-fixtures';
 

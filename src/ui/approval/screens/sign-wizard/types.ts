@@ -9,6 +9,12 @@ export enum WizardStep {
     CONFIRM = 'confirm',
 }
 
+/** The user's word that a message which can place a limit order is one: no signature without it. */
+export interface LimitOrderConfirmation {
+    confirmed: boolean;
+    onConfirm: (confirmed: boolean) => void;
+}
+
 export type MultisigSigningMode = 'signatory' | 'proxy' | 'pure_proxy' | 'delegate';
 
 export interface WizardSelections {

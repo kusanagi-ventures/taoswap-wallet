@@ -88,6 +88,8 @@ const result = await extension.signer.signRaw({
 
 Limits such as `MAX_SIGN_RAW_BYTES` are enforced in `src/shared/constants.ts`.
 
+A message of exactly 32 bytes has the form of a signed limit order: the approval says so, and the user ticks a box before **Approve** (`canPlaceLimitOrder` in `src/shared/codec.ts`). Give any other message, such as a login, another length.
+
 ### signer.signPayload(request)
 
 Standard Polkadot extrinsic signing. Opens the approval window.

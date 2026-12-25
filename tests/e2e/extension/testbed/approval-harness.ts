@@ -138,6 +138,19 @@ export class ApprovalHarness {
         await this.confirmWithPassword(page);
     }
 
+    /** Nothing signs a message that can place a limit order before the box that says it is one. */
+    async approveLimitOrderMessage(): Promise<void> {
+        const page = await this.waitForApproval();
+        await expect(page.getByText(/^This message can place a limit order/)).toBeVisible();
+        const password = page.locator('input[type="password"]');
+        await password.fill(E2E_PASSWORD);
+        await password.press('Enter');
+        const approve = page.getByRole('button', { name: 'Approve', exact: true });
+        await expect(approve).toBeDisabled();
+        await page.getByRole('checkbox', { name: 'I am placing a limit order', exact: true }).click();
+        await this.clickAndWaitForClose(page, approve);
+    }
+
     async rejectConnect(): Promise<void> {
         const page = await this.waitForApproval();
         await expect(page.getByRole('heading', { name: 'Connect to this app' })).toBeVisible();

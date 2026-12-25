@@ -11,7 +11,7 @@ import {
     sr25519DeriveHard,
     sr25519PairFromSeed,
 } from '@polkadot/util-crypto';
-import { compactAddLength, hexToU8a, stringToU8a, u8aConcat, u8aToHex, u8aWrapBytes } from '@polkadot/util';
+import { compactAddLength, hexToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util';
 import { getPjsTxHelper } from '@polkadot-api/tx-utils';
 import { getPublicKey } from '@scure/sr25519';
 import { BITTENSOR_SS58_PREFIX, DEFAULT_CRYPTO_TYPE, DEV_ACCOUNTS, DEV_MNEMONIC } from '../shared/constants';
@@ -29,7 +29,7 @@ import type {
 } from '../shared/types';
 import { CRYPTO_TYPE, getCryptoType, KIND, resolveSignerKind } from '../shared/types';
 import { hasCapability, type CapabilityContext } from './capabilities';
-import { messageBytes } from '../shared/codec';
+import { signableMessageBytes } from '../shared/codec';
 import { createId, isHexSeed, isHexSr25519SecretKey, nowIso } from '../shared/utils';
 import { getCryptoScheme } from './crypto-schemes';
 
@@ -299,19 +299,6 @@ export function buildSigningKey(account: VaultAccount): AccountSigningKey {
     };
     pair.secretKey.fill(0);
     return signingKey;
-}
-
-/**
- * Normalizes signRaw request data into the exact bytes every signer must sign:
- * hex/utf-8 decode, then ensure the `<Bytes>…</Bytes>` wrap. `u8aWrapBytes`
- * is a no-op when the dApp already wrapped the data, so this never
- * double-wraps. The wrap is applied regardless of `request.type`, matching
- * polkadot-js extension and Talisman: Polkadot Vault and Ledger refuse
- * unwrapped messages, and verifiers (`signatureVerify`, SIWS) retry with the
- * wrap toggled, so signatures over wrapped bytes always validate.
- */
-export function signableMessageBytes(data: string): Uint8Array {
-    return u8aWrapBytes(messageBytes(data));
 }
 
 export async function signRawWithKey(key: AccountSigningKey, request: SignRawRequest): Promise<string> {

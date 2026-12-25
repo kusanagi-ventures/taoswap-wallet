@@ -13,7 +13,7 @@ import { MissingSignersCallout } from './MissingSignersCallout';
 import { i18n } from '../../../../i18n/index';
 import { useTranslation } from '../../../../i18n/useTranslation';
 import type { DecodeResult } from '../../../lib/useDecodeCallData';
-import type { TransactionDescription } from './types';
+import type { LimitOrderConfirmation, TransactionDescription } from './types';
 import { TransactionCard } from './TransactionCard';
 import { AccountInfoCard } from './AccountInfoCard';
 import { PickerDisplay } from '../../../components/SurfaceButton';
@@ -29,6 +29,7 @@ interface StepReviewProps {
     proxyPlan: ProxySigningPlan | null;
     isRaw: boolean;
     rawData?: string;
+    limitOrder?: LimitOrderConfirmation;
     isBlocked: boolean;
     isPlanPending?: boolean;
     hasSignAsStep: boolean;
@@ -72,6 +73,7 @@ export function StepReview({
     proxyPlan,
     isRaw,
     rawData,
+    limitOrder,
     isBlocked,
     isPlanPending,
     hasSignAsStep,
@@ -92,9 +94,11 @@ export function StepReview({
                     {showHeading && (
                         <>
                             <h2 class="u-text-base u-role-display wizard-step-heading">{heading}</h2>
-                            <p class="u-text-xs u-color-3 u-text-center">
-                                {isRaw ? t('sign.rawMessageDescription') : t('sign.reviewDescription')}
-                            </p>
+                            {!limitOrder && (
+                                <p class="u-text-xs u-color-3 u-text-center">
+                                    {isRaw ? t('sign.rawMessageDescription') : t('sign.reviewDescription')}
+                                </p>
+                            )}
                         </>
                     )}
 
@@ -114,6 +118,7 @@ export function StepReview({
                         accounts={accounts}
                         isRaw={isRaw}
                         rawData={rawData}
+                        limitOrder={limitOrder}
                         calls={calls}
                         decodedCall={request.decodedCall}
                         onShowDetails={onShowDetails}

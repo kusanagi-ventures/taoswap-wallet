@@ -7,7 +7,7 @@ import { hexToU8a, u8aToHex } from '@polkadot/util';
 import { blake2AsU8a, signatureVerify } from '@polkadot/util-crypto';
 import { LEDGER_APPROVAL_TIMEOUT_MS, LEDGER_SIGNING_BUFFER_MS } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
-import { signableMessageBytes } from '../../domain/accounts';
+import { signableMessageBytes } from '../../shared/codec';
 import type { LedgerSigner, NetworkConfig, SignPayloadRequest, SignRawRequest, VaultAccount } from '../../shared/types';
 import { KIND } from '../../shared/types';
 import { buildSignedExtrinsic, buildSignedExtrinsicParamsFromRequest } from '../signing/build-extrinsic';

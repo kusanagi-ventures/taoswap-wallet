@@ -42,7 +42,7 @@ import {
     assertTransferQuote,
 } from '../../../../src/background/controller/extrinsic';
 import type { ControllerContext } from '../../../../src/background/controller/context';
-import { signableMessageBytes } from '../../../../src/domain/accounts';
+import { signableMessageBytes } from '../../../../src/shared/codec';
 import {
     buildProxyCallDataOrAnnounce,
     estimateCreatePureProxyFee,

@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/types';
 import { APPROVAL_KIND, isDeviceSigner, isLedger, KIND } from '../../../shared/types';
 import { APPROVAL_KIND_LABEL } from '../../../shared/constants';
+import { canPlaceLimitOrder } from '../../../shared/codec';
 import { hexToDecimal, raoToTaoString } from '../../../shared/utils';
 import { formatCallLabel } from '../../../shared/call-labels';
 import { findAccountByAddress } from '../../../shared/identity';
@@ -73,6 +74,10 @@ export function SignRequest({
     const isLedgerAccount = signingAccount ? isLedger(signingAccount) : signData.signerKind === KIND.ledger;
     const isDeviceAccount = signingAccount ? isDeviceSigner(signingAccount) : isLedgerAccount;
     const methodHex = !isRaw ? ((request.data as SignPayloadRequestData).request.method ?? '') : '';
+    const [orderConfirmed, setOrderConfirmed] = useState(false);
+    const limitOrder = canPlaceLimitOrder(rawData ?? '', isLedgerAccount)
+        ? { confirmed: orderConfirmed, onConfirm: setOrderConfirmed }
+        : undefined;
 
     // 2. Transaction description (pre-computed by background)
     const description = request.description ?? {
@@ -215,6 +220,7 @@ export function SignRequest({
                         proxyPlan={proxyPlan}
                         isRaw={isRaw}
                         rawData={rawData}
+                        limitOrder={limitOrder}
                         isBlocked={nav.isBlocked}
                         isPlanPending={nav.isPlanPending}
                         hasSignAsStep={nav.hasSignAsStep}
@@ -271,6 +277,7 @@ export function SignRequest({
                     selections={sel.selections}
                     isRaw={isRaw}
                     rawData={rawData}
+                    limitOrder={limitOrder}
                     calls={calls}
                     effectiveIsDevice={effectiveIsDevice}
                     ledgerErrorClassification={ledgerErrorClassification}
@@ -303,6 +310,7 @@ export function SignRequest({
                                 proxyPlan={proxyPlan}
                                 isRaw={isRaw}
                                 rawData={rawData}
+                                limitOrder={limitOrder}
                                 isBlocked={nav.isBlocked}
                                 hasSignAsStep={nav.hasSignAsStep}
                                 calls={calls}

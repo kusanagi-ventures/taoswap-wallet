@@ -36,7 +36,6 @@ import {
     createImportedAccount,
     deriveAddressFromSecret,
     exportedSecret,
-    signableMessageBytes,
     signPayloadWithAccount,
     signPayloadWithKey,
     signRawWithAccount,
@@ -440,21 +439,6 @@ describe('signRawWithKey', () => {
         const alreadyWrapped = u8aWrapBytes(inner);
         const doubleWrapped = u8aWrapBytes(alreadyWrapped);
         expect(u8aToHex(alreadyWrapped)).toEqual(u8aToHex(doubleWrapped));
-    });
-});
-
-describe('signableMessageBytes', () => {
-    it('decodes hex data and wraps with <Bytes>', () => {
-        expect(u8aToHex(signableMessageBytes('0xdeadbeef'))).toBe(u8aToHex(u8aWrapBytes(hexToU8a('0xdeadbeef'))));
-    });
-
-    it('encodes plain strings as utf-8 and wraps with <Bytes>', () => {
-        expect(u8aToHex(signableMessageBytes('hello'))).toBe(u8aToHex(u8aWrapBytes(stringToU8a('hello'))));
-    });
-
-    it('does not double-wrap data the dApp already wrapped', () => {
-        const preWrapped = '<Bytes>hello</Bytes>';
-        expect(u8aToHex(signableMessageBytes(preWrapped))).toBe(u8aToHex(stringToU8a(preWrapped)));
     });
 });
 

@@ -1,3 +1,4 @@
+import { signatureVerify } from '@polkadot/util-crypto';
 import { E2E_ALICE_ADDRESS, E2E_BOB_ADDRESS, E2E_CHARLIE_ADDRESS, E2E_DEV_MNEMONIC } from '../fixtures/config';
 import { CHAIN_CALLS, CHAIN_PALLETS } from '../fixtures/chain-calls';
 import { deriveAddressForImportSecret } from '../fixtures/import-fixtures';
@@ -143,6 +144,27 @@ test.describe('dApp signing testbed', () => {
         expect(snapshot.lastSubmission).toBeNull();
         expect(snapshot.signedTransaction).toBe('');
         expect((await dapp.accountsFromUi()).map((account) => account.address)).toEqual([importedAliceAddress]);
+    });
+
+    /**
+     * Description: Signs a message that can place a limit order once the user says it is one.
+     *
+     * Steps:
+     * 1. Connect the dApp with Alice and request a signature of 32 bytes.
+     * 2. Enter the password, then tick the box that enables Approve.
+     * 3. Verify the signature.
+     */
+    test('signs a message that can place a limit order once confirmed', async ({ wallet, dapp, approval }) => {
+        const importedAliceAddress = await setupImportedAlice(wallet);
+        await dapp.startConnectFromUi(APP_NAME);
+        await approval.approveConnect(['Alice']);
+        await expect(dapp.finishUiRequest()).resolves.toMatchObject({ connected: true });
+
+        const orderId = `0x${'ab'.repeat(32)}`;
+        await dapp.startSignRawFromUi(importedAliceAddress, orderId);
+        await approval.approveLimitOrderMessage();
+        const { signature } = await dapp.finishUiRequest<{ signature: string }>();
+        expect(signatureVerify(orderId, signature, importedAliceAddress).isValid).toBe(true);
     });
 
     /**

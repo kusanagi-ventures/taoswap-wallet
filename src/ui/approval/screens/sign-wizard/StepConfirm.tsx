@@ -25,7 +25,7 @@ import {
     BUTTON_LABEL_CONFIRM_VAULT,
 } from '../../../../shared/tx-messages';
 import type { DecodeResult } from '../../../lib/useDecodeCallData';
-import type { TransactionDescription, WizardSelections } from './types';
+import type { LimitOrderConfirmation, TransactionDescription, WizardSelections } from './types';
 import { formatDestroyedHoldings, formatLockedSales, formatSweptRests } from '../../../lib/format';
 import { buildResolvePayload } from './buildResolvePayload';
 import { TransactionCard } from './TransactionCard';
@@ -89,6 +89,7 @@ interface StepConfirmProps {
     selections: WizardSelections;
     isRaw: boolean;
     rawData?: string;
+    limitOrder?: LimitOrderConfirmation;
     calls?: DecodeResult;
     effectiveIsDevice: boolean;
     /** Ledger-only: used for `setDeviceError` code classification. */
@@ -122,6 +123,7 @@ export function StepConfirm({
     selections,
     isRaw,
     rawData,
+    limitOrder,
     calls,
     effectiveIsDevice,
     ledgerErrorClassification,
@@ -178,7 +180,10 @@ export function StepConfirm({
     const isRememberedActive = sessionCountdown !== null;
     const needsPassword = !effectiveIsDevice && (!isRememberedActive || sessionExpired);
 
+    const awaitsOrderConfirmation = Boolean(limitOrder && !limitOrder.confirmed);
+
     const handleApprove = async (auth?: AuthResult) => {
+        if (awaitsOrderConfirmation) return;
         if (approveInProgressRef.current && isQrSignerFlag) {
             const isTerminal = !txOperation || isTerminalTxOperationPhase(txOperation.phase);
             if (isTerminal) {
@@ -279,6 +284,7 @@ export function StepConfirm({
 
     const isApproveDisabled =
         loading ||
+        awaitsOrderConfirmation ||
         (needsPassword && !password) ||
         (selections.realDelegateEnabled && !selections.selectedRealDelegate) ||
         (selections.realDelegateEnabled &&
@@ -385,6 +391,7 @@ export function StepConfirm({
                             accounts={accounts}
                             isRaw={isRaw}
                             rawData={rawData}
+                            limitOrder={limitOrder}
                             calls={calls}
                             compact
                             decodedCall={request.decodedCall}
@@ -426,6 +433,7 @@ export function StepConfirm({
                                 password={password}
                                 onPasswordChange={setPassword}
                                 loading={loading}
+                                disabled={awaitsOrderConfirmation}
                                 placeholder={t('sign.passwordPlaceholder')}
                                 passkeyButtonLabel={userProxyFor ? t('sign.confirmAnnounceWithPasskey') : undefined}
                             />

@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { toBytes, decodeHex, decodeCompactU8Array, parseMultiSignature, toBigIntSafeObject } from '../codec';
+import { hexToU8a, stringToHex, stringToU8a, u8aToHex, u8aWrapBytes } from '@polkadot/util';
+import {
+    canPlaceLimitOrder,
+    toBytes,
+    decodeHex,
+    decodeCompactU8Array,
+    parseMultiSignature,
+    signableMessageBytes,
+    toBigIntSafeObject,
+} from '../codec';
 
 describe('toBytes', () => {
     it('converts Uint8Array as-is', () => {
@@ -213,5 +222,63 @@ describe('parseMultiSignature', () => {
 
     it('throws on non-hex input', () => {
         expect(() => parseMultiSignature('zz'.repeat(65))).toThrow();
+    });
+});
+
+describe('signableMessageBytes', () => {
+    it('decodes hex data and wraps with <Bytes>', () => {
+        expect(u8aToHex(signableMessageBytes('0xdeadbeef'))).toBe(u8aToHex(u8aWrapBytes(hexToU8a('0xdeadbeef'))));
+    });
+
+    it('encodes plain strings as utf-8 and wraps with <Bytes>', () => {
+        expect(u8aToHex(signableMessageBytes('hello'))).toBe(u8aToHex(u8aWrapBytes(stringToU8a('hello'))));
+    });
+
+    it('does not double-wrap data the dApp already wrapped', () => {
+        const preWrapped = '<Bytes>hello</Bytes>';
+        expect(u8aToHex(signableMessageBytes(preWrapped))).toBe(u8aToHex(stringToU8a(preWrapped)));
+    });
+});
+
+describe('canPlaceLimitOrder', () => {
+    const TEXT = 'Thirty-two characters, all text.';
+    const ID = `0x${'ab'.repeat(32)}`;
+    const wrapped = (text: string) => `<Bytes>${text}</Bytes>`;
+
+    it.each([
+        ['an id', ID],
+        ['32 characters of text', TEXT],
+        ['16 characters of two bytes', 'é'.repeat(16)],
+        ['a text its page wrapped', wrapped(TEXT)],
+        ['an id its page wrapped', `${stringToHex('<Bytes>')}${ID.slice(2)}${stringToHex('</Bytes>').slice(2)}`],
+    ])('is so of 32 bytes signed between the marks: %s', (_, data) => {
+        for (const isLedger of [false, true]) expect(canPlaceLimitOrder(data, isLedger)).toBe(true);
+    });
+
+    it.each([
+        ['31 bytes', ID.slice(0, -2)],
+        ['33 bytes', `${ID}ab`],
+        ['32 characters, one of two bytes', TEXT.replace('T', 'É')],
+        ['32 bytes, the marks included', wrapped('x'.repeat(17))],
+        ['32 bytes signed without the marks', '\u0019Ethereum Signed Message:\n6hello!'],
+        ['a sentence', 'Sign in to dapp.example'],
+        ['the marks alone', wrapped('')],
+    ])('is not so of %s', (_, data) => {
+        for (const isLedger of [false, true]) expect(canPlaceLimitOrder(data, isLedger)).toBe(false);
+    });
+
+    it.each(['Limit order v1: Stop-loss 1 on subnet 1', 'TAO.com order v2: Limit buy 1 on subnet 1'])(
+        'is so of the sentence of an order on a Ledger, which signs it as the chain reads it: %s',
+        (sentence) => {
+            for (const data of [sentence, wrapped(sentence), stringToHex(sentence)]) {
+                expect(canPlaceLimitOrder(data, true)).toBe(true);
+                expect(canPlaceLimitOrder(data, false)).toBe(false);
+            }
+        },
+    );
+
+    it('is not so of a text that only speaks of an order', () => {
+        for (const text of ['limit order v1: Stop-loss', ' Limit order v1: Stop-loss', 'Limit orders are open'])
+            expect(canPlaceLimitOrder(text, true)).toBe(false);
     });
 });

@@ -105,6 +105,8 @@
     "sign.pureProxyControllerMissing": "このPure Proxyを管理するコントローラーアカウントをウォレットに追加してください。Pure Proxyアカウントは単独で署名できません。",
     "sign.estimatedFee": "推定手数料",
     "sign.signingArbitraryData": "任意のデータに署名します。このサイトを信頼できる場合のみ承認してください。",
+    "sign.limitOrderWarning": "このメッセージに署名すると、どんな価格でもあなたのステークを売却したりTAOを使ったりする指値注文が出される可能性があります。いまこのサイトで指値注文を出している場合のみ承認してください。",
+    "sign.limitOrderConfirm": "指値注文を出しています",
     "sign.rawMessageDescription": "このアカウントの管理権を証明します。トランザクションは送信されません。",
     "sign.confirmTransferTitle": "送金を確認",
     "sign.confirmStakeTitle": "ステークを確認",

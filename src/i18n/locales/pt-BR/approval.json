@@ -105,6 +105,8 @@
     "sign.pureProxyControllerMissing": "Adicione a conta controladora que controla este Pure Proxy a esta carteira. Contas de Pure Proxy não podem assinar sozinhas.",
     "sign.estimatedFee": "Taxa estimada",
     "sign.signingArbitraryData": "Dados arbitrários. Aprove só se confiar no site.",
+    "sign.limitOrderWarning": "Esta mensagem pode criar uma ordem limite que vende seu stake ou gasta seu TAO a qualquer preço. Aprove só se você estiver criando uma ordem limite neste site agora.",
+    "sign.limitOrderConfirm": "Estou criando uma ordem limite",
     "sign.rawMessageDescription": "Prova que você controla esta conta. Nenhuma transação é enviada.",
     "sign.confirmTransferTitle": "Confirmar",
     "sign.confirmStakeTitle": "Confirmar staking",

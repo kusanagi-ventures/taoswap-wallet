@@ -2,11 +2,11 @@ import type { VaultAccountPublicInfo } from '../../../../shared/types';
 import { UNKNOWN_CALL_DESCRIPTION } from '../../../../shared/constants';
 import { formatStakingLimit } from '../../../lib/format';
 import { sellsWholePosition, TAO_INPUT_METHODS } from '../../../../shared/call-labels';
-import { Badge, Tooltip } from '../../../components/ui';
-import { HelpCircleIcon, ChevronRightIcon } from '../../../components/icons';
+import { Badge, Checkbox, Tooltip } from '../../../components/ui';
+import { HelpCircleIcon, ChevronRightIcon, WarningTriangleIcon } from '../../../components/icons';
 import { useTranslation } from '../../../../i18n/useTranslation';
 import { WarningCallout } from '../../../components/WarningCallout';
-import type { TransactionDescription } from './types';
+import type { LimitOrderConfirmation, TransactionDescription } from './types';
 import { AccountInfoCard } from './AccountInfoCard';
 import { InnerCallsList } from './InnerCallsList';
 import { LendingCard } from './LendingCard';
@@ -82,6 +82,7 @@ interface TransactionCardProps {
     accounts: VaultAccountPublicInfo[];
     isRaw: boolean;
     rawData?: string;
+    limitOrder?: LimitOrderConfirmation;
     /** The calls to list, read from the request, when `listsCalls` asks for them. */
     calls?: DecodeResult;
     compact?: boolean;
@@ -142,6 +143,7 @@ function CallCard({
     accounts,
     isRaw,
     rawData,
+    limitOrder,
     compact,
     decodedCall,
     onShowDetails,
@@ -290,7 +292,21 @@ function CallCard({
                     <pre class="raw-message-content">{text ?? hex}</pre>
                     {text && hidesCharacters(text) && <pre class="raw-message-content">{hex}</pre>}
                 </div>
-                <WarningCallout messages={[t('sign.signingArbitraryData')]} />
+                {limitOrder ? (
+                    <>
+                        <div class="inline-danger">
+                            <WarningTriangleIcon size={16} class="inline-danger__icon" />
+                            <span>{t('sign.limitOrderWarning')}</span>
+                        </div>
+                        <Checkbox
+                            checked={limitOrder.confirmed}
+                            onChange={limitOrder.onConfirm}
+                            label={t('sign.limitOrderConfirm')}
+                        />
+                    </>
+                ) : (
+                    <WarningCallout messages={[t('sign.signingArbitraryData')]} />
+                )}
             </>
         );
     }

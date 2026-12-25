@@ -50,15 +50,18 @@ vi.mock('../../components/AuthConfirm', () => ({
         onAuth,
         placeholder,
         loading: _loading,
+        disabled = false,
     }: {
         password: string;
         onPasswordChange: (v: string) => void;
         onAuth: (r: { password?: string; passkeyPrfOutput?: string }) => void;
         placeholder?: string;
         loading?: boolean;
+        disabled?: boolean;
     }) => (
         <input
             data-testid="password-input"
+            data-held={String(disabled)}
             value={password}
             onInput={(e: Event) => {
                 const val = (e.target as HTMLInputElement).value;
@@ -141,6 +144,111 @@ function makeSignPayloadRequest(signerKind?: 'ledger' | 'software'): ApprovalReq
         },
     };
 }
+
+describe('SignRequest for a raw message', () => {
+    const ADDRESS = '5Dw6x2uxb5fA8hATY6QXg6S8x7bFjXy9m8Pv6xQk2o9J3KxL';
+    const ORDER = `0x${'ab'.repeat(32)}`;
+    const ORDER_SENTENCE = 'Limit order v1: Stop-loss 1 on subnet 1';
+    const hex = (text: string) => `0x${Buffer.from(text).toString('hex')}`;
+    const ORDER_WARNING =
+        'This message can place a limit order that sells your stake or spends your TAO at any price. Approve only if you are placing a limit order on this site now.';
+    const GENERAL_WARNING = 'Signing arbitrary data. Only approve if you trust this site.';
+    const PROOF_OF_CONTROL = 'Proves you control this account. No transaction is sent.';
+
+    const open = (data: string, signer: object = { kind: KIND.software }, origin = 'https://dapp.example') => {
+        sendMessageMock.mockReset();
+        sendMessageMock.mockImplementation((action: string) =>
+            Promise.resolve(action === 'approve_request' ? { status: 'approved' } : {}),
+        );
+        const now = Date.now();
+        const request = {
+            id: 'req_sign_raw_1',
+            kind: APPROVAL_KIND.sign_raw,
+            origin,
+            status: 'pending',
+            createdAt: now,
+            updatedAt: now,
+            expiresAt: now + 60_000,
+            data: { request: { address: ADDRESS, data, type: 'bytes' } },
+        } as unknown as ApprovalRequestRecord;
+        const account = { id: 'one', label: 'One', address: ADDRESS, createdAt: '', signer } as VaultAccountPublicInfo;
+        render(
+            <SignRequest
+                request={request}
+                accounts={[account]}
+                proxyRelationships={[]}
+                autoLockMinutes={15}
+                isLocked={false}
+                networkName="Test"
+                blockTimeSeconds={12}
+                genesisHash="0xabcd"
+                rpcEndpoint="wss://test"
+                onDone={onDoneMock}
+            />,
+        );
+    };
+    const approve = () =>
+        screen.getByRole('button', { name: /^(Approve|Confirm|Sign with Vault)$/ }) as HTMLButtonElement;
+    const approvals = () => sendMessageMock.mock.calls.filter(([action]) => action === 'approve_request');
+    const tick = () => fireEvent.click(screen.getByRole('checkbox', { name: 'I am placing a limit order' }));
+
+    afterEach(() => cleanup());
+
+    it.each(['https://dapp.example', 'https://taoswap.org'])(
+        'that can place a limit order: says so, and waits for the user to say it is one (%s)',
+        async (origin) => {
+            open(ORDER, undefined, origin);
+            expect(screen.getByText(ORDER_WARNING).closest('.inline-danger')).toBeTruthy();
+            expect(screen.queryByText(GENERAL_WARNING)).toBeNull();
+            expect(screen.queryByText(PROOF_OF_CONTROL)).toBeNull();
+
+            const password = screen.getByTestId('password-input');
+            fireEvent.input(password, { target: { value: 'secret' } });
+            expect(approve().disabled).toBe(true);
+            expect(password.dataset.held).toBe('true');
+            fireEvent.keyDown(password, { key: 'Enter' });
+            await flushMicrotasks();
+            expect(approvals()).toEqual([]);
+
+            tick();
+            expect(approve().disabled).toBe(false);
+            expect(password.dataset.held).toBe('false');
+            tick();
+            expect(approve().disabled).toBe(true);
+            tick();
+            fireEvent.click(approve());
+            await waitFor(() => expect(approvals()).toHaveLength(1));
+        },
+    );
+
+    it.each([
+        ['a Ledger, an id', { kind: KIND.ledger }, ORDER],
+        ['a Ledger, the sentence of an order', { kind: KIND.ledger }, hex(ORDER_SENTENCE)],
+        ['Polkadot Vault', { kind: KIND.qr_signer }, ORDER],
+    ])('waits for the same word before a device is asked to sign: %s', async (_, signer, data) => {
+        open(data, signer);
+        expect(screen.getByText(ORDER_WARNING)).toBeTruthy();
+        expect(approve().disabled).toBe(true);
+        tick();
+        fireEvent.click(approve());
+        await waitFor(() => expect(approvals()).toHaveLength(1));
+    });
+
+    it.each([
+        ['a text', 'Sign in to dapp.example', undefined],
+        ['the sentence of an order, which only a Ledger signs as one', ORDER_SENTENCE, undefined],
+        ['the same on Polkadot Vault', ORDER_SENTENCE, { kind: KIND.qr_signer }],
+        ['a text on a Ledger', 'Sign in to dapp.example', { kind: KIND.ledger }],
+    ])('keeps its general warning for anything else: %s', (_, text, signer) => {
+        open(hex(text), signer);
+        expect(screen.getByText(text)).toBeTruthy();
+        expect(screen.getByText(GENERAL_WARNING)).toBeTruthy();
+        expect(screen.getByText(PROOF_OF_CONTROL)).toBeTruthy();
+        expect(screen.queryByRole('checkbox', { name: 'I am placing a limit order' })).toBeNull();
+        if (!signer) fireEvent.input(screen.getByTestId('password-input'), { target: { value: 'secret' } });
+        expect(approve().disabled).toBe(false);
+    });
+});
 
 describe('SignRequest password confirmation', () => {
     beforeEach(() => {

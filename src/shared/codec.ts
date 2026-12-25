@@ -1,4 +1,4 @@
-import { hexToU8a, stringToU8a } from '@polkadot/util';
+import { hexToU8a, stringToU8a, u8aWrapBytes } from '@polkadot/util';
 import { debug, errDetail } from './logger';
 import { isHexString } from './utils';
 
@@ -146,6 +146,35 @@ export function decodeCompactU8Array(arr: unknown): string {
 /** The bytes a message stands for: those its hex spells, or its own characters. */
 export function messageBytes(data: string): Uint8Array {
     return isHexString(data) ? hexToU8a(data) : stringToU8a(data);
+}
+
+/**
+ * Normalizes signRaw request data into the exact bytes every signer must sign:
+ * hex/utf-8 decode, then ensure the `<Bytes>…</Bytes>` wrap. `u8aWrapBytes`
+ * is a no-op when the dApp already wrapped the data, so this never
+ * double-wraps. The wrap is applied regardless of `request.type`, matching
+ * polkadot-js extension and Talisman: Polkadot Vault and Ledger refuse
+ * unwrapped messages, and verifiers (`signatureVerify`, SIWS) retry with the
+ * wrap toggled, so signatures over wrapped bytes always validate.
+ */
+export function signableMessageBytes(data: string): Uint8Array {
+    return u8aWrapBytes(messageBytes(data));
+}
+
+const ORDER_ID_BYTES = 32;
+/** What opens the sentence of a limit order, in the two wordings the chain reads. */
+const ORDER_SENTENCE = /^(?:Limit|TAO\.com) order v/;
+
+/**
+ * Whether signing a message can place a limit order: the chain takes one signed as its 32-byte id inside `<Bytes>`, and
+ * from a Ledger also as its sentence, which the device hashes past 256 bytes as the chain does.
+ */
+export function canPlaceLimitOrder(data: string, isLedger: boolean): boolean {
+    // Latin-1 gives one character per byte.
+    const signed = new TextDecoder('latin1').decode(signableMessageBytes(data));
+    const inside = /^<Bytes>([^]*)<\/Bytes>$/.exec(signed)?.[1];
+    if (inside === undefined) return false;
+    return inside.length === ORDER_ID_BYTES || (isLedger && ORDER_SENTENCE.test(inside));
 }
 
 /** The text of a message, to the last space, or null when its bytes are not one a screen can show. */

@@ -105,6 +105,8 @@
     "sign.pureProxyControllerMissing": "Add the controller account that controls this Pure Proxy to this wallet. Pure Proxy accounts cannot sign by themselves.",
     "sign.estimatedFee": "Estimated fee",
     "sign.signingArbitraryData": "Signing arbitrary data. Only approve if you trust this site.",
+    "sign.limitOrderWarning": "This message can place a limit order that sells your stake or spends your TAO at any price. Approve only if you are placing a limit order on this site now.",
+    "sign.limitOrderConfirm": "I am placing a limit order",
     "sign.rawMessageDescription": "Proves you control this account. No transaction is sent.",
     "sign.confirmTransferTitle": "Confirm transfer",
     "sign.confirmStakeTitle": "Confirm stake",

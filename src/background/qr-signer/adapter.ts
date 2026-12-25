@@ -12,7 +12,7 @@ import { getPjsTxHelper } from '@polkadot-api/tx-utils';
 import type { AccountType, NetworkConfig, SignPayloadRequest, SignRawRequest } from '../../shared/types';
 import { QR_SIGNING_TIMEOUT_MS, QR_HASH_THRESHOLD } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
-import { signableMessageBytes } from '../../domain/accounts';
+import { signableMessageBytes } from '../../shared/codec';
 import { buildSignedExtrinsic, buildSignedExtrinsicParamsFromRequest } from '../signing/build-extrinsic';
 import type { SignerAdapter, SignPayloadResult } from '../signing/types';
 import { getChainHandle } from '../chain';

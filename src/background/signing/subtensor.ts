@@ -9,7 +9,7 @@ import {
 } from '../../shared/constants';
 import { decodeAddress } from '@polkadot/util-crypto';
 import { hexToU8a, u8aConcat, u8aEq, u8aToHex } from '@polkadot/util';
-import { signableMessageBytes } from '../../domain/accounts';
+import { signableMessageBytes } from '../../shared/codec';
 import {
     CRYPTO_PROFILES,
     requireU64,
