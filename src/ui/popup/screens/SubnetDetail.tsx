@@ -201,8 +201,18 @@ export function SubnetDetail() {
                     />
                     <GridCell label={t('field.taoInPool')} value={`${formatTaoAbbreviated(data.taoInPool)} τ`} />
                     <GridCell label={t('field.volume')} value={`${formatTaoAbbreviated(data.subnetVolume ?? 0)} τ`} />
-                    <GridCell label={t('field.validators')} value={`${data.validatorCount} / ${data.maxValidators}`} />
-                    <GridCell label={t('field.miners')} value={`${data.numUids - data.validatorCount}`} />
+                    <GridCell
+                        label={t('field.validators')}
+                        value={data.validatorCount != null ? `${data.validatorCount} / ${data.maxValidators}` : '—'}
+                    />
+                    <GridCell
+                        label={t('field.miners')}
+                        value={
+                            data.numUids != null && data.validatorCount != null
+                                ? `${data.numUids - data.validatorCount}`
+                                : '—'
+                        }
+                    />
                 </div>
 
                 {/* Owner card */}

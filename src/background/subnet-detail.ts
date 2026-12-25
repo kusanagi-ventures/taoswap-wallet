@@ -61,6 +61,7 @@ async function readBaseData(netuid: number, rpcEndpoint: string, genesisHash: st
 
     const chain = await getChainHandle(rpcEndpoint);
     const baseData = await fetchSubnetDetailFromChain(chain, netuid);
+    if (baseData.validatorCount === null) return baseData;
 
     try {
         const entry: CachedSubnetDetail = { data: baseData, fetchedAt: Date.now() };
@@ -100,17 +101,9 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
     const ownerHotkey = String(raw.ownerHotkey ?? raw.owner_hotkey ?? '');
     const ownerColdkey = String(raw.ownerColdkey ?? raw.owner_coldkey ?? '');
 
-    let numUids = 0;
-    let maxUids = 0;
-    let maxValidators = 0;
-    let validatorCount = 0;
-
+    let extras = UNKNOWN_EXTRAS;
     try {
-        const extra = await fetchMetagraphExtras(chain, netuid);
-        numUids = extra.numUids;
-        maxUids = extra.maxUids;
-        maxValidators = extra.maxValidators;
-        validatorCount = extra.validatorCount;
+        extras = await fetchMetagraphExtras(chain, netuid);
     } catch (err) {
         debug('[subnet-detail]', 'metagraph extras fetch failed', errDetail(err));
     }
@@ -133,10 +126,7 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
         taoInPool,
         subnetVolume,
         tempo,
-        numUids,
-        maxUids,
-        maxValidators,
-        validatorCount,
+        ...extras,
         ownerColdkey,
         ownerHotkey,
         ...ownerIdentity,
@@ -144,12 +134,9 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
     };
 }
 
-interface MetagraphExtras {
-    numUids: number;
-    maxUids: number;
-    maxValidators: number;
-    validatorCount: number;
-}
+type MetagraphExtras = Pick<SubnetDetailData, 'numUids' | 'maxUids' | 'maxValidators' | 'validatorCount'>;
+
+const UNKNOWN_EXTRAS: MetagraphExtras = { numUids: null, maxUids: null, maxValidators: null, validatorCount: null };
 
 const SELECTIVE_INDEXES = {
     NUM_UIDS: 30,
@@ -171,9 +158,7 @@ async function fetchMetagraphExtras(chain: ChainHandle, netuid: number): Promise
         RUNTIME_API_METHODS.SubnetInfoRuntimeApi.getSelectiveMechagraph,
         [netuid, 0, indexes],
     )) as Record<string, unknown> | null;
-    if (!json) {
-        return { numUids: 0, maxUids: 0, maxValidators: 0, validatorCount: 0 };
-    }
+    if (!json) return UNKNOWN_EXTRAS;
 
     const validatorPermit: boolean[] = (json.validatorPermit ?? json.validator_permit ?? []) as boolean[];
 

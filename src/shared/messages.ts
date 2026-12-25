@@ -1615,10 +1615,10 @@ export interface SubnetDetailData {
     subnetVolume: number;
     emissionPct: number | null;
     tempo: number;
-    numUids: number;
-    maxUids: number;
-    maxValidators: number;
-    validatorCount: number;
+    numUids: number | null;
+    maxUids: number | null;
+    maxValidators: number | null;
+    validatorCount: number | null;
     ownerColdkey: string;
     ownerHotkey: string;
     ownerName: string | null;

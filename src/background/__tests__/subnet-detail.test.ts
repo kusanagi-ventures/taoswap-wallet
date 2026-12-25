@@ -147,6 +147,25 @@ describe('getSubnetDetail', () => {
         expect(result.links.github).toBe('https://github.com');
     });
 
+    it('leaves unknown the validators and miners it could not count, and counts them at the next opening', async () => {
+        const open = () => getSubnetDetail(5, 'wss://test', '0xgenesis', 0.5, '24h', null, null);
+        configureMockChain({ netuid: 5, subnetName: [84], tokenSymbol: [84] }, null);
+        await expect(open()).resolves.toMatchObject({
+            name: 'T',
+            numUids: null,
+            maxValidators: null,
+            validatorCount: null,
+        });
+
+        configureMockChain(
+            { netuid: 5, subnetName: [84], tokenSymbol: [84] },
+            { numUids: 128, maxUids: 256, maxValidators: 64, validatorPermit: [true, false] },
+        );
+        for (let opening = 0; opening < 2; opening++)
+            await expect(open()).resolves.toMatchObject({ numUids: 128, maxValidators: 64, validatorCount: 1 });
+        expect(getChainHandle).toHaveBeenCalledTimes(2);
+    });
+
     it('returns cached data if within TTL', async () => {
         const cacheKey = 'subnet_detail_0xgenesis_5';
         storageMock[cacheKey] = {

@@ -265,6 +265,23 @@ describe('SubnetDetail UI', () => {
         // Discover renders this value as τ151.34B; this screen used to render 151,340M τ.
         await waitFor(() => expect(screen.getByText('151.34B τ')).toBeDefined());
     });
+
+    it.each([
+        ['counts its validators and miners', {}, '2 / 5', '8'],
+        [
+            'shows as unknown what could not be counted',
+            { numUids: null, maxUids: null, maxValidators: null, validatorCount: null },
+            '—',
+            '—',
+        ],
+    ])('%s', async (_, counts, validators, miners) => {
+        window.history.replaceState({}, '', '/?screen=subnet-detail&netuid=12');
+        sendMessageMock.mockResolvedValue(subnetDetail(counts));
+        render(<SubnetDetail />);
+        const cell = (label: string) => screen.getByText(label).nextElementSibling!.textContent;
+        await waitFor(() => expect(cell('field.validators')).toBe(validators));
+        expect(cell('field.miners')).toBe(miners);
+    });
 });
 
 /** Minimal `get_subnet_detail` reply, overridden per test with the fields under assertion. */
