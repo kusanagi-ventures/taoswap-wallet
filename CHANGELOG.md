@@ -33,6 +33,7 @@
 - The limit price you type for a stake is the one you sign, to its ninth decimal. A price or a tolerance that the form cannot take says why, and holds the order back.
 - Importing a multisig setup adds a Pure Proxy only when the network says that this multisig controls it. The wallet names the ones it leaves out, with the reason, and whoever else controls the ones it adds.
 - An operation or an announcement shared with a multisig setup is described from its call, by your own wallet.
+- An announcement made from another wallet waits the delay of its proxy, and names its call only once your wallet knows it.
 - Delete Wallet and Change Password say what the browser can keep of a wallet, and what to do about it.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
 

@@ -274,9 +274,8 @@ export async function reconcileAnnouncementsForDelegate(
     const updatedAnnouncements: PendingAnnouncement[] = [];
     const gracePeriodAnnouncements: PendingAnnouncement[] = [];
     const removedIds = mistaken.map(({ id }) => id);
-    // Announcements whose label was re-derived from cached bytes; persisted via upsert so the
-    // decoded description/args survive (updateAnnouncementStatus only touches status flags).
-    const redecodedIds = new Set<string>();
+    // Records that changed beyond their status: written whole, for updateAnnouncementStatus only touches its flags.
+    const healedIds = new Set<string>();
 
     // An announced call's bytes as this wallet keeps them: the announcement's own cache, else the
     // multisig's — a multisig delegate keeps the announced call under its address when its
@@ -286,45 +285,27 @@ export async function reconcileAnnouncementsForDelegate(
         findMultisigCallData(state.multisigCallDataCache, delegateAddress, callHash) ||
         '';
 
-    let decodeChain: ChainHandle | null | undefined;
-    const getDecodeChain = async (): Promise<ChainHandle | null> => {
-        if (decodeChain !== undefined) return decodeChain;
-        try {
-            decodeChain = await getChainHandle(rpcEndpoint);
-        } catch (err) {
-            debug('[announcements]', 'lazy decode chain unavailable', errDetail(err));
-            decodeChain = null;
-        }
-        return decodeChain;
+    /** What can be said of a call: what its bytes say, and nothing without them. */
+    const wordsOf = (callDataHex: string): ReturnType<typeof decodeAnnouncementDescription> =>
+        callDataHex ? decodeAnnouncementDescription(chain, callDataHex) : { description: '' };
+
+    /** A record as the wallet knows it now: the bytes of its call, their words, and a grant that the delegate holds. */
+    const healedRecord = async (ann: PendingAnnouncement): Promise<PendingAnnouncement> => {
+        const callDataHex = ann.callDataHex || announcedCallData(ann.callHash);
+        const own = callDataHex === ann.callDataHex ? ann : undefined;
+        const { delay, proxyType } =
+            (await announcedGrant(state, ann.realAddress, delegateAddress, callDataHex, own)) ?? ann;
+        const words = wordsOf(callDataHex);
+        if (own && delay === ann.delay && proxyType === ann.proxyType && saysTheSame(words, ann)) return ann;
+        return { ...ann, callDataHex, delay, proxyType, decodedArgs: undefined, ...words };
     };
 
     for (const ann of vaultAnnouncements) {
         const key = announcementKey(ann.realAddress, ann.callHash);
         const onChainHeight = onChainMap.get(key);
         if (onChainHeight !== undefined) {
-            let healed = ann;
-            // Found before its bytes were at hand (discovered after another wallet's approval):
-            // healed from what this wallet keeps, upserted with them.
-            if (!ann.callDataHex) {
-                const callDataHex = announcedCallData(ann.callHash);
-                if (callDataHex) {
-                    const grant = await announcedGrant(state, ann.realAddress, delegateAddress, callDataHex);
-                    healed = {
-                        ...ann,
-                        callDataHex,
-                        ...(grant ? { delay: grant.delay, proxyType: grant.proxyType } : {}),
-                    };
-                    redecodedIds.add(ann.id);
-                }
-            }
-            const reader = healed.callDataHex ? await getDecodeChain() : null;
-            if (reader) {
-                const words = decodeAnnouncementDescription(reader, healed.callDataHex);
-                if (!saysTheSame(words, healed)) {
-                    healed = { ...healed, decodedArgs: undefined, ...words };
-                    redecodedIds.add(ann.id);
-                }
-            }
+            const healed = await healedRecord(ann);
+            if (healed !== ann) healedIds.add(ann.id);
             const status = reconciledAnnouncementStatus(onChainHeight, healed.delay, currentBlock, validFrom);
             updatedAnnouncements.push({
                 ...healed,
@@ -377,20 +358,11 @@ export async function reconcileAnnouncementsForDelegate(
                 const callDataHex = announcedCallData(callHash);
                 const rel = await announcedGrant(state, normalizedReal, delegateAddress, callDataHex);
                 const delay = rel?.delay ?? 0;
-                let description = '';
-                let decodedArgs: Array<{ name: string; value: string }> | undefined;
-                if (callDataHex) {
-                    const chain = await getDecodeChain();
-                    if (chain) {
-                        ({ description, decodedArgs } = decodeAnnouncementDescription(chain, callDataHex));
-                    }
-                }
                 discoveredAnnouncements.push({
                     id: createId('ann'),
                     callHash,
                     callDataHex,
-                    description,
-                    decodedArgs,
+                    ...wordsOf(callDataHex),
                     announcedAtBlock: height,
                     delay,
                     realAddress: normalizedReal,
@@ -431,11 +403,9 @@ export async function reconcileAnnouncementsForDelegate(
             let patched = vault;
             for (const ann of updatedAnnouncements) {
                 if (!duplicateIds.includes(ann.id)) {
-                    // Re-decoded entries carry a new description/decodedArgs that a status-only
-                    // update would drop, so upsert them; the rest flip status and sync the
-                    // on-chain height, healing stale announcedAtBlock (e.g. 0 from crash-safe
-                    // persistence) so the countdown and grace-period checks stay accurate.
-                    patched = redecodedIds.has(ann.id)
+                    // The rest flip status and sync the on-chain height, healing a stale announcedAtBlock (0 from
+                    // crash-safe persistence) so that the countdown and the grace period stay accurate.
+                    patched = healedIds.has(ann.id)
                         ? addPendingAnnouncement(patched, ann)
                         : updateAnnouncementStatus(patched, ann.id, ann.status, true, ann.announcedAtBlock);
                 }

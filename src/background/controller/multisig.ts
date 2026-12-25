@@ -2474,6 +2474,7 @@ export async function importMultisigSetup(
         }));
         return { patched: withGenesisHash(patched, vault.settings.network.genesisHash), result: undefined };
     });
+    ctx.scheduleChainSyncAfterWalletChange();
 
     return {
         state: ctx.getPopupState(),

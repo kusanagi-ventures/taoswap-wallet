@@ -143,6 +143,7 @@ function walletOf(accounts: VaultPlaintext['accounts'] = []) {
             patchAndPersistVault: patch,
         },
         permissionCoordinator: { patchVaultAndRefreshProjection: patch },
+        scheduleChainSyncAfterWalletChange: vi.fn(),
         requireInitialized: vi.fn(),
         getPopupState: () => ({ network: vault.settings.network, accounts: vault.accounts }),
     } as unknown as ControllerContext;
@@ -205,6 +206,7 @@ describe('a pure proxy named by a shared setup', () => {
         expect(wallet.data().pureProxyMetas).toEqual([{ ...createdBy(MULTISIG), address: OURS }]);
         expect(wallet.account(OURS)).toMatchObject({ label: 'Treasury', signer: { kind: KIND.pure_proxy } });
         expect(wallet.account(MULTISIG)?.label).toBe('Team');
+        expect(wallet.ctx.scheduleChainSyncAfterWalletChange).toHaveBeenCalledOnce();
     });
 
     it('comes in with whoever else may act for it', async () => {
@@ -410,7 +412,7 @@ describe('what the sender of a setup writes', () => {
             },
         };
         const setup = await encryptMultisigSetup(MULTISIG, payload, 'a passphrase');
-        node.proxies = { [OURS]: [may(MULTISIG), may(SENDER, 'Any', 50)] };
+        node.proxies = { [OURS]: [may(MULTISIG, 'Transfer', 30), may(SENDER, 'Any', 50)] };
         const wallet = walletOf();
         await importMultisigSetup(wallet.ctx, { encryptedData: setup, passphrase: 'a passphrase' });
         expect(wallet.data().pendingAnnouncements).toEqual([]);
@@ -424,7 +426,8 @@ describe('what the sender of a setup writes', () => {
         ]);
         expect(announcements[0].decodedArgs?.[0].value).toContain(SENDER);
         for (const announcement of announcements) {
-            expect(announcement).toMatchObject({ announcedAtBlock: 180, delegateAddress: MULTISIG });
+            const waiting = { delay: 30, proxyType: 'Transfer', status: 'pending' };
+            expect(announcement).toMatchObject({ announcedAtBlock: 180, delegateAddress: MULTISIG, ...waiting });
             expect(announcement).not.toHaveProperty('postExecuteAction');
         }
     });

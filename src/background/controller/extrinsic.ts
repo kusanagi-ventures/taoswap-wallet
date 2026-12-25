@@ -36,7 +36,7 @@ import { buildProgressCallback } from './tx-ops';
 import { APPROVAL_ERROR_MESSAGES, buildTxMessages, TRANSFER_ANNOUNCED_MESSAGE } from '../../shared/tx-messages';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
 import { callsRunBy } from '../chain-utils';
-import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce } from '../proxy-chain';
+import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce, queryChainProxies } from '../proxy-chain';
 import type { AnnounceMetadata } from '../proxy-chain';
 import { createProxyCapabilityChecker, getProxyFilterData, proxyCallContext } from '../proxy-filter';
 import { addPendingAnnouncement, assertNoDuplicateAnnouncement } from '../../domain/vault';
@@ -728,22 +728,47 @@ export async function proxyTypesAllowing(
     );
 }
 
+type ProxyGrant = Pick<ProxyRelationship, 'proxyType' | 'delay'>;
+
+const hasGrant = (grants: ProxyGrant[], { proxyType, delay }: ProxyGrant) =>
+    grants.some((grant) => grant.proxyType === proxyType && grant.delay === delay);
+
+/** What a delegate may do for an account. The chain says it when the wallet knows of nothing, or not of the recorded grant. */
+async function grantsHeld(
+    state: VaultUnlockedState,
+    realAddress: string,
+    delegateAddress: string,
+    recorded: ProxyGrant | undefined,
+): Promise<ProxyGrant[]> {
+    const known = state.proxyRelationships.filter(
+        (r) =>
+            accountAddressesEqual(r.realAddress, realAddress) &&
+            accountAddressesEqual(r.delegateAddress, delegateAddress),
+    );
+    if (recorded ? hasGrant(known, recorded) : known.length > 0) return known;
+    try {
+        const onChain = await queryChainProxies(state.settings.network.rpcEndpoint, realAddress);
+        return onChain.filter(({ delegate }) => accountAddressesEqual(delegate, delegateAddress));
+    } catch (err) {
+        debug('[extrinsic]', 'grants of a delegate unavailable', errDetail(err));
+        return recorded ? [recorded] : [];
+    }
+}
+
 /**
- * The grant an announced call waits on: of the delegate's, the shortest delay among the types that may run the call. While its
- * bytes are unknown, the shortest delay there is.
+ * The grant an announced call waits on: the recorded one while the delegate holds it, else the shortest delay among the types
+ * that may run the call. While its bytes are unknown, the shortest delay there is.
  */
 export async function announcedGrant(
     state: VaultUnlockedState,
     realAddress: string,
     delegateAddress: string,
     callDataHex: string,
-): Promise<ProxyRelationship | undefined> {
-    const held = state.proxyRelationships.filter(
-        (r) =>
-            accountAddressesEqual(r.realAddress, realAddress) &&
-            accountAddressesEqual(r.delegateAddress, delegateAddress),
-    );
-    const shortest = (grants: ProxyRelationship[]) => [...grants].sort((a, b) => a.delay - b.delay)[0];
+    recorded?: ProxyGrant,
+): Promise<ProxyGrant | undefined> {
+    const held = await grantsHeld(state, realAddress, delegateAddress, recorded);
+    if (recorded && hasGrant(held, recorded)) return recorded;
+    const shortest = (grants: ProxyGrant[]) => [...grants].sort((a, b) => a.delay - b.delay)[0];
     if (held.length > 1 && callDataHex) {
         try {
             const { rpcEndpoint } = state.settings.network;

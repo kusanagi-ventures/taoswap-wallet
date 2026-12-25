@@ -1856,6 +1856,51 @@ describe('announcementTargets', () => {
             expect(announcement).toMatchObject({ delay: 7_200, proxyType: 'Transfer', status: 'pending' });
         });
 
+        describe('and a record', () => {
+            afterEach(() => void controllersMock.mockReset().mockResolvedValue([]));
+            const said = (proxyType: string, delay: number, delegate = OUTSIDE) => ({ delegate, proxyType, delay });
+            const recorded = async (known: never[], own: Partial<PendingAnnouncement>) => {
+                vi.mocked(addPendingAnnouncement).mockClear();
+                controllersMock.mockClear();
+                const record = { realAddress: '5Real', delegateAddress: OUTSIDE, callHash: '0xdrain' };
+                return refresh(known, {}, [makeAnnouncement({ ...record, status: 'ready', ...own })]);
+            };
+
+            it.each<Partial<PendingAnnouncement>>([
+                { proxyType: 'Any', delay: 0 },
+                { proxyType: 'Transfer', delay: 10 },
+                { proxyType: 'Any', delay: 0, callDataHex: '', description: '' },
+            ])('that no longer stands give it one that does: %j', async (own) => {
+                controllersMock.mockResolvedValue([
+                    said('Any', 0, '5Else'),
+                    said('Staking', 0),
+                    said('Any', 7_200),
+                    said('Transfer', 100),
+                ]);
+                const announcement = await recorded([grant('Staking', 0)], own);
+                const waiting = { id: 'ann_1', delay: 100, proxyType: 'Transfer', status: 'pending' };
+                expect(announcement).toMatchObject(waiting);
+                expect(addPendingAnnouncement).toHaveBeenCalledWith(
+                    expect.anything(),
+                    expect.objectContaining(waiting),
+                );
+            });
+
+            const own = { proxyType: 'Any', delay: 7_200 };
+            const other = grant('Transfer', 100);
+            it.each([
+                ['the wallet knows it', [other, grant('Any', 7_200)], async () => [], 0],
+                ['the chain alone has it', [other], async () => [said('Any', 7_200), said('Transfer', 100)], 1],
+                ['the chain has none', [other], async () => [], 1],
+                ['the chain does not answer', [other], () => Promise.reject(new Error('offline')), 1],
+            ])('leave it its own while %s', async (_, known, answer, reads) => {
+                controllersMock.mockImplementation(answer);
+                expect(await recorded(known, own)).toMatchObject({ ...own, status: 'pending' });
+                expect(addPendingAnnouncement).not.toHaveBeenCalled();
+                expect(controllersMock).toHaveBeenCalledTimes(reads);
+            });
+        });
+
         it('waits on the shortest delay of those that may run the call', async () => {
             const grants = [
                 grant('Staking', 0),
@@ -2323,6 +2368,14 @@ describe('refreshAnnouncements — on-chain discovery', () => {
             expect(addPendingAnnouncement).toHaveBeenCalledWith(expect.anything(), expect.objectContaining(told));
         });
 
+        it('has no words while its call is not known', async () => {
+            const decodedArgs = [{ name: 'dest', value: '5Else' }];
+            const { announcements } = await refreshed({ callDataHex: '', decodedArgs });
+            const told = { id: 'theirs', description: '', decodedArgs: undefined };
+            expect(announcements).toEqual([expect.objectContaining(told)]);
+            expect(addPendingAnnouncement).toHaveBeenCalledWith(expect.anything(), expect.objectContaining(told));
+        });
+
         it('gives way to what the chain says when its bytes are not the announced call', async () => {
             makesCallHashMock.mockReturnValueOnce(false);
             const { announcements, removedIds } = await refreshed({ description: 'system.remark' });
@@ -2413,9 +2466,22 @@ describe('refreshAnnouncements — on-chain discovery', () => {
         expect(addPendingAnnouncement).not.toHaveBeenCalled();
     });
 
-    it('falls back to proxy type Any and delay 0 when no relationship found', async () => {
+    const said = [
+        { delegate: '5Else', proxyType: 'Any', delay: 1 },
+        { delegate: '5Real', proxyType: 'Transfer', delay: 100 },
+    ];
+    it.each([
+        ['what the chain says', async () => said, { proxyType: 'Transfer', delay: 100, status: 'pending' }],
+        ['type Any and delay 0 when there is none', async () => [], { proxyType: 'Any', delay: 0 }],
+        [
+            'type Any and delay 0 when it cannot be read',
+            () => Promise.reject(new Error()),
+            { proxyType: 'Any', delay: 0 },
+        ],
+    ])('takes %s of a grant that the wallet does not know', async (_, answer, taken) => {
         const { refreshAnnouncements } = await import('../announcements');
         const { wsRpcCall } = await import('../../rpc');
+        controllersMock.mockImplementationOnce(answer);
 
         (wsRpcCall as any).mockReset();
         (wsRpcCall as any).mockResolvedValueOnce({ number: '0xc8' });
@@ -2441,12 +2507,10 @@ describe('refreshAnnouncements — on-chain discovery', () => {
             },
         } as any;
 
-        const result = await refreshAnnouncements(ctx, { accountAddress: '5Real' });
+        const { announcements } = await refreshAnnouncements(ctx, { accountAddress: '5Real' });
 
-        expect(result.announcements).toHaveLength(1);
-        expect(result.announcements[0].proxyType).toBe('Any');
-        expect(result.announcements[0].delay).toBe(0);
-        expect(result.announcements[0].callDataHex).toBe('');
+        expect(announcements).toEqual([expect.objectContaining({ ...taken, callDataHex: '' })]);
+        expect(controllersMock).toHaveBeenCalledExactlyOnceWith('wss://test', '5Real');
     });
 });
 
