@@ -15,7 +15,8 @@ import type {
 import { debug, errDetail } from '../shared/logger';
 import { raoToTaoString } from '../shared/utils';
 import type { ChainHandle, RawDecodedCall } from './chain';
-import { CALLS, MAX_DECODE_DEPTH, PALLETS } from './chain/pallets';
+import { MAX_DECODE_DEPTH, PALLETS } from './chain/pallets';
+import { isProxyWrapperCall } from './chain/wrapper-calls';
 
 /* ── Metadata-driven pallet indices ─────────────────────────────────
  *
@@ -416,7 +417,7 @@ export function callsRunBy(
     realAddress?: string,
 ): Array<{ call: RawDecodedCall; realAddress?: string }> {
     const inner = call.innerCalls ?? [];
-    if (call.palletName === PALLETS.Proxy && call.methodName === CALLS.Proxy.proxy) {
+    if (isProxyWrapperCall(call.palletName, call.methodName)) {
         const real = call.args.real as { type?: string; value?: unknown } | undefined;
         const address = real?.value;
         if (real?.type !== 'Id' || typeof address !== 'string') return [];

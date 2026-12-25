@@ -13,18 +13,20 @@ import type { Pool } from '../swap-pools';
 
 const reads = vi.hoisted(() => ({
     getChainHandle: vi.fn(),
+    invalidateStakePositions: vi.fn(),
     fetchStakePositions: vi.fn(),
     fetchStakeAvailability: vi.fn(),
-    getHotkeyOwners: vi.fn(),
     fetchPools: vi.fn(),
 }));
 vi.mock('../chain', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     getChainHandle: reads.getChainHandle,
 }));
-vi.mock('../balance', () => ({ fetchStakePositions: reads.fetchStakePositions }));
+vi.mock('../balance', () => ({
+    invalidateStakePositions: reads.invalidateStakePositions,
+    fetchStakePositions: reads.fetchStakePositions,
+}));
 vi.mock('../lock-state', () => ({ fetchStakeAvailability: reads.fetchStakeAvailability }));
-vi.mock('../validator-data', () => ({ getHotkeyOwners: reads.getHotkeyOwners }));
 vi.mock('../swap-pools', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     fetchPools: reads.fetchPools,
@@ -43,6 +45,7 @@ const MULTISIG: Record<string, string> = {
     as_multi: '5F3QVbS78a4aTYLiRAD8N3czjqVoNyV42L19CXyhqUMCh4Ch',
 };
 const MINIMUM = 20_000_000n;
+const TAO = 1_000_000_000n;
 
 describe('the rest of a stake after a sale', () => {
     const sale = {
@@ -105,16 +108,25 @@ const staking = (method: string, args: object) =>
 const sells = (amount_unstaked: bigint, args: object = {}) =>
     staking('remove_stake_limit', { amount_unstaked, limit_price: 1n, allow_partial: false, ...args });
 const LEAVES_LITTLE = sells(4_700_000_000n);
+const OTHER_LEAVES_LITTLE = sells(4_700_000_000n, { hotkey: OTHER_VALIDATOR });
+const SELLS_ALL = staking('remove_stake_full_limit', { limit_price: undefined });
 const LEAVES_ENOUGH = sells(4_500_000_000n);
 const batch = (...calls: Call[]) => call('Utility', 'batch_all', { calls });
 const proxied = (inner: Call, real = id(BOB)) =>
     call('Proxy', 'proxy', { real, force_proxy_type: undefined, call: inner });
+const announced = (inner: Call, real = id(BOB)) =>
+    call('Proxy', 'proxy_announced', { delegate: id(BOB), real, force_proxy_type: undefined, call: inner });
 const pays = call('Balances', 'transfer_keep_alive', { dest: id(BOB), value: 1n });
 const hex = ({ type, value }: Call) => toHex(buildCall(runtime, type, value.type, value.value));
 const read = (signed: Call, account = ALICE) => readSweptRests(RPC, account, { callDataHex: hex(signed) });
 
 const rest = (amountRao: string, netuid = 64) => ({ netuid, amountRao, minimumRao: String(MINIMUM) });
 
+/** The owner of each validator, absent for one that nobody registered. */
+const ownedBy = (owners: Record<string, string>) =>
+    vi
+        .mocked(chain.batchGetStorage)
+        .mockImplementation(async (_pallet, _entry, keys) => keys.map(([hotkey]) => owners[hotkey as string]));
 let chain: ChainHandle;
 beforeEach(() => {
     vi.clearAllMocks();
@@ -122,6 +134,7 @@ beforeEach(() => {
         decodeCallRecursive: (callDataHex: string) => decodeCallRecursive(runtime, callDataHex),
         getConstant: vi.fn(() => 2_000_000n),
         getStorage: vi.fn(async () => 10_000_000n),
+        batchGetStorage: vi.fn(),
     } as unknown as ChainHandle;
     reads.getChainHandle.mockResolvedValue(chain);
     reads.fetchPools.mockResolvedValue(pools);
@@ -136,7 +149,7 @@ beforeEach(() => {
         64: { totalRao: '10000000000', lockedRao: '0', availableRao: '10000000000' },
         104: { totalRao: '5000000000', lockedRao: '0', availableRao: '5000000000' },
     });
-    reads.getHotkeyOwners.mockResolvedValue({ [VALIDATOR]: BOB, [OTHER_VALIDATOR]: BOB });
+    ownedBy({ [VALIDATOR]: BOB, [OTHER_VALIDATOR]: BOB });
 });
 
 describe('what a call sells with a partial sale', () => {
@@ -144,10 +157,11 @@ describe('what a call sells with a partial sale', () => {
         ['alone', LEAVES_LITTLE, ALICE],
         ['without a limit', staking('remove_stake', { amount_unstaked: 4_700_000_000n }), ALICE],
         ['through a proxy, out of the stake of the account it acts for', proxied(LEAVES_LITTLE, id(ALICE)), BOB],
+        ['through an announced proxy', announced(LEAVES_LITTLE, id(ALICE)), BOB],
         ['beside a payment', batch(pays, LEAVES_LITTLE), ALICE],
         ['after a trade on another subnet', batch(sells(1n, { netuid: 104 }), LEAVES_LITTLE), ALICE],
     ])('is the rest under the minimum: %s', async (_, signed, account) => {
-        reads.getHotkeyOwners.mockResolvedValue({ [VALIDATOR]: OTHER_VALIDATOR, [OTHER_VALIDATOR]: OTHER_VALIDATOR });
+        ownedBy({ [VALIDATOR]: OTHER_VALIDATOR, [OTHER_VALIDATOR]: OTHER_VALIDATOR });
         await expect(read(signed, account)).resolves.toEqual([rest('300000000')]);
         expect(reads.fetchStakePositions.mock.calls).toEqual([[ALICE, RPC]]);
     });
@@ -183,11 +197,50 @@ describe('what a call sells with a partial sale', () => {
         await expect(read(both)).resolves.toEqual([rest('300000000'), rest('1000000', 104)]);
     });
 
+    it('is told of several sales on a subnet, each as the former leave the stakes', async () => {
+        const said = (...sales: Call[]) => read(batch(...sales)).then((rests) => rests.map((held) => held.amountRao));
+        await expect(said(LEAVES_LITTLE, OTHER_LEAVES_LITTLE)).resolves.toEqual(['300000000', '300000000']);
+        await expect(said(SELLS_ALL, OTHER_LEAVES_LITTLE)).resolves.toEqual(['300000000']);
+        const everything = staking('remove_stake', { amount_unstaked: BigInt(MAX_U64) });
+        await expect(said(everything, OTHER_LEAVES_LITTLE)).resolves.toEqual(['300000000']);
+        await expect(said(sells(2_000_000_000n), sells(2_700_000_000n))).resolves.toEqual(['300000000']);
+        await expect(said(LEAVES_LITTLE, sells(100_000_000n))).resolves.toEqual(['300000000']);
+    });
+
+    it('is told at the price that the former sales leave', async () => {
+        reads.fetchPools.mockResolvedValue(
+            new Map([[64, { taoRao: TAO, alphaRao: 10n * TAO, taoWeight: 0.5, feeRate: 0, open: true }]]),
+        );
+        // The 0.3 alpha it leaves are worth 0.0219 TAO after it alone, and 0.0172 TAO after the other one too.
+        const sale = sells(1_700_000_000n, { hotkey: OTHER_VALIDATOR });
+        reads.fetchStakePositions.mockResolvedValue([
+            { netuid: 64, hotkey: VALIDATOR, alphaAmountRao: '5000000000' },
+            { netuid: 64, hotkey: OTHER_VALIDATOR, alphaAmountRao: '2000000000' },
+        ]);
+        await expect(read(sale)).resolves.toEqual([]);
+        await expect(read(batch(sells(1_500_000_000n), sale))).resolves.toEqual([rest('300000000')]);
+    });
+
+    it.each([
+        ['past its limit', sells(1_000_000_000n, { limit_price: 60_000_000n })],
+        ['of more than the stake with a limit', sells(5_000_000_001n)],
+        ['of more than a lock leaves free', proxied(sells(4_000_000_000n))],
+    ])('is left unsaid of the sales that follow one %s on their subnet', async (_, refused) => {
+        const { 64: free } = await reads.fetchStakeAvailability();
+        reads.fetchStakeAvailability.mockImplementation(async (_rpc: string, account: string) => ({
+            64: { ...free, availableRao: account === BOB ? '3999999999' : '20000000000' },
+            104: free,
+        }));
+        await expect(read(batch(refused, OTHER_LEAVES_LITTLE))).resolves.toEqual([]);
+        const elsewhere = sells(4_999_000_000n, { netuid: 104 });
+        await expect(read(batch(refused, elsewhere))).resolves.toEqual([rest('1000000', 104)]);
+    });
+
     it.each<[string, Call]>([
         ['enough stays', LEAVES_ENOUGH],
         ['all of it is sold', sells(5_000_000_000n)],
         ['all of it is sold, whatever it is', sells(BigInt(MAX_U64))],
-        ['the call names the whole stake', staking('remove_stake_full_limit', { limit_price: undefined })],
+        ['the call names the whole stake', SELLS_ALL],
         ['the price would pass the limit', sells(4_700_000_000n, { limit_price: 60_000_000n })],
         ['the account holds nothing there', sells(4_700_000_000n, { netuid: 16 })],
         [
@@ -225,11 +278,10 @@ describe('what a call sells with a partial sale', () => {
         await expect(read(signed)).resolves.toEqual([]);
     });
 
-    it('is nothing with a validator the account owns, or one whose owner was not read', async () => {
-        reads.getHotkeyOwners.mockResolvedValue({ [VALIDATOR]: ALICE, [OTHER_VALIDATOR]: BOB });
+    it('is nothing with a validator the account owns, but not with one that nobody does', async () => {
+        ownedBy({ [VALIDATOR]: ALICE });
         await expect(read(LEAVES_LITTLE)).resolves.toEqual([]);
-        reads.getHotkeyOwners.mockResolvedValue({ [VALIDATOR]: '', [OTHER_VALIDATOR]: '' });
-        await expect(read(LEAVES_LITTLE)).resolves.toEqual([]);
+        await expect(read(OTHER_LEAVES_LITTLE)).resolves.toEqual([rest('300000000')]);
     });
 
     it('is nothing when a lock holds a part of the stake', async () => {
@@ -239,17 +291,27 @@ describe('what a call sells with a partial sale', () => {
         await expect(read(LEAVES_LITTLE)).resolves.toEqual([]);
     });
 
-    it.each(['fetchPools', 'fetchStakePositions', 'fetchStakeAvailability'] as const)(
-        'is unknown when %s fails',
-        async (name) => {
-            reads[name].mockRejectedValue(new Error('node away'));
-            await expect(read(LEAVES_LITTLE)).rejects.toThrow('node away');
-        },
-    );
+    it.each([
+        ['pools', () => reads.fetchPools],
+        ['positions', () => reads.fetchStakePositions],
+        ['locks', () => reads.fetchStakeAvailability],
+        ['owners', () => vi.mocked(chain.batchGetStorage)],
+        ['minimum', () => vi.mocked(chain.getStorage)],
+    ])('is unknown when the %s cannot be read', async (_, asked) => {
+        asked().mockRejectedValue(new Error('node away'));
+        await expect(read(LEAVES_LITTLE)).rejects.toThrow('node away');
+    });
 
     it('is unknown when the positions are', async () => {
         reads.fetchStakePositions.mockResolvedValue(null);
         await expect(read(LEAVES_LITTLE)).rejects.toThrow();
+    });
+
+    it('is told from the stakes of the moment, not from those kept', async () => {
+        await read(LEAVES_LITTLE);
+        expect(reads.invalidateStakePositions.mock.calls).toEqual([[ALICE, RPC]]);
+        const [dropped] = reads.invalidateStakePositions.mock.invocationCallOrder;
+        expect(dropped).toBeLessThan(reads.fetchStakePositions.mock.invocationCallOrder[0]);
     });
 
     it('is read without telling the node which stake is sold', async () => {
@@ -258,7 +320,7 @@ describe('what a call sells with a partial sale', () => {
         for (const asked of [
             reads.fetchStakePositions,
             reads.fetchStakeAvailability,
-            reads.getHotkeyOwners,
+            vi.mocked(chain.batchGetStorage),
             vi.mocked(chain.getStorage),
         ]) {
             expect(asked.mock.calls).toHaveLength(2);
@@ -266,8 +328,11 @@ describe('what a call sells with a partial sale', () => {
         }
     });
 
-    it('is told from any other call without a read', async () => {
-        await expect(read(pays)).resolves.toEqual([]);
+    it.each([
+        ['another call', pays],
+        ['a whole sale', SELLS_ALL],
+    ])('is nothing for %s alone, without a read', async (_, signed) => {
+        await expect(read(signed)).resolves.toEqual([]);
         expect(reads.fetchPools).not.toHaveBeenCalled();
         expect(reads.fetchStakePositions).not.toHaveBeenCalled();
     });

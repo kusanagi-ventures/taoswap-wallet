@@ -44,6 +44,13 @@ const transfer = call('Balances', 'transfer_keep_alive', {
 const batch = (...calls: Call[]) => call('Utility', 'batch_all', { calls });
 const proxied = (inner: Call, real: unknown = { type: 'Id', value: BOB }) =>
     call('Proxy', 'proxy', { real, force_proxy_type: undefined, call: inner });
+const announced = (inner: Call) =>
+    call('Proxy', 'proxy_announced', {
+        delegate: { type: 'Id', value: HOTKEY },
+        real: { type: 'Id', value: BOB },
+        force_proxy_type: undefined,
+        call: inner,
+    });
 
 const describeCall = ({ type, value }: Call) =>
     buildTransactionDescription(toHex(buildCall(runtime, type, value.type, value.value)), chain);
@@ -51,10 +58,7 @@ const describeCall = ({ type, value }: Call) =>
 beforeAll(() => initChainUtilsFromMetadata(chain));
 
 describe('whose funds a call moves', () => {
-    const ALICE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
     const id = (value: string) => ({ type: 'Id', value });
-    const announced = (inner: Call, delegate: unknown = id(ALICE)) =>
-        call('Proxy', 'proxy_announced', { delegate, real: id(BOB), force_proxy_type: undefined, call: inner });
 
     it.each([undefined, { type: 'Staking', value: undefined }])(
         'names the account behind an announced proxy (forced: %o)',
@@ -128,8 +132,11 @@ describe('lending calls of a transaction', () => {
         });
     });
 
-    it('names the account a proxy acts for, whose collateral it is', () => {
-        const description = describeCall(proxied(lending('open_short', SHORT)));
+    it.each([
+        ['a proxy', proxied],
+        ['an announced proxy', announced],
+    ])('names the account %s acts for, whose collateral it is', (_, through) => {
+        const description = describeCall(through(lending('open_short', SHORT)));
         expect(description.lending).toEqual([
             { callName: 'openShort', netuid: 66, amounts: SHORT_AMOUNTS, realAddress: BOB },
         ]);
@@ -148,14 +155,8 @@ describe('lending calls of a transaction', () => {
 
     it('never reads one lending call out of a request whose batch goes unseen', () => {
         const hidden = batch(lending('open_short', SHORT), transfer);
-        const announced = call('Proxy', 'proxy_announced', {
-            delegate: { type: 'Id', value: HOTKEY },
-            real: { type: 'Id', value: BOB },
-            force_proxy_type: undefined,
-            call: hidden,
-        });
         const deep = proxied(proxied(proxied(proxied(hidden))));
-        for (const request of [announced, deep]) {
+        for (const request of [announced(hidden), deep]) {
             const { lending, batchLabel } = describeCall(request);
             expect(lending.length === 0 || batchLabel !== null).toBe(true);
         }
