@@ -45,6 +45,9 @@
 - An announcement made from another wallet waits the delay of its proxy, and names its call only once your wallet knows it.
 - Delete Wallet and Change Password say what the browser can keep of a wallet, and what to do about it.
 - A private key copied from a Bittensor keyfile imports as its own account in seven cases out of eight: check the address shown before you save.
+- The review of a swap from the root network writes its limit price in TAO per alpha, the unit you typed it in, as do those of a purchase and a sale.
+- Developer Mode whose time ran out while the wallet was locked ends when you unlock it.
+- The tab that asks for your passkey can be seen: it was black behind the browser's window.
 
 ## 0.6.6 (2026-12-25)
 
