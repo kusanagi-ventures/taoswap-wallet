@@ -25,6 +25,7 @@ import {
     type SlippageSetting,
     type LimitPriceDescriptor,
 } from '../slippage';
+import type { StakingOperation } from '../stakeSides';
 
 describe('DEFAULT_SLIPPAGE_SETTING', () => {
     it('is percent mode with DEFAULT_SLIPPAGE_PERCENT', () => {
@@ -125,6 +126,18 @@ describe('getLimitPriceDescriptor', () => {
         expect(desc.currentRate).toBeCloseTo(0.5 / 0.3);
         expect(desc.unitSymbol).toBe('ALPHA13');
         expect(desc.unitLabel).toBe('ALPHA13/ALPHA12');
+    });
+
+    it.each<[StakingOperation, number, number | null, string]>([
+        ['stake', 12, null, 'τ/\u2068ש\u2069'],
+        ['unstake', 12, null, 'τ/\u2068ש\u2069'],
+        ['swap', 0, 13, 'τ/\u2068ش\u2069'],
+        ['swap', 12, 13, '\u2068ش\u2069/\u2068ש\u2069'],
+    ])('holds a symbol written from right to left apart from the rest of the unit: %s of %i', (...route) => {
+        const [operation, selectedNetuid, destNetuid, unit] = route;
+        const symbols = { selectedTokenSymbol: 'ש', destTokenSymbol: 'ش' };
+        const input = { operation, selectedNetuid, destNetuid, alphaPrices, ...symbols };
+        expect(getLimitPriceDescriptor(input).unitLabel).toBe(unit);
     });
 
     it('has none for a transfer, which goes through at the price it finds', () => {

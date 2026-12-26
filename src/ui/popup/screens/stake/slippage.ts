@@ -43,8 +43,13 @@ export interface GetLimitPriceDescriptorInput {
     destTokenSymbol: string;
 }
 
+/** A symbol of a script written from right to left would turn around what stands next to it. */
+const isolated = (symbol: string) => (/[\u0590-\u08ff]/.test(symbol) ? `\u2068${symbol}\u2069` : symbol);
+
 export function getLimitPriceDescriptor(input: GetLimitPriceDescriptorInput): LimitPriceDescriptor {
-    const { operation, selectedNetuid, destNetuid, alphaPrices, selectedTokenSymbol, destTokenSymbol } = input;
+    const { operation, selectedNetuid, destNetuid, alphaPrices } = input;
+    const selectedTokenSymbol = isolated(input.selectedTokenSymbol);
+    const destTokenSymbol = isolated(input.destTokenSymbol);
     const tao = ROOT_SUBNET.tokenSymbol;
 
     const available = stakingRouteSupportsLimitPrice({ operation, selectedNetuid, destinationNetuid: destNetuid });
