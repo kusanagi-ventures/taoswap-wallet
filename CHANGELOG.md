@@ -27,6 +27,7 @@
 - A Ledger that stops answering before a signature is let go after 20 seconds, and your next request reaches it.
 - The network named in the quick controls is the one your endpoint serves, a custom endpoint included.
 - An auto-lock delay of zero is saved as one minute, the shortest.
+- An address with a wrong character, or of another network, is refused as you type it, and an amount can be typed as .8 or 8.
 - A subnet's page shows a dash for the validators and miners it could not count, and counts them again at the next opening.
 - The review of a purchase or a sale names your available TAO, not the root subnet.
 - A rotating account is quoted the fee it pays: its registration counts in its first transaction alone.

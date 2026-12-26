@@ -10,7 +10,7 @@
 import { useMemo, useState, useEffect, useRef } from 'preact/hooks';
 import { sendMessage } from '../../../lib/api';
 import { walletState } from '../../../lib/store';
-import { isValidSS58Address } from '../../../../shared/utils';
+import { isValidSS58Address } from '../../../../shared/identity';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { AddressValidationHint, Button, Identicon, Input, OrbitSpinner, Tooltip } from '../../../components/ui';
 import { ListRowButton, PickerDisplay, PickerTrigger } from '../../../components/SurfaceButton';

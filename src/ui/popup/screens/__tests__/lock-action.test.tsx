@@ -778,6 +778,18 @@ describe('LockAction — confirm checkbox gates the auth/submit path', () => {
         lockPerpetualPrefillSig.value = false;
     });
 
+    it.each([
+        ['.8', '0.8 SN1'],
+        ['2.', '2 SN1'],
+    ])('reviews the amount it signs, not the text typed: %s', async (typed, reviewed) => {
+        mockLockMode({ availableRao: '2500000000', locks: [makeLock(NETUID, HOTKEY, false)] });
+        const { container, getByText } = render(<LockAction />);
+        const amount = (await waitFor(() => container.querySelector('input[name="amount"]'))) as HTMLInputElement;
+        await act(async () => void fireEvent.input(amount, { target: { value: typed } }));
+        await act(async () => void fireEvent.click(getByText('Continue')));
+        await waitFor(() => expect(container.querySelector('.u-role-amount')?.textContent).toBe(reviewed));
+    });
+
     it('blocks passkey/password auth until the understand-checkbox is ticked', async () => {
         mockLockMode({ availableRao: '2500000000', locks: [makeLock(NETUID, HOTKEY, false)] });
         const { container, getByText, getByTestId } = render(<LockAction />);

@@ -11,13 +11,11 @@ import {
     createId,
     taoStringToRao,
     raoToTaoString,
-    isValidSS58Address,
     formatExtrinsicIndexDecimal,
     parseExtrinsicIndexFromEventValue,
     formatPureProxyMetaForExport,
 } from '../utils';
 import { resolveSignerKind, KIND } from '../types';
-import addresses from './fixtures/ss58_derivation_vectors.json';
 
 describe('normalizeOrigin', () => {
     it('strips path and query from URL', () => {
@@ -224,21 +222,6 @@ describe('raoToTaoString', () => {
 
     it('handles zero', () => {
         expect(raoToTaoString(0n)).toBe('0');
-    });
-});
-
-describe('isValidSS58Address', () => {
-    it.each(addresses.vectors.map((vector) => [vector.note ?? vector.path, vector] as const))(
-        'takes an account of any path, and nothing that is none: %s',
-        (_name, { kind, address, input, note }) => {
-            if (kind === 'derivation') expect(isValidSS58Address(address!)).toBe(true);
-            // A field takes an address pasted with blanks around it.
-            else expect(isValidSS58Address(input!)).toBe(note === 'a leading space');
-        },
-    );
-
-    it('trims whitespace before validating', () => {
-        expect(isValidSS58Address('  5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY  ')).toBe(true);
     });
 });
 

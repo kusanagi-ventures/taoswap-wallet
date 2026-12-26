@@ -46,7 +46,8 @@ import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { truncateMiddle, formatAmount } from '../../lib/format';
 import { signerButtonVariant, signerButtonIcon } from '../../lib/signer-ui';
 import { safeTaoStringToRao } from '../../lib/input-filters';
-import { raoToTaoString, isValidSS58Address } from '../../../shared/utils';
+import { isValidSS58Address } from '../../../shared/identity';
+import { raoToTaoString } from '../../../shared/utils';
 import { formatConviction } from '../../../shared/lock-helpers';
 import { formatCallLabel } from '../../../shared/call-labels';
 import { isDeviceSigner, isDev, isLedger, isQrSigner } from '../../../shared/types';
@@ -422,7 +423,10 @@ function LockWizard({
                 mono: true,
             });
             rows.push({ label: i18n.t('staking:details.netuid'), value: String(netuid) });
-            rows.push({ label: i18n.t('staking:details.amount'), value: `${amountInput} ${tokenSymbol}` });
+            rows.push({
+                label: i18n.t('staking:details.amount'),
+                value: `${raoToTaoString(BigInt(amountRao))} ${tokenSymbol}`,
+            });
             rows.push({
                 label: i18n.t('lock:modeLabel'),
                 value: perpetual ? i18n.t('lock:perpetualLabel') : i18n.t('lock:decayingLabel'),
@@ -455,7 +459,7 @@ function LockWizard({
             });
         }
         return rows;
-    }, [mode, hotkey, destHotkey, netuid, amountInput, tokenSymbol, perpetual, prefillPerpetual, feeRao]);
+    }, [mode, hotkey, destHotkey, netuid, amountRao, tokenSymbol, perpetual, prefillPerpetual, feeRao]);
 
     const lockDetailsJson = useMemo<Record<string, unknown>>(
         () => ({
@@ -885,7 +889,7 @@ function LockWizard({
                                 <div class="form-label">{i18n.t('lock:amountLabel')}</div>
                                 <div class="confirm-info-card">
                                     <span class="u-text-sm u-role-amount">
-                                        {amountInput} {tokenSymbol}
+                                        {raoToTaoString(BigInt(amountRao))} {tokenSymbol}
                                     </span>
                                 </div>
                             </div>

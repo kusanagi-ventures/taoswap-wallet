@@ -65,7 +65,8 @@ import {
 } from '../../../lib/store';
 import { sendMessage } from '../../../lib/api';
 import { safeTaoStringToRao } from '../../../lib/input-filters';
-import { raoToTaoString, isValidSS58Address } from '../../../../shared/utils';
+import { isValidSS58Address } from '../../../../shared/identity';
+import { raoToTaoString } from '../../../../shared/utils';
 import { formatAmount } from '../../../lib/format';
 import { reconcilePreferences } from '../../../../shared/staking-preferences';
 import { debug, errDetail } from '../../../../shared/logger';

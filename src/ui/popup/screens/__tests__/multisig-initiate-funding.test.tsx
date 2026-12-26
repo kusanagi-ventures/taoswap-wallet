@@ -207,7 +207,7 @@ vi.mock('../../../lib/useDecodeCallData', () => ({
 }));
 
 /** A sale of 1.23456789 alpha moves the price twice as far as one of 1. */
-const QUOTED_LIMITS: Record<string, string> = { '1': '4960000', '1.23456789': '4920000' };
+const QUOTED_LIMITS: Record<string, string> = { '1': '4960000', '.8': '4960000', '1.23456789': '4920000' };
 vi.mock('../stake/useStakingQuote', () => ({
     useStakingQuote: ({ amountStr, slippagePercent }: { amountStr: string; slippagePercent: number }) => ({
         limitPriceRao: slippagePercent > 10 ? '5e+34' : (QUOTED_LIMITS[amountStr] ?? null),
@@ -360,6 +360,7 @@ interface FormOptions {
     operation?: 'transfer' | 'stake' | 'unstake';
     delayedProxy?: boolean;
     unstakeAll?: boolean;
+    amount?: string;
 }
 
 async function fillForm({
@@ -369,6 +370,7 @@ async function fillForm({
     operation = 'transfer',
     delayedProxy = false,
     unstakeAll = false,
+    amount = '1',
 }: FormOptions) {
     walletState.value = makeState(threshold, kind, delayedProxy);
     selectedAddress.value = MULTISIG;
@@ -386,12 +388,12 @@ async function fillForm({
 
     if (operation === 'transfer') {
         fireEvent.input(screen.getByTestId('address-input'), { target: { value: RECIPIENT } });
-        fireEvent.input(screen.getByTestId('value-input'), { target: { value: '1' } });
+        fireEvent.input(screen.getByTestId('value-input'), { target: { value: amount } });
     } else {
         fireEvent.input(screen.getByTestId('address-input'), { target: { value: RECIPIENT } });
         const inputs = screen.getAllByTestId('value-input');
         fireEvent.input(inputs[0], { target: { value: '1' } });
-        fireEvent.input(inputs[1], { target: { value: '1' } });
+        fireEvent.input(inputs[1], { target: { value: amount } });
         if (unstakeAll) fireEvent.click(screen.getByLabelText('Unstake all'));
     }
 
@@ -669,6 +671,26 @@ describe('MultisigInitiate preliminary funding', () => {
             expect(sendMessageMock).not.toHaveBeenCalledWith('start_multisig_operation', expect.anything());
         },
     );
+
+    it.each([
+        ['transfer', '.8', '0.8 TAO'],
+        ['transfer', '8.', '8 TAO'],
+        ['stake', '.8', '0.8 TAO'],
+        ['unstake', '.8', '0.8 Alpha'],
+    ] as const)('reviews the amount it signs, not the text typed: %s of %s', async (operation, amount, reviewed) => {
+        await renderConfirm({
+            threshold: 2,
+            operation,
+            amount,
+            preview: {
+                estimatedFeeRao: '10',
+                operationalFreeBalanceRao: '90000000000',
+                multisigFreeBalanceRao: '90000000000',
+                signatoryFreeBalanceRao: '90000000000',
+            },
+        });
+        expect(screen.getByText(reviewed)).toBeDefined();
+    });
 
     it('does not compare unstake with free TAO for threshold greater than one', async () => {
         await renderConfirm({

@@ -845,7 +845,7 @@ describe('useStakeSubmit', () => {
             expect(sendMessageMock).not.toHaveBeenCalledWith('estimate_transfer_stake_fee', expect.anything());
         });
 
-        it('transfer: rejects the staking account encoded with a different SS58 prefix', async () => {
+        it('transfer: rejects an address of another network, the staking account included', async () => {
             const params = makeSubmitParams({
                 state: makeState({
                     entryIntent: 'transfer',
@@ -864,7 +864,7 @@ describe('useStakeSubmit', () => {
 
             expect(params.dispatch).toHaveBeenCalledWith({
                 type: 'SET_FORM_ERROR',
-                error: COPY.errorSameDestinationColdkey,
+                error: COPY.errorInvalidDestinationColdkey,
             });
             expect(sendMessageMock).not.toHaveBeenCalledWith('estimate_transfer_stake_fee', expect.anything());
         });

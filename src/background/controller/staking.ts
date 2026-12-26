@@ -49,7 +49,7 @@ import type {
     CheckSubtokenEnabledResult,
     GetSweptRestsPayload,
 } from '../../shared/messages';
-import { isValidSS58Address, raoToTaoString } from '../../shared/utils';
+import { raoToTaoString } from '../../shared/utils';
 import { debug, errDetail } from '../../shared/logger';
 import { SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
 import {
@@ -63,7 +63,7 @@ import {
 import { buildStakingExecutionModel, findStakingProxyRouteById } from '../../domain/staking-proxy-routes';
 import { normalizeStakingMevRelayFields } from '../../domain/relay-policy';
 import type { StakingRoute } from '../../shared/staking-transaction-routes';
-import { accountAddressesEqual } from '../../shared/identity';
+import { accountAddressesEqual, isValidSS58Address } from '../../shared/identity';
 import { fetchStakeAvailability } from '../lock-state';
 import { fetchPools, quoteSwap } from '../swap-pools';
 import { readSweptRests } from '../swept-rest';

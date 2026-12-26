@@ -1,6 +1,5 @@
-/** Small helpers: ids, time, origins, SS58, and TAO↔rao string math. */
+/** Small helpers: ids, time, origins, and TAO↔rao string math. */
 
-import { getSs58AddressInfo, type SS58String } from '@polkadot-api/substrate-bindings';
 import type { PureProxyMeta } from './types';
 import { debug, errDetail } from './logger';
 
@@ -51,14 +50,6 @@ export function isHexSoftwareSecretInput(value: string): boolean {
 /** True if `value` looks like a hex seed attempt (has 0x prefix or is 64 hex chars without prefix). */
 export function isHexLike(value: string): boolean {
     return value.startsWith('0x') || /^[0-9a-fA-F]{64}$/.test(value);
-}
-
-const SS58_REGEX = /^5[1-9A-HJ-NP-Za-km-z]{47}$/;
-
-/** Whether `address` names an account under Bittensor's prefix, its checksum included. */
-export function isValidSS58Address(address: string): boolean {
-    const trimmed = address.trim();
-    return SS58_REGEX.test(trimmed) && getSs58AddressInfo(trimmed as SS58String).isValid;
 }
 
 /**

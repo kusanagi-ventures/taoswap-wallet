@@ -15,7 +15,7 @@ import {
     createProxyLockedReal,
 } from '../../lib/store';
 
-import { isValidSS58Address } from '../../../shared/utils';
+import { isValidSS58Address } from '../../../shared/identity';
 import { resolveAddressLabel, formatAmount } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { FeeBreakdown, DepositLabel } from '../../components/FeeBreakdown';

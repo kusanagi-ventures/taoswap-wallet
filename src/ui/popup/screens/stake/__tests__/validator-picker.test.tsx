@@ -21,7 +21,7 @@ const { walletStateMock } = vi.hoisted(() => ({
 vi.mock('../../../../lib/store', () => ({
     walletState: walletStateMock,
 }));
-vi.mock('../../../../../shared/utils', () => ({
+vi.mock('../../../../../shared/identity', () => ({
     isValidSS58Address: (addr: string) => /^5[1-9A-HJ-NP-Za-km-z]{47}$/.test(addr.trim()),
 }));
 vi.mock('../../../../components/BottomSheet', () => ({

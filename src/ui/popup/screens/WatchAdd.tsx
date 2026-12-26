@@ -7,7 +7,7 @@ import { sendMessage } from '../../lib/api';
 import { walletState } from '../../lib/store';
 import { navigateToAccountByAddress } from '../../lib/account-navigation';
 import { ErrorSheet } from '../../components/ErrorSheet';
-import { isValidSS58Address } from '../../../shared/utils';
+import { isValidSS58Address } from '../../../shared/identity';
 import { Header } from '../../components/Header';
 import { Button, Input } from '../../components/ui';
 import { AddressField } from '../../components/AddressField';

@@ -4,7 +4,13 @@
  */
 import { encodeAddress } from '@polkadot/util-crypto';
 import { describe, expect, it } from 'vitest';
-import { accountAddressesEqual, findAccountByAddress, canonicalizeAccountAddress } from '../identity';
+import {
+    accountAddressesEqual,
+    canonicalizeAccountAddress,
+    findAccountByAddress,
+    isValidSS58Address,
+} from '../identity';
+import addresses from './fixtures/ss58_derivation_vectors.json';
 
 const ZERO_PUBLIC_KEY = new Uint8Array(32);
 const ADDR_PREFIX_0 = encodeAddress(ZERO_PUBLIC_KEY, 0);
@@ -73,5 +79,20 @@ describe('accountAddressesEqual', () => {
     it('retains exact matching for synthetic test addresses', () => {
         expect(accountAddressesEqual('5Synthetic', '5Synthetic')).toBe(true);
         expect(accountAddressesEqual('5Synthetic', '5Other')).toBe(false);
+    });
+});
+
+describe('isValidSS58Address', () => {
+    it.each(addresses.vectors.map((vector) => [vector.note ?? vector.path, vector] as const))(
+        'takes an account of any path, and nothing that is none: %s',
+        (_name, { kind, address, input, note }) => {
+            if (kind === 'derivation') expect(isValidSS58Address(address!)).toBe(true);
+            // A field takes an address pasted with blanks around it.
+            else expect(isValidSS58Address(input!)).toBe(note === 'a leading space');
+        },
+    );
+
+    it('trims whitespace before validating', () => {
+        expect(isValidSS58Address('  5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY  ')).toBe(true);
     });
 });

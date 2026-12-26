@@ -1092,7 +1092,7 @@ describe('startTransferStake', () => {
         );
     });
 
-    it('rejects the staking account encoded with a different SS58 prefix as destination', async () => {
+    it('rejects a destination of another network, the staking account included', async () => {
         const alternatePrefix = encodeAddress(decodeAddress(VALID_DESTINATION_COLDKEY), 43);
 
         await expect(
@@ -1106,7 +1106,7 @@ describe('startTransferStake', () => {
                 amountRao: '1000000000',
                 password: 'pass',
             }),
-        ).rejects.toThrow('Destination coldkey must differ from the staking account.');
+        ).rejects.toThrow('Invalid destination coldkey address format.');
     });
 });
 

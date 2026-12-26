@@ -8,7 +8,7 @@ import { sendMessage } from '../../lib/api';
 import { walletState, selectedProxyDetailId, proxyImportPrefilledReal, proxyImportLockedMode } from '../../lib/store';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { AlertSheet } from '../../components/AlertSheet';
-import { isValidSS58Address } from '../../../shared/utils';
+import { isValidSS58Address } from '../../../shared/identity';
 import { WALLET_MANAGED_PURE_PROXY_TYPE } from '../../../domain/proxy';
 import { BITTENSOR_SS58_PREFIX } from '../../../shared/constants';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';

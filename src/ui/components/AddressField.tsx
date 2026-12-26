@@ -1,5 +1,5 @@
 import { i18n } from '../../i18n';
-import { findAccountByAddress } from '../../shared/identity';
+import { findAccountByAddress, isValidSS58Address } from '../../shared/identity';
 import { decodeReceivingAddress, CRYPTO_PROFILES, isCryptoProfile } from '../../platform/subtensor-crypto';
 import { encodeAddress } from '@polkadot/util-crypto';
 import { BITTENSOR_SS58_PREFIX } from '../../shared/constants';
@@ -11,7 +11,6 @@ import type { ComponentChildren, JSX } from 'preact';
 import { sendMessage } from '../lib/api';
 import { walletState } from '../lib/store';
 import { compareAccountsByLabel } from '../lib/account-order';
-import { isValidSS58Address } from '../../shared/utils';
 import { truncateMiddle, formatAmount } from '../lib/format';
 import { catchDebug } from '../../shared/logger';
 import { Input, Identicon, AddressValidationHint } from './ui';

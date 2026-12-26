@@ -1,7 +1,8 @@
 /**
  * Proxy/pure-proxy types and vault mutations for proxy relationships.
  */
-import { isValidSS58Address, nowIso, createId } from '../shared/utils';
+import { isValidSS58Address } from '../shared/identity';
+import { nowIso, createId } from '../shared/utils';
 import type { ProxyRelationship, VaultAccountPublicInfo, VaultPlaintext } from '../shared/types';
 import { isMultisig, isPureProxy, isWatchOnly, KIND } from '../shared/types';
 import { hasCapability } from './capabilities';

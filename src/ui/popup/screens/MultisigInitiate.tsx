@@ -55,7 +55,7 @@ import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
 import { hasCapability } from '../../../domain/capabilities';
 import { getLinkedPureProxies, getLinkedRegularProxies, formatProxyBadge } from '../../../domain/proxy';
 import { SignatoryPicker } from '../components/SignatoryPicker';
-import { isValidSS58Address as isValidSS58, raoToTaoString, taoStringToRao } from '../../../shared/utils';
+import { raoToTaoString, taoStringToRao } from '../../../shared/utils';
 import { formatStakingLimit, hasOwnArgs, truncateMiddle, resolveAddressLabel } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
@@ -68,7 +68,7 @@ import {
 import { useDeviceError } from '../../lib/useDeviceError';
 import { QrSigningFlow } from '../../components/QrSigningFlow';
 import { AddressField } from '../../components/AddressField';
-import { accountAddressesEqual } from '../../../shared/identity';
+import { accountAddressesEqual, isValidSS58Address as isValidSS58 } from '../../../shared/identity';
 import { useDecodeCallData } from '../../lib/useDecodeCallData';
 import { InnerCallsSheet } from '../../components/InnerCallsSheet';
 import { CallSummary } from '../../components/CallSummary';
@@ -88,7 +88,7 @@ import { buildSingleResult } from '../../lib/result-builders';
 import { BalanceSpinner } from '../../components/BalanceSpinner';
 import { SweptRestCallout } from '../../components/SweptRestCallout';
 import { WarningCallout } from '../../components/WarningCallout';
-import { filterDecimalInput, filterIntegerInput } from '../../lib/input-filters';
+import { filterDecimalInput, filterIntegerInput, safeTaoStringToRao } from '../../lib/input-filters';
 import { proxyTypeDescription } from '../../lib/proxy-type-description';
 import { multisigReserveItems } from '../../lib/multisig-reserve-items';
 import { ChevronDownIcon, WarningTriangleIcon } from '../../components/icons';
@@ -630,6 +630,7 @@ export function MultisigInitiate() {
                   [{ name: 'netuid', value: String(parsedNetuid) }],
                   'amount',
               );
+    const reviewedAmount = raoToTaoString(safeTaoStringToRao(amountTao));
     const limitText = supportsStakingLimitPrice
         ? formatStakingLimit({ ...stakingCall, limitPriceRao: stakingLimitPrice })
         : t('multisig.initiate.priceProtectionUnavailable');
@@ -1109,7 +1110,7 @@ export function MultisigInitiate() {
                                 <div class="u-flex u-items-center u-justify-between">
                                     <span class="card-role-label">{i18n.t('common:labelAmount')}</span>
                                     <span class="account-label u-color-2 u-text-xs">
-                                        {amountTao} {ROOT_SUBNET.tokenName}
+                                        {reviewedAmount} {ROOT_SUBNET.tokenName}
                                     </span>
                                 </div>
                             </>
@@ -1139,7 +1140,7 @@ export function MultisigInitiate() {
                                     <span class="account-label u-color-2 u-text-xs">
                                         {operationType === 'unstake' && unstakeAll
                                             ? t('multisig.initiate.amountAll')
-                                            : `${amountTao} ${amountUnit}`}
+                                            : `${reviewedAmount} ${amountUnit}`}
                                     </span>
                                 </div>
                                 <div class="u-flex u-items-center u-justify-between">
@@ -1215,7 +1216,7 @@ export function MultisigInitiate() {
                                 <div class="u-flex u-items-center u-justify-between">
                                     <span class="card-role-label">{i18n.t('common:labelAmount')}</span>
                                     <span class="account-label u-color-2 u-text-xs">
-                                        {`${amountTao} ${amountUnit}`}
+                                        {`${reviewedAmount} ${amountUnit}`}
                                     </span>
                                 </div>
                             </>
@@ -1247,7 +1248,7 @@ export function MultisigInitiate() {
                                 <div class="u-flex u-items-center u-justify-between">
                                     <span class="card-role-label">{i18n.t('common:labelAmount')}</span>
                                     <span class="account-label u-color-2 u-text-xs">
-                                        {`${amountTao} ${amountUnit}`}
+                                        {`${reviewedAmount} ${amountUnit}`}
                                     </span>
                                 </div>
                                 <div class="u-flex u-items-center u-justify-between">

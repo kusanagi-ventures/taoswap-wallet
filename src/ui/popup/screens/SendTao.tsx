@@ -1,6 +1,6 @@
 import type { PreparedTransferQuote } from '../../../shared/messages';
 import { RecipientRegistrationSheet } from '../../components/RecipientRegistrationSheet';
-import { accountAddressesEqual, findAccountByAddress } from '../../../shared/identity';
+import { accountAddressesEqual, findAccountByAddress, isValidSS58Address } from '../../../shared/identity';
 /**
  * Popup screen: SendTao.
  */
@@ -27,7 +27,7 @@ import {
 } from '../../lib/store';
 import { truncateMiddle } from '../../lib/format';
 import { buildTransferQuoteFeeItems } from '../../lib/transfer-quote-fee-items';
-import { isValidSS58Address, raoToTaoString, taoStringToRao } from '../../../shared/utils';
+import { raoToTaoString, taoStringToRao } from '../../../shared/utils';
 import { formatCallLabel } from '../../../shared/call-labels';
 import { Header } from '../../components/Header';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';

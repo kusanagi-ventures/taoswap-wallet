@@ -8,7 +8,7 @@ import { pop, push, switchTab } from '../../lib/navigate';
 import { sendMessage } from '../../lib/api';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { activeAccount, pureProxySetupMultisigAddress, selectAccount, walletState } from '../../lib/store';
-import { isValidSS58Address } from '../../../shared/utils';
+import { isValidSS58Address } from '../../../shared/identity';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
 import { AddressField } from '../../components/AddressField';
 import { CrossIcon, UserPlusIcon } from '../../components/icons';

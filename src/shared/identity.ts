@@ -11,10 +11,20 @@
  */
 import { getSs58AddressInfo } from '@polkadot-api/substrate-bindings';
 import { toHex } from '@polkadot-api/utils';
+import { BITTENSOR_SS58_PREFIX } from './constants';
 import type { CanonicalAccountId } from './types';
 
 const SUBSTRATE_ACCOUNT_ID_LENGTH = 32;
 const CANONICAL_ACCOUNT_ID_RE = /^0x[0-9a-f]{64}$/;
+const BITTENSOR_ADDRESS_RE = /^5[1-9A-HJ-NP-Za-km-z]{47}$/;
+
+/** Whether `address` names an account under Bittensor's prefix, its checksum included. */
+export function isValidSS58Address(address: string): boolean {
+    const trimmed = address.trim();
+    // Prefixes 41 to 49 begin with 5 too.
+    const info = BITTENSOR_ADDRESS_RE.test(trimmed) && getSs58AddressInfo(trimmed);
+    return info && info.isValid && info.ss58Format === BITTENSOR_SS58_PREFIX;
+}
 
 export function isCanonicalAccountId(value: unknown): value is CanonicalAccountId {
     return typeof value === 'string' && CANONICAL_ACCOUNT_ID_RE.test(value);
