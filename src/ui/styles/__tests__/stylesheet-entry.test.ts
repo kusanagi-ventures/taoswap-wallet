@@ -43,6 +43,11 @@ describe('stylesheet entry', () => {
         ]);
     });
 
+    // The shell is drawn in `#app`, which the flex body of a tab shrinks to nothing: a tab without this rule stays black.
+    it.each(['ledger-auth', 'operation-details', 'vault-scan', 'webauthn'])('gives the tab %s its width', (tab) => {
+        expect(read(tab, 'index.html')).toMatch(/#app\s*{[^}]*width:\s*100%;/s);
+    });
+
     it('links the stylesheet from the head, once, in every window', () => {
         for (const window of windows) {
             const links = [...read(window, 'index.html').matchAll(/<link[^>]+rel="stylesheet"[^>]*>/g)].map(
