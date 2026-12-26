@@ -1407,11 +1407,17 @@ it.each([
     });
 });
 
-it('keeps a purchase at the maximum when the subnet picked after it costs more in fees', async () => {
+it('keeps a purchase at the maximum of the subnet picked after it, until another amount is typed', async () => {
     const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
     let ctx!: ReturnType<typeof useStakeWizard>;
+    let onFees = (_fees: string | null) => {};
     function Probe() {
         ctx = useStakeWizard();
+        useLayoutEffect(() => {
+            const fees = ctx.data.innerFeeEstimateRao;
+            // As a key pressed once these fees are drawn, before the effects that wait for the paint.
+            setTimeout(() => onFees(fees));
+        }, [ctx.data.innerFeeEstimateRao]);
         return null;
     }
     setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE);
@@ -1433,13 +1439,13 @@ it('keeps a purchase at the maximum when the subnet picked after it costs more i
     );
     act(() => ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT }));
     await vi.waitFor(() => expect(ctx.state.buyMaxAutofilled).toBe(true));
-    const onRoot = Number(ctx.state.amountStr);
+    const maximum = ctx.state.amountStr;
 
     const dest = { kind: 'netuid' as const, netuid: 9 };
     act(() => ctx.dispatch({ type: 'APPLY_FORM_PATCH', patch: { dest, sidesTouched: true } }));
     await vi.waitFor(() => {
         expect(ctx.data.innerFeeEstimateRao).toBe('900000');
-        expect(onRoot - Number(ctx.state.amountStr)).toBeGreaterThanOrEqual(0.0008);
+        expect(Number(maximum) - Number(ctx.state.amountStr)).toBeGreaterThanOrEqual(0.0008);
         expect(ctx.derived.ctaState.label).not.toBe('Insufficient balance');
     });
 
@@ -1447,6 +1453,49 @@ it('keeps a purchase at the maximum when the subnet picked after it costs more i
     act(() => ctx.dispatch({ type: 'APPLY_FORM_PATCH', patch: { dest: { kind: 'netuid', netuid: 0 } } }));
     await vi.waitFor(() => expect(ctx.data.innerFeeEstimateRao).toBe('100000'));
     expect(ctx.state.amountStr).toBe('0.5');
+
+    act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: maximum }));
+    const pressed = new Promise<void>((done) => {
+        onFees = (fees) => {
+            if (fees !== '900000') return;
+            ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: '0.3' });
+            done();
+        };
+    });
+    act(() => ctx.dispatch({ type: 'APPLY_FORM_PATCH', patch: { dest } }));
+    await pressed;
+    await act(async () => {});
+    expect(ctx.state.amountStr).toBe('0.3');
+});
+
+it('keeps an amount typed while a purchase opens, and leaves its box empty once emptied', async () => {
+    const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+    let ctx!: ReturnType<typeof useStakeWizard>;
+    function Probe() {
+        ctx = useStakeWizard();
+        return null;
+    }
+    setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE);
+    stakingEntryIntentPrefillSig.value = 'stake';
+    render(
+        <StakeWizardProvider
+            account={SOFTWARE_ACCOUNT}
+            walletState={walletStateSig.value}
+            accounts={walletStateSig.value.accounts}
+        >
+            <Probe />
+        </StakeWizardProvider>,
+    );
+    act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: '0.5' }));
+    act(() => ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT }));
+    await vi.waitFor(() => {
+        expect(ctx.data.senderBalanceRao).not.toBeNull();
+        expect(ctx.data.innerFeeEstimateRao).not.toBeNull();
+    });
+    expect(ctx.state.amountStr).toBe('0.5');
+
+    act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: '' }));
+    expect(ctx.state.amountStr).toBe('');
 });
 
 it.each([

@@ -10,7 +10,7 @@ import {
     type StakeWizardState,
     type StakeWizardAction,
 } from '../stakeReducer';
-import { FREE_TAO_SIDE, getSelectedNetuid, netuidSide, routeDestNetuid } from '../stakeSides';
+import { FREE_TAO_SIDE, getSelectedNetuid, netuidSide, routeDestNetuid, type StakeSide } from '../stakeSides';
 import { DEFAULT_SLIPPAGE_SETTING, type SlippageSetting } from '../slippage';
 import { buildStakeWizardState } from './stake-state-test-utils';
 
@@ -261,6 +261,15 @@ describe('stakeReducer', () => {
             expect(after.formError).toBe('');
         });
 
+        it.each<[string, StakeWizardAction]>([
+            ['spend', { type: 'SET_INPUT_AMOUNT', amount: '1' }],
+            ['receive', { type: 'SET_OUTPUT_AMOUNT', amount: '1' }],
+        ])('keeps the amount to %s typed before the first account is known', (_, typed) => {
+            const before = reduce(baseState({ senderAccount: null }), typed);
+            const after = reduce(before, { type: 'SET_SENDER', account: MOCK_ACCOUNT_A });
+            expect(after).toEqual({ ...before, senderAccount: MOCK_ACCOUNT_A });
+        });
+
         it('keeps sides and clears hotkey when changing sender', () => {
             const before = baseState({
                 senderAccount: MOCK_ACCOUNT_A,
@@ -312,6 +321,15 @@ describe('stakeReducer', () => {
             const before = baseState({ unstakeAll: true });
             const after = reduce(before, { type: 'SET_INPUT_AMOUNT', amount: '2' });
             expect(after.unstakeAll).toBe(false);
+        });
+
+        it('takes the place of the maximum that a purchase fills once', () => {
+            const typed = (source: StakeSide, buyMaxAutofilled = false) =>
+                reduce(baseState({ source, buyMaxAutofilled }), { type: 'SET_INPUT_AMOUNT', amount: '2' })
+                    .buyMaxAutofilled;
+            expect(typed(FREE_TAO_SIDE)).toBe(true);
+            expect(typed(netuidSide(5))).toBe(false);
+            expect(typed(netuidSide(5), true)).toBe(true);
         });
 
         it('clears a stale form error when the user changes the amount', () => {

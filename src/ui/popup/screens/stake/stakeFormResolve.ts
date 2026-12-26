@@ -506,7 +506,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         positions: input.positions,
         minStakeRao: input.minStakeRao,
         buyMaxAutofilled,
-        buyMaxReady: input.buyMaxReady,
+        buyMaxReady: input.buyMaxReady && lastEditedField === 'input',
         buyMaxAmountStr: input.buyMaxAmountStr,
         lastBuyMaxAmountStr: input.lastBuyMaxAmountStr,
         syncSellAmount,

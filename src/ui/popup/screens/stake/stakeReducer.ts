@@ -327,11 +327,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 return {
                     ...state,
                     senderAccount: action.account,
-                    amountStr: '',
-                    outputAmountStr: '',
-                    lastEditedField: 'input',
                     unstakeAll: false,
-                    buyMaxAutofilled: false,
                     formError: '',
                     ...clearExecution(),
                     personalRelayAddress: clearRelay ? undefined : state.personalRelayAddress,
@@ -401,6 +397,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 amountStr: action.amount,
                 lastEditedField: 'input',
                 unstakeAll: false,
+                buyMaxAutofilled: state.buyMaxAutofilled || state.source.kind === 'freeTao',
                 formError: '',
             };
 

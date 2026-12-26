@@ -1,5 +1,14 @@
 import { createContext } from 'preact';
-import { useCallback, useContext, useReducer, useMemo, useEffect, useRef, useState } from 'preact/hooks';
+import {
+    useCallback,
+    useContext,
+    useReducer,
+    useMemo,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import {
     stakeReducer,
@@ -989,7 +998,8 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
 
     const lastBuyMaxAmountStr = useRef<string>();
     // Single form reconcile — replaces Effect A/B/F/G/H (sides, validators, amounts, buy-max).
-    useEffect(() => {
+    // Runs with the render, so nothing is typed or picked between what it reads and what it writes.
+    useLayoutEffect(() => {
         if (wizardState.stage !== 'form') return;
         const buyMaxReady =
             operation === 'stake' &&

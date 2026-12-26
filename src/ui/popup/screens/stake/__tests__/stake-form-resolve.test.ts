@@ -821,6 +821,12 @@ describe('the maximum of a purchase', () => {
     it('waits for the fees to be read', () => {
         expect(buy({ amountStr: '1.5' }, { lastBuyMaxAmountStr: '1.5' })).toBe('1.5');
     });
+
+    it('is not filled under an amount typed to receive', () => {
+        const typed = { outputAmountStr: '1', lastEditedField: 'output', buyMaxAutofilled: false } as const;
+        expect(buy(typed, { buyMaxAmountStr: '1.4' })).toBe('');
+        expect(buy({ ...typed, lastEditedField: 'input' }, { buyMaxAmountStr: '1.4' })).toBe('1.4');
+    });
 });
 
 describe('resolveAfterRecommended', () => {
