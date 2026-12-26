@@ -205,8 +205,7 @@ export function StakeConfirmStep() {
         return derived.subnetDisplay(derived.destNetuid)?.tokenSymbol || ALPHA_SYMBOL;
     })();
 
-    const limitPriceUnit =
-        derived.operation === 'swap' ? `${buyingTokenSymbol}/${sellingTokenSymbol}` : ROOT_SUBNET.tokenSymbol;
+    const limitPriceUnit = derived.limitPriceDescriptor.unitLabel;
 
     const confirmQuote = state.confirmQuote;
     const priceImpact = confirmQuote?.priceImpact ?? null;

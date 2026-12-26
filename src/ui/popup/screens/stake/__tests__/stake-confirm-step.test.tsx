@@ -114,6 +114,7 @@ vi.mock('../StakingConfirmDetailsSheet', () => ({
 import { AmountInput } from '../AmountInput';
 import { StakeConfirmStep } from '../StakeConfirmStep';
 import { useStakingQuote } from '../useStakingQuote';
+import { getLimitPriceDescriptor } from '../slippage';
 import { buildConfirmQuote, orderKey, stakeReducer } from '../stakeReducer';
 
 beforeAll(async () => {
@@ -136,6 +137,20 @@ function position(index: number): StakePositionEntry {
         alphaAmountRao: '90000000000',
         taoValue: 90,
     };
+}
+
+const SYMBOLS: Record<number, string> = { 0: 'τ', 7: 'γ', 9: 'δ' };
+
+/** What the form types a limit in, which the review must repeat. */
+function limitOf(operation: 'stake' | 'unstake' | 'swap', selectedNetuid: number, destNetuid: number | null) {
+    return getLimitPriceDescriptor({
+        operation,
+        selectedNetuid,
+        destNetuid,
+        alphaPrices: {},
+        selectedTokenSymbol: SYMBOLS[selectedNetuid],
+        destTokenSymbol: SYMBOLS[destNetuid ?? 0],
+    });
 }
 
 function createWizard(positionCount: number): StakeWizardContextValue {
@@ -193,6 +208,7 @@ function createWizard(positionCount: number): StakeWizardContextValue {
             viaProxy: false,
             alphaFeeAvailable: false,
             confirmLimitPrice: '0',
+            limitPriceDescriptor: limitOf('swap', 0, 0),
             slippagePercent: 0.1,
             skipAuth: true,
             wizardSteps: [],
@@ -305,14 +321,14 @@ describe('the deposit of an announcement', () => {
 
 describe('StakeConfirmStep units', () => {
     it.each([
-        ['stake', 7, null, '90 τ', '0.5 τ'],
-        ['unstake', 7, null, '90 γ', '0.5 τ'],
+        ['stake', 7, null, '90 τ', '0.5 τ/γ'],
+        ['unstake', 7, null, '90 γ', '0.5 τ/γ'],
         ['swap', 7, 9, '90 γ', '0.5 δ/γ'],
         ['swap', 7, 0, '90 γ', '0.5 τ/γ'],
+        ['swap', 0, 9, '90 τ', '0.5 τ/δ'],
     ] as const)('%s from SN%s to SN%s sells %s at %s', (operation, netuid, destNetuid, sold, limit) => {
         wizard = createWizard(1);
         wizard.state.confirmQuote = { ...wizard.state.confirmQuote!, limitPriceRao: '500000000' };
-        const symbols: Record<number, string> = { 0: 'τ', 7: 'γ', 9: 'δ' };
         wizard.derived = {
             ...wizard.derived,
             operation,
@@ -320,7 +336,8 @@ describe('StakeConfirmStep units', () => {
             selectedNetuid: netuid,
             destNetuid,
             confirmLimitPrice: '500000000',
-            subnetDisplay: (id: number | null) => ({ name: '', tokenSymbol: symbols[id ?? 0], logoUrl: '' }),
+            limitPriceDescriptor: limitOf(operation, netuid, destNetuid),
+            subnetDisplay: (id: number | null) => ({ name: '', tokenSymbol: SYMBOLS[id ?? 0], logoUrl: '' }),
         } as typeof wizard.derived;
         render(<StakeConfirmStep />);
         const row = (label: string) => sheetRows.find((r) => r.label === label)?.value;
@@ -349,7 +366,7 @@ describe('StakeConfirmStep units', () => {
     });
 
     it.each([
-        ['another subnet', 9, '0.5 τ/τ'],
+        ['another subnet', 9, '0.5 δ/γ'],
         ['its subnet', 7, undefined],
     ])('shows the limit of a move to a validator of %s, where it has one', (_, destNetuid, limit) => {
         wizard = createWizard(1);
@@ -358,6 +375,7 @@ describe('StakeConfirmStep units', () => {
             selectedNetuid: 7,
             destNetuid,
             confirmLimitPrice: '500000000',
+            limitPriceDescriptor: limitOf('swap', 7, destNetuid),
         } as typeof wizard.derived;
         render(<StakeConfirmStep />);
         expect(sheetRows.find(({ label }) => label === 'Limit Price')?.value).toBe(limit);
