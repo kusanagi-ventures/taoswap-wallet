@@ -19,13 +19,9 @@ interface SubnetValidatorCache {
 }
 
 const validatorCache = new Map<string, SubnetValidatorCache>();
-const nameCache = new Map<string, string>();
-const coldkeyNameCache = new Map<string, { name: string; fetchedAt: number }>();
-let nameCacheFetchedAt = 0;
-
-function isNameCacheValid(): boolean {
-    return Date.now() - nameCacheFetchedAt < VALIDATOR_NAME_CACHE_TTL_MS;
-}
+type NameCache = Map<string, { name: string; fetchedAt: number }>;
+const hotkeyNameCache: NameCache = new Map();
+const coldkeyNameCache: NameCache = new Map();
 
 function cacheKey(endpoint: string, netuid: number): string {
     return `${endpoint}:${netuid}`;
@@ -111,25 +107,25 @@ export async function getColdkeyNames(coldkeys: string[], rpcEndpoint: string): 
     if (missing.length === 0) return result;
 
     const chain = await getChainHandle(rpcEndpoint);
-    await Promise.all(
-        missing.map(async ([key, addresses]) => {
-            const identity = (await chain.getStorage(PALLETS.SubtensorModule, STORAGE.SubtensorModule.IdentitiesV2, [
-                addresses[0],
-            ])) as Record<string, unknown> | null | undefined;
-            const rawName = identity?.name;
-            const name = safeIdentityName(
-                rawName == null
-                    ? ''
-                    : typeof rawName === 'string'
-                      ? rawName.startsWith('0x')
-                          ? decodeHex(rawName)
-                          : rawName
-                      : decodeCompactU8Array(rawName),
-            );
-            coldkeyNameCache.set(key, { name, fetchedAt: Date.now() });
-            for (const address of addresses) result[address] = name;
-        }),
-    );
+    const identities = (await chain.batchGetStorage(
+        PALLETS.SubtensorModule,
+        STORAGE.SubtensorModule.IdentitiesV2,
+        missing.map(([, addresses]) => [addresses[0]]),
+    )) as (Record<string, unknown> | null | undefined)[];
+    missing.forEach(([key, addresses], index) => {
+        const rawName = identities[index]?.name;
+        const name = safeIdentityName(
+            rawName == null
+                ? ''
+                : typeof rawName === 'string'
+                  ? rawName.startsWith('0x')
+                      ? decodeHex(rawName)
+                      : rawName
+                  : decodeCompactU8Array(rawName),
+        );
+        coldkeyNameCache.set(key, { name, fetchedAt: Date.now() });
+        for (const address of addresses) result[address] = name;
+    });
     return result;
 }
 
@@ -138,41 +134,32 @@ export async function getColdkeyNames(coldkeys: string[], rpcEndpoint: string): 
  * Flow: hotkey → Owner storage (coldkey) → IdentitiesV2 (name).
  */
 export async function getValidatorNames(hotkeys: string[], rpcEndpoint: string): Promise<Record<string, string>> {
-    if (hotkeys.length === 0) return {};
+    const keyOf = (hotkey: string) => `${rpcEndpoint}:${hotkey}`;
+    const missing = hotkeys.filter((hotkey) => {
+        const cached = hotkeyNameCache.get(keyOf(hotkey));
+        return !cached || Date.now() - cached.fetchedAt >= VALIDATOR_NAME_CACHE_TTL_MS;
+    });
 
-    if (isNameCacheValid()) {
-        const allCached = hotkeys.every((hk) => nameCache.has(hk));
-        if (allCached) {
-            const result: Record<string, string> = {};
-            for (const hk of hotkeys) result[hk] = nameCache.get(hk) || '';
-            return result;
-        }
-    }
-
-    const chain = await getChainHandle(rpcEndpoint);
-    const toResolve = isNameCacheValid() ? hotkeys.filter((hk) => !nameCache.has(hk)) : hotkeys;
-
-    if (toResolve.length > 0) {
+    if (missing.length > 0) {
+        const chain = await getChainHandle(rpcEndpoint);
         try {
-            const coldkeys = await getOwnerBatch(chain, toResolve);
-
-            const coldkeyNames = await getColdkeyNames(coldkeys.filter(Boolean), rpcEndpoint);
-
-            for (let i = 0; i < toResolve.length; i++) {
-                const ck = coldkeys[i];
-                const name = ck ? coldkeyNames[ck] || '' : '';
-                nameCache.set(toResolve[i], name);
-            }
-            nameCacheFetchedAt = Date.now();
+            const answers = await chain.batchGetStorage(
+                PALLETS.SubtensorModule,
+                STORAGE.SubtensorModule.Owner,
+                missing.map((hotkey) => [hotkey]),
+            );
+            // Empty for a hotkey without an owner, where a single read would answer with the account of zeros.
+            const owners = answers.map(extractAddress);
+            const names = await getColdkeyNames(owners.filter(Boolean), rpcEndpoint);
+            missing.forEach((hotkey, index) => {
+                hotkeyNameCache.set(keyOf(hotkey), { name: names[owners[index]] ?? '', fetchedAt: Date.now() });
+            });
         } catch (err) {
             debug('[validator-data]', 'name resolution failed', errDetail(err));
-            for (const hk of toResolve) nameCache.set(hk, '');
         }
     }
 
-    const result: Record<string, string> = {};
-    for (const hk of hotkeys) result[hk] = nameCache.get(hk) || '';
-    return result;
+    return Object.fromEntries(hotkeys.map((hotkey) => [hotkey, hotkeyNameCache.get(keyOf(hotkey))?.name ?? '']));
 }
 
 /**
@@ -200,7 +187,6 @@ export async function getHotkeyOwners(hotkeys: string[], rpcEndpoint: string): P
 
 export function clearValidatorCache(): void {
     validatorCache.clear();
-    nameCache.clear();
+    hotkeyNameCache.clear();
     coldkeyNameCache.clear();
-    nameCacheFetchedAt = 0;
 }

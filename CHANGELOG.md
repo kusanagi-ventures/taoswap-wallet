@@ -18,6 +18,7 @@
 - Closing the approval window on its QR step ends the signature at once.
 - A multisig call that a site builds shows the multisig as the account it comes from, and the deposit it reserves on you.
 - A request to sign shows each account at the end of its line, with its copy button before it.
+- A validator's name is the one its own owner wrote, on the network you are on, and is asked again when it could not be read.
 - A new multisig operation is named in your language, and shows every proxy the multisig may act through.
 - Before you approve a sale on a site, the wallet names each subnet where a lock holds your stake, in your language, whether the sale is direct, in a batch, or through a proxy or a multisig.
 - A site's request to buy alpha and burn it shows its price limit in TAO per alpha.

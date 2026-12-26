@@ -46,6 +46,26 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+describe('batchGetStorage', () => {
+    it('leaves an absent key undefined, where a single read gives the fallback of its entry', async () => {
+        const keys = { enc: (key: string) => `0x${key}` };
+        const buildStorage = () => ({ keys, value: { dec: ([byte]: Uint8Array) => byte }, fallback: 'fallback' });
+        vi.mocked(fetchAndParseMetadata).mockResolvedValueOnce({
+            parsed: { builder: { buildStorage } },
+            chainInfo: { genesisHash: '0x', specVersion: 602, transactionVersion: 1 },
+        } as unknown as Awaited<ReturnType<typeof fetchAndParseMetadata>>);
+        const handle = await getChainHandle(ENDPOINT);
+        const held: Record<string, string | null> = { '0xaa': '0x07', '0xbb': null };
+        node.request.mockImplementation(async (method: string, [asked]: [string | string[]]) =>
+            method === 'state_getStorage'
+                ? held[asked as string]
+                : [{ changes: (asked as string[]).map((key) => [key, held[key]]) }],
+        );
+        expect(await handle.batchGetStorage('Pallet', 'Entry', [['bb'], ['aa']])).toEqual([undefined, 7]);
+        expect(await handle.getStorage('Pallet', 'Entry', ['bb'])).toBe('fallback');
+    });
+});
+
 describe('getChainHandle', () => {
     it('serves the same handle while the runtime runs, and asks for its version once a block at most', async () => {
         const handle = await getChainHandle(ENDPOINT);

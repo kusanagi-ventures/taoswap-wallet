@@ -15,6 +15,11 @@ const { mockChainHandle } = vi.hoisted(() => {
     return { mockChainHandle: ch };
 });
 
+// A batch gives what each of its keys would be read as alone.
+mockChainHandle.batchGetStorage = vi.fn((pallet: string, entry: string, keys: unknown[][]) =>
+    Promise.all(keys.map((key) => mockGetStorage(pallet, entry, key))),
+);
+
 vi.mock('../chain', () => ({
     getChainHandle: vi.fn(() => Promise.resolve(mockChainHandle)),
 }));
@@ -168,6 +173,60 @@ describe('getValidatorNames', () => {
         clearValidatorCache();
         const names = await getValidatorNames(['5HotA'], 'wss://test');
         expect(names['5HotA']).toBe('');
+    });
+
+    it('asks once for the owners and once for their names, and gives none to a hotkey without an owner', async () => {
+        mockGetStorage.mockImplementation(async (_pallet: string, entry: string, [key]: string[]) =>
+            entry === 'Owner' ? { '5HotA': '5Cold1', '5HotC': '5Cold2' }[key] : { name: `Owner ${key}` },
+        );
+        const { getValidatorNames } = await import('../validator-data');
+        expect(await getValidatorNames(['5HotA', '5HotB', '5HotC'], 'wss://test')).toEqual({
+            '5HotA': 'Owner 5Cold1',
+            '5HotB': '',
+            '5HotC': 'Owner 5Cold2',
+        });
+        expect(mockChainHandle.batchGetStorage.mock.calls).toEqual([
+            ['SubtensorModule', 'Owner', [['5HotA'], ['5HotB'], ['5HotC']]],
+            ['SubtensorModule', 'IdentitiesV2', [['5Cold1'], ['5Cold2']]],
+        ]);
+    });
+
+    it('asks again for a name that it could not read, and only for that one', async () => {
+        const names = { '5Cold1': 'Alice', '5Cold2': 'Bob' };
+        const answer = async (_pallet: string, entry: string, [key]: string[]) =>
+            entry === 'Owner' ? key.replace('Hot', 'Cold') : { name: names[key as keyof typeof names] };
+        const { getValidatorNames } = await import('../validator-data');
+        mockGetStorage.mockImplementation(answer);
+        expect(await getValidatorNames(['5Hot1'], 'wss://test')).toEqual({ '5Hot1': 'Alice' });
+        mockGetStorage.mockRejectedValue(new Error('Connection lost'));
+        expect(await getValidatorNames(['5Hot1', '5Hot2'], 'wss://test')).toEqual({ '5Hot1': 'Alice', '5Hot2': '' });
+        mockGetStorage.mockReset().mockImplementation(answer);
+        expect(await getValidatorNames(['5Hot1', '5Hot2'], 'wss://test')).toEqual({ '5Hot1': 'Alice', '5Hot2': 'Bob' });
+        expect(mockGetStorage.mock.calls.map(([, entry, keys]) => [entry, ...keys])).toEqual([
+            ['Owner', '5Hot2'],
+            ['IdentitiesV2', '5Cold2'],
+        ]);
+    });
+
+    it('keeps the names of a network to itself, for a day', async () => {
+        const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+        try {
+            const { getValidatorNames } = await import('../validator-data');
+            const { VALIDATOR_NAME_CACHE_TTL_MS } = await import('../../shared/constants');
+            const named = (name: string) =>
+                mockGetStorage.mockImplementation(async (_pallet: string, entry: string) =>
+                    entry === 'Owner' ? '5Cold1' : { name },
+                );
+            named('Alice');
+            expect(await getValidatorNames(['5Hot1'], 'wss://a')).toEqual({ '5Hot1': 'Alice' });
+            named('Bob');
+            expect(await getValidatorNames(['5Hot1'], 'wss://b')).toEqual({ '5Hot1': 'Bob' });
+            expect(await getValidatorNames(['5Hot1'], 'wss://a')).toEqual({ '5Hot1': 'Alice' });
+            now.mockReturnValue(1_000_000 + VALIDATOR_NAME_CACHE_TTL_MS);
+            expect(await getValidatorNames(['5Hot1'], 'wss://a')).toEqual({ '5Hot1': 'Bob' });
+        } finally {
+            now.mockRestore();
+        }
     });
 
     it('returns empty for empty input', async () => {
