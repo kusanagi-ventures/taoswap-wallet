@@ -68,7 +68,7 @@ Popup site management reads authoritative permissions from the unlocked vault. d
 3. Derive base, target, restrictive, and revocation projections.
 4. Persist the restrictive pending barrier.
 5. Persist the encrypted target vault. This storage write is the commit point.
-6. Replace unlocked memory with the committed target.
+6. Replace unlocked memory with the committed target, unless the wallet was locked meanwhile: a write never reopens it.
 7. Cancel only matching pending approvals.
 8. Persist locked-mode public caches.
 9. Publish target sites while retaining the pending record.

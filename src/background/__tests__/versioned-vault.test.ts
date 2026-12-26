@@ -24,13 +24,15 @@ import {
 } from '../controller/wallet';
 import { unlockPasskey } from '../controller/passkey';
 
-const { local, session } = vi.hoisted(() => ({
+const { local, session, onWrite } = vi.hoisted(() => ({
     local: new Map<string, unknown>(),
     session: new Map<string, unknown>(),
+    onWrite: vi.fn((_key: string) => {}),
 }));
 vi.mock('../../platform/storage', () => ({
     getLocalStorageValue: async (key: string) => local.get(key) ?? null,
     setLocalStorageValue: async (key: string, value: unknown) => {
+        onWrite(key);
         local.set(key, structuredClone(value));
     },
     removeLocalStorageValue: async (key: string) => {
@@ -250,6 +252,68 @@ describe('versioned vault commit and export compatibility', () => {
         await unlock(restarted.ctx, { password });
         expect(restarted.access.reader.getSnapshot().pending).toBeNull();
         expect(restarted.access.reader.getEffectiveSites()).toEqual(buildAuthorizedSitesProjection(source));
+    });
+
+    /** A wallet with one site, open, and what is left of it once it is locked. */
+    async function connected() {
+        const source = allowOriginForAccountIds(makeVault({ version: 2, accounts: [legacy] }), origin, [legacy.id]);
+        const h = await harness(source);
+        await unlock(h.ctx, { password });
+        const disconnect = () =>
+            h.coordinator.mutate((vault) => ({ patched: revokeOrigin(vault, origin), result: undefined }));
+        const expectClosed = () =>
+            expect([h.manager.isLocked, h.manager.unlockSession, h.manager.signingKeys.size]).toEqual([true, null, 0]);
+        const sitesOnceOpen = async () => {
+            await unlock(h.ctx, { password });
+            expect(h.access.reader.getSnapshot().pending).toBeNull();
+            return Object.keys(h.access.reader.getEffectiveSites());
+        };
+        return { ...h, disconnect, expectClosed, sitesOnceOpen };
+    }
+
+    it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+        'stays locked when it locks at write %i of a permission change, which is whole or absent at the next unlock',
+        async (at) => {
+            const h = await connected();
+            let writes = 0;
+            let locked: Promise<void> | undefined;
+            onWrite.mockImplementation(() => {
+                if (++writes === at) locked = h.manager.clearUnlockSession();
+            });
+            const isWritten = await h.disconnect().then(
+                () => true,
+                () => false,
+            );
+            onWrite.mockReset();
+            expect(locked).toBeDefined();
+            await locked;
+            h.expectClosed();
+            expect(await h.sitesOnceOpen()).toEqual(isWritten ? [] : [origin]);
+        },
+    );
+
+    it('stays locked when it locks during a permission change that cannot be written', async () => {
+        const h = await connected();
+        const persist = vi.spyOn(h.manager, 'persistEncryptedVaultCandidate').mockImplementationOnce(async () => {
+            await h.manager.clearUnlockSession();
+            throw new Error('storage unavailable');
+        });
+        await expect(h.disconnect()).rejects.toThrow('Permission change was not saved.');
+        persist.mockRestore();
+        h.expectClosed();
+        expect(await h.sitesOnceOpen()).toEqual([origin]);
+    });
+
+    it('stays locked when it locks while an interrupted permission change is resumed', async () => {
+        const h = await connected();
+        const publish = vi.spyOn(h.access.writer, 'publishCommitted').mockRejectedValueOnce(new Error('interrupted'));
+        await h.disconnect();
+        publish.mockRestore();
+        const resumed = h.coordinator.reconcile();
+        await h.manager.clearUnlockSession();
+        await expect(resumed).rejects.toThrow('Wallet is locked.');
+        h.expectClosed();
+        expect(await h.sitesOnceOpen()).toEqual([]);
     });
 
     it('rejects a mismatched recovered identity before replacement persistence or unlock activation', async () => {

@@ -147,7 +147,7 @@ export class PermissionCoordinator {
                 await this.scheduleReconciliation();
                 return mutationResult as R;
             }
-            this.vault.buildUnlockedMemory(source);
+            if (this.vault.unlockedState) this.vault.buildUnlockedMemory(source);
             if (prepared) {
                 try {
                     await this.permissionWriter.replaceFromVault(baseSites, prepared.baseRevision);
@@ -540,7 +540,6 @@ export class PermissionCoordinator {
         }
 
         ensureActiveMemory();
-        if (!this.vault.unlockedState) this.vault.buildUnlockedMemory(plaintext);
         this.permissionWriter.markCommitted(actualSites);
         try {
             await this.finalizeCommitted(pending, actualSites);

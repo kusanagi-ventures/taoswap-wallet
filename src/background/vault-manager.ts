@@ -828,9 +828,10 @@ export class VaultManager {
         await removeLocalStorageValue(STORAGE_KEYS.encryptedVault);
     }
 
+    /** Keeps the vault just written, and opens it only while the wallet is still open. */
     acceptCommittedVault(candidate: EncryptedVault, plaintext: VaultPlaintext): void {
         this.encryptedVault = candidate;
-        this.buildUnlockedMemory(plaintext);
+        if (this.unlockedState) this.buildUnlockedMemory(plaintext);
     }
 
     acceptCommittedWalletReplacement(candidate: EncryptedVault, plaintext: VaultPlaintext): void {
