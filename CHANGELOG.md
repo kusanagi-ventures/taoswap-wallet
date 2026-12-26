@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.8
+
+- A transaction that places a limit order prints its terms before you approve it: what it waits for, the amount, the subnet, the validator, the limit price, the worst price it accepts, its expiry, its fee and who receives it, and who can execute it. A fee, or a sale of your whole position, has a warning of its own.
+- Before you approve, every part of an argument prints on a line of its own, twelve at most, then how many the details hold: the children of a validator, the calls of a batch, the call that a proxy carries.
+- The popup shows your figures sooner, and a site's request its card, when the browser had put the wallet to sleep.
+- A request that is already closed says so in your language, and so do the tab of a passkey, the checks of a proxy and of an address, and the QR codes.
+
 ## 0.6.7 (2026-12-26)
 
 - An open short or long counts in the total for what closing it now would return, as the network quotes it.
