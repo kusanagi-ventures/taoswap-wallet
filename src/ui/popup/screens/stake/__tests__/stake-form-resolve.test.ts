@@ -1284,6 +1284,14 @@ describe('resolveAfterFlip', () => {
             expect(after).toMatchObject({ ...sameSubnet, amountStr, outputAmountStr: '' });
         });
 
+        it.each([
+            ['the whole of the position picked goes with it', { amountStr: '20.000000000' }, ''],
+            ['an amount that was typed is for the one picked next', { amountStr: '3', isAmountTyped: true }, '3'],
+        ])('with their token only, when several are held: %s', (_, amounts, amountStr) => {
+            const after = press(toRoot({ ...amounts, allPositions: false }), [pos(9, '5A', 20), pos(9, '5B', 30)]);
+            expect(after).toMatchObject({ ...sameSubnet, hotkey: '', amountStr, outputAmountStr: '' });
+        });
+
         it('with their token only: what was to be received of another one is forgotten', () => {
             const typed = { outputAmountStr: '3', lastEditedField: 'output', isAmountTyped: true } as const;
             const whole = { amountStr: '20.000000000', outputAmountStr: '', isAmountTyped: false };

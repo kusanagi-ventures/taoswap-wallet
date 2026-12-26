@@ -437,14 +437,9 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
     );
     const eligibleAllPositionsCount = eligibleSourcePositions.length;
     const hasAllPositions = isAllPositionsMode(operation, wizardState.allPositions, eligibleAllPositionsCount);
-    // A proxy with a delay announces each position by itself: they are sold one at a time, each with its own limit.
     const sellsOneByOne =
         (selectedExecutionRoute?.delay ?? 0) > 0 &&
         stakingRouteSupportsLimitPrice({ operation, selectedNetuid, destinationNetuid: destNetuid });
-    useLayoutEffect(() => {
-        if (sellsOneByOne && hasAllPositions && !wizardState.isAmountTyped && wizardState.stage === 'form')
-            dispatch({ type: 'SET_ALL_POSITIONS', enabled: false });
-    }, [sellsOneByOne, hasAllPositions, wizardState.isAmountTyped, wizardState.stage]);
     const allPositionsMode = wizardState.confirmQuote
         ? Boolean(wizardState.confirmQuote.batchEntries)
         : hasAllPositions && !sellsOneByOne;
@@ -1051,6 +1046,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
             state: toFormResolveState(wizardState),
             reason: 'positions',
             isFormerSale,
+            sellsOneByOne,
             positions: data.positions,
             positionsLoaded: data.positionsLoaded,
             minStakeRao: ws.minStakeRao,
@@ -1093,6 +1089,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         isFinney,
         operation,
         sidesPending,
+        sellsOneByOne,
     ]);
 
     // Effect C — reconcile preferences on sender change

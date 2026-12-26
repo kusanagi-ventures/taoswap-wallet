@@ -1628,7 +1628,10 @@ describe('two positions of a subnet, through a proxy', () => {
         await vi.waitFor(() => expect(Number(ctx.state.amountStr)).toBe(7));
     });
 
-    it('an amount typed for an announced sale while they are read is kept for the one picked', async () => {
+    it.each([
+        ['an amount typed for', '3', '3'],
+        ['nothing typed for', '', '7.000000000'],
+    ])('%s an announced sale while they are read is what the one picked sells', async (_, typed, sold) => {
         const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
         let ctx!: ReturnType<typeof useStakeWizard>;
         function Probe() {
@@ -1656,14 +1659,14 @@ describe('two positions of a subnet, through a proxy', () => {
         await vi.waitFor(() => expect(ctx.derived.availableProxyRoutes).toHaveLength(1));
         change({ type: 'SET_EXECUTION_KIND', kind: 'proxy', routeId: ctx.derived.availableProxyRoutes[0].id });
         await vi.waitFor(() => expect(ctx.derived.proxyDelay).toBe(5));
-        change({ type: 'SET_INPUT_AMOUNT', amount: '3' });
+        if (typed) change({ type: 'SET_INPUT_AMOUNT', amount: typed });
         read();
         await vi.waitFor(() => expect(ctx.data.positionsLoaded).toBe(true));
         await act(async () => {});
-        expect(ctx.state).toMatchObject({ amountStr: '3', isAmountTyped: true, allPositions: false });
+        expect(ctx.state).toMatchObject({ amountStr: typed, unstakeAll: false, allPositions: false, hotkey: '' });
         change({ type: 'SET_HOTKEY', hotkey: ADDR_WATCH_ONLY });
         await act(async () => {});
-        expect(ctx.state).toMatchObject({ amountStr: '3', hotkey: ADDR_WATCH_ONLY });
+        expect(ctx.state).toMatchObject({ amountStr: sold, hotkey: ADDR_WATCH_ONLY });
     });
 });
 

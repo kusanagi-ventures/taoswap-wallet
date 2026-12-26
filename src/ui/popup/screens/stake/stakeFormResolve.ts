@@ -87,6 +87,8 @@ interface ResolveStakeFormPatchInput {
     nextSides?: { source: StakeSide; dest: StakeSide };
     /** The amount is that of a sale by another account than the one that sells now. */
     isFormerSale?: boolean;
+    /** A proxy with a delay announces each position by itself: they are sold one at a time, each with its own limit. */
+    sellsOneByOne?: boolean;
     destinationValidatorQuery?: DestinationValidatorQuery | null;
     destinationValidatorResource?: DestinationValidatorResource;
     /** Buy-max: fee-reserve-aware available input in TAO string. */
@@ -134,7 +136,8 @@ export function resolveValidatorSlots(args: {
     isFinney: boolean;
     destinationValidatorQuery?: DestinationValidatorQuery | null;
     destinationValidatorResource?: DestinationValidatorResource;
-    isAmountTyped?: boolean;
+    /** What is sold comes from one position, whose validator is picked. */
+    isForOne?: boolean;
     /** When true, force invalidate both slots (flip / sender). */
     forceInvalidateBoth?: boolean;
     /** Sides before this transition (for invalidate). Defaults to prev. */
@@ -217,8 +220,7 @@ export function resolveValidatorSlots(args: {
         validatorDisplayName = nameFor(only.hotkey, args.validatorNames);
         // Keep preference sticky; consumers gate via isAllPositionsMode.
     } else if (sourceEligible.length > 1) {
-        // What was typed is for one position, whose validator is picked: every one of them would be sold whole.
-        if (args.isAmountTyped) allPositions = false;
+        if (args.isForOne) allPositions = false;
         const stillEligible = sourceEligible.some((p) => p.hotkey === hotkey);
         if (allPositions && hotkey) {
             hotkey = '';
@@ -478,7 +480,8 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         isFinney: input.isFinney,
         destinationValidatorQuery: input.destinationValidatorQuery,
         destinationValidatorResource: input.destinationValidatorResource,
-        isAmountTyped,
+        // Every one of them would be sold whole, whatever was typed.
+        isForOne: isAmountTyped || input.sellsOneByOne,
         forceInvalidateBoth,
         prevSource,
         prevDest,
@@ -505,6 +508,14 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         ? getEligiblePositionCountForNetuid([...input.positions], selectedNetuid, input.minStakeRao, swapExcludeHotkey)
         : 0;
     const allPositionsMode = isAllPositionsMode(operation, allPositions, eligiblePositionCount);
+    const isSale = operation === 'unstake' || operation === 'swap';
+    if (isSale && input.positionsLoaded && !hotkey && !allPositionsMode && !isAmountTyped) {
+        // An amount that nobody typed is that of a position, and none is picked.
+        amountStr = '';
+        outputAmountStr = '';
+        lastEditedField = 'input';
+        unstakeAll = false;
+    }
 
     // 4) Amounts — single-hotkey fill only when route/hotkey changes or amount empty (Effect H once-key), never over
     // what was typed.
