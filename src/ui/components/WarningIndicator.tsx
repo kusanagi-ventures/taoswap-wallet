@@ -8,17 +8,11 @@ interface WarningIndicatorProps {
     messages: readonly string[];
     alertTitle?: string;
     tooltipPosition?: 'top' | 'bottom';
-    class?: string;
 }
 
 const WARNING_KEY_SEPARATOR = '\u001f';
 
-export function WarningIndicator({
-    messages,
-    alertTitle,
-    tooltipPosition = 'bottom',
-    class: className,
-}: WarningIndicatorProps) {
+export function WarningIndicator({ messages, alertTitle, tooltipPosition = 'bottom' }: WarningIndicatorProps) {
     const [alertOpen, setAlertOpen] = useState(false);
     const [viewedKey, setViewedKey] = useState<string | null>(null);
     const warningKey = useMemo(() => messages.join(WARNING_KEY_SEPARATOR), [messages]);
@@ -50,7 +44,7 @@ export function WarningIndicator({
             >
                 <button
                     type="button"
-                    class={`u-btn-icon warning-indicator${unread ? ' warning-indicator--unread' : ''}${className ? ` ${className}` : ''}`}
+                    class={`u-btn-icon warning-indicator${unread ? ' warning-indicator--unread' : ''}`}
                     aria-label={label}
                     onClick={openWarnings}
                 >

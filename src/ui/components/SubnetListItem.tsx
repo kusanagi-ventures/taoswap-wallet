@@ -9,21 +9,12 @@ interface SubnetListItemProps {
     tokenSymbol: string;
     stakeAlpha?: number | null;
     onClick?: () => void;
-    large?: boolean;
 }
 
-export function SubnetListItem({
-    netuid,
-    name,
-    logoUrl,
-    tokenSymbol,
-    stakeAlpha,
-    onClick,
-    large = false,
-}: SubnetListItemProps) {
+export function SubnetListItem({ netuid, name, logoUrl, tokenSymbol, stakeAlpha, onClick }: SubnetListItemProps) {
     return (
         <ListRowButton type="button" class=" u-w-full u-text-left" onClick={onClick}>
-            <SubnetIcon logoUrl={logoUrl} tokenSymbol={tokenSymbol} large={large} />
+            <SubnetIcon logoUrl={logoUrl} tokenSymbol={tokenSymbol} />
             <div class="u-flex-1 u-min-w-0">
                 <div class="u-text-sm u-role-primary">{name}</div>
                 <div class="u-text-xs u-color-3">SN {netuid}</div>

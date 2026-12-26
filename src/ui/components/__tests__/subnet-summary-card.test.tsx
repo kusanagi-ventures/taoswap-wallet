@@ -43,7 +43,7 @@ describe('SubnetSummaryCard', () => {
 
     it('shows the placeholder and no context when no subnet is selected', () => {
         const { getByText, queryByText } = render(
-            <SubnetSummaryCard netuid={null} tokenSymbol="α" placeholder="Select subnet" totalDisplay="9.00" />,
+            <SubnetSummaryCard netuid={null} tokenSymbol="α" totalDisplay="9.00" />,
         );
         expect(getByText('Select subnet')).toBeTruthy();
         expect(queryByText('Total')).toBeNull();

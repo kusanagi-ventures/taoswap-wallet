@@ -970,7 +970,6 @@ export function PureProxyDetails() {
                     <AnnouncementSection
                         accountAddress={pureProxyAccount.address}
                         cancelMode={announcingMultisig ? 'multisig' : 'direct'}
-                        multisigAddress={announcingMultisig?.address}
                         multisigAccount={announcingMultisig}
                         allAccounts={accounts}
                         proxyRelationships={state.proxyRelationships}

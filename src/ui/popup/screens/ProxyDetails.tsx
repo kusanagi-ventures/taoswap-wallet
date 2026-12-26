@@ -737,7 +737,6 @@ export function ProxyDetails() {
                                 key={delAddr}
                                 accountAddress={delAddr}
                                 cancelMode={cancelMode}
-                                multisigAddress={cancelMode === 'multisig' ? delAddr : undefined}
                                 multisigAccount={cancelMode === 'multisig' ? delAcct : undefined}
                                 allAccounts={accounts}
                                 proxyRelationships={state.proxyRelationships}

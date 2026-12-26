@@ -15,8 +15,6 @@ interface BottomSheetProps {
     zIndex?: number | string;
     /** Optional id on the dialog panel for aria-controls from a trigger button. */
     id?: string;
-    /** Keep keyboard focus inside the modal while it is open. */
-    trapFocus?: boolean;
     /** Allow closing through Escape or backdrop interaction (default: true). */
     dismissible?: boolean;
     /** Override CSS class on the scrollable content area (default: "u-overflow-auto u-p-4 u-flex-1 u-min-w-0"). */
@@ -34,7 +32,6 @@ export function BottomSheet({
     children,
     zIndex,
     id,
-    trapFocus = true,
     dismissible = true,
     contentClassName,
     closeLabel = 'Close dialog',
@@ -68,7 +65,7 @@ export function BottomSheet({
                     if (dismissible) onClose();
                     return;
                 }
-                if (e.key === 'Tab' && trapFocus) {
+                if (e.key === 'Tab') {
                     keepFocusInside(sheetRef.current, e);
                 }
             }}

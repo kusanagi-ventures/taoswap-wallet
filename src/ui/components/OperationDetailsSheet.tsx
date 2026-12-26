@@ -17,7 +17,6 @@ export interface DetailRowData {
     copyValue?: string;
     mono?: boolean;
     danger?: boolean;
-    badge?: { variant: 'success' | 'warning' | 'danger' | 'default' };
 }
 
 export interface OperationDetailsSheetProps {
@@ -44,7 +43,6 @@ function DetailRow({
     copyValue,
     mono,
     danger,
-    badge,
     copyAriaLabel,
 }: DetailRowData & { copyAriaLabel?: string }) {
     const renderedValue = copyValue ? (
@@ -52,8 +50,6 @@ function DetailRow({
             <span>{value}</span>
             <CopyButton text={copyValue} ariaLabel={copyAriaLabel ?? label} size="sm" />
         </span>
-    ) : badge ? (
-        <Badge variant={badge.variant === 'default' ? undefined : badge.variant}>{value}</Badge>
     ) : (
         value
     );

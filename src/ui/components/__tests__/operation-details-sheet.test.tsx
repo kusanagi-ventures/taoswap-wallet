@@ -244,17 +244,6 @@ describe('OperationDetailsSheet', () => {
         expect(screen.getByText(formatProxyBadge('Any', 0))).toBeDefined();
     });
 
-    it('renders a Badge instead of a plain span when a row has a badge prop', () => {
-        const props = {
-            ...BASE_PROPS,
-            rows: [{ label: 'Status', value: 'Ready', badge: { variant: 'success' as const } }],
-        };
-        render(<OperationDetailsSheet {...props} />);
-        expect(screen.getByText('Status')).toBeDefined();
-        const badge = screen.getByText('Ready');
-        expect(badge.closest('[class*="badge"]')).not.toBeNull();
-    });
-
     it('renders the MeV Shield header badge when mevShield is true', () => {
         render(<OperationDetailsSheet {...BASE_PROPS} mevShield />);
         expect(screen.getByText('MeV Shield')).toBeDefined();

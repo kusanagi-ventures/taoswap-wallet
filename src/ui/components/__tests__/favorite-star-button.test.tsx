@@ -63,14 +63,4 @@ describe('FavoriteStarButton', () => {
         expect(onToggle).toHaveBeenCalledOnce();
         expect(parentClick).not.toHaveBeenCalled();
     });
-
-    it('applies custom class prop', () => {
-        const { container } = render(
-            <FavoriteStarButton netuid={1} isFavorite={false} onToggle={vi.fn()} class="my-custom" />,
-        );
-        const btn = container.querySelector('button')!;
-
-        expect(btn.classList.contains('my-custom')).toBe(true);
-        expect(btn.classList.contains('favorite-star-btn')).toBe(true);
-    });
 });

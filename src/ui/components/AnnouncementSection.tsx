@@ -57,7 +57,6 @@ export interface AnnouncementOperationResult {
 interface AnnouncementSectionProps {
     accountAddress: string;
     cancelMode: 'direct' | 'multisig';
-    multisigAddress?: string;
     signatoryAddress?: string | null;
     multisigAccount?: VaultAccountPublicInfo;
     allAccounts?: VaultAccountPublicInfo[];

@@ -29,23 +29,18 @@ export interface AccountSummaryCardProps {
     label: string;
     /** rao balance: a string renders the amount, null renders a spinner, undefined hides it. */
     balanceRao?: string | null;
-    /** Trailing balance unit label. Defaults to the root subnet token name (TAO). */
-    tokenLabel?: string;
     onClick?: () => void;
     showChevron?: boolean;
     subline?: ComponentChildren;
-    class?: string;
 }
 
 export function AccountSummaryCard({
     address,
     label,
     balanceRao,
-    tokenLabel = ROOT_SUBNET.tokenName,
     onClick,
     showChevron,
     subline,
-    class: className,
 }: AccountSummaryCardProps) {
     const nameText = label || truncateMiddle(address, NAME_FALLBACK_HEAD, NAME_FALLBACK_TAIL);
 
@@ -60,10 +55,10 @@ export function AccountSummaryCard({
             {balanceRao !== undefined && (
                 <div class={TRAILING_CLASS}>
                     {balanceRao !== null ? (
-                        `${raoToTaoString(BigInt(balanceRao))} ${tokenLabel}`
+                        `${raoToTaoString(BigInt(balanceRao))} ${ROOT_SUBNET.tokenName}`
                     ) : (
                         <>
-                            <BalanceSpinner /> {tokenLabel}
+                            <BalanceSpinner /> {ROOT_SUBNET.tokenName}
                         </>
                     )}
                     {showChevron && <ChevronDownIcon size={CHEVRON_SIZE} color="var(--text-3)" />}
@@ -75,15 +70,11 @@ export function AccountSummaryCard({
 
     if (onClick) {
         return (
-            <SurfaceButton
-                surface="card"
-                class={`card stake-form-account-picker ${className ? ` ${className}` : ''}`}
-                onClick={onClick}
-            >
+            <SurfaceButton surface="card" class="card stake-form-account-picker" onClick={onClick}>
                 {inner}
             </SurfaceButton>
         );
     }
 
-    return <div class={`card u-flex u-items-center u-gap-3 ${className ? ` ${className}` : ''}`}>{inner}</div>;
+    return <div class="card u-flex u-items-center u-gap-3">{inner}</div>;
 }

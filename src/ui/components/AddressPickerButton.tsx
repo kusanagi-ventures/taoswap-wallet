@@ -14,11 +14,10 @@ import type { VaultAccountPublicInfo } from '../../shared/types';
 interface AddressPickerButtonProps {
     onSelect: (address: string) => void;
     filter?: (account: VaultAccountPublicInfo) => boolean;
-    disabled?: boolean;
     title?: string;
 }
 
-export function AddressPickerButton({ onSelect, filter, disabled, title }: AddressPickerButtonProps) {
+export function AddressPickerButton({ onSelect, filter, title }: AddressPickerButtonProps) {
     const { t } = useTranslation('common');
     const resolvedTitle = title ?? t('selectAccountSheetTitle');
     const [open, setOpen] = useState(false);
@@ -30,7 +29,7 @@ export function AddressPickerButton({ onSelect, filter, disabled, title }: Addre
     const handleClick = (e: Event) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!disabled) setOpen(true);
+        setOpen(true);
     };
 
     const handleSelect = (address: string) => {
@@ -64,9 +63,7 @@ export function AddressPickerButton({ onSelect, filter, disabled, title }: Addre
                     type="button"
                     onClick={handleClick}
                     aria-label={t('selectFromAccounts')}
-                    class={`account-action-btn u-color-3 ${disabled ? '' : 'u-cursor-pointer'}`}
-                    disabled={disabled}
-                    style={{ cursor: disabled ? 'not-allowed' : undefined, opacity: disabled ? 0.4 : 1 }}
+                    class="account-action-btn u-color-3 u-cursor-pointer"
                 >
                     <AccountsIcon size={16} color="currentColor" />
                 </button>

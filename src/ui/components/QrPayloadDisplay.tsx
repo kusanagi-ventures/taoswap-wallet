@@ -13,13 +13,11 @@ export const QR_SIZE = 260;
 
 interface QrPayloadDisplayProps {
     uosPayloadHex: string;
-    size?: number;
     frameIntervalMs?: number;
 }
 
 export function QrPayloadDisplay({
     uosPayloadHex,
-    size = QR_SIZE,
     frameIntervalMs = DEFAULT_FRAME_INTERVAL_MS,
 }: QrPayloadDisplayProps) {
     const [frames, setFrames] = useState<string[]>([]);
@@ -34,7 +32,7 @@ export function QrPayloadDisplay({
         Promise.all(
             rawFrames.map((frame) =>
                 QRCode.toDataURL([{ data: frame, mode: 'byte' }], {
-                    width: size,
+                    width: QR_SIZE,
                     margin: 1,
                     errorCorrectionLevel: 'L',
                 }),
@@ -51,7 +49,7 @@ export function QrPayloadDisplay({
         return () => {
             cancelled = true;
         };
-    }, [uosPayloadHex, size]);
+    }, [uosPayloadHex]);
 
     useEffect(() => {
         if (intervalRef.current) clearInterval(intervalRef.current);
@@ -69,7 +67,7 @@ export function QrPayloadDisplay({
 
     if (frames.length === 0) {
         return (
-            <div class="u-flex u-items-center u-justify-center u-color-3" style={{ width: size, height: size }}>
+            <div class="u-flex u-items-center u-justify-center u-color-3" style={{ width: QR_SIZE, height: QR_SIZE }}>
                 Generating QR...
             </div>
         );
@@ -81,8 +79,8 @@ export function QrPayloadDisplay({
                 <img
                     src={frames[frameIndex]}
                     alt="QR code for signing"
-                    width={size}
-                    height={size}
+                    width={QR_SIZE}
+                    height={QR_SIZE}
                     style={{ display: 'block' }}
                 />
             </div>

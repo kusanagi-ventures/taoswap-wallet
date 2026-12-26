@@ -428,7 +428,6 @@ export function Pending() {
                                 <AnnouncementSection
                                     accountAddress={group.ownerAddress}
                                     cancelMode={group.cancelMode}
-                                    multisigAddress={group.multisigAddress}
                                     multisigAccount={group.multisigAccount}
                                     allAccounts={state.accounts}
                                     proxyRelationships={state.proxyRelationships}

@@ -23,10 +23,8 @@ interface DeviceErrorSheetProps {
     isDevice?: boolean;
     /** @deprecated Use isDevice. Kept as alias for backward compat. */
     isLedger?: boolean;
-    retryVariant?: ButtonVariant;
     dismissOnly?: boolean;
     onClose?: () => void;
-    zIndex?: number;
 }
 
 export function DeviceErrorSheet({
@@ -41,17 +39,15 @@ export function DeviceErrorSheet({
     dismissVariant = 'secondary',
     isDevice,
     isLedger,
-    retryVariant,
     dismissOnly = false,
     onClose,
-    zIndex,
 }: DeviceErrorSheetProps) {
     const { t } = useTranslation('common');
     const verificationOnly =
         txOperation?.dispatchOutcome === 'unknown' && !!txOperation.txHash && !!txOperation.verificationContext;
     const effectiveIsDevice = isDevice ?? isLedger ?? !!errorCode;
     const effectiveIsLedger = isLedger ?? !!errorCode;
-    const btnVariant = retryVariant ?? (effectiveIsDevice ? (effectiveIsLedger ? 'ledger' : 'vault') : 'primary');
+    const btnVariant = effectiveIsDevice ? (effectiveIsLedger ? 'ledger' : 'vault') : 'primary';
     const failureTitle = verificationOnly
         ? t('staking:transferUnverifiedTitle')
         : (fallbackTitle ?? t('operationFailed'));
@@ -68,7 +64,6 @@ export function DeviceErrorSheet({
             title={errorCode ? ledgerErrorTitle(errorCode) : failureTitle}
             description={resolveTranslation(error)}
             hint={errorCode ? (ledgerErrorHint(errorCode) ?? undefined) : undefined}
-            zIndex={zIndex}
             actions={
                 dismissOnly || verificationOnly
                     ? [dismissAction]

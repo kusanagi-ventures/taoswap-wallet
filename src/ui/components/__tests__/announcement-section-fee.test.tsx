@@ -697,7 +697,6 @@ describe('AnnouncementSection — fee request generation', () => {
             <AnnouncementSection
                 accountAddress={DELEGATE}
                 cancelMode="multisig"
-                multisigAddress={DELEGATE}
                 multisigAccount={multisig}
                 allAccounts={accounts}
                 announcementIds={[ANN_ID]}
@@ -750,7 +749,6 @@ describe('AnnouncementSection — fee request generation', () => {
             <AnnouncementSection
                 accountAddress={DELEGATE}
                 cancelMode="multisig"
-                multisigAddress={DELEGATE}
                 multisigAccount={multisig}
                 allAccounts={accounts}
                 announcementIds={[ANN_ID]}
@@ -801,7 +799,6 @@ describe('AnnouncementSection — fee request generation', () => {
             <AnnouncementSection
                 accountAddress={DELEGATE}
                 cancelMode="multisig"
-                multisigAddress={DELEGATE}
                 multisigAccount={multisig}
                 allAccounts={accounts}
                 announcementIds={[ANN_ID]}
@@ -931,7 +928,6 @@ describe('AnnouncementSection — route-driven direct Withdraw', () => {
             <AnnouncementSection
                 accountAddress={REAL}
                 cancelMode="multisig"
-                multisigAddress={REAL}
                 multisigAccount={realMultisig}
                 allAccounts={[delegate, realMultisig]}
                 signatoryAddress={DELEGATE}

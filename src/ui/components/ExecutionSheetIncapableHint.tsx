@@ -4,14 +4,9 @@ import { shouldShowIncapableExecutionSheetHint } from '../lib/execution-sheet-hi
 interface ExecutionSheetIncapableHintProps {
     items: ReadonlyArray<{ canExecute?: boolean }>;
     fallbackCapableCount?: number;
-    message?: string;
 }
 
-export function ExecutionSheetIncapableHint({
-    items,
-    fallbackCapableCount = 0,
-    message = i18n.t('execution.noCapableDelegatesInSheet', { ns: 'common' }),
-}: ExecutionSheetIncapableHintProps) {
+export function ExecutionSheetIncapableHint({ items, fallbackCapableCount = 0 }: ExecutionSheetIncapableHintProps) {
     if (!shouldShowIncapableExecutionSheetHint(items, fallbackCapableCount)) return null;
-    return <div class="execution-sheet-hint">{message}</div>;
+    return <div class="execution-sheet-hint">{i18n.t('common:execution.noCapableDelegatesInSheet')}</div>;
 }

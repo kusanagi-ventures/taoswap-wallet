@@ -7,18 +7,11 @@ import { i18n } from '../../i18n';
 interface WarningCalloutProps {
     messages?: string[];
     mode?: 'inline' | 'compact';
-    alertTitle?: string;
     children?: ComponentChildren;
     class?: string;
 }
 
-export function WarningCallout({
-    messages = [],
-    mode = 'inline',
-    alertTitle,
-    children,
-    class: className,
-}: WarningCalloutProps) {
+export function WarningCallout({ messages = [], mode = 'inline', children, class: className }: WarningCalloutProps) {
     const [alertOpen, setAlertOpen] = useState(false);
 
     if (messages.length === 0 && !children) return null;
@@ -40,7 +33,7 @@ export function WarningCallout({
                     open={alertOpen}
                     onClose={() => setAlertOpen(false)}
                     tone="warning"
-                    title={alertTitle ?? i18n.t('common:warnings')}
+                    title={i18n.t('common:warnings')}
                     description=""
                     actions={[{ label: i18n.t('common:done'), onClick: () => setAlertOpen(false) }]}
                 >

@@ -17,11 +17,9 @@ export interface AmountEntryCardProps {
     symbol: string;
     onFraction: (percent: number) => void;
     onMax: () => void;
-    fractions?: readonly number[];
     isMaxActive?: boolean;
     insufficient?: boolean;
     disabled?: boolean;
-    placeholder?: string;
     ariaLabel?: string;
     /** Optional input name, used by tests/forms to target the field. */
     name?: string;
@@ -35,11 +33,9 @@ export function AmountEntryCard({
     symbol,
     onFraction,
     onMax,
-    fractions,
     isMaxActive = false,
     insufficient = false,
     disabled = false,
-    placeholder = '0.00',
     ariaLabel,
     name,
     onEnter,
@@ -53,7 +49,7 @@ export function AmountEntryCard({
                     aria-label={ariaLabel}
                     name={name}
                     inputMode="decimal"
-                    placeholder={placeholder}
+                    placeholder="0.00"
                     value={value}
                     onInput={(event: Event) => filterDecimalInput(event, onInput)}
                     onKeyDown={(event: KeyboardEvent) => {
@@ -62,13 +58,7 @@ export function AmountEntryCard({
                 />
                 <span>{symbol}</span>
             </div>
-            <QuickAmountActions
-                fractions={fractions}
-                onFraction={onFraction}
-                onMax={onMax}
-                isMaxActive={isMaxActive}
-                disabled={disabled}
-            />
+            <QuickAmountActions onFraction={onFraction} onMax={onMax} isMaxActive={isMaxActive} disabled={disabled} />
         </div>
     );
 }

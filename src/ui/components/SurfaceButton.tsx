@@ -90,7 +90,6 @@ type ListRowInteractionProp = ListRowEventProp | 'role' | 'tabIndex' | 'tabindex
 
 type ListRowProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, ListRowInteractionProp> & {
     selected?: boolean;
-    selectedTone?: 'accent' | 'warning';
 };
 
 function isListRowInteractionProp(name: string): boolean {
@@ -104,7 +103,7 @@ function isListRowInteractionProp(name: string): boolean {
 }
 
 /** Shared row surface for compound rows that contain more than one interactive control. */
-export function ListRow({ selected = false, selectedTone = 'accent', class: cls, ...rest }: ListRowProps) {
+export function ListRow({ selected = false, class: cls, ...rest }: ListRowProps) {
     const presentationProps = Object.fromEntries(
         Object.entries(rest).filter(([name]) => !isListRowInteractionProp(name)),
     ) as JSX.HTMLAttributes<HTMLDivElement>;
@@ -115,7 +114,6 @@ export function ListRow({ selected = false, selectedTone = 'accent', class: cls,
             data-surface="row"
             data-interactive="false"
             data-selected={selected ? 'true' : undefined}
-            data-selected-tone={selected ? selectedTone : undefined}
             data-list-row="true"
             class={`list-row list-row--compound${cls ? ` ${cls}` : ''}`}
         />

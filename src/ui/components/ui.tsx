@@ -221,19 +221,13 @@ export function Badge({ variant = 'default', class: className, children }: Badge
 interface TaoPriceProps {
     fiatCurrency: string;
     formattedPrice: string;
-    onClick?: () => void;
-    class?: string;
 }
 
-export function TaoPrice({ fiatCurrency, formattedPrice, onClick, class: className }: TaoPriceProps) {
-    const Tag = onClick ? 'button' : 'span';
+export function TaoPrice({ fiatCurrency, formattedPrice }: TaoPriceProps) {
     return (
-        <Tag
-            onClick={onClick}
-            class={`tao-price${onClick ? ' u-cursor-pointer' : ''}${className ? ` ${className}` : ''}`}
-        >
+        <span class="tao-price">
             TAO/{fiatCurrency.toUpperCase()} {formattedPrice}
-        </Tag>
+        </span>
     );
 }
 
@@ -463,7 +457,6 @@ interface TooltipProps {
     content?: preact.ComponentChildren;
     position?: 'top' | 'bottom';
     maxWidth?: string;
-    fontSize?: string;
     children: preact.ComponentChildren;
     class?: string;
     bubbleClass?: string;
@@ -481,7 +474,6 @@ export function Tooltip({
     content,
     position = 'top',
     maxWidth,
-    fontSize,
     children,
     class: className,
     bubbleClass,
@@ -550,8 +542,7 @@ export function Tooltip({
         }
     }, [visible, position, text, content]);
 
-    const bubbleStyle =
-        maxWidth || fontSize ? { ...(maxWidth && { maxWidth }), ...(fontSize && { fontSize }) } : undefined;
+    const bubbleStyle = maxWidth ? { maxWidth } : undefined;
     const hasTooltip = Boolean(text || content);
 
     const trigger = (() => {
@@ -938,7 +929,6 @@ interface AccountListItemProps {
     unpinned?: boolean;
     disabled?: boolean;
     ariaLabel?: string;
-    badgeCompact?: boolean;
     badgeClickable?: boolean;
     badgeHandlers?: BadgeBlockHandlers;
     nameContent?: ComponentChildren;
@@ -959,7 +949,6 @@ export function AccountListItem({
     unpinned,
     disabled,
     ariaLabel,
-    badgeCompact,
     badgeClickable,
     badgeHandlers,
     nameContent,
@@ -973,7 +962,7 @@ export function AccountListItem({
 }: AccountListItemProps) {
     const { address, label } = account;
     const isSidepanel = typeof document !== 'undefined' && document.documentElement.dataset.uiMode === 'sidepanel';
-    const compact = badgeCompact ?? !isSidepanel;
+    const compact = !isSidepanel;
     const badges = buildBadgeBlocks(
         account,
         {
@@ -1093,11 +1082,9 @@ export function SiteCard({ displayName, accountCount, onRevoke, onClick }: SiteC
 
 export function AddressValidationHint({
     valid,
-    validText = 'Valid address',
     invalidText = 'Invalid SS58 address.',
 }: {
     valid: boolean;
-    validText?: string;
     invalidText?: string;
 }) {
     return (
@@ -1105,7 +1092,7 @@ export function AddressValidationHint({
             {valid ? (
                 <>
                     <CheckIcon />
-                    <span class="u-color-success">{validText}</span>
+                    <span class="u-color-success">Valid address</span>
                 </>
             ) : (
                 <>

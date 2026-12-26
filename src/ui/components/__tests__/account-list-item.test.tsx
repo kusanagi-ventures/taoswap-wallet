@@ -165,13 +165,7 @@ describe('AccountListItem', () => {
                 onClick={onPrimary}
                 editing
                 nameContent={
-                    <RenameInput
-                        value="Renaming Ledger account"
-                        onInput={vi.fn()}
-                        onSave={onSave}
-                        onCancel={vi.fn()}
-                        autoFocus={false}
-                    />
+                    <RenameInput value="Renaming Ledger account" onInput={vi.fn()} onSave={onSave} onCancel={vi.fn()} />
                 }
                 trailing={<button type="button" aria-label="Open editing actions" onClick={onTrailing} />}
             />,

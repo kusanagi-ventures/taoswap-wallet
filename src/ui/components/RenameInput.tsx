@@ -5,22 +5,20 @@ interface RenameInputProps {
     onInput: (val: string) => void;
     onSave: () => void;
     onCancel: () => void;
-    autoFocus?: boolean;
     class?: string;
 }
 
-export function RenameInput({ value, onInput, onSave, onCancel, autoFocus = true, class: cls }: RenameInputProps) {
+export function RenameInput({ value, onInput, onSave, onCancel, class: cls }: RenameInputProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     const inputId = useId();
 
     useEffect(() => {
-        if (!autoFocus) return;
         const timer = setTimeout(() => {
             inputRef.current?.focus();
             inputRef.current?.select();
         }, 0);
         return () => clearTimeout(timer);
-    }, [autoFocus]);
+    }, []);
 
     return (
         <input

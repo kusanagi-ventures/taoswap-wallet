@@ -67,10 +67,10 @@ describe('WarningCallout', () => {
     });
 
     it('opens AlertSheet with messages on compact badge click', () => {
-        render(<WarningCallout mode="compact" alertTitle="Test Warnings" messages={['Detail one']} />);
+        render(<WarningCallout mode="compact" messages={['Detail one']} />);
         fireEvent.click(screen.getByText('1 warning'));
         expect(screen.getByTestId('alert-sheet')).toBeDefined();
-        expect(screen.getByText('Test Warnings')).toBeDefined();
+        expect(screen.getByText('Warnings')).toBeDefined();
         expect(screen.getByText('Detail one')).toBeDefined();
     });
 });

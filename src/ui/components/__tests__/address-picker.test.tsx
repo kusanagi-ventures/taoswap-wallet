@@ -122,13 +122,4 @@ describe('AddressPickerButton', () => {
         expect(names[1]).toBe('Bob');
         expect(names[2]).toBe('Charlie');
     });
-
-    it('does not open when disabled', () => {
-        const onSelect = vi.fn();
-        render(<AddressPickerButton onSelect={onSelect} disabled />);
-
-        fireEvent.click(screen.getByLabelText('Select from accounts'));
-
-        expect(screen.queryByTestId('picker-sheet')).toBeNull();
-    });
 });

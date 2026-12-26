@@ -696,7 +696,6 @@ export function MultisigDetails() {
                                 key={entry.account.address}
                                 accountAddress={entry.account.address}
                                 cancelMode="multisig"
-                                multisigAddress={multisigAccount.address}
                                 multisigAccount={multisigAccount}
                                 allAccounts={state.accounts}
                                 proxyRelationships={state.proxyRelationships}
@@ -711,7 +710,6 @@ export function MultisigDetails() {
                                 key={`proxy-${entry.account.address}`}
                                 accountAddress={entry.account.address}
                                 cancelMode="multisig"
-                                multisigAddress={multisigAccount.address}
                                 multisigAccount={multisigAccount}
                                 allAccounts={state.accounts}
                                 proxyRelationships={state.proxyRelationships}

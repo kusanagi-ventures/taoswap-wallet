@@ -30,7 +30,6 @@ export interface SubnetSummaryCardProps {
     lockedLabel?: string;
     availableLabel?: string;
     onClick?: () => void;
-    placeholder?: string;
 }
 
 /** One label/value pair in the right-aligned context grid (two grid cells). */
@@ -67,13 +66,11 @@ export function SubnetSummaryCard({
     lockedLabel,
     availableLabel,
     onClick,
-    placeholder,
 }: SubnetSummaryCardProps) {
     const { t } = useTranslation('common');
     const resolvedTotalLabel = totalLabel ?? t('total');
     const resolvedLockedLabel = lockedLabel ?? t('locked');
     const resolvedAvailableLabel = availableLabel ?? t('available');
-    const resolvedPlaceholder = placeholder ?? t('selectSubnet');
     const selected = netuid !== null;
     const hasContext = totalDisplay !== undefined || lockedDisplay !== undefined || availableDisplay !== undefined;
     const inner = (
@@ -87,7 +84,7 @@ export function SubnetSummaryCard({
                         <div class="u-text-xs u-color-3">SN {netuid}</div>
                     </>
                 ) : (
-                    <div class="u-text-sm u-color-3">{resolvedPlaceholder}</div>
+                    <div class="u-text-sm u-color-3">{t('selectSubnet')}</div>
                 )}
             </div>
             {selected && hasContext && (

@@ -6,20 +6,13 @@ interface FavoriteStarButtonProps {
     isFavorite: boolean;
     onToggle: (netuid: number) => void;
     size?: number;
-    class?: string;
 }
 
-export function FavoriteStarButton({
-    netuid,
-    isFavorite,
-    onToggle,
-    size = 16,
-    class: className,
-}: FavoriteStarButtonProps) {
+export function FavoriteStarButton({ netuid, isFavorite, onToggle, size = 16 }: FavoriteStarButtonProps) {
     const { t } = useTranslation('discover');
     const label = isFavorite ? t('watchlist.remove') : t('watchlist.add');
     const Icon = isFavorite ? StarFilledIcon : StarIcon;
-    const cls = `favorite-star-btn${isFavorite ? ' favorite-star-btn--active' : ''}${className ? ` ${className}` : ''}`;
+    const cls = `favorite-star-btn${isFavorite ? ' favorite-star-btn--active' : ''}`;
 
     return (
         <button
