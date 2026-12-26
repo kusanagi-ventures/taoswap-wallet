@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withPinnedChainHandle } from '../index';
 import { RPC_METHODS } from '../consts';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), active: vi.fn() }));
-vi.mock('../transport', () => ({ createDisposableClient: mocks.create, getClient: mocks.active }));
+vi.mock('../transport', () => ({ createDisposableClient: mocks.create, openClient: mocks.active }));
 vi.mock('../../../platform/storage', () => ({
     getLocalStorageValue: vi.fn(async () => null),
     setLocalStorageValue: vi.fn(async () => {}),

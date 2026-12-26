@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const node = vi.hoisted(() => ({ request: vi.fn(), specVersion: 602, reads: 0 }));
 
 vi.mock('../transport', () => ({
-    getClient: vi.fn(async () => ({ request: node.request })),
+    openClient: vi.fn(async () => ({ client: { request: node.request }, opened: Promise.resolve() })),
     getAnsweringClient: vi.fn(async () => ({ request: node.request })),
     ensureTransportAlive: vi.fn(),
     createDisposableClient: vi.fn(),

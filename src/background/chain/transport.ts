@@ -26,6 +26,7 @@ interface CachedTransport {
 let activeTransport: CachedTransport | null = null;
 let connectingPromise: Promise<SubstrateClient> | null = null;
 let connectingEndpoint = '';
+let connectingClient: SubstrateClient | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingCalls = 0;
 /** Transactions handed to the line, which the node has not answered. */
@@ -100,6 +101,7 @@ async function ensureClient(endpoint: string): Promise<SubstrateClient> {
             },
         });
         const client = createClient(provider);
+        connectingClient = client;
 
         try {
             await answered(client.request(RPC_METHODS.system_chain, []), 'WebSocket connection', WS_CONNECT_TIMEOUT_MS);
@@ -130,8 +132,23 @@ async function ensureClient(endpoint: string): Promise<SubstrateClient> {
     try {
         return await connection;
     } finally {
-        if (isCurrent()) connectingPromise = null;
+        if (isCurrent()) {
+            connectingPromise = null;
+            connectingClient = null;
+        }
     }
+}
+
+/**
+ * The same client before the node has greeted: what it is asked leaves with the greeting, and counts once `opened` says
+ * that the node serves.
+ */
+export async function openClient(
+    endpoint: string,
+): Promise<{ client: SubstrateClient; opened: Promise<SubstrateClient> }> {
+    const opened = ensureClient(endpoint);
+    const client = activeTransport?.endpoint === endpoint ? activeTransport.client : connectingClient;
+    return { client: client ?? (await opened), opened };
 }
 
 /**

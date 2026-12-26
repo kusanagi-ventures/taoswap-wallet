@@ -424,7 +424,7 @@ describe('a runtime', () => {
 
     it('is awaited no longer than an answer, by whoever asks for it', async () => {
         const readers = [read(), read()];
-        await vi.advanceTimersByTimeAsync(LATENCY_MS * 2.5);
+        await vi.advanceTimersByTimeAsync(LATENCY_MS * 1.5);
         expect(node.asked).toEqual(['system_chain', 'chain_getBlockHash', 'state_getRuntimeVersion']);
         node.isUp = false;
         await seconds(RPC_TIMEOUT_MS / 1_000);

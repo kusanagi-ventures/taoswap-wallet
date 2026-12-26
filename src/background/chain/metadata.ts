@@ -52,19 +52,26 @@ export function parseMetadataHex(metadataHex: string): ParsedMetadata {
  * Dynamically discovers the best metadata version (V15 preferred) via
  * Metadata_metadata_versions, falling back to state_getMetadata (V14).
  * Uses a disk cache keyed by endpoint + genesisHash + specVersion to avoid redundant
- * 2 MB metadata downloads across service worker restarts.
+ * 2 MB metadata downloads across service worker restarts. The copy is parsed while the line opens,
+ * and serves once the node says that it still runs that version.
  */
 export async function fetchAndParseMetadata(
     client: SubstrateClient,
     endpoint: string,
+    opened: Promise<unknown> = Promise.resolve(),
 ): Promise<{ parsed: ParsedMetadata; chainInfo: ChainInfo }> {
-    const [genesisHash, runtimeVersion] = await Promise.all([
+    const fromDisk = parseCachedMetadata(endpoint);
+    const asked = Promise.all([
         client.request(RPC_METHODS.chain_getBlockHash, [0]) as Promise<string>,
         client.request(RPC_METHODS.state_getRuntimeVersion, []) as Promise<{
             specVersion: number;
             transactionVersion: number;
         }>,
     ]);
+    // A line that fails says why itself.
+    asked.catch(() => {});
+    await opened;
+    const [genesisHash, runtimeVersion] = await asked;
 
     const chainInfo: ChainInfo = {
         genesisHash,
@@ -73,15 +80,10 @@ export async function fetchAndParseMetadata(
     };
 
     const cacheKey = `${endpoint}|${genesisHash}-${runtimeVersion.specVersion}`;
-    const cached = await loadCachedMetadata();
-    if (cached?.key === cacheKey && Date.now() - cached.savedAt < CHAIN_METADATA_DISK_TTL_MS) {
-        try {
-            const parsed = parseMetadataHex(cached.metadataHex);
-            debug('[chain/metadata]', 'disk cache hit', null);
-            return { parsed, chainInfo };
-        } catch (parseErr) {
-            debug('[chain/metadata]', 'disk cache corrupted, falling back to network', errDetail(parseErr));
-        }
+    const cached = await fromDisk;
+    if (cached?.key === cacheKey) {
+        debug('[chain/metadata]', 'disk cache hit', null);
+        return { parsed: cached.parsed, chainInfo };
     }
 
     const metadataHex = await fetchBestMetadata(client);
@@ -235,6 +237,19 @@ async function saveCachedMetadata(key: string, metadataHex: string): Promise<voi
         metadataHex,
         savedAt: Date.now(),
     });
+}
+
+/** The copy that this node gave, unless it is too old or no longer reads. */
+async function parseCachedMetadata(endpoint: string): Promise<{ key: string; parsed: ParsedMetadata } | null> {
+    const cached = await loadCachedMetadata();
+    if (!cached?.key.startsWith(`${endpoint}|`)) return null;
+    if (Date.now() - cached.savedAt >= CHAIN_METADATA_DISK_TTL_MS) return null;
+    try {
+        return { key: cached.key, parsed: parseMetadataHex(cached.metadataHex) };
+    } catch (err) {
+        debug('[chain/metadata]', 'disk cache corrupted, falling back to network', errDetail(err));
+        return null;
+    }
 }
 
 export async function loadCachedMetadata(): Promise<CachedChainMetadata | null> {

@@ -98,6 +98,52 @@ describe('fetchAndParseMetadata', () => {
         expect(setLocalStorageValue).not.toHaveBeenCalled();
     });
 
+    it('parses the copy on disk and asks for the version while the line opens', async () => {
+        localStore[STORAGE_KEYS.chainMetadataCache] = {
+            key: `${ENDPOINT}|0xgenesis-100`,
+            metadataHex: '0xcachedmeta',
+            savedAt: Date.now() - 1_000,
+        };
+        let open!: () => void;
+        const read = fetchAndParseMetadata(
+            mockClient as any,
+            ENDPOINT,
+            new Promise<void>((resolve) => (open = resolve)),
+        );
+        let served = false;
+        void read.then(() => (served = true));
+
+        await vi.waitFor(() => expect(mockDecAnyMetadata).toHaveBeenCalledTimes(1));
+        expect(mockClient.request.mock.calls.map(([method]) => method)).toEqual([
+            'chain_getBlockHash',
+            'state_getRuntimeVersion',
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(served).toBe(false);
+
+        open();
+        expect((await read).parsed.rawHex).toBe('0xcachedmeta');
+        expect(mockDecAnyMetadata).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails for the reason of the line, not of what was asked on it', async () => {
+        mockClient.request.mockRejectedValue(new Error('destroyed'));
+        const opened = Promise.reject(new Error('WebSocket connection timed out'));
+
+        await expect(fetchAndParseMetadata(mockClient as any, ENDPOINT, opened)).rejects.toThrow('timed out');
+    });
+
+    it('leaves the copy of another node unparsed', async () => {
+        localStore[STORAGE_KEYS.chainMetadataCache] = {
+            key: 'wss://other.example|0xgenesis-100',
+            metadataHex: '0xothermeta',
+            savedAt: Date.now() - 1_000,
+        };
+
+        expect((await fetchAndParseMetadata(mockClient as any, ENDPOINT)).parsed.rawHex).toBe('0xfakemeta');
+        expect(mockDecAnyMetadata).toHaveBeenCalledTimes(1);
+    });
+
     it('fetches from network when disk cache specVersion does not match', async () => {
         setClientMock('0xgenesis', 101);
         localStore[STORAGE_KEYS.chainMetadataCache] = {

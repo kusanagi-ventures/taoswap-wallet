@@ -73,7 +73,7 @@ vi.mock('../transport', () => {
         },
     };
     return {
-        getClient: async () => client,
+        openClient: async () => ({ client, opened: Promise.resolve(client) }),
         getAnsweringClient: async () => client,
         ensureTransportAlive: vi.fn(),
         createDisposableClient: vi.fn(),

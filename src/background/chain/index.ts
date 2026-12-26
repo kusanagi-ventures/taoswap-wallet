@@ -14,7 +14,7 @@ import {
     createDisposableClient,
     ensureTransportAlive,
     getAnsweringClient,
-    getClient,
+    openClient,
     trackCallEnd,
     trackCallStart,
 } from './transport';
@@ -125,8 +125,8 @@ export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
     creatingPromise = (async () => {
         trackCallStart();
         try {
-            const client = await getClient(endpoint);
-            const { parsed, chainInfo } = await fetchAndParseMetadata(client, endpoint);
+            const { client, opened } = await openClient(endpoint);
+            const { parsed, chainInfo } = await fetchAndParseMetadata(client, endpoint, opened);
             await restoreMeanings();
 
             const handle = createChainHandle(endpoint, parsed, chainInfo);
