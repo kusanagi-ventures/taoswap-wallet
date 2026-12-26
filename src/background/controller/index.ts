@@ -2289,6 +2289,11 @@ export class WalletController {
                 }
             }
         } else if (settings && endpointRequiresDevMode(settings.network.rpcEndpoint)) {
+            // Told before the first wait, for the state that an unlock returns: a restart of the browser forgot it.
+            this.devModeExpiredNotice = true;
+            void setSessionStorageValue(SESSION_KEYS.devModeExpiredNotice, true).catch((err) => {
+                debug('[controller]', 'operation failed', errDetail(err));
+            });
             if (!(await isAlarmArmed(DEV_MODE_NETWORK_SWITCH_ALARM_NAME))) {
                 await scheduleAlarm(DEV_MODE_NETWORK_SWITCH_ALARM_NAME, DEV_MODE_NETWORK_SWITCH_DELAY_MINUTES);
             }
