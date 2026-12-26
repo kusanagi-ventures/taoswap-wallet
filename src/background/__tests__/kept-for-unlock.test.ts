@@ -190,6 +190,25 @@ describe('a Pure Proxy created just before the wallet locks', () => {
         expect(accounts()).toMatchObject([{ address }, { address: PURE, label: 'Vault' }]);
     });
 
+    it('is in the wallet whose lock cut the removal of an account short', async () => {
+        await wallet.addWatchOnlyAccount({ address: OTHER, label: 'Watched' });
+        const sent = send.getMockImplementation()!;
+        const persist = wallet.vault.persistEncryptedVaultCandidate.bind(wallet.vault);
+        send.mockImplementationOnce(async (...args) => {
+            const inBlock = await sent(...args);
+            vi.spyOn(wallet.vault, 'persistEncryptedVaultCandidate').mockImplementationOnce(async (candidate) => {
+                await persist(candidate);
+                await wallet.lock();
+            });
+            await wallet.removeAccount({ address: OTHER, force: true }).catch(() => {});
+            return inBlock;
+        });
+        await ended((await createPure()).operationId);
+        expect([wallet.vault.isLocked, !!wallet.permissionState.getSnapshot().pending]).toEqual([true, true]);
+        const { accounts: own } = await wallet.unlock({ password });
+        expect(own).toMatchObject([{ address }, { address: PURE, label: 'Vault' }]);
+    });
+
     it.each<[string, () => Promise<PopupState>]>([
         ['by a password', () => wallet.unlock({ password })],
         ['by a passkey', () => wallet.unlockPasskey({ prfOutput })],

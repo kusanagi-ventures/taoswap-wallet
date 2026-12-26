@@ -657,8 +657,9 @@ async function runSendTaoExecution(ctx: ControllerContext, execution: SendTaoExe
     }
 }
 
-/** A write refused by a lock, which an unlock may have ended by the time its refusal is read. */
-const isRefusedByLock = (err: unknown) => err instanceof Error && err.message === WALLET_LOCKED_ERROR;
+/** Whether a lock refused a write, whatever it says, even if an unlock has ended that lock by the time it is read. */
+const isRefusedByLock = (ctx: ControllerContext, err: unknown) =>
+    !ctx.vault.unlockedState || (err instanceof Error && err.message === WALLET_LOCKED_ERROR);
 
 /** Keeps the announcement that was sent, at the next unlock if the wallet has locked since. */
 export async function persistAnnouncementAfterSend(
@@ -670,7 +671,7 @@ export async function persistAnnouncementAfterSend(
     try {
         await writeAnnouncement(ctx, rpcEndpoint, meta, writeCtx);
     } catch (err) {
-        if (writeCtx || !isRefusedByLock(err)) throw err;
+        if (writeCtx || !isRefusedByLock(ctx, err)) throw err;
         await ctx.enqueueDeferredAnnouncement({ meta, rpcEndpoint });
     }
 }
@@ -741,7 +742,7 @@ export async function addNewPureProxy(ctx: ControllerContext, created: DeferredP
             return { patched: withGenesisHash(patched, vault.settings.network.genesisHash), result: undefined };
         });
     } catch (err) {
-        if (!isRefusedByLock(err)) throw err;
+        if (!isRefusedByLock(ctx, err)) throw err;
         await ctx.enqueueDeferredPureProxy(created);
     }
 }
