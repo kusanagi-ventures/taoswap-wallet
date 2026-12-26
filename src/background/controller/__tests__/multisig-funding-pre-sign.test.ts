@@ -568,6 +568,8 @@ describe('multisig funding pre-sign enforcement', () => {
             expect(assertNothingLostMock.mock.calls).toEqual(
                 Array(3).fill(['ws://127.0.0.1:9944', FINAL_CALL_HEX, givenUp]),
             );
+            // Their sending goes on by itself: it ends here, not in the next test.
+            await vi.waitFor(() => expect(signAndSendExtrinsicMock).toHaveBeenCalledTimes(3));
         });
     });
 
