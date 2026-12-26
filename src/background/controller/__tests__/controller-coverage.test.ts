@@ -1420,50 +1420,6 @@ describe('WalletController.exportAccountTransfer', () => {
     });
 });
 
-describe('WalletController.verifyAuth', () => {
-    function setupUnlockedController() {
-        const target = makeAccount('acc_1', '5Existing', 'Main');
-        const other = makeAccount('acc_2', '5Other', 'Secondary');
-        const vault = makePlainVault([target, other]);
-
-        const controller = new WalletController();
-        (controller as any).initialized = true;
-        controller.vault.encryptedVault = DUMMY_ENCRYPTED_VAULT;
-        controller.vault.unlockedState = makeUnlockedState([
-            { id: 'acc_1', label: 'Main', address: '5Existing' },
-            { id: 'acc_2', label: 'Secondary', address: '5Other' },
-        ]);
-        controller.vault.unlockSession = { key: {}, salt: new Uint8Array(16), iterations: 600_000 } as any;
-        controller.vault.signingKeys = new Map();
-
-        return { controller, vault };
-    }
-
-    it('resolves when password is correct', async () => {
-        const { controller, vault } = setupUnlockedController();
-        unlockVaultMock.mockResolvedValue({
-            vault,
-            session: { key: {}, salt: new Uint8Array(16), iterations: 600_000 },
-        });
-
-        await expect(controller.verifyAuth({ password: 'ValidPass1!' })).resolves.toBeUndefined();
-    });
-
-    it('rejects when password is wrong', async () => {
-        const { controller } = setupUnlockedController();
-        unlockVaultMock.mockRejectedValue(new Error('Invalid password.'));
-
-        await expect(controller.verifyAuth({ password: 'WrongPass' })).rejects.toThrow(/invalid password/i);
-    });
-
-    it('rejects when wallet is locked', async () => {
-        const { controller } = setupUnlockedController();
-        controller.vault.unlockedState = null;
-
-        await expect(controller.verifyAuth({ password: 'ValidPass1!' })).rejects.toThrow(/locked/i);
-    });
-});
-
 describe('WalletController.estimateFee', () => {
     function setupController() {
         const controller = new WalletController();

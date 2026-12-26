@@ -135,7 +135,6 @@ import type {
     StartMultisigOperationPayload,
     ApproveMultisigOperationPayload,
     CancelMultisigOperationPayload,
-    CreateMultisigWithPureProxyPayload,
     AddPureProxyToMultisigPayload,
     AttachPureProxyToMultisigPayload,
     EstimatePureProxySetupFeePayload,
@@ -1983,60 +1982,6 @@ async function runMultisigCancel(
                     : 'Cancellation failed.',
         });
     }
-}
-
-/** Sets up multisig + pure proxy (multi-step). */
-export async function createMultisigWithPureProxy(
-    ctx: ControllerContext,
-    payload: CreateMultisigWithPureProxyPayload,
-): Promise<StartSendTaoResult> {
-    const time = new OrderTime(ctx.vault);
-    ctx.requireInitialized();
-    let state = ctx.vault.requireUnlockedState();
-
-    const controllerAddress = assertString(payload.controllerAddress, 'Controller address');
-    assertWalletManagedPureProxyType(assertString(payload.proxyType, 'Proxy type'));
-    const controllerAccount = state.accounts.find((item) => item.address === controllerAddress);
-    if (!controllerAccount) throw new Error('Controller account not found.');
-    if (!hasCapability(controllerAccount, 'can_sign')) throw new Error('Controller account cannot sign.');
-
-    await ctx.vault.patchAndPersistVault((v) => {
-        const p = addMultisigAccountToVault(v, payload.signatories, payload.threshold, payload.label);
-        return { patched: p, result: undefined };
-    });
-    state = ctx.vault.requireUnlockedState();
-
-    const multisigAddress = deriveMultisigAddress(payload.signatories, payload.threshold);
-
-    if (signerBehaviorByKind(controllerAccount.signer.kind).needsAuth) {
-        await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
-        state = ctx.vault.requireUnlockedState();
-    }
-
-    const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);
-    const signerKind = adapter.signerKind;
-    const behavior = signerBehaviorByKind(signerKind);
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
-        message: buildTxMessages('twoStepSetup', { step: 1 }).initial!,
-    });
-
-    void runTwoStepPureProxySetup(ctx, operation.operationId, {
-        time,
-        controllerAddress,
-        multisigAddress,
-        proxyType: payload.proxyType,
-        delay: payload.delay,
-        pureProxyLabel: payload.pureProxyLabel,
-        pureCreationQuote: payload.pureCreationQuote,
-        adapter,
-        network: state.settings.network,
-    });
-
-    return { operationId: operation.operationId };
 }
 
 /** Add pure proxy to existing multisig. */

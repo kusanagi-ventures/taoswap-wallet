@@ -90,31 +90,6 @@ export async function fetchLockForSubnet(
     };
 }
 
-export async function fetchLocksForPositions(
-    rpcEndpoint: string,
-    coldkey: string,
-    netuids: number[],
-): Promise<Record<number, LockInfo>> {
-    const uniqueNetuids = [...new Set(netuids)];
-    const results = await Promise.all(
-        uniqueNetuids.map(async (netuid) => {
-            try {
-                const lock = await fetchLockForSubnet(rpcEndpoint, coldkey, netuid);
-                return { netuid, lock };
-            } catch (err) {
-                debug('[lock-state]', `fetch lock for subnet ${netuid} failed`, errDetail(err));
-                return { netuid, lock: null };
-            }
-        }),
-    );
-
-    const map: Record<number, LockInfo> = {};
-    for (const { netuid, lock } of results) {
-        if (lock) map[netuid] = lock;
-    }
-    return map;
-}
-
 /**
  * Fetches per-subnet stake availability (total/locked/available) for a coldkey.
  *

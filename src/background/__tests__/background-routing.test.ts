@@ -56,7 +56,6 @@ const controllerMock = {
     })),
     importKeyJson: vi.fn(),
     deriveMultisigPreview: vi.fn(() => ({ address: '5MultisigPreview' })),
-    getMultisigPendingOps: vi.fn(async () => []),
     assertShownNetwork: vi.fn(),
     startMultisigOperation: vi.fn(async () => ({ operationId: 'txop_1' })),
     approveMultisigOperation: vi.fn(async () => ({ operationId: 'txop_2' })),
@@ -678,16 +677,6 @@ describe('background routing and sender/message validation', () => {
             {
                 channel: 'tao-wallet',
                 scope: 'popup',
-                action: 'get_multisig_pending_ops',
-                payload: { multisigAddress: '5X' },
-            },
-            sender,
-        );
-        await callHandler(
-            handler,
-            {
-                channel: 'tao-wallet',
-                scope: 'popup',
                 action: 'estimate_multisig_fee',
                 payload: {
                     multisigAddress: '5X',
@@ -747,7 +736,6 @@ describe('background routing and sender/message validation', () => {
 
         expect(controllerMock.deriveMultisigPreview).toHaveBeenCalled();
         expect(controllerMock.addMultisigAccount).toHaveBeenCalled();
-        expect(controllerMock.getMultisigPendingOps).toHaveBeenCalled();
         expect(controllerMock.estimateMultisigFee).toHaveBeenCalled();
         expect(controllerMock.startMultisigOperation).toHaveBeenCalled();
         expect(controllerMock.approveMultisigOperation).toHaveBeenCalled();

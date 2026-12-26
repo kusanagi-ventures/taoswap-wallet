@@ -772,40 +772,6 @@ describe('createProxyOnChain', () => {
     });
 });
 
-describe('revokeProxyOnChain', () => {
-    it('throws when definition not found', async () => {
-        const controller = setupController();
-        await expect(
-            controller.revokeProxyOnChain({
-                definitionId: 'proxy_nope',
-                password: 'pass',
-            }),
-        ).rejects.toThrow('not found');
-    });
-
-    it('throws when real account not in wallet', async () => {
-        const rel = makeProxyRel();
-        const controller = setupController(
-            [
-                {
-                    id: 'acct_delegate',
-                    label: 'D',
-                    address: ADDR_DELEGATE,
-                    createdAt: '2026-01-01T00:00:00.000Z',
-                    signer: { kind: KIND.software },
-                },
-            ],
-            [rel],
-        );
-        await expect(
-            controller.revokeProxyOnChain({
-                definitionId: rel.id,
-                password: 'pass',
-            }),
-        ).rejects.toThrow('Real account must be in wallet');
-    });
-});
-
 describe('batchRevokeProxiesOnChain', () => {
     it('throws when definitionIds is empty', async () => {
         const controller = setupController();

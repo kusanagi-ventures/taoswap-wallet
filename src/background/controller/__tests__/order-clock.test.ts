@@ -55,7 +55,6 @@ import {
     approveMultisigOperation,
     attachPureProxyToMultisig,
     cancelMultisigOperation,
-    createMultisigWithPureProxy,
     startMultisigOperation,
     transferPureProxyOwnership,
 } from '../multisig';
@@ -65,7 +64,6 @@ import {
     createProxyOnChain,
     createPureProxyOnChain,
     killPureProxyOnChain,
-    revokeProxyOnChain,
     revokePureProxyTypesOnChain,
 } from '../proxy';
 
@@ -138,7 +136,6 @@ const lock = { params: { hotkey: OTHER, netuid: 1, amountRao: '1' }, operationTy
 type Order = [string, () => Promise<unknown>];
 const onProxies: Order[] = [
     ['a proxy', () => createProxyOnChain(ctx, { ...newPure, realAddress: OWNER, delegateAddress: OTHER } as never)],
-    ['a proxy revoked', () => revokeProxyOnChain(ctx, { definitionId: 'grant', password })],
     ['proxies revoked', () => batchRevokeProxiesOnChain(ctx, { definitionIds: ['grant'], password })],
     ['a pure proxy destroyed', () => killPureProxyOnChain(ctx, { pureProxyAddress: PURE, password })],
     [
@@ -164,10 +161,6 @@ const others: Order[] = [
     ['a multisig operation', () => startMultisigOperation(ctx, { ...ofTreasury, ...lock })],
     ['an approval', () => approveMultisigOperation(ctx, { ...pending, isFinalApproval: false })],
     ['a cancellation', () => cancelMultisigOperation(ctx, pending)],
-    [
-        'a multisig with its pure proxy',
-        () => createMultisigWithPureProxy(ctx, { ...newPure, signatories: [OWNER, OTHER], threshold: 2 }),
-    ],
     [
         'a pure proxy for a multisig',
         () => addPureProxyToExistingMultisig(ctx, { ...newPure, multisigAddress: TREASURY }),

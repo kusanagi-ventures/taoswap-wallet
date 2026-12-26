@@ -112,58 +112,6 @@ describe('fetchLockForSubnet', () => {
     });
 });
 
-// ── fetchLocksForPositions ──
-
-describe('fetchLocksForPositions', () => {
-    beforeEach(() => {
-        vi.resetModules();
-    });
-
-    it('fetches locks in parallel and deduplicates netuids', async () => {
-        const mockRuntimeCall = vi
-            .fn()
-            .mockResolvedValueOnce(MOCK_RAW_LOCK) // netuid 1: valid lock
-            .mockResolvedValueOnce(undefined); // netuid 2: None
-
-        const mockGetStorage = vi.fn().mockResolvedValue(undefined); // DecayingLock absent = decaying
-
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                getStorage: mockGetStorage,
-                runtimeCall: mockRuntimeCall,
-            }),
-        }));
-        const { fetchLocksForPositions } = await import('../lock-state');
-        const result = await fetchLocksForPositions(
-            'ws://test',
-            '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
-            [1, 2, 1], // netuid 1 duplicated
-        );
-
-        expect(Object.keys(result)).toEqual(['1']);
-        expect(result[1].lockedMassRao).toBe('1000');
-        // 2 unique netuids: 2 runtimeCall + 2 getStorage
-        expect(mockRuntimeCall).toHaveBeenCalledTimes(2);
-        expect(mockGetStorage).toHaveBeenCalledTimes(2);
-    });
-
-    it('returns empty object when all locks are None', async () => {
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                getStorage: vi.fn().mockResolvedValue(undefined),
-                runtimeCall: vi.fn().mockResolvedValue(undefined),
-            }),
-        }));
-        const { fetchLocksForPositions } = await import('../lock-state');
-        const result = await fetchLocksForPositions(
-            'ws://test',
-            '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
-            [1, 2, 3],
-        );
-        expect(result).toEqual({});
-    });
-});
-
 // ── fetchStakeAvailability ──
 
 const COLDKEY_SA = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';

@@ -72,7 +72,6 @@ import type {
     QueryChainProxiesResult,
     VerifyProxyRelationshipsPayload,
     CreateProxyOnChainPayload,
-    RevokeProxyOnChainPayload,
     BatchRevokeProxiesPayload,
     EstimateBatchRevokeProxyFeePayload,
     EstimateProxyFeePayload,
@@ -399,78 +398,6 @@ export async function createProxyOnChain(
             }
             ctx.scheduleChainSyncAfterWalletChange({
                 invalidateRegularProxyForReal: realAddress,
-                invalidateDelegateDiscovery: true,
-            });
-        },
-    );
-
-    return { operationId: operation.operationId };
-}
-
-/** Submits `proxy.removeProxy` for one definition. */
-export async function revokeProxyOnChain(
-    ctx: ProxyControllerContext,
-    payload: RevokeProxyOnChainPayload,
-): Promise<StartSendTaoResult> {
-    const time = new OrderTime(ctx.vault);
-    ctx.requireInitialized();
-    const state = ctx.vault.requireUnlockedState();
-
-    const definitionId = assertString(payload.definitionId, 'Definition ID');
-
-    const allRels = getAllProxyRelationships(state.proxyRelationships);
-    const def = allRels.find((r) => r.id === definitionId);
-    if (!def) throw new Error('Proxy definition not found.');
-    const delegateAddress = def.delegateAddress;
-
-    const realAccount = state.accounts.find((a) => a.address === def.realAddress);
-    if (!realAccount) throw new Error('Real account must be in wallet to revoke proxy on-chain.');
-    if (isWatchOnlyHelper(realAccount)) throw new Error(APPROVAL_ERROR_MESSAGES.watchOnlyCannotSign);
-    if (isMultisigHelper(realAccount)) throw new Error('Multisig accounts cannot sign directly.');
-
-    const signerKind = resolveSignerKind(realAccount);
-    const behavior = signerBehaviorByKind(signerKind);
-
-    if (behavior.needsAuth) {
-        await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
-    }
-
-    const chain = await getChainHandle(state.settings.network.rpcEndpoint);
-    const callData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, {
-        delegate: { Id: delegateAddress },
-        proxy_type: def.proxyType,
-        delay: def.delay,
-    });
-    const adapter = ctx.createAdapterFromUnlockedState(state, def.realAddress);
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
-        message: behavior.initialMessage() ?? 'Revoking proxy on-chain.',
-    });
-    void runProxyChainExecution(
-        ctx,
-        operation.operationId,
-        {
-            time,
-            signerAddress: def.realAddress,
-            adapter,
-            network: state.settings.network,
-            callData,
-            msgs: buildTxMessages('proxyRevoke'),
-        },
-        async () => {
-            try {
-                await ctx.vault.patchAndPersistVault((vault) => {
-                    const patched = domainRemoveProxyRelationship(vault, definitionId);
-                    return { patched, result: undefined };
-                });
-            } catch (err) {
-                debug('[proxy]', 'best-effort remove relationship after revoke failed', errDetail(err));
-            }
-            ctx.scheduleChainSyncAfterWalletChange({
-                invalidateRegularProxyForReal: def.realAddress,
                 invalidateDelegateDiscovery: true,
             });
         },

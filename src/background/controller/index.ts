@@ -99,7 +99,7 @@ import { getChainHandle, isRefusedNode } from '../chain';
 import { getActionableMultisigs, countActionableOps } from '../../shared/multisig-utils';
 import { initChainUtilsFromMetadata } from '../chain-utils';
 import { _getCache as getProxyFilterCache, getProxyFilterData, isProxyFilterCacheValid } from '../proxy-filter';
-import { fetchLocksForPositions, fetchStakeAvailability, fetchUnlockRate, fetchLocksWithHotkeys } from '../lock-state';
+import { fetchStakeAvailability, fetchUnlockRate, fetchLocksWithHotkeys } from '../lock-state';
 import type {
     AccountSigningKey,
     ApprovalRequestRecord,
@@ -173,13 +173,10 @@ import type {
     ExportMnemonicResult,
     ExportAccountTransferPayload,
     ExportAccountTransferResult,
-    VerifyAuthPayload,
     ExportBackupPayload,
     DeleteWalletPayload,
     RestoreBackupPayload,
     GetPortfolioPayload,
-    GetMultisigPendingOpsPayload,
-    GetAllMultisigPendingOpsPayload,
     LedgerFetchAccountsPayload,
     LedgerFetchAccountsResult,
     LedgerIsAppOpenResult,
@@ -223,7 +220,6 @@ import type {
     QueryChainProxiesPayload,
     QueryChainProxiesResult,
     CreateProxyOnChainPayload,
-    RevokeProxyOnChainPayload,
     BatchRevokeProxiesPayload,
     EstimateBatchRevokeProxyFeePayload,
     RevokePureProxyTypesPayload,
@@ -242,7 +238,6 @@ import type {
     EnablePasskeyPayload,
     UnlockPasskeyPayload,
     PasskeyInfoResult,
-    CreateMultisigWithPureProxyPayload,
     AddPureProxyToMultisigPayload,
     AttachPureProxyToMultisigPayload,
     EstimatePureProxySetupFeePayload,
@@ -1424,18 +1419,6 @@ export class WalletController {
         };
     }
 
-    async getPositionLocks(payload: {
-        address: string;
-        netuids: number[];
-    }): Promise<Record<number, import('../../shared/types').LockInfo>> {
-        this.requireInitialized();
-        const vault = this.vault.requireUnlockedState();
-        const address = assertString(payload.address, 'Address');
-        assertColdkey(address);
-        const rpcEndpoint = vault.settings.network.rpcEndpoint;
-        return fetchLocksForPositions(rpcEndpoint, address, payload.netuids ?? []);
-    }
-
     async getStakeAvailability(payload: {
         address: string;
     }): Promise<Record<number, import('../../shared/types').SubnetStakeAvailability>> {
@@ -1655,15 +1638,6 @@ export class WalletController {
     async submitCustomExtrinsic(payload: SubmitCustomExtrinsicPayload): Promise<StartSendTaoResult> {
         return extrinsicOps.submitCustomExtrinsic(this, payload);
     }
-
-    async getMultisigPendingOps(payload: GetMultisigPendingOpsPayload): Promise<PendingMultisigOp[]> {
-        return multisigOps.getMultisigPendingOps(this, payload);
-    }
-    async getAllMultisigPendingOps(
-        payload: GetAllMultisigPendingOpsPayload,
-    ): Promise<Record<string, PendingMultisigOp[]>> {
-        return multisigOps.getAllMultisigPendingOps(this, payload);
-    }
     async estimateMultisigFee(payload: EstimateMultisigFeePayload): Promise<
         EstimateFeeResult & {
             operationalFreeBalanceRao?: string;
@@ -1705,9 +1679,6 @@ export class WalletController {
             this.broadcastState();
         }
         return result;
-    }
-    async createMultisigWithPureProxy(payload: CreateMultisigWithPureProxyPayload): Promise<StartSendTaoResult> {
-        return multisigOps.createMultisigWithPureProxy(this, payload);
     }
     async addPureProxyToExistingMultisig(payload: AddPureProxyToMultisigPayload): Promise<StartSendTaoResult> {
         return multisigOps.addPureProxyToExistingMultisig(this, payload);
@@ -1752,9 +1723,6 @@ export class WalletController {
     }
     async createProxyOnChain(payload: CreateProxyOnChainPayload): Promise<StartSendTaoResult> {
         return proxyOps.createProxyOnChain(this, payload);
-    }
-    async revokeProxyOnChain(payload: RevokeProxyOnChainPayload): Promise<StartSendTaoResult> {
-        return proxyOps.revokeProxyOnChain(this, payload);
     }
     async batchRevokeProxiesOnChain(payload: BatchRevokeProxiesPayload): Promise<StartSendTaoResult> {
         return proxyOps.batchRevokeProxiesOnChain(this, payload);
@@ -2143,9 +2111,6 @@ export class WalletController {
     }
     async exportAccountTransfer(payload: ExportAccountTransferPayload): Promise<ExportAccountTransferResult> {
         return walletOps.exportAccountTransfer(this, payload);
-    }
-    async verifyAuth(payload: VerifyAuthPayload): Promise<void> {
-        return walletOps.verifyAuth(this, payload);
     }
     async exportBackup(payload: ExportBackupPayload): Promise<WalletBackupEnvelope> {
         // Prune stale pending state against the finalized chain before snapshotting, so backups

@@ -242,20 +242,6 @@ describe('multisig controller methods', () => {
 });
 
 describe('pure proxy type restriction on multisig operations', () => {
-    it('createMultisigWithPureProxy rejects non-Any proxyType', async () => {
-        const controller = setupController();
-        await expect(
-            controller.createMultisigWithPureProxy({
-                signatories: [`0x${'11'.repeat(32)}`, `0x${'22'.repeat(32)}`],
-                threshold: 2,
-                controllerAddress: `0x${'11'.repeat(32)}`,
-                proxyType: 'Staking',
-                delay: 0,
-                password: 'StrongPass123!',
-            }),
-        ).rejects.toThrow("Pure Proxy type must be 'Any'");
-    });
-
     it('addPureProxyToExistingMultisig rejects non-Any proxyType', async () => {
         const controller = setupController();
         await expect(
@@ -374,29 +360,5 @@ describe('threshold validation', () => {
                 label: 'Bad Multisig',
             }),
         ).rejects.toThrow('Threshold must be between 1 and 2.');
-    });
-});
-
-describe('getAllMultisigPendingOps', () => {
-    it('delegates to getAllMultisigPendingOps in multisig module', async () => {
-        const controller = setupController();
-        const msAddr = `0x${'99'.repeat(32)}`;
-        const mockOps = {
-            [msAddr]: [{ callHash: '0xaa', approvals: [], when: { height: 1, index: 0 }, depositor: '0x11' }],
-        };
-        const spy = vi.spyOn(multisigOps, 'getAllMultisigPendingOps').mockResolvedValue(mockOps as any);
-
-        const result = await controller.getAllMultisigPendingOps({ multisigAddresses: [msAddr] });
-        expect(spy).toHaveBeenCalledWith(controller, { multisigAddresses: [msAddr] });
-        expect(result).toBe(mockOps);
-    });
-
-    it('returns empty map for non-multisig addresses', async () => {
-        const controller = setupController();
-        const spy = vi.spyOn(multisigOps, 'getAllMultisigPendingOps').mockResolvedValue({});
-
-        const result = await controller.getAllMultisigPendingOps({ multisigAddresses: ['5Unknown'] });
-        expect(spy).toHaveBeenCalled();
-        expect(result).toEqual({});
     });
 });

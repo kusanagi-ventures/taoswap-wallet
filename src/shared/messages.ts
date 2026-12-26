@@ -77,7 +77,6 @@ export type PopupAction =
     | 'approve_request'
     | 'reject_request'
     | 'export_mnemonic'
-    | 'verify_auth'
     | 'estimate_fee'
     | 'start_send_tao'
     | 'get_tx_operation_status'
@@ -87,7 +86,6 @@ export type PopupAction =
     | 'delete_wallet'
     | 'restore_backup'
     | 'ledger_get_capabilities'
-    | 'ledger_request_device_access'
     | 'ledger_list_devices'
     | 'ledger_is_app_open'
     | 'ledger_fetch_accounts'
@@ -96,8 +94,6 @@ export type PopupAction =
     | 'create_wallet_vault'
     | 'add_multisig_account'
     | 'derive_multisig_preview'
-    | 'get_multisig_pending_ops'
-    | 'get_all_multisig_pending_ops'
     | 'start_multisig_operation'
     | 'approve_multisig_operation'
     | 'cancel_multisig_operation'
@@ -117,7 +113,6 @@ export type PopupAction =
     | 'query_chain_proxies'
     | 'verify_proxy_relationships'
     | 'create_proxy_onchain'
-    | 'revoke_proxy_onchain'
     | 'batch_revoke_proxies_onchain'
     | 'estimate_batch_revoke_proxy_fee'
     | 'revoke_pure_proxy_types_onchain'
@@ -139,7 +134,6 @@ export type PopupAction =
     | 'disable_passkey'
     | 'unlock_passkey'
     | 'get_passkey_info'
-    | 'create_multisig_with_pure_proxy'
     | 'add_pure_proxy_to_multisig'
     | 'attach_pure_proxy_to_multisig'
     | 'estimate_attach_pure_proxy_fee'
@@ -193,7 +187,6 @@ export type PopupAction =
     | 'cancel_relay_signing'
     | 'retry_wrapper_signing'
     | 'get_proxy_types'
-    | 'get_position_locks'
     | 'get_stake_availability'
     | 'start_lock_stake'
     | 'start_move_lock'
@@ -395,12 +388,6 @@ export interface ExportMnemonicPayload {
 export type ExportMnemonicResult =
     | { mnemonic: string; cryptoType?: never; recovery?: never }
     | { cryptoType: CryptoProfile; recovery: Recovery; mnemonic?: never };
-
-/** Input for `verify_auth` (popup action / controller). */
-export interface VerifyAuthPayload {
-    password?: string;
-    passkeyPrfOutput?: string;
-}
 
 /** Input for `estimate_fee` (popup action / controller). */
 export interface EstimateFeePayload {
@@ -1178,13 +1165,6 @@ export interface CreateProxyOnChainPayload {
     passkeyPrfOutput?: string;
 }
 
-/** Input for `revoke_proxy_on_chain` (popup action / controller). */
-export interface RevokeProxyOnChainPayload {
-    definitionId: string;
-    password?: string;
-    passkeyPrfOutput?: string;
-}
-
 /** Input for `batch_revoke_proxies` (popup action / controller). */
 export interface BatchRevokeProxiesPayload {
     definitionIds: string[];
@@ -1337,20 +1317,6 @@ export interface PasskeyInfoResult {
     authenticatorType?: AuthenticatorType;
 }
 
-/** Input for `create_multisig_with_pure_proxy` (popup action / controller). */
-export interface CreateMultisigWithPureProxyPayload {
-    pureCreationQuote?: PureProxyCreationQuote;
-    signatories: string[];
-    threshold: number;
-    label?: string;
-    controllerAddress: string;
-    proxyType: string;
-    delay: number;
-    pureProxyLabel?: string;
-    password?: string;
-    passkeyPrfOutput?: string;
-}
-
 /** Input for `add_pure_proxy_to_multisig` (popup action / controller). */
 export interface AddPureProxyToMultisigPayload {
     pureCreationQuote?: PureProxyCreationQuote;
@@ -1449,12 +1415,6 @@ export interface GetPortfolioAggregatePayload {
 /** Input for `get_stake_positions` (popup action / controller). */
 export interface GetStakePositionsPayload {
     address: string;
-}
-
-/** Input for `get_position_locks` (popup action / controller). */
-export interface GetPositionLocksPayload {
-    address: string;
-    netuids: number[];
 }
 
 /** Input for `get_stake_availability` (popup action / controller). */
@@ -1680,7 +1640,6 @@ export type PopupActionResultMap = {
     approve_request: ApprovalRequestRecord;
     reject_request: ApprovalRequestRecord;
     export_mnemonic: ExportMnemonicResult;
-    verify_auth: void;
     estimate_fee: EstimateFeeResult;
     start_send_tao: StartSendTaoResult;
     get_tx_operation_status: TxOperationStatus | null;
@@ -1690,7 +1649,6 @@ export type PopupActionResultMap = {
     delete_wallet: PopupState;
     restore_backup: PopupState;
     ledger_get_capabilities: LedgerCapabilities;
-    ledger_request_device_access: { authorized: boolean };
     ledger_list_devices: LedgerConnectedDevice[];
     ledger_is_app_open: LedgerIsAppOpenResult;
     ledger_fetch_accounts: LedgerFetchAccountsResult;
@@ -1699,8 +1657,6 @@ export type PopupActionResultMap = {
     create_wallet_vault: PopupState;
     add_multisig_account: PopupState;
     derive_multisig_preview: DeriveMultisigPreviewResult;
-    get_multisig_pending_ops: PendingMultisigOp[];
-    get_all_multisig_pending_ops: Record<string, PendingMultisigOp[]>;
     start_multisig_operation: StartSendTaoResult;
     approve_multisig_operation: StartSendTaoResult;
     cancel_multisig_operation: StartSendTaoResult;
@@ -1730,7 +1686,6 @@ export type PopupActionResultMap = {
     query_chain_proxies: QueryChainProxiesResult;
     verify_proxy_relationships: PopupState;
     create_proxy_onchain: StartSendTaoResult;
-    revoke_proxy_onchain: StartSendTaoResult;
     batch_revoke_proxies_onchain: StartSendTaoResult;
     estimate_batch_revoke_proxy_fee: EstimateFeeResult;
     revoke_pure_proxy_types_onchain: StartSendTaoResult;
@@ -1751,7 +1706,6 @@ export type PopupActionResultMap = {
     disable_passkey: PopupState;
     unlock_passkey: PopupState;
     get_passkey_info: PasskeyInfoResult;
-    create_multisig_with_pure_proxy: StartSendTaoResult;
     add_pure_proxy_to_multisig: StartSendTaoResult;
     attach_pure_proxy_to_multisig: StartSendTaoResult;
     estimate_attach_pure_proxy_fee: EstimateFeeResult & {
@@ -1808,7 +1762,6 @@ export type PopupActionResultMap = {
     cancel_relay_signing: null;
     retry_wrapper_signing: { ok: boolean; fallbackToConfirm?: boolean };
     get_proxy_types: Array<{ name: string; index: number; deprecated: boolean; sendsTao: boolean }>;
-    get_position_locks: Record<number, LockInfo>;
     get_stake_availability: Record<number, SubnetStakeAvailability>;
     start_lock_stake: StartStakeResult;
     start_move_lock: StartStakeResult;

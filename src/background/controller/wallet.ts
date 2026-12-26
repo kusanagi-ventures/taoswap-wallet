@@ -50,7 +50,6 @@ import type {
     ExportMnemonicResult,
     ExportAccountTransferPayload,
     ExportAccountTransferResult,
-    VerifyAuthPayload,
     ExportBackupPayload,
     DeleteWalletPayload,
     RestoreBackupPayload,
@@ -281,13 +280,6 @@ export async function exportMnemonic(
         return { cryptoType: account.cryptoType, recovery: account.signer.recovery };
     if (typeof account.signer.mnemonic !== 'string') throw new Error('Invalid account recovery.');
     return { mnemonic: exportedSecret(account.signer.mnemonic) };
-}
-
-/** Verifies password or passkey without accessing vault data. */
-export async function verifyAuth(ctx: WalletControllerContext, payload: VerifyAuthPayload): Promise<void> {
-    ctx.requireInitialized();
-    ctx.vault.requireUnlockedState();
-    await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
 }
 
 /** Encrypts the vault into a downloadable backup envelope. */
