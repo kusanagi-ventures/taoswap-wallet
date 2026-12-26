@@ -40,7 +40,12 @@ import { getChainHandle, type ChainHandle, type RawDecodedCall, CallDecodeError 
 import { PALLETS, CALLS } from '../chain/pallets';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { buildProgressCallback } from './tx-ops';
-import { APPROVAL_ERROR_MESSAGES, buildTxMessages, TRANSFER_ANNOUNCED_MESSAGE } from '../../shared/tx-messages';
+import {
+    APPROVAL_ERROR_MESSAGES,
+    buildTxMessages,
+    TRANSFER_ANNOUNCED_MESSAGE,
+    WALLET_LOCKED_ERROR,
+} from '../../shared/tx-messages';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
 import { CALL_ARGS } from '../../shared/call-labels';
 import { partsOf, serializeArgValue } from '../call-args';
@@ -60,6 +65,7 @@ import {
     addPendingOperation,
     addPureProxyAccount,
     assertNoDuplicateAnnouncement,
+    withGenesisHash,
 } from '../../domain/vault';
 import { createId, nowIso } from '../../shared/utils';
 import { buildAsMultiExtrinsic, calculateMultisigDeposit, getMultisigDepositInfo } from '../multisig-service';
@@ -651,6 +657,9 @@ async function runSendTaoExecution(ctx: ControllerContext, execution: SendTaoExe
     }
 }
 
+/** A write refused by a lock, which an unlock may have ended by the time its refusal is read. */
+const isRefusedByLock = (err: unknown) => err instanceof Error && err.message === WALLET_LOCKED_ERROR;
+
 /** Keeps the announcement that was sent, at the next unlock if the wallet has locked since. */
 export async function persistAnnouncementAfterSend(
     ctx: ControllerContext,
@@ -661,7 +670,7 @@ export async function persistAnnouncementAfterSend(
     try {
         await writeAnnouncement(ctx, rpcEndpoint, meta, writeCtx);
     } catch (err) {
-        if (writeCtx || ctx.vault.unlockedState) throw err;
+        if (writeCtx || !isRefusedByLock(err)) throw err;
         await ctx.enqueueDeferredAnnouncement({ meta, rpcEndpoint });
     }
 }
@@ -722,16 +731,17 @@ async function writeAnnouncement(
     void ctx.reconcileActivePending();
 }
 
-/** Adds the account that an order created on chain, at the next unlock if the wallet has locked since. */
+/** Adds the account that an order created, to its own network, at the next unlock if the wallet has locked since. */
 export async function addNewPureProxy(ctx: ControllerContext, created: DeferredPureProxy): Promise<void> {
-    const { address, meta, label, setup } = created;
+    const { address, meta, label, setup, genesisHash } = created;
     try {
         await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((vault) => {
-            const { vault: withPure } = addPureProxyAccount(vault, address, meta, label);
-            return { patched: setup ? addPendingOperation(withPure, setup) : withPure, result: undefined };
+            const { vault: withPure } = addPureProxyAccount(withGenesisHash(vault, genesisHash), address, meta, label);
+            const patched = setup ? addPendingOperation(withPure, setup) : withPure;
+            return { patched: withGenesisHash(patched, vault.settings.network.genesisHash), result: undefined };
         });
     } catch (err) {
-        if (ctx.vault.unlockedState) throw err;
+        if (!isRefusedByLock(err)) throw err;
         await ctx.enqueueDeferredPureProxy(created);
     }
 }

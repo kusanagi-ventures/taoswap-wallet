@@ -443,11 +443,11 @@ export class VaultManager {
         return [...this.regularProxyRelationships, ...chainEntries];
     }
 
-    /** Bulk-update pure proxy chain cache from fresh chain query results. */
+    /** Bulk-update pure proxy chain cache from fresh chain query results. A locked wallet keeps none: its unlock fills it. */
     async updatePureProxyChainCache(
         results: Array<{ pureAddress: string; delegates: PureProxyChainDelegate[] }>,
     ): Promise<void> {
-        if (results.length === 0) return;
+        if (results.length === 0 || !this.unlockedState) return;
         const verifiedAt = Date.now();
         const genesisHash = this.unlockedState?.settings.network.genesisHash;
 

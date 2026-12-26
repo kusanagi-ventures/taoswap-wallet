@@ -304,7 +304,11 @@ function isDeferredMultisigCallData(value: unknown): value is DeferredMultisigCa
 function isDeferredPureProxy(value: unknown): value is DeferredPureProxy {
     if (!value || typeof value !== 'object') return false;
     const candidate = value as Partial<DeferredPureProxy>;
-    return typeof candidate.address === 'string' && typeof candidate.meta?.spawner === 'string';
+    return (
+        typeof candidate.address === 'string' &&
+        typeof candidate.meta?.spawner === 'string' &&
+        typeof candidate.genesisHash === 'string'
+    );
 }
 
 function hydrateDeferredQueue<T>(raw: unknown, isItem: (value: unknown) => value is T): T[] {
@@ -1931,6 +1935,7 @@ export class WalletController {
                 // The wallet may be another one since.
                 if (!isHeld(item.meta.spawner) || isHeld(item.address)) continue;
                 await extrinsicOps.addNewPureProxy(this, item);
+                this.scheduleChainSyncAfterWalletChange();
             } catch (err) {
                 debug('[controller]', 'deferred pure proxy flush failed; re-queued for retry', errDetail(err));
                 failed.push(item);

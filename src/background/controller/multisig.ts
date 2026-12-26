@@ -111,7 +111,7 @@ import {
     removeProxyRelationship as domainRemoveProxyRelationship,
 } from '../../domain/proxy';
 import { createId, raoToTaoString } from '../../shared/utils';
-import { debug, errDetail } from '../../shared/logger';
+import { catchDebug, debug, errDetail } from '../../shared/logger';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { blake2b } from '@noble/hashes/blake2b';
 import { signAndSendExtrinsic, type SignAndSendPreSignContext } from '../signing/engine-papi';
@@ -2514,6 +2514,7 @@ async function runTwoStepPureProxySetup(
         await addNewPureProxy(ctx, {
             address: pureAddress,
             meta,
+            genesisHash: params.network.genesisHash,
             label: params.pureProxyLabel,
             setup: {
                 id: setupId,
@@ -2534,6 +2535,8 @@ async function runTwoStepPureProxySetup(
             phase: twoStepBehavior.initialPhase,
             message: buildTxMessages('twoStepSetup', { step: 2 }).initial!,
             deadlineAt: params.time.restart(),
+            // The outcome so far is that of step 1.
+            dispatchOutcome: undefined,
         });
 
         const ed = chain.getConstant(PALLETS.Balances, CONSTANTS.Balances.ExistentialDeposit) as bigint;
@@ -2565,9 +2568,12 @@ async function runTwoStepPureProxySetup(
             { time: params.time },
         );
 
-        await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((v) => {
-            return { patched: removePendingOperation(v, setupId), result: undefined };
-        });
+        // Done on chain, where a wallet that has locked since reads it once open (`recoverPureProxySetups`).
+        await requirePermissionCoordinator(ctx)
+            .patchVaultAndRefreshProjection((v) => {
+                return { patched: removePendingOperation(v, setupId), result: undefined };
+            })
+            .catch(catchDebug('[multisig]', 'end of a Pure Proxy setup not written'));
 
         await ctx.updateTxOperation(operationId, {
             phase: 'done',

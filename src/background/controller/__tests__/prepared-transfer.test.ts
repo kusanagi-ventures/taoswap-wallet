@@ -41,7 +41,7 @@ import { estimateProxyFee } from '../proxy';
 import type { PendingAnnouncement } from '../../../shared/types';
 import type { ControllerContext } from '../context';
 import type { EstimateFeePayload } from '../../../shared/messages';
-import { TRANSFER_ANNOUNCED_MESSAGE } from '../../../shared/tx-messages';
+import { TRANSFER_ANNOUNCED_MESSAGE, WALLET_LOCKED_ERROR } from '../../../shared/tx-messages';
 import { expectOwnClock } from '../../../test-helpers/order-clock';
 const mocks = vi.hoisted(() => ({
     chain: undefined as any,
@@ -774,7 +774,7 @@ describe('prepared transfer runtime487 contract', () => {
         mocks.submit.mockImplementationOnce(async (...order) => {
             const result = await inBlock(...order);
             const requireUnlockedState = () => {
-                throw new Error('Wallet is locked.');
+                throw new Error(WALLET_LOCKED_ERROR);
             };
             Object.assign(ctx.vault, { unlockedState: null, requireUnlockedState });
             return result;

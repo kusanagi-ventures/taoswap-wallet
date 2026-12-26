@@ -731,7 +731,7 @@ export async function createPureProxyOnChain(
                 creationExtrinsicIndex: pureEvent.extrinsicIndex ?? 0,
             };
             try {
-                await addNewPureProxy(ctx, { address: pureEvent.pure, meta, label });
+                await addNewPureProxy(ctx, { address: pureEvent.pure, meta, label, genesisHash: network.genesisHash });
                 void ctx.vault
                     .updatePureProxyCacheForAddress(pureEvent.pure, network.rpcEndpoint)
                     .catch(catchDebug('[proxy]', 'best-effort vault sync failed'));

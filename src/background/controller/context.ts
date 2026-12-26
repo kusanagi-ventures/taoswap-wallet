@@ -84,6 +84,7 @@ export interface DeferredMultisigCallData {
 export interface DeferredPureProxy {
     address: string;
     meta: PureProxyMeta;
+    genesisHash: string;
     label?: string;
     /** The setup that its creation is the first step of. */
     setup?: PendingOperation;
