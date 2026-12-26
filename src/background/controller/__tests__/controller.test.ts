@@ -676,7 +676,7 @@ describe('WalletController init single-flight', () => {
         await Promise.all([controller.init(), controller.init(), controller.init()]);
 
         expect(getLocalStorageValue).toHaveBeenCalledTimes(12);
-        expect(getSessionStorageValue).toHaveBeenCalledTimes(9);
+        expect(getSessionStorageValue).toHaveBeenCalledTimes(10);
         // The chain minimum is restored here, because a chain sync is the only other thing that
         // sets it and the service worker restarts far more often than it syncs. With nothing
         // cached it falls back to the runtime's own value, so the dust rule is never left with
@@ -703,6 +703,7 @@ describe('WalletController init single-flight', () => {
         expect(getSessionStorageValue).toHaveBeenCalledWith(SESSION_KEYS.devModeExpiredNotice);
         expect(getSessionStorageValue).toHaveBeenCalledWith(SESSION_KEYS.deferredAnnouncements);
         expect(getSessionStorageValue).toHaveBeenCalledWith(SESSION_KEYS.deferredMultisigCallData);
+        expect(getSessionStorageValue).toHaveBeenCalledWith(SESSION_KEYS.deferredPureProxies);
         expect(removeLocalStorageValue).toHaveBeenCalledTimes(2);
         expect(removeLocalStorageValue).not.toHaveBeenCalledWith(DEV_ACCOUNTS_STORAGE_KEY);
     });

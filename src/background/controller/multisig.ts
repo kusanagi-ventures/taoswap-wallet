@@ -49,6 +49,7 @@ import { InnerDispatchError } from '../signing';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { buildProgressCallback } from './tx-ops';
 import {
+    addNewPureProxy,
     announcedGrant,
     decodeCallInfo,
     persistAnnouncementFromApproval,
@@ -92,7 +93,6 @@ import {
     deriveMultisigAddress,
     removeAccountFromVault,
     addPureProxyAccount,
-    addPendingOperation,
     removePendingOperation,
     getNetworkData,
     withNetworkData,
@@ -2511,9 +2511,11 @@ async function runTwoStepPureProxySetup(
 
         // In the wallet as soon as it exists: whatever stops step 2, its controller finds it there to attach or destroy.
         const setupId = createId('op');
-        await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((vault) => {
-            const v = addPureProxyAccount(vault, pureAddress, meta, params.pureProxyLabel).vault;
-            const patched = addPendingOperation(v, {
+        await addNewPureProxy(ctx, {
+            address: pureAddress,
+            meta,
+            label: params.pureProxyLabel,
+            setup: {
                 id: setupId,
                 kind: KIND.pure_proxy_setup,
                 data: {
@@ -2525,8 +2527,7 @@ async function runTwoStepPureProxySetup(
                     controllerAddress: params.controllerAddress,
                 },
                 createdAt: new Date().toISOString(),
-            });
-            return { patched, result: undefined };
+            },
         });
 
         await ctx.updateTxOperation(operationId, {

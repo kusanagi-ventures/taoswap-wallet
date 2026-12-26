@@ -26,6 +26,7 @@ export const SESSION_KEYS = {
     supportedCurrencies: 'tao_wallet_supported_currencies_v1',
     deferredAnnouncements: 'tao_wallet_deferred_announcements_v1',
     deferredMultisigCallData: 'tao_wallet_deferred_multisig_call_data_v1',
+    deferredPureProxies: 'tao_wallet_deferred_pure_proxies_v1',
     callMeanings: 'tao_wallet_call_meanings_v1',
 } as const;
 

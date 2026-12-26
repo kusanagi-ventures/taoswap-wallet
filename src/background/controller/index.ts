@@ -266,7 +266,13 @@ import type {
     VerifyProxyRelationshipsPayload,
 } from '../../shared/messages';
 import type { StakePositionsResult } from '../../shared/types';
-import type { DeferredAnnouncement, DeferredMultisigCallData, TxOperationInit, TxOperationPatch } from './context';
+import type {
+    DeferredAnnouncement,
+    DeferredMultisigCallData,
+    DeferredPureProxy,
+    TxOperationInit,
+    TxOperationPatch,
+} from './context';
 import { removePendingAnnouncement, addPureProxyAccount, removePendingOperation } from '../../domain/vault';
 import { queryChainProxies } from '../proxy-chain';
 
@@ -293,6 +299,12 @@ function isDeferredMultisigCallData(value: unknown): value is DeferredMultisigCa
         typeof candidate.innerCallHex === 'string' &&
         typeof candidate.genesisHash === 'string'
     );
+}
+
+function isDeferredPureProxy(value: unknown): value is DeferredPureProxy {
+    if (!value || typeof value !== 'object') return false;
+    const candidate = value as Partial<DeferredPureProxy>;
+    return typeof candidate.address === 'string' && typeof candidate.meta?.spawner === 'string';
 }
 
 function hydrateDeferredQueue<T>(raw: unknown, isItem: (value: unknown) => value is T): T[] {
@@ -337,6 +349,7 @@ export class WalletController {
     devSigningKeys = new Map<string, AccountSigningKey>();
     deferredAnnouncements: DeferredAnnouncement[] = [];
     deferredMultisigCallData: DeferredMultisigCallData[] = [];
+    deferredPureProxies: DeferredPureProxy[] = [];
     qrSigningSessions: Map<string, QrSignerAdapter> = new Map();
     private relaySigningGates = new Map<
         string,
@@ -400,6 +413,7 @@ export class WalletController {
                 blockTimeCached,
                 storedDeferredAnnouncements,
                 storedDeferredCallData,
+                storedDeferredPureProxies,
             ] = await Promise.all([
                 getSessionStorageValue<ApprovalMap>(SESSION_KEYS.approvalRequests),
                 getSessionStorageValue<TxOperationMap>(SESSION_KEYS.txOperations),
@@ -409,6 +423,7 @@ export class WalletController {
                 getLocalStorageValue<number>(STORAGE_KEYS.blockTimeSeconds),
                 getSessionStorageValue<unknown>(SESSION_KEYS.deferredAnnouncements),
                 getSessionStorageValue<unknown>(SESSION_KEYS.deferredMultisigCallData),
+                getSessionStorageValue<unknown>(SESSION_KEYS.deferredPureProxies),
             ]);
             await Promise.all([this.vault.initFromStorage(), this.permissionState.initialize()]);
 
@@ -416,6 +431,7 @@ export class WalletController {
             this.txOperations = storedTxOperations ?? {};
             this.deferredAnnouncements = hydrateDeferredQueue(storedDeferredAnnouncements, isDeferredAnnouncement);
             this.deferredMultisigCallData = hydrateDeferredQueue(storedDeferredCallData, isDeferredMultisigCallData);
+            this.deferredPureProxies = hydrateDeferredQueue(storedDeferredPureProxies, isDeferredPureProxy);
             txOps.rebuildTxOperationIndex(this);
             this.passwordRememberedAt = typeof pwRemembered === 'number' ? pwRemembered : null;
             this.devModeExpiredNotice = devExpired ?? false;
@@ -1830,6 +1846,11 @@ export class WalletController {
         await this.persistDeferredMultisigCallDataQueue();
     }
 
+    async enqueueDeferredPureProxy(item: DeferredPureProxy): Promise<void> {
+        this.deferredPureProxies.push(item);
+        await this.persistDeferredPureProxiesQueue();
+    }
+
     private async persistDeferredAnnouncementsQueue(): Promise<void> {
         try {
             await setSessionStorageValue(SESSION_KEYS.deferredAnnouncements, this.deferredAnnouncements);
@@ -1846,6 +1867,14 @@ export class WalletController {
         }
     }
 
+    private async persistDeferredPureProxiesQueue(): Promise<void> {
+        try {
+            await setSessionStorageValue(SESSION_KEYS.deferredPureProxies, this.deferredPureProxies);
+        } catch (err) {
+            debug('[controller]', 'persisting deferred pure proxies failed', errDetail(err));
+        }
+    }
+
     private async flushDeferredAnnouncements(): Promise<void> {
         if (this.deferredAnnouncements.length === 0) return;
         const toFlush = this.deferredAnnouncements.splice(0);
@@ -1855,6 +1884,8 @@ export class WalletController {
             const { meta, rpcEndpoint } = item;
             try {
                 const state = this.vault.requireUnlockedState();
+                // The wallet may be another one since.
+                if (!this.resolveAccount(state, meta.delegateAddress)) continue;
                 const placeholder = state.pendingAnnouncements.find(
                     (a) => a.realAddress === meta.realAddress && a.callHash === meta.callHash && !a.callDataHex,
                 );
@@ -1893,6 +1924,28 @@ export class WalletController {
         // Re-queue failures at the front so a later unlock/flush retries instead of dropping them.
         if (failed.length > 0) this.deferredMultisigCallData.unshift(...failed);
         await this.persistDeferredMultisigCallDataQueue();
+    }
+
+    private async flushDeferredPureProxies(): Promise<void> {
+        if (this.deferredPureProxies.length === 0) return;
+        const toFlush = this.deferredPureProxies.splice(0);
+        const failed: typeof toFlush = [];
+
+        for (const item of toFlush) {
+            try {
+                const state = this.vault.requireUnlockedState();
+                const isHeld = (address: string) => !!this.resolveAccount(state, address);
+                // The wallet may be another one since.
+                if (!isHeld(item.meta.spawner) || isHeld(item.address)) continue;
+                await extrinsicOps.addNewPureProxy(this, item);
+            } catch (err) {
+                debug('[controller]', 'deferred pure proxy flush failed; re-queued for retry', errDetail(err));
+                failed.push(item);
+            }
+        }
+
+        this.deferredPureProxies.unshift(...failed);
+        await this.persistDeferredPureProxiesQueue();
     }
 
     /** Runs all registered chain sync tasks with current unlocked state. */
@@ -2078,6 +2131,7 @@ export class WalletController {
         await devOps.loadEnabledDevAccounts(this);
         await this.flushDeferredAnnouncements();
         await this.flushDeferredMultisigCallData();
+        await this.flushDeferredPureProxies();
         await multisigOps.migrateMultisigCallCacheToVault(this);
         await multisigOps.reconcileCallDataShadow(this);
         this.ensurePendingReconcileAlarm();
@@ -2336,6 +2390,7 @@ export class WalletController {
         await devOps.loadEnabledDevAccounts(this);
         await this.flushDeferredAnnouncements();
         await this.flushDeferredMultisigCallData();
+        await this.flushDeferredPureProxies();
         await multisigOps.migrateMultisigCallCacheToVault(this);
         await multisigOps.reconcileCallDataShadow(this);
         this.ensurePendingReconcileAlarm();

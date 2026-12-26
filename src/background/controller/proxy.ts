@@ -49,7 +49,7 @@ import { getChainHandle, type InclusionEvent, PALLETS, CALLS, RPC_METHODS } from
 import { toHex, fromHex } from '@polkadot-api/utils';
 import { getProxyFilterData } from '../proxy-filter';
 import { debug, errDetail, catchDebug } from '../../shared/logger';
-import { persistAnnouncementAfterSend, prepareAnnouncementReserve } from './extrinsic';
+import { addNewPureProxy, persistAnnouncementAfterSend, prepareAnnouncementReserve } from './extrinsic';
 import { findPureProxyManager } from '../../domain/proxy-signing-plan';
 import {
     addPureProxyAccount,
@@ -731,10 +731,7 @@ export async function createPureProxyOnChain(
                 creationExtrinsicIndex: pureEvent.extrinsicIndex ?? 0,
             };
             try {
-                await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((vault) => {
-                    const { vault: withPure } = addPureProxyAccount(vault, pureEvent.pure, meta, label);
-                    return { patched: withPure, result: undefined };
-                });
+                await addNewPureProxy(ctx, { address: pureEvent.pure, meta, label });
                 void ctx.vault
                     .updatePureProxyCacheForAddress(pureEvent.pure, network.rpcEndpoint)
                     .catch(catchDebug('[proxy]', 'best-effort vault sync failed'));

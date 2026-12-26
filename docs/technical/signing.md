@@ -180,6 +180,8 @@ The record of a dropped order says why it ended, and that nothing was sent when 
 
 An order goes on without the window it was asked in. The state of the wallet gives the last one that no window was told the end of, with the time it was asked at (`unseenOrder`), and a window opened after that time follows it (`EarlierOrderSheet`), so that nobody asks again for what is on its way. An order whose outcome is unknown stays there as long as its record. One that waits for a phone is left out, since its code went with its window. A worker that starts ends the orders that the last one left open (`endFormerOrders`).
 
+What an order made is written to the vault once its transaction is in a block. When the wallet has locked by then, the announcement or the new Pure Proxy, with the setup that it belongs to, waits in the session storage for the next unlock (`enqueueDeferredAnnouncement`, `enqueueDeferredPureProxy`), which writes it if the wallet still holds the account that signed.
+
 A transaction is handed only to a line that has just answered. If the node then leaves it unanswered, or its socket drops first, it ends with an open outcome and closes the transport, since the socket library sends every unanswered request again once it reconnects.
 
 Ledger signing also applies `RPC_TIMEOUT_MS` to the device-signing operation.

@@ -1798,7 +1798,7 @@ describe('WalletController.flushDeferredAnnouncements', () => {
     function makeFlushController(): WalletController {
         const controller = new WalletController();
         (controller as any).vault = {
-            requireUnlockedState: () => ({ pendingAnnouncements: [] }),
+            requireUnlockedState: () => ({ accounts: [{ address: '5Delegate' }], pendingAnnouncements: [] }),
             patchAndPersistVault: vi.fn(async (fn: any) => fn({ pendingAnnouncements: [], networkData: {} })),
             buildUnlockedMemory: vi.fn(),
         };

@@ -15,7 +15,13 @@ import { withFeeAuthorization } from './context';
 /**
  * Background controller: extrinsic RPC handlers and helpers.
  */
-import { assertVaultWriteContextMatches, type ControllerContext, type VaultWriteContext } from './context';
+import {
+    assertVaultWriteContextMatches,
+    requirePermissionCoordinator,
+    type ControllerContext,
+    type DeferredPureProxy,
+    type VaultWriteContext,
+} from './context';
 import { stringCamelCase } from '@polkadot/util';
 import { assertString } from '../../shared/guards';
 import type { DecodedCallInfo } from '../../shared/messages';
@@ -49,7 +55,12 @@ import {
     PROXY_CALL_CAPABILITY,
     proxyCallContext,
 } from '../proxy-filter';
-import { addPendingAnnouncement, assertNoDuplicateAnnouncement } from '../../domain/vault';
+import {
+    addPendingAnnouncement,
+    addPendingOperation,
+    addPureProxyAccount,
+    assertNoDuplicateAnnouncement,
+} from '../../domain/vault';
 import { createId, nowIso } from '../../shared/utils';
 import { buildAsMultiExtrinsic, calculateMultisigDeposit, getMultisigDepositInfo } from '../multisig-service';
 import type {
@@ -640,7 +651,22 @@ async function runSendTaoExecution(ctx: ControllerContext, execution: SendTaoExe
     }
 }
 
+/** Keeps the announcement that was sent, at the next unlock if the wallet has locked since. */
 export async function persistAnnouncementAfterSend(
+    ctx: ControllerContext,
+    rpcEndpoint: string,
+    meta: AnnounceMetadata,
+    writeCtx?: VaultWriteContext,
+): Promise<void> {
+    try {
+        await writeAnnouncement(ctx, rpcEndpoint, meta, writeCtx);
+    } catch (err) {
+        if (writeCtx || ctx.vault.unlockedState) throw err;
+        await ctx.enqueueDeferredAnnouncement({ meta, rpcEndpoint });
+    }
+}
+
+async function writeAnnouncement(
     ctx: ControllerContext,
     rpcEndpoint: string,
     meta: AnnounceMetadata,
@@ -694,6 +720,20 @@ export async function persistAnnouncementAfterSend(
 
     ctx.ensurePendingReconcileAlarm();
     void ctx.reconcileActivePending();
+}
+
+/** Adds the account that an order created on chain, at the next unlock if the wallet has locked since. */
+export async function addNewPureProxy(ctx: ControllerContext, created: DeferredPureProxy): Promise<void> {
+    const { address, meta, label, setup } = created;
+    try {
+        await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((vault) => {
+            const { vault: withPure } = addPureProxyAccount(vault, address, meta, label);
+            return { patched: setup ? addPendingOperation(withPure, setup) : withPure, result: undefined };
+        });
+    } catch (err) {
+        if (ctx.vault.unlockedState) throw err;
+        await ctx.enqueueDeferredPureProxy(created);
+    }
 }
 
 /** Builds, signs, and broadcasts a balance transfer. */

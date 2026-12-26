@@ -41,6 +41,7 @@ import { estimateProxyFee } from '../proxy';
 import type { PendingAnnouncement } from '../../../shared/types';
 import type { ControllerContext } from '../context';
 import type { EstimateFeePayload } from '../../../shared/messages';
+import { TRANSFER_ANNOUNCED_MESSAGE } from '../../../shared/tx-messages';
 import { expectOwnClock } from '../../../test-helpers/order-clock';
 const mocks = vi.hoisted(() => ({
     chain: undefined as any,
@@ -765,6 +766,30 @@ describe('prepared transfer runtime487 contract', () => {
             expect(ctx.updateTxOperation).toHaveBeenCalledWith('transfer', expect.objectContaining({ phase: 'error' })),
         );
         expect(ctx.updateTxOperation).not.toHaveBeenCalledWith('transfer', expect.objectContaining({ phase: 'done' }));
+    });
+    it('ends as announced when the wallet locks before its block, with its announcement kept', async () => {
+        const request = { ...input('ed25519-hashed'), viaPureProxy: proxy(true) };
+        const transferQuote = await prepareTransferQuote(ctx, request);
+        const inBlock = mocks.submit.getMockImplementation()!;
+        mocks.submit.mockImplementationOnce(async (...order) => {
+            const result = await inBlock(...order);
+            const requireUnlockedState = () => {
+                throw new Error('Wallet is locked.');
+            };
+            Object.assign(ctx.vault, { unlockedState: null, requireUnlockedState });
+            return result;
+        });
+        const keeps = (ctx.enqueueDeferredAnnouncement = vi.fn());
+        await startSendTao(ctx, { ...request, transferQuote, password: 'x' });
+        const end = { phase: 'done', message: TRANSFER_ANNOUNCED_MESSAGE };
+        await vi.waitFor(() =>
+            expect(ctx.updateTxOperation).toHaveBeenLastCalledWith('transfer', expect.objectContaining(end)),
+        );
+        const meta = { callHash: transferQuote.innerCallHash, realAddress: real, delegateAddress: sender, delay: 5 };
+        expect(keeps).toHaveBeenCalledExactlyOnceWith({
+            rpcEndpoint: network.rpcEndpoint,
+            meta: expect.objectContaining(meta),
+        });
     });
     it('routes separate multisig fee and initiation through the same guarded quote', async () => {
         const request = {

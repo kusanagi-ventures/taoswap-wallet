@@ -13,7 +13,9 @@ import type { TranslatableString } from '../../shared/translatable';
 import type { VaultUnlockSession } from '../../domain/crypto';
 import type {
     NetworkConfig,
+    PendingOperation,
     PopupState,
+    PureProxyMeta,
     TxOperationKind,
     TxOperationPhase,
     TxOperationStatus,
@@ -78,6 +80,15 @@ export interface DeferredMultisigCallData {
     genesisHash: string;
 }
 
+/** An account that an order created on chain, whose wallet had locked by then. */
+export interface DeferredPureProxy {
+    address: string;
+    meta: PureProxyMeta;
+    label?: string;
+    /** The setup that its creation is the first step of. */
+    setup?: PendingOperation;
+}
+
 /**
  * Explicit credentials for vault writes performed while the wallet stays locked
  * (temporary unlock via password without "remember me"). Carries the unlock session
@@ -117,10 +128,13 @@ export interface ControllerContext {
     blockTimeSeconds: number;
     deferredAnnouncements: DeferredAnnouncement[];
     deferredMultisigCallData: DeferredMultisigCallData[];
+    deferredPureProxies: DeferredPureProxy[];
     /** Queues an announcement for persistence after the next unlock; survives SW restarts. */
     enqueueDeferredAnnouncement(item: DeferredAnnouncement): Promise<void>;
     /** Queues multisig call data for persistence after the next unlock; survives SW restarts. */
     enqueueDeferredMultisigCallData(item: DeferredMultisigCallData): Promise<void>;
+    /** Queues a new Pure Proxy for persistence after the next unlock; survives SW restarts. */
+    enqueueDeferredPureProxy(item: DeferredPureProxy): Promise<void>;
     requireInitialized(): void;
     getPopupState(): PopupState;
     /** Reconcile active-network pending state (announcements + multisig) against the finalized chain. */
