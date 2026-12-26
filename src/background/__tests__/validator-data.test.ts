@@ -1,6 +1,7 @@
 /**
  * Unit tests for validator-data (ChainHandle-based implementation).
  */
+import { encodeAddress } from '@polkadot/util-crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockRuntimeCall = vi.fn();
@@ -37,6 +38,9 @@ vi.mock('../chain/pallets', () => ({
         SubnetInfoRuntimeApi: { getSelectiveMechagraph: 'get_selective_mechagraph' },
     },
 }));
+
+const { fetchStakePositions } = vi.hoisted(() => ({ fetchStakePositions: vi.fn() }));
+vi.mock('../balance', () => ({ fetchStakePositions }));
 
 vi.mock('../../shared/logger', () => ({
     debug: vi.fn(),
@@ -242,6 +246,64 @@ describe('getValidatorNames', () => {
         clearValidatorCache();
         const names = await getValidatorNames(['5HotA'], 'wss://test');
         expect(names['5HotA']).toBe('');
+    });
+});
+
+describe('getOrderValidatorName', () => {
+    const [HELD, ON_ROOT, ALSO_ON_ROOT, BEYOND, ACCOUNT] = [1, 2, 3, 4, 5].map((byte) =>
+        encodeAddress(new Uint8Array(32).fill(byte), 42),
+    );
+    const RPC = 'wss://test';
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        vi.resetModules();
+        mockChainHandle.runtimeCall = mockRuntimeCall;
+        mockChainHandle.getStorage = mockGetStorage;
+        fetchStakePositions.mockResolvedValue([{ hotkey: HELD }, { hotkey: ON_ROOT }, { hotkey: HELD }]);
+        // A member of the root network counts whether or not it validates there.
+        mockRuntimeCall.mockResolvedValue({ hotkeys: [ON_ROOT, ALSO_ON_ROOT], validators: [0] });
+        // Each hotkey is its own owner, who is named after it.
+        mockGetStorage.mockImplementation(async (_pallet: string, entry: string, [key]: string[]) =>
+            entry === 'Owner' ? key : { name: `Named ${key.slice(-3)}` },
+        );
+    });
+
+    /** What the node is asked, in a fresh worker, to name `hotkey`, and the name. */
+    const nameOf = async (hotkey: string) => {
+        vi.resetModules();
+        const reads = [mockRuntimeCall, mockChainHandle.batchGetStorage, fetchStakePositions];
+        for (const read of reads) read.mockClear();
+        const { getOrderValidatorName } = await import('../validator-data');
+        const name = await getOrderValidatorName(hotkey, ACCOUNT, RPC);
+        return { name, asked: reads.map((read) => read.mock.calls) };
+    };
+
+    it('names a validator of the root network, or of the account, and never tells the node which one', async () => {
+        const hotkeys = [ON_ROOT, ALSO_ON_ROOT, HELD, BEYOND];
+        const answers = [];
+        for (const hotkey of hotkeys) answers.push(await nameOf(hotkey));
+        const named = [ON_ROOT, ALSO_ON_ROOT, HELD].map((hotkey) => `Named ${hotkey.slice(-3)}`);
+        expect(answers.map(({ name }) => name)).toEqual([...named, '']);
+        const read = [[ON_ROOT], [ALSO_ON_ROOT], [HELD]];
+        for (const { asked } of answers) {
+            expect(asked).toEqual([
+                [['SubnetInfoRuntimeApi', 'get_selective_mechagraph', [0, 0, [52, 72]]]],
+                [
+                    ['SubtensorModule', 'Owner', read],
+                    ['SubtensorModule', 'IdentitiesV2', read],
+                ],
+                [[ACCOUNT, RPC]],
+            ]);
+        }
+    });
+
+    it('knows a validator under another prefix, and names the root network alone when the stakes are unread', async () => {
+        const alternate = encodeAddress(new Uint8Array(32).fill(1), 0);
+        expect((await nameOf(alternate)).name).toBe(`Named ${HELD.slice(-3)}`);
+        fetchStakePositions.mockResolvedValue(null);
+        expect((await nameOf(HELD)).name).toBe('');
+        expect((await nameOf(ON_ROOT)).name).toBe(`Named ${ON_ROOT.slice(-3)}`);
     });
 });
 

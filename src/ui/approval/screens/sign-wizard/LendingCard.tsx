@@ -23,13 +23,15 @@ export function LendingCard({
     lending,
     signingAddress,
     accounts,
+    namesSigner,
     compact,
     children,
 }: {
     lending: DecodedLendingInfo;
-    /** Left out where another card names the signer. */
-    signingAddress?: string;
+    signingAddress: string;
     accounts: VaultAccountPublicInfo[];
+    /** Whether no other card does. */
+    namesSigner?: boolean;
     compact?: boolean;
     children?: ComponentChildren;
 }) {
@@ -43,9 +45,9 @@ export function LendingCard({
     }));
     const collateral = opens && !compact ? rows.shift() : undefined;
     const parties = [
-        { label: t('sign.from'), address: signingAddress },
+        { label: t('sign.from'), address: namesSigner ? signingAddress : undefined },
         { label: t('sign.roleLabelOnBehalfOf'), address: realAddress },
-        { label: t('sign.txRowHotkey'), address: hotkeyAddress },
+        { label: t('sign.txRowHotkey'), address: hotkeyAddress, validatorFor: realAddress ?? signingAddress },
     ];
 
     return (
@@ -79,8 +81,8 @@ export function LendingCard({
                     </div>
                 ))}
                 {parties.map(
-                    ({ label, address }) =>
-                        address && <PartyRow key={label} label={label} address={address} accounts={accounts} />,
+                    ({ address, ...party }) =>
+                        address && <PartyRow key={party.label} {...party} address={address} accounts={accounts} />,
                 )}
                 {children}
             </div>

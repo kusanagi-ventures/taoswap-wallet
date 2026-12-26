@@ -47,7 +47,8 @@ const sessionStore: Record<string, unknown> = {};
 const CONNECT_ACCOUNT_ADDRESS = encodeAddress(new Uint8Array(32).fill(21), 42);
 const SECOND_CONNECT_ACCOUNT_ADDRESS = encodeAddress(new Uint8Array(32).fill(22), 42);
 const SHORT = { side: 'short', netuid: 66, taoValue: 60, rootBacked: false };
-const { mockDebug, isRefusedNodeMock } = vi.hoisted(() => ({
+const { mockDebug, isRefusedNodeMock, getOrderValidatorNameMock } = vi.hoisted(() => ({
+    getOrderValidatorNameMock: vi.fn(),
     mockDebug: vi.fn(),
     isRefusedNodeMock: vi.fn(() => false),
 }));
@@ -280,6 +281,11 @@ vi.mock('../../balance', () => ({
 
 vi.mock('../../root-rewards', () => ({
     fetchRootRewards: vi.fn(async (addrs: string[]) => Object.fromEntries(addrs.map((a) => [a, 0.5]))),
+}));
+
+vi.mock('../../validator-data', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../validator-data')>()),
+    getOrderValidatorName: getOrderValidatorNameMock,
 }));
 
 vi.mock('../../lending', () => ({
@@ -772,6 +778,16 @@ describe('WalletController method gaps', () => {
         expect(fetchStakedTaoBatch).toHaveBeenCalled();
         expect(result.accounts).toHaveLength(1);
         expect(result.accounts[0].address).toBe('5Main');
+    });
+
+    it('names the validator of an order while the wallet is locked, on the network it was left on', async () => {
+        const controller = setupInitializedController();
+        controller.vault.unlockedState = null as unknown as VaultUnlockedState;
+        controller.lastNetwork = { ...DEFAULT_NETWORK, rpcEndpoint: 'wss://last:443' };
+        getOrderValidatorNameMock.mockResolvedValue('Alice');
+
+        expect(await controller.getOrderValidatorName({ hotkey: '5Hot', account: '5Main' })).toBe('Alice');
+        expect(getOrderValidatorNameMock).toHaveBeenCalledWith('5Hot', '5Main', 'wss://last:443');
     });
 
     it('getPortfolioAggregate uses explicit rpcEndpoint from payload when provided', async () => {

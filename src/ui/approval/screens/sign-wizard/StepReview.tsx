@@ -15,8 +15,7 @@ import { useTranslation } from '../../../../i18n/useTranslation';
 import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import type { LimitOrderConfirmation, TransactionDescription } from './types';
 import { TransactionCard } from './TransactionCard';
-import { AccountInfoCard } from './AccountInfoCard';
-import { PickerDisplay } from '../../../components/SurfaceButton';
+import { PartyRow } from './PartyRow';
 import { isImmortalEra } from '../../../../shared/utils';
 import { classifyStakingCall } from '../../../../shared/call-labels';
 
@@ -125,9 +124,13 @@ export function StepReview({
                     />
 
                     {isRaw && (
-                        <PickerDisplay surface="control">
-                            <AccountInfoCard address={signingAddress} accounts={accounts} showCopy />
-                        </PickerDisplay>
+                        <div class="sign-card">
+                            <PartyRow
+                                label={t('sign.roleLabelSigningAs')}
+                                address={signingAddress}
+                                accounts={accounts}
+                            />
+                        </div>
                     )}
 
                     {isPlanPending && (

@@ -17,7 +17,8 @@
 - A stake through a proxy with a delay lists the deposit its announcement reserves, and is not signed when the proxy cannot pay it.
 - Closing the approval window on its QR step ends the signature at once.
 - A multisig call that a site builds shows the multisig as the account it comes from, and the deposit it reserves on you.
-- A request to sign shows each account at the end of its line, with its copy button before it.
+- The card of a payment, a stake, a short, a long or a message to sign shows the signer, the recipient and each validator at the end of their line, with the copy button before them.
+- The card of a stake, a short or a long names a validator of the root network, or one that the account already stakes with, as its owner did on chain. An account without a name shows its address once.
 - A validator's name is the one its own owner wrote, on the network you are on, and is asked again when it could not be read.
 - A new multisig operation is named in your language, and shows every proxy the multisig may act through.
 - Before you approve a sale on a site, the wallet names each subnet where a lock holds your stake, in your language, whether the sale is direct, in a batch, or through a proxy or a multisig.

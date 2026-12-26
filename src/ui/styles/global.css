@@ -5071,6 +5071,11 @@ button.stake-form-account-picker {
     font-family: var(--role-address-face);
     font-weight: var(--role-address-weight);
 }
+/* Without a name over it, the address stands for the account. */
+.account-info-card__address:only-child {
+    font-size: var(--fs-sm);
+    color: var(--text-1);
+}
 /* Width-aware address: fills the available column width so measurement reflects
    the container, not the rendered text. */
 .truncated-address {
@@ -5954,11 +5959,13 @@ button.stake-form-account-picker {
     opacity: var(--opacity-disabled);
     pointer-events: none;
 }
+/* As tall with an address alone as with the name that the chain may put over it a moment later. */
 .sign-party-value {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
+    min-height: calc((var(--fs-sm) + var(--fs-supporting)) * var(--lh-normal));
     margin-left: auto;
     text-align: right;
 }

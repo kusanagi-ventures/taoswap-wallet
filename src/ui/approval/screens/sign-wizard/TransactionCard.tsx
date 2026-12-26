@@ -117,8 +117,9 @@ export function TransactionCard(props: TransactionCardProps) {
         return (
             <LendingCard
                 lending={lending[0]}
-                signingAddress={compact ? undefined : signingAddress}
+                signingAddress={signingAddress}
                 accounts={accounts}
+                namesSigner={!compact}
                 compact={compact}
             >
                 {!compact && callLabel && <CallLabelRow label={callLabel} onShowDetails={onShowDetails} />}
@@ -130,7 +131,13 @@ export function TransactionCard(props: TransactionCardProps) {
         <>
             <CallCard {...props} />
             {lending.map((entry, index) => (
-                <LendingCard key={index} lending={entry} accounts={accounts} compact={compact} />
+                <LendingCard
+                    key={index}
+                    lending={entry}
+                    signingAddress={signingAddress}
+                    accounts={accounts}
+                    compact={compact}
+                />
             ))}
             {calls && listsCalls(description, decodedCall) && <InnerCallsList calls={calls} accounts={accounts} />}
             {limitOrder && <LimitOrderCallout {...limitOrder} />}
@@ -165,10 +172,11 @@ function CallCard({
     const { t } = useTranslation('approval');
     const { transfer, staking, mevShield, batchLabel, realAddress } = description;
     const decodedCallLabel = callLabelOf(decodedCall);
+    const owner = realAddress ?? signingAddress;
     /** Whose funds the call moves, and who signs for them when a proxy does. */
     const from = () => (
         <>
-            <PartyRow label={t('sign.from')} address={realAddress ?? signingAddress} accounts={accounts} />
+            <PartyRow label={t('sign.from')} address={owner} accounts={accounts} />
             {realAddress && (
                 <PartyRow label={t('sign.roleLabelSigningAs')} address={signingAddress} accounts={accounts} />
             )}
@@ -228,6 +236,7 @@ function CallCard({
                 {!compact && from()}
                 <PartyRow
                     label={t('sign.txRowHotkey')}
+                    validatorFor={owner}
                     netuid={staking.netuid}
                     address={staking.hotkeyAddress}
                     accounts={accounts}
@@ -235,6 +244,7 @@ function CallCard({
                 {staking.destinationHotkeyAddress && staking.destinationNetuid !== undefined && (
                     <PartyRow
                         label={t('sign.to')}
+                        validatorFor={owner}
                         netuid={staking.destinationNetuid}
                         address={staking.destinationHotkeyAddress}
                         accounts={accounts}

@@ -99,10 +99,18 @@ describe('approval surface styles', () => {
         const value = ruleBody(/\n\.sign-party-value\s*{([^}]*)}/s);
         expect(value).toContain('margin-left: auto;');
         expect(value).toContain('text-align: right;');
+        // The row is as tall before its name arrives as after.
+        expect(value).toContain('min-height: calc((var(--fs-sm) + var(--fs-supporting)) * var(--lh-normal));');
         expect(ruleBody(/\.sign-party-value \.account-info-card__text\s*{([^}]*)}/s)).toContain('flex: 0 1 auto;');
         const address = ruleBody(/\.sign-party-value \.account-info-card__address\s*{([^}]*)}/s);
         expect(address).toContain(`width: calc(${MAX_CHARS}ch + 1px);`);
         expect(address).toContain('max-width: 100%;');
+    });
+
+    it('gives an address alone the size and the ink of a name, in every window', () => {
+        const alone = ruleBody(/\n\.account-info-card__address:only-child\s*{([^}]*)}/s);
+        expect(alone).toContain('font-size: var(--fs-sm);');
+        expect(alone).toContain('color: var(--text-1);');
     });
 
     it('stacks approval origin badges vertically against the right edge', () => {

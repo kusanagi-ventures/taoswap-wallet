@@ -3,22 +3,22 @@ import { raoToTaoString } from '../../../../shared/utils';
 import { truncateMiddle } from '../../../lib/format';
 import { findAccountByAddress } from '../../../../shared/identity';
 import { formatProxyBadge } from '../../../../domain/proxy';
-import { Badge, CopyButton, Identicon, Tooltip } from '../../../components/ui';
+import { Badge, Identicon, Tooltip } from '../../../components/ui';
 import { HelpCircleIcon } from '../../../components/icons';
 import { BalanceSpinner } from '../../../components/BalanceSpinner';
 import { TruncatedAddress } from '../../../components/TruncatedAddress';
-import { i18n } from '../../../../i18n';
 
 const IDENTICON_SIZE = 24;
 
 export interface AccountInfoCardProps {
     address: string;
     accounts: VaultAccountPublicInfo[];
+    /** What the chain calls an account that the wallet does not hold. */
+    name?: string;
     roleLabel?: string;
     roleTooltip?: string;
     balanceRao?: string | null;
     proxyBadge?: { proxyType: string; delay: number; variant?: 'proxy' | 'warning'; tooltip?: string };
-    showCopy?: boolean;
 }
 
 export function accountDisplayName(address: string, accounts: VaultAccountPublicInfo[]): string {
@@ -29,13 +29,13 @@ export function accountDisplayName(address: string, accounts: VaultAccountPublic
 export function AccountInfoCard({
     address,
     accounts,
+    name,
     roleLabel,
     roleTooltip,
     balanceRao,
     proxyBadge,
-    showCopy,
 }: AccountInfoCardProps) {
-    const acctLabel = accountDisplayName(address, accounts);
+    const shownName = findAccountByAddress(accounts, address)?.label || name;
 
     return (
         <>
@@ -51,11 +51,13 @@ export function AccountInfoCard({
                                 </Tooltip>
                             )}
                         </div>
-                        <div class="account-info-card__label u-text-sm u-role-medium">{acctLabel}</div>
+                        <div class="account-info-card__label u-text-sm u-role-medium">
+                            {accountDisplayName(address, accounts)}
+                        </div>
                     </>
                 ) : (
                     <>
-                        <div class="account-info-card__label u-text-sm u-role-medium">{acctLabel}</div>
+                        {shownName && <div class="account-info-card__label u-text-sm u-role-medium">{shownName}</div>}
                         <TruncatedAddress
                             address={address}
                             class="account-info-card__address u-role-address u-text-xs u-color-3"
@@ -88,7 +90,6 @@ export function AccountInfoCard({
                     <BalanceSpinner /> TAO
                 </span>
             )}
-            {showCopy && <CopyButton text={address} ariaLabel={i18n.t('common:copyAddress')} size="sm" />}
         </>
     );
 }

@@ -25,6 +25,8 @@ Read the decoded transaction or message, requesting site, selected account, amou
 
 A request that opens a short or a long shows the subnet, the collateral it locks, what it borrows, and the least its trade may bring. A request that closes one shows the most it may cost: the buy-back of a short, or the TAO your balance adds to a long that no longer repays what it borrowed. A request that redeems basket shares shows the validator, how many shares it takes, and the least the sale may bring. A request sent through a proxy also names the account that holds the position. A batch lists every transaction it contains, and a multisig, a proxy or any other call that carries a transaction shows it too.
 
+An account of yours shows the name you gave it, over its address. On the card of a stake, a short or a long, a validator shows the name its owner wrote on chain, if it belongs to the root network or if the account already stakes with it. Any other validator shows its address alone: asking for its name would tell the network's node which one your order names before you sign. Anyone can write any name on chain, so check the address before you approve.
+
 A message or a transaction that can place a limit order says so, and **Approve** stays disabled until you tick **I am placing a limit order**. Tick it only when you are placing one on that site.
 
 When a site builds the multisig call itself, **From** is the multisig and **Signing as** is your account. The fees then include the deposit that opening the operation reserves on your account, given back once it is executed or cancelled.

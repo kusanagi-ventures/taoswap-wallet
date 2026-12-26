@@ -187,6 +187,7 @@ export type PopupAction =
     | 'check_subtoken_enabled'
     | 'get_validators_for_subnet'
     | 'get_validator_names'
+    | 'get_order_validator_name'
     | 'get_coldkey_names'
     | 'get_hotkey_owners'
     | 'save_staking_preferences'
@@ -682,6 +683,12 @@ export interface GetValidatorsForSubnetResult {
 /** Input for `get_validator_names`. */
 export interface GetValidatorNamesPayload {
     hotkeys: string[];
+}
+
+/** Input for `get_order_validator_name`: a validator, and the account that the order acts for. */
+export interface GetOrderValidatorNamePayload {
+    hotkey: string;
+    account: string;
 }
 
 /** Input for `get_coldkey_names`. */
@@ -1815,6 +1822,7 @@ export type PopupActionResultMap = {
     check_subtoken_enabled: CheckSubtokenEnabledResult;
     get_validators_for_subnet: GetValidatorsForSubnetResult;
     get_validator_names: Record<string, string>;
+    get_order_validator_name: string;
     get_coldkey_names: Record<string, string>;
     get_hotkey_owners: Record<string, string>;
     save_staking_preferences: PopupState;

@@ -2,23 +2,25 @@
  * Service worker module: subnet validator data via SubnetInfoRuntimeApi.getSelectiveMechagraph.
  * Provides validator hotkeys for a given subnet and resolves display names via Owner → identitiesV2.
  */
+import { fetchStakePositions } from './balance';
 import { getChainHandle } from './chain';
 import { PALLETS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from './chain/pallets';
-import { VALIDATOR_CACHE_TTL_MS, VALIDATOR_NAME_CACHE_TTL_MS } from '../shared/constants';
+import { ROOT_SUBNET, VALIDATOR_CACHE_TTL_MS, VALIDATOR_NAME_CACHE_TTL_MS } from '../shared/constants';
 import { decodeHex, decodeCompactU8Array } from '../shared/codec';
 import { safeIdentityName } from '../shared/identity-links';
 import { debug, errDetail } from '../shared/logger';
-import { canonicalizeAccountAddress } from '../shared/identity';
+import { accountAddressesEqual, canonicalizeAccountAddress } from '../shared/identity';
 
 const METAGRAPH_INDEX_HOTKEYS = 52;
 const METAGRAPH_INDEX_VALIDATORS = 72;
 
-interface SubnetValidatorCache {
+/** The hotkeys registered on a subnet, and those of them that validate it. */
+interface SubnetHotkeys {
+    hotkeys: string[];
     validators: string[];
-    fetchedAt: number;
 }
 
-const validatorCache = new Map<string, SubnetValidatorCache>();
+const validatorCache = new Map<string, SubnetHotkeys & { fetchedAt: number }>();
 type NameCache = Map<string, { name: string; fetchedAt: number }>;
 const hotkeyNameCache: NameCache = new Map();
 const coldkeyNameCache: NameCache = new Map();
@@ -36,16 +38,10 @@ function extractAddress(val: unknown): string {
     return val != null ? String(val) : '';
 }
 
-/**
- * Fetches validator hotkeys for a subnet via SubnetInfoRuntimeApi.getSelectiveMechagraph.
- * Returns SS58 addresses of active validators (filtered by permit + stake threshold on-chain).
- */
-export async function fetchSubnetValidators(netuid: number, rpcEndpoint: string): Promise<string[]> {
+async function fetchSubnetHotkeys(netuid: number, rpcEndpoint: string): Promise<SubnetHotkeys> {
     const key = cacheKey(rpcEndpoint, netuid);
     const cached = validatorCache.get(key);
-    if (cached && Date.now() - cached.fetchedAt < VALIDATOR_CACHE_TTL_MS) {
-        return cached.validators;
-    }
+    if (cached && Date.now() - cached.fetchedAt < VALIDATOR_CACHE_TTL_MS) return cached;
 
     const chain = await getChainHandle(rpcEndpoint);
 
@@ -61,15 +57,23 @@ export async function fetchSubnetValidators(netuid: number, rpcEndpoint: string)
         throw new Error('SubnetInfoRuntimeApi.getSelectiveMechagraph unavailable');
     }
 
-    if (!result) return [];
+    if (!result) return { hotkeys: [], validators: [] };
 
     const hotkeys: string[] = (result.hotkeys ?? []).map((v: unknown) => extractAddress(v));
     const validatorUids: number[] = (result.validators ?? []).map((v: any) => (typeof v === 'number' ? v : Number(v)));
 
     const validators = validatorUids.filter((uid) => uid >= 0 && uid < hotkeys.length).map((uid) => hotkeys[uid]);
 
-    validatorCache.set(key, { validators, fetchedAt: Date.now() });
-    return validators;
+    validatorCache.set(key, { hotkeys, validators, fetchedAt: Date.now() });
+    return { hotkeys, validators };
+}
+
+/**
+ * Fetches validator hotkeys for a subnet via SubnetInfoRuntimeApi.getSelectiveMechagraph.
+ * Returns SS58 addresses of active validators (filtered by permit + stake threshold on-chain).
+ */
+export async function fetchSubnetValidators(netuid: number, rpcEndpoint: string): Promise<string[]> {
+    return (await fetchSubnetHotkeys(netuid, rpcEndpoint)).validators;
 }
 
 /**
@@ -160,6 +164,22 @@ export async function getValidatorNames(hotkeys: string[], rpcEndpoint: string):
     }
 
     return Object.fromEntries(hotkeys.map((hotkey) => [hotkey, hotkeyNameCache.get(keyOf(hotkey))?.name ?? '']));
+}
+
+/**
+ * The name of the validator of an order that is not signed yet. Asked for alone, it would tell the node which one the order
+ * names: whichever is asked, the names read are those of the root network and of the validators that `account` stakes with.
+ * Empty for a validator beyond them.
+ */
+export async function getOrderValidatorName(hotkey: string, account: string, rpcEndpoint: string): Promise<string> {
+    const [{ hotkeys }, positions] = await Promise.all([
+        fetchSubnetHotkeys(ROOT_SUBNET.netuid, rpcEndpoint),
+        fetchStakePositions(account, rpcEndpoint),
+    ]);
+    const validators = [...new Set([...hotkeys, ...(positions ?? []).map((position) => position.hotkey)])];
+    const names = await getValidatorNames(validators, rpcEndpoint);
+    const asked = validators.find((validator) => accountAddressesEqual(validator, hotkey));
+    return asked ? names[asked] : '';
 }
 
 /**

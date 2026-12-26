@@ -100,6 +100,10 @@ Permission mutations use a restrictive pending state before the encrypted-vault 
 
 A sale, a swap and a transfer to another subnet are held to the `available` of `get_stake_availability_for_coldkeys`, the figure the runtime itself enforces: the stake less its lock, the miner collateral and what backs a short. The lock of `get_coldkey_lock` cannot replace it, since it counts the alpha a long has already taken off the stake. Every subnet of the account is read at once, so the node does not learn which one is about to be sold.
 
+## Names of validators
+
+A validator goes by the name its owner wrote on chain, `Owner` then `IdentitiesV2` (`src/background/validator-data.ts`), kept in memory by network for a day. The card of an order that a site asks for never asks for the name of its validator alone, which would tell the node which one it is before the user signs. `getOrderValidatorName` reads the names of the whole root network and of every validator that the account stakes with, whichever validator the order names, those that the wallet names itself included. A validator beyond them is shown by its address alone.
+
 ## Alarms
 
 The service worker handles these current `chrome.alarms`:

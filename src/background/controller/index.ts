@@ -27,6 +27,7 @@ import * as stakingOps from './staking';
 import * as blockDetailsOps from './block-details';
 import {
     fetchSubnetValidators,
+    getOrderValidatorName as fetchOrderValidatorName,
     getValidatorNames as fetchValidatorNames,
     getColdkeyNames as fetchColdkeyNames,
     getHotkeyOwners as fetchHotkeyOwners,
@@ -229,6 +230,7 @@ import type {
     EstimateProxyFeePayload,
     CreatePureProxyPayload,
     GetDestroyedHoldingsPayload,
+    GetOrderValidatorNamePayload,
     GetSweptRestsPayload,
     KillPureProxyPayload,
     TransferPureProxyOwnershipPayload,
@@ -1571,6 +1573,12 @@ export class WalletController {
         this.requireInitialized();
         const vault = this.vault.requireUnlockedState();
         return fetchValidatorNames(payload.hotkeys, vault.settings.network.rpcEndpoint);
+    }
+
+    async getOrderValidatorName({ hotkey, account }: GetOrderValidatorNamePayload): Promise<string> {
+        this.requireInitialized();
+        const { rpcEndpoint } = this.vault.unlockedState?.settings.network ?? this.lastNetwork;
+        return fetchOrderValidatorName(hotkey, account, rpcEndpoint);
     }
 
     async getColdkeyNames(payload: { coldkeys: string[] }) {
