@@ -1564,6 +1564,58 @@ describe('a sale when the account that sells changes', () => {
     );
 });
 
+describe('two positions of a subnet, through a proxy', () => {
+    it.each([
+        ['a sale at once', 'unstake', 0, 0, true],
+        ['an announced sale', 'unstake', 5, 0, false],
+        ['an announced swap', 'swap', 5, 4, false],
+        ['an announced change of validator', 'swap', 5, 9, true],
+    ] as const)('%s leaves with both of them, or with the one picked', async (_, intent, delay, netuid, isWhole) => {
+        const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+        let ctx!: ReturnType<typeof useStakeWizard>;
+        function Probe() {
+            ctx = useStakeWizard();
+            return null;
+        }
+        const held = (hotkey: string, alpha: number) => ({
+            netuid: 9,
+            hotkey,
+            alphaAmount: alpha,
+            taoValue: alpha,
+            alphaAmountRao: String(alpha * 1e9),
+        });
+        setupAccounts(
+            [SOFTWARE_ACCOUNT, delegateAccount()],
+            ADDR_SOFTWARE,
+            [proxyRelationship({ proxyType: 'Staking', delay })],
+            [held(ADDR_LEDGER, 5), held(ADDR_WATCH_ONLY, 7)],
+        );
+        stakingEntryIntentPrefillSig.value = intent;
+        stakingNetuidPrefillSig.value = 9;
+        const { accounts } = walletStateSig.value;
+        render(
+            <StakeWizardProvider account={SOFTWARE_ACCOUNT} walletState={walletStateSig.value} accounts={accounts}>
+                <Probe />
+            </StakeWizardProvider>,
+        );
+        const change = (action: Parameters<typeof ctx.dispatch>[0]) => act(() => ctx.dispatch(action));
+        change({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+        if (intent === 'swap') change({ type: 'APPLY_FORM_PATCH', patch: { dest: { kind: 'netuid', netuid } } });
+        await vi.waitFor(() => expect(ctx.derived).toMatchObject({ allPositionsMode: true, operation: intent }));
+        const [route] = ctx.derived.availableProxyRoutes;
+        change({ type: 'SET_EXECUTION_KIND', kind: 'proxy', routeId: route.id });
+        await vi.waitFor(() => expect(ctx.derived.proxyDelay).toBe(delay));
+        await vi.waitFor(() => expect(ctx.data.positionsLoaded).toBe(true));
+        await act(async () => {});
+        expect(ctx.derived).toMatchObject({ allPositionsMode: isWhole, showUseAllPositionsToggle: isWhole });
+        expect(Number(ctx.state.amountStr)).toBe(isWhole ? 12 : 0);
+        if (isWhole) return;
+        expect(ctx.derived.showSourcePositionPicker).toBe(true);
+        change({ type: 'SET_HOTKEY', hotkey: ADDR_WATCH_ONLY });
+        await vi.waitFor(() => expect(Number(ctx.state.amountStr)).toBe(7));
+    });
+});
+
 it('keeps a purchase at the maximum of the subnet picked after it, until another amount is typed', async () => {
     const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
     let ctx!: ReturnType<typeof useStakeWizard>;

@@ -121,7 +121,7 @@ Use **Sell** when you want to remove stake.
 
 You can sell from a single validator position or, when the screen offers it, from all available positions on a subnet.
 
-**Use all positions** includes eligible validator entries for the selected source. Dust positions are excluded: sell each one alone. For a same-subnet swap, a position already using the destination validator is also excluded.
+**Use all positions** includes eligible validator entries for the selected source. Dust positions are excluded: sell each one alone. For a same-subnet swap, a position already using the destination validator is also excluded. Through a proxy with a delay, a sale or a swap to another subnet takes one position at a time.
 
 If part of the position is locked, the wallet only lets you sell what is available. If the locked amount blocks the action, the screen explains the limit.
 

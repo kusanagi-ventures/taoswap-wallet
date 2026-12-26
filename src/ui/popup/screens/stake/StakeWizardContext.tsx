@@ -601,8 +601,14 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         eligibleAllPositionsCount === 1 && (operation === 'unstake' || operation === 'swap' || operation === 'transfer')
             ? eligibleSourcePositions[0]
             : null;
+    // A proxy with a delay announces each position by itself: they are sold one at a time, each with its own limit.
+    const sellsOneByOne = (selectedExecutionRoute?.delay ?? 0) > 0 && limitPriceDescriptor.available;
+    useEffect(() => {
+        if (sellsOneByOne && allPositionsMode && wizardState.stage === 'form')
+            dispatch({ type: 'SET_ALL_POSITIONS', enabled: false });
+    }, [sellsOneByOne, allPositionsMode, wizardState.stage]);
     const showUseAllPositionsToggle =
-        (operation === 'unstake' || operation === 'swap') && eligibleAllPositionsCount > 1;
+        (operation === 'unstake' || operation === 'swap') && eligibleAllPositionsCount > 1 && !sellsOneByOne;
     // Dust sells when it is picked, so a sale shows it beside the others.
     const pickablePositionsCount =
         operation === 'unstake'
