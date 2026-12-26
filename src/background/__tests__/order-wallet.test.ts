@@ -414,6 +414,17 @@ describe.each(kinds)('an account that signs with %s', (_, add) => {
     });
 });
 
+it('the signer of an order holds no copy of the key', () => {
+    const { secretKey } = wallet.vault.signingKeys.get(address)!;
+    const signer = wallet.createAdapterFromUnlockedState(wallet.vault.requireUnlockedState(), address);
+    const bytesIn = (value: unknown): Uint8Array[] => {
+        if (value instanceof Uint8Array) return [value];
+        return value && typeof value === 'object' ? Object.values(value).flatMap(bytesIn) : [];
+    };
+    expect(bytesIn({ secretKey })).toHaveLength(1);
+    expect(bytesIn(signer)).toEqual([]);
+});
+
 it('a site is given no signature by a wallet locked while it signs', async () => {
     const origin = 'https://site.example';
     const { id } = wallet.vault.requireUnlockedState().accounts[0];

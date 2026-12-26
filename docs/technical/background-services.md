@@ -26,7 +26,7 @@ The main orchestrator lives under `src/background/controller/` (`index.ts` plus 
 
 - Encrypted vault persistence in `chrome.storage.local`
 - Unlock sessions (key derivation, `chrome.storage.session`, zeroing buffers on lock)
-- Legacy-only signing key cache (`Map<string, AccountSigningKey>`); SDK profile keys are derived and disposed per request
+- Legacy-only signing key cache (`Map<string, AccountSigningKey>`), which a signer copies for the time of one signature; SDK profile keys are derived and disposed per request
 - Ledger metadata cache, QR signer metadata cache, accounts public cache, proxy relationship cache, network config cache
 - Passkey material (credential ID, wrapped session, PRF salt, authenticator type)
 - Unlock attempt lockout state

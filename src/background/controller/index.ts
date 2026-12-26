@@ -1257,16 +1257,9 @@ export class WalletController {
             }
             // Use account.address (vault-stored format) for the signing-key map lookup,
             // not the input address which may use a different SS58 prefix.
-            const key = this.vault.signingKeys.get(account.address);
-            if (key) {
-                return new SoftwareSignerAdapter(account as VaultAccount, {
-                    address: key.address,
-                    publicKey: key.publicKey.slice(),
-                    secretKey: key.secretKey.slice(),
-                    cryptoType: key.cryptoType,
-                });
-            }
-            return new SoftwareSignerAdapter(account as VaultAccount);
+            return new SoftwareSignerAdapter(account as VaultAccount, () =>
+                this.vault.signingKeys.get(account.address),
+            );
         }
 
         if (account.signer.kind === KIND.dev) {

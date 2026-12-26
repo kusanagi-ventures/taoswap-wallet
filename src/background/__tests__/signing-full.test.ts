@@ -94,21 +94,35 @@ describe('signing full coverage', () => {
         vi.clearAllMocks();
     });
 
-    it('SoftwareSignerAdapter.signPayload uses cached key when provided', async () => {
-        vi.mocked(signPayloadWithKey).mockResolvedValueOnce('0xsig');
-        const cachedKey = {
-            address: '5Main',
-            publicKey: new Uint8Array(32).fill(1),
-            secretKey: new Uint8Array(64).fill(2),
-            cryptoType: 'sr25519' as const,
+    const keyOf = (byte: number) => ({
+        address: '5Main',
+        publicKey: new Uint8Array(32).fill(byte),
+        secretKey: new Uint8Array(64).fill(byte),
+        cryptoType: 'sr25519' as const,
+    });
+
+    it('signs with the key that the wallet holds at that time, and keeps no copy of it', async () => {
+        let held = keyOf(1);
+        const signer = new SoftwareSignerAdapter(makeSoftwareAccount(), () => held);
+        const used: { byte: number; copy: Uint8Array }[] = [];
+        const sign = async (key: { secretKey: Uint8Array }) => {
+            const [byte] = key.secretKey;
+            // The wallet writes its vault meanwhile: its key is wiped, and another made.
+            held.secretKey.fill(0);
+            held = keyOf(byte + 1);
+            used.push({ byte: key.secretKey[0], copy: key.secretKey });
+            return '0xsig';
         };
-        const adapter = new SoftwareSignerAdapter(makeSoftwareAccount(), cachedKey);
+        vi.mocked(signPayloadWithKey).mockImplementationOnce(sign);
+        vi.mocked(signRawWithKey).mockImplementationOnce(sign);
 
-        const result = await adapter.signPayload(makePayload(), makeNetwork());
+        expect((await signer.signPayload(makePayload(), makeNetwork())).signature).toBe('0xsig');
+        await signer.signRaw({ address: '5Main', data: '0x00', type: 'bytes' }, makeNetwork());
 
-        expect(signPayloadWithKey).toHaveBeenCalledWith(cachedKey, expect.any(Object), expect.any(Object));
+        expect(used.map(({ byte }) => byte)).toEqual([1, 2]);
+        expect(used.flatMap(({ copy }) => [...copy]).some(Boolean)).toBe(false);
+        expect(held).toEqual(keyOf(3));
         expect(buildSigningKey).not.toHaveBeenCalled();
-        expect(result.signature).toBe('0xsig');
     });
 
     it('SoftwareSignerAdapter.signPayload builds ephemeral key and zeroes it in finally', async () => {
@@ -130,13 +144,7 @@ describe('signing full coverage', () => {
 
     it('SoftwareSignerAdapter.signRaw propagates address mismatch errors', async () => {
         vi.mocked(signRawWithKey).mockRejectedValueOnce(new Error('Address mismatch'));
-        const cachedKey = {
-            address: '5Main',
-            publicKey: new Uint8Array(32),
-            secretKey: new Uint8Array(64),
-            cryptoType: 'sr25519' as const,
-        };
-        const adapter = new SoftwareSignerAdapter(makeSoftwareAccount(), cachedKey);
+        const adapter = new SoftwareSignerAdapter(makeSoftwareAccount(), () => keyOf(0));
         const rawReq: SignRawRequest = { address: '5Other', data: '0x1234', type: 'bytes' };
 
         await expect(adapter.signRaw(rawReq, makeNetwork())).rejects.toThrow('Address mismatch');
@@ -181,29 +189,5 @@ describe('signing full coverage', () => {
 
         expect(adapter.signPayload).toHaveBeenCalledTimes(1);
         expect(result.signature).toBe('0xdelegated');
-    });
-
-    it('SoftwareSignerAdapter.signPayload succeeds after original key bytes are zeroed (defensive copy)', async () => {
-        vi.mocked(signPayloadWithKey).mockResolvedValueOnce('0xok');
-        const original = {
-            address: '5Main',
-            publicKey: new Uint8Array(32).fill(3),
-            secretKey: new Uint8Array(64).fill(4),
-        };
-        const copy = {
-            address: original.address,
-            publicKey: original.publicKey.slice(),
-            secretKey: original.secretKey.slice(),
-            cryptoType: 'sr25519' as const,
-        };
-        const adapter = new SoftwareSignerAdapter(makeSoftwareAccount(), copy);
-
-        original.secretKey.fill(0);
-        original.publicKey.fill(0);
-
-        const result = await adapter.signPayload(makePayload(), makeNetwork());
-        expect(result.signature).toBe('0xok');
-        const passedKey = (vi.mocked(signPayloadWithKey).mock.calls[0] as unknown[])[0] as { secretKey: Uint8Array };
-        expect(passedKey.secretKey[0]).toBe(4);
     });
 });

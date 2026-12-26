@@ -55,7 +55,7 @@ export class SoftwareSignerAdapter implements SignerAdapter {
 
     constructor(
         private account: VaultAccount,
-        private cachedSigningKey?: AccountSigningKey,
+        private walletKey?: () => AccountSigningKey | undefined,
         private cryptoContext?: PreparedCryptoContext,
         private resolveContext?: ContextResolver,
         private queueHeld = false,
@@ -76,18 +76,7 @@ export class SoftwareSignerAdapter implements SignerAdapter {
             throw Object.assign(new Error('Versioned accounts require a prepared signing context.'), {
                 i18nKey: 'common:operationFailed',
             });
-        let signature: string;
-        if (this.cachedSigningKey) {
-            signature = await signPayloadWithKey(this.cachedSigningKey, request, network);
-        } else {
-            const key = buildSigningKey(this.account);
-            try {
-                signature = await signPayloadWithKey(key, request, network);
-            } finally {
-                key.secretKey.fill(0);
-                key.publicKey.fill(0);
-            }
-        }
+        const signature = await this.withKey((key) => signPayloadWithKey(key, request, network));
 
         let signedTransaction: string | undefined;
         if (request.withSignedTransaction) {
@@ -115,13 +104,17 @@ export class SoftwareSignerAdapter implements SignerAdapter {
             throw Object.assign(new Error('Versioned accounts require a prepared signing context.'), {
                 i18nKey: 'common:operationFailed',
             });
-        if (this.cachedSigningKey) {
-            return signRawWithKey(this.cachedSigningKey, request);
-        }
+        return this.withKey((key) => signRawWithKey(key, request));
+    }
 
-        const key = buildSigningKey(this.account);
+    /** Signs with a copy of its own, wiped at once: any write of the vault wipes the key of the wallet and makes another. */
+    private async withKey<T>(sign: (key: AccountSigningKey) => Promise<T>): Promise<T> {
+        const held = this.walletKey?.();
+        const key = held
+            ? { ...held, publicKey: held.publicKey.slice(), secretKey: held.secretKey.slice() }
+            : buildSigningKey(this.account);
         try {
-            return await signRawWithKey(key, request);
+            return await sign(key);
         } finally {
             key.secretKey.fill(0);
             key.publicKey.fill(0);
@@ -135,7 +128,7 @@ export class SoftwareSignerAdapter implements SignerAdapter {
         return this.runQueued(network, async () => {
             const scoped = new SoftwareSignerAdapter(
                 this.account,
-                this.cachedSigningKey,
+                this.walletKey,
                 this.cryptoContext,
                 this.resolveContext,
                 true,
