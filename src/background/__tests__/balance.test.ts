@@ -51,6 +51,9 @@ function jsonResponse(json: unknown, ok = true): Response {
     } as unknown as Response;
 }
 
+/** The stakes read so far: the prices are read beside them. */
+const stakeReads = () => mockChain.runtimeCall.mock.calls.filter(([api]) => api === 'StakeInfoRuntimeApi');
+
 describe('balance helpers', () => {
     beforeEach(() => {
         vi.resetModules();
@@ -343,6 +346,28 @@ describe('balance helpers', () => {
             expect(result![0].taoValue).toBeCloseTo(2.0);
         });
 
+        it('asks for the stakes and the prices together', async () => {
+            let answer!: (stakes: unknown) => void;
+            mockChain.runtimeCall.mockImplementation((api: string) =>
+                api === 'StakeInfoRuntimeApi'
+                    ? new Promise((resolve) => (answer = resolve))
+                    : [{ netuid: 1, price: 2_000_000_000n }],
+            );
+            const { fetchStakePositions, fetchStakedTaoBatch } = await import('../balance');
+            const asked = () => mockChain.runtimeCall.mock.calls.map(([api]) => api);
+
+            const positions = fetchStakePositions('5Alice', 'wss://rpc');
+            await vi.waitFor(() => expect(asked()).toEqual(['StakeInfoRuntimeApi', 'SwapRuntimeApi']));
+            answer([{ netuid: 1, hotkey: '5HotA', stake: 1_000_000_000n }]);
+            expect((await positions)![0].taoValue).toBe(2);
+
+            mockChain.runtimeCall.mockClear();
+            const staked = fetchStakedTaoBatch(['5Alice'], 'wss://rpc');
+            await vi.waitFor(() => expect(asked()).toEqual(['StakeInfoRuntimeApi', 'SwapRuntimeApi']));
+            answer([['5Alice', [{ netuid: 1, stake: 1_000_000_000n }]]]);
+            expect(await staked).toEqual({ '5Alice': 2 });
+        });
+
         // ── positions cache ──
 
         it('returns cached data on second call within TTL (no extra RPC)', async () => {
@@ -379,7 +404,7 @@ describe('balance helpers', () => {
             const [r1, r2] = await Promise.all([p1, p2]);
             expect(r1).toEqual([]);
             expect(r2).toEqual([]);
-            expect(mockChain.runtimeCall).toHaveBeenCalledTimes(1);
+            expect(stakeReads()).toHaveLength(1);
         });
 
         it('invalidates only the requested owner and endpoint, preserving other cached readers', async () => {
@@ -396,7 +421,7 @@ describe('balance helpers', () => {
             await fetchStakePositions('5Alice', 'wss://other');
             expect(mockChain.runtimeCall).not.toHaveBeenCalled();
             await Promise.all([fetchStakePositions('5Alice', 'wss://rpc'), fetchStakePositions('5Alice', 'wss://rpc')]);
-            expect(mockChain.runtimeCall).toHaveBeenCalledTimes(1);
+            expect(stakeReads()).toHaveLength(1);
         });
 
         it.each(
@@ -461,7 +486,7 @@ describe('balance helpers', () => {
             const { fetchStakePositions } = await import('../balance');
             expect(await fetchStakePositions('5Alice', 'wss://rpc')).toBeNull();
             expect(await fetchStakePositions('5Alice', 'wss://rpc')).toEqual([]);
-            expect(mockChain.runtimeCall).toHaveBeenCalledTimes(2);
+            expect(stakeReads()).toHaveLength(2);
         });
 
         it('retains unexpected errors for current readers and permits a retry', async () => {
@@ -487,11 +512,8 @@ describe('balance helpers', () => {
 
         it('keeps readers current across two invalidations with out-of-order completions', async () => {
             const resolvers: ((value: unknown) => void)[] = [];
-            mockChain.runtimeCall.mockImplementation(
-                () =>
-                    new Promise((resolve) => {
-                        resolvers.push(resolve);
-                    }),
+            mockChain.runtimeCall.mockImplementation((api: string) =>
+                api === 'StakeInfoRuntimeApi' ? new Promise((resolve) => resolvers.push(resolve)) : [],
             );
             const { fetchStakePositions, invalidateStakePositions } = await import('../balance');
             const first = fetchStakePositions('5Alice', 'wss://rpc');
@@ -509,7 +531,7 @@ describe('balance helpers', () => {
             expect(results).toEqual([[], [], []]);
             expect(results[0]).toBe(results[2]);
             expect(results[1]).toBe(results[2]);
-            expect(mockChain.runtimeCall).toHaveBeenCalledTimes(3);
+            expect(stakeReads()).toHaveLength(3);
         });
 
         it('fetches fresh data after TTL expires', async () => {

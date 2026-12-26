@@ -289,16 +289,15 @@ async function fetchRawStakeData(
 } | null> {
     try {
         const chain = await getChainHandle(rpcEndpoint);
-        const raw = (await chain.runtimeCall(
-            RUNTIME_APIS.StakeInfoRuntimeApi,
-            RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeInfoForColdkey,
-            [address],
-        )) as Array<{ hotkey: string; netuid: number; stake: bigint }> | undefined;
-
-        if (!raw || raw.length === 0) return { positions: [], priceMap: new Map() };
-
-        const priceMap = await fetchAllSubnetPrices(rpcEndpoint);
-        return { positions: raw, priceMap };
+        const [raw, priceMap] = await Promise.all([
+            chain.runtimeCall(
+                RUNTIME_APIS.StakeInfoRuntimeApi,
+                RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeInfoForColdkey,
+                [address],
+            ) as Promise<Array<{ hotkey: string; netuid: number; stake: bigint }> | undefined>,
+            fetchAllSubnetPrices(rpcEndpoint),
+        ]);
+        return { positions: raw ?? [], priceMap };
     } catch (err) {
         debug('[balance]', 'fetch raw stake data failed', errDetail(err));
         return null;
@@ -388,7 +387,7 @@ export async function fetchStakePositions(address: string, rpcEndpoint: string):
     return pendingEntry.inflight;
 }
 
-/** What each address has staked, in TAO: one call for all of them, and one for the prices. Null when a part is unread. */
+/** What each address has staked, in TAO: one call for all of them beside one for the prices. Null when a part is unread. */
 export async function fetchStakedTaoBatch(
     addresses: string[],
     rpcEndpoint: string,
@@ -397,17 +396,18 @@ export async function fetchStakedTaoBatch(
 
     try {
         const chain = await getChainHandle(rpcEndpoint);
-        const raw = (await chain.runtimeCall(
-            RUNTIME_APIS.StakeInfoRuntimeApi,
-            RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeInfoForColdkeys,
-            [addresses],
-        )) as Array<[string, Array<{ netuid: number; stake: bigint }>]> | undefined;
+        const [raw, priceMap] = await Promise.all([
+            chain.runtimeCall(
+                RUNTIME_APIS.StakeInfoRuntimeApi,
+                RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeInfoForColdkeys,
+                [addresses],
+            ) as Promise<Array<[string, Array<{ netuid: number; stake: bigint }>]> | undefined>,
+            fetchAllSubnetPrices(rpcEndpoint),
+        ]);
 
         if (!raw || raw.length === 0) {
             return Object.fromEntries(addresses.map((a) => [a, 0]));
         }
-
-        const priceMap = await fetchAllSubnetPrices(rpcEndpoint);
 
         const hexToAddr = new Map(addresses.map((a) => [u8aToHex(decodeAddress(a)), a]));
 
