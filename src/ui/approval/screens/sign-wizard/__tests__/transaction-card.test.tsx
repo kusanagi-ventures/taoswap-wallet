@@ -542,6 +542,8 @@ describe('TransactionCard batch', () => {
                     relayers: null,
                     allowsPartialFills: false,
                     feedsLinkedOrder: false,
+                    nonce: '3',
+                    chainId: '964',
                     sellsWholePosition: false,
                     ...more,
                 },

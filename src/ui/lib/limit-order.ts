@@ -49,6 +49,7 @@ export function formatLimitOrder(order: LimitOrder): FormattedArg[] {
     const yesNo = (value: boolean) => i18n.t(value ? 'common:yes' : 'common:no');
     return [
         term('approval:order.kind', i18n.t(`approval:order.${order.type}`)),
+        term('approval:order.signer', order.signer, { kind: 'address' }),
         term('staking:details.amount', amountOf(order), { kind: 'amount' }),
         term('staking:form.subnetLabel', subnetOf(order)),
         term('staking:form.validatorConfirmLabel', order.hotkey, {
@@ -77,6 +78,8 @@ export function formatLimitOrder(order: LimitOrder): FormattedArg[] {
         executors(order),
         term('approval:order.partialFills', yesNo(order.allowsPartialFills)),
         ...(order.feedsLinkedOrder ? [term('approval:order.linked', i18n.t('approval:order.linkedYes'))] : []),
+        term('approval:order.nonce', order.nonce),
+        term('approval:order.chain', order.chainId),
     ];
 }
 

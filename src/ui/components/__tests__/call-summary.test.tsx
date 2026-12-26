@@ -109,13 +109,20 @@ describe('CallSummary', () => {
                 relayers,
                 allowsPartialFills: false,
                 feedsLinkedOrder: false,
+                nonce: '3',
+                chainId: '964',
             },
         });
         const { container, rerender } = render(<CallSummary call={order([first, second])} />);
-        expect(copyButtons(container)).toEqual(['Copy Validator', 'Copy Fee goes to', 'Copy Who can execute it']);
+        expect(copyButtons(container)).toEqual([
+            'Copy Signer',
+            'Copy Validator',
+            'Copy Fee goes to',
+            'Copy Who can execute it',
+        ]);
         expect(container.querySelector('.identicon')).toBeNull();
         rerender(<CallSummary call={order(null)} />);
-        expect(copyButtons(container)).toEqual(['Copy Validator', 'Copy Fee goes to']);
+        expect(copyButtons(container)).toEqual(['Copy Signer', 'Copy Validator', 'Copy Fee goes to']);
     });
 
     it.each(['default', 'data-summary'] as const)(

@@ -93,6 +93,8 @@ describe('the terms of an order that a call authorizes', () => {
             relayers: [RELAYER],
             allowsPartialFills: true,
             feedsLinkedOrder: false,
+            nonce: '3',
+            chainId: '964',
         });
     });
 
@@ -152,14 +154,25 @@ describe('the terms of an order that a call authorizes', () => {
             decodeCallRecursive: () => ({ palletName: 'LimitOrders', methodName: 'authorize_order', args: { order } }),
         });
         const read = (order: unknown) => decodeCallInfo(raw(order) as unknown as ChainHandle, '0x00').info!;
-        const authorized = (terms: unknown) => ({ type: 'Authorized', value: { nonce: 1n, terms } });
+        const authorized = (terms: unknown, more = {}) => ({
+            type: 'Authorized',
+            value: { nonce: 1n, terms, ...more },
+        });
+        const share = { provider: PROVIDER, pct: 5 };
+        const v2 = (amount: unknown) => authorized({ type: 'V2', value: { ...V2, amount } });
+        expect(read(v2({ type: 'LinkedPercentage', value: share })).limitOrder).toBeDefined();
         expect(read(authorized({ type: 'V1', value: V1 })).limitOrder).toBeDefined();
         for (const odd of [
             authorized({ type: 'V3', value: V1 }),
             authorized({ type: 'V1', value: { ...V1, referral_rate: 5 } }),
             authorized({ type: 'V1', value: { ...V1, limit_price: '2875800' } }),
             authorized({ type: 'V1', value: { ...V1, order_type: { type: 'Market' } } }),
-            authorized({ type: 'V2', value: { ...V2, amount: { type: 'Percentage', value: 5 } } }),
+            authorized({ type: 'V1', value: { ...V1, order_type: { type: 'StopLoss', value: 5n } } }),
+            authorized({ type: 'V1', value: V1 }, { valid_from: 5n }),
+            v2({ type: 'Percentage', value: 5 }),
+            v2({ type: 'Fixed', value: { least: 1n, most: 5n } }),
+            v2({ type: 'LinkedPercentage', value: { ...share, of: 'fee' } }),
+            v2({ type: 'constructor', value: 5n }),
             { type: 'Delegated', value: { nonce: 1n, terms: { type: 'V1', value: V1 } } },
             { type: 'V1', value: V1 },
             undefined,

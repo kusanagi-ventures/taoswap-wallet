@@ -27,12 +27,28 @@ const orAbsent =
     (check: Check): Check =>
     (value) =>
         value === undefined || check(value);
+/** Every field that it names, each of its type, and no other: what another adds could change what they mean. */
+const holds =
+    (fields: Record<string, Check>): Check =>
+    (value) =>
+        typeof value === 'object' &&
+        value !== null &&
+        Object.keys(value).every((name) => Object.hasOwn(fields, name)) &&
+        Object.entries(fields).every(([name, isOfItsType]) => isOfItsType((value as Record<string, unknown>)[name]));
+/** One of the choices, with what it holds. */
+const isOneOf =
+    (choices: Record<string, Check>): Check =>
+    (value) => {
+        const { type = '', value: held } = (value ?? {}) as Partial<Written>;
+        return Object.hasOwn(choices, type) && choices[type](held);
+    };
+const isNothing: Check = (value) => value === undefined;
 
 const FIRST_VERSION: Record<string, Check> = {
     signer: isText,
     hotkey: isText,
     netuid: isFigure,
-    order_type: (value) => ['LimitBuy', 'TakeProfit', 'StopLoss'].includes((value as { type: string })?.type),
+    order_type: isOneOf({ LimitBuy: isNothing, TakeProfit: isNothing, StopLoss: isNothing }),
     amount: isAmount,
     limit_price: isAmount,
     expiry: isAmount,
@@ -43,14 +59,20 @@ const FIRST_VERSION: Record<string, Check> = {
     chain_id: isAmount,
     partial_fills_enabled: isFlag,
 };
-const VERSIONS: Record<string, Record<string, Check>> = {
-    V1: FIRST_VERSION,
-    V2: {
-        ...FIRST_VERSION,
-        amount: (value) => ['Fixed', 'LinkedPercentage'].includes((value as { type: string })?.type),
-        has_linked_order: isFlag,
-    },
-};
+/** The orders that the wallet reads. One of another version, or with a field more, is left to the parts of its argument. */
+const isKnownOrder = isOneOf({
+    Authorized: holds({
+        nonce: isAmount,
+        terms: isOneOf({
+            V1: holds(FIRST_VERSION),
+            V2: holds({
+                ...FIRST_VERSION,
+                amount: isOneOf({ Fixed: isAmount, LinkedPercentage: holds({ provider: isText, pct: isFigure }) }),
+                has_linked_order: isFlag,
+            }),
+        }),
+    }),
+});
 
 interface Terms {
     signer: string;
@@ -67,6 +89,7 @@ interface Terms {
     fee_recipient: string;
     relayer?: string[];
     max_slippage?: number;
+    chain_id: bigint;
     partial_fills_enabled: boolean;
     has_linked_order?: boolean;
 }
@@ -74,16 +97,6 @@ interface Terms {
 interface Written {
     type: string;
     value: unknown;
-}
-
-/** The terms of a version whose every field is known, undefined for any other: what it adds could change what they mean. */
-function knownTerms({ type, value }: Partial<Written> = {}): Terms | undefined {
-    const fields = VERSIONS[type ?? ''];
-    if (!fields || typeof value !== 'object' || value === null) return undefined;
-    const isKnown =
-        Object.keys(value).every((name) => name in fields) &&
-        Object.entries(fields).every(([name, isOfItsType]) => isOfItsType((value as Record<string, unknown>)[name]));
-    return isKnown ? (value as Terms) : undefined;
 }
 
 /** The furthest from its limit that a slippage lets an order be filled at. */
@@ -97,9 +110,9 @@ function worstPrice({ order_type, limit_price, max_slippage }: Terms): string | 
 /** The terms of the order that a call authorizes; undefined for any other call, and for an order written otherwise. */
 export function limitOrderTerms({ palletName, methodName, args }: RawDecodedCall): LimitOrderTerms | undefined {
     if (palletName !== PALLETS.LimitOrders || methodName !== CALLS.LimitOrders.authorize_order) return undefined;
-    const order = args.order as Partial<Written> | undefined;
-    const terms = order?.type === 'Authorized' ? knownTerms((order.value as { terms?: Written })?.terms) : undefined;
-    if (!terms) return undefined;
+    if (!isKnownOrder(args.order)) return undefined;
+    const { nonce, terms: version } = (args.order as { value: { nonce: bigint; terms: { value: Terms } } }).value;
+    const terms = version.value;
     const amount = typeof terms.amount === 'bigint' ? { type: 'Fixed' as const, value: terms.amount } : terms.amount;
     return {
         type: terms.order_type.type,
@@ -118,6 +131,8 @@ export function limitOrderTerms({ palletName, methodName, args }: RawDecodedCall
         relayers: terms.relayer ?? null,
         allowsPartialFills: terms.partial_fills_enabled,
         feedsLinkedOrder: terms.has_linked_order ?? false,
+        nonce: String(nonce),
+        chainId: String(terms.chain_id),
     };
 }
 

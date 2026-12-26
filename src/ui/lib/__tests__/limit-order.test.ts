@@ -6,6 +6,7 @@ import type { LimitOrder } from '../../../shared/messages';
 import { formatCallArgs } from '../format';
 import { formatLimitOrder, limitOrderNotes } from '../limit-order';
 
+const SIGNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const VALIDATOR = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 const PAID = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
 const RELAYER = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
@@ -13,7 +14,7 @@ const PROVIDER = '0x45f717633d8208dcd278926284b5c50fd6d821733f39affb8efc4c8c51f9
 /** Two real orders, their accounts apart: a take-profit of the first version, and a stop of the second. */
 const TAKE_PROFIT: LimitOrder = {
     type: 'TakeProfit',
-    signer: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+    signer: SIGNER,
     netuid: 118,
     hotkey: VALIDATOR,
     amount: { rao: '2028355366532' },
@@ -25,6 +26,8 @@ const TAKE_PROFIT: LimitOrder = {
     relayers: [RELAYER],
     allowsPartialFills: true,
     feedsLinkedOrder: false,
+    nonce: '3',
+    chainId: '964',
 };
 const STOP: LimitOrder = {
     ...TAKE_PROFIT,
@@ -46,6 +49,7 @@ describe('the terms of an order, one a line', () => {
     it('are said whole for a take-profit of the first version', () => {
         expect(said({ ...TAKE_PROFIT, subnetName: 'HODL', validatorName: 'Kusanagi' })).toEqual([
             ['Order', 'Take-profit: sells if the price rises to the limit'],
+            ['Signer', SIGNER],
             ['Amount', '2028.355366532 Alpha'],
             ['Subnet', 'SN118 HODL'],
             ['Validator', `Kusanagi + ${VALIDATOR}`],
@@ -55,12 +59,15 @@ describe('the terms of an order, one a line', () => {
             ['Fee', 'None'],
             ['Who can execute it', RELAYER],
             ['Partial fills', 'Yes'],
+            ['Nonce', '3'],
+            ['Chain ID', '964'],
         ]);
     });
 
     it('are said whole for a stop on what another order brings, before the node names anything', () => {
         expect(said(STOP)).toEqual([
             ['Order', 'Stop-loss: sells if the price falls to the limit'],
+            ['Signer', SIGNER],
             ['Amount', `99.9999% of what order ${PROVIDER} brings`],
             ['Subnet', 'SN74'],
             ['Validator', VALIDATOR],
@@ -71,6 +78,8 @@ describe('the terms of an order, one a line', () => {
             ['Fee goes to', PAID],
             ['Who can execute it', RELAYER],
             ['Partial fills', 'No'],
+            ['Nonce', '3'],
+            ['Chain ID', '964'],
         ]);
     });
 
@@ -113,17 +122,14 @@ describe('the terms of an order, one a line', () => {
         expect(row(label, order)).toBe(expected);
     });
 
-    it('take the place of the argument, beside the nonce', () => {
-        const [nonce, ...rows] = formatCallArgs(
-            [
-                { name: 'nonce', value: '3' },
-                { name: 'order', value: 'Authorized(…)', parts: ['Authorized', 'nonce: 3'] },
-            ],
+    it('take the place of the argument, its nonce included', () => {
+        const rows = formatCallArgs(
+            [{ name: 'order', value: 'Authorized(…)', parts: ['Authorized', 'nonce: 3'] }],
             undefined,
             { section: 'limitOrders', method: 'authorizeOrder', limitOrder: STOP },
         );
-        expect(nonce.value).toBe('3');
-        expect(rows.map(({ label }) => label)).toEqual(said(STOP).map(([label]) => label));
+        expect(rows).toEqual(formatLimitOrder(STOP));
+        expect(rows).toContainEqual(expect.objectContaining({ label: 'Nonce', value: '3' }));
     });
 
     it('write the date in the language of the wallet', async () => {

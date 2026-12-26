@@ -1017,6 +1017,8 @@ export interface LimitOrderTerms {
     relayers: string[] | null;
     allowsPartialFills: boolean;
     feedsLinkedOrder: boolean;
+    nonce: string;
+    chainId: string;
 }
 
 /** Its facts are absent until the chain is asked. */

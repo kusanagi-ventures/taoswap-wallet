@@ -302,6 +302,8 @@ describe('SignRequest for a transaction', () => {
             relayers: null,
             allowsPartialFills: false,
             feedsLinkedOrder: false,
+            nonce: '3',
+            chainId: '964',
         };
         const carried = { section: 'proxy', method: 'proxy', args: [], innerCalls: [other, { ...order, limitOrder }] };
         const poll = open(carried);

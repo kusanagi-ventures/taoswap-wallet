@@ -29,7 +29,7 @@ An account of yours shows the name you gave it, over its address. On the card of
 
 A message or a transaction that can place a limit order says so, and **Approve** stays disabled until you tick **I am placing a limit order**. Tick it only when you are placing one on that site.
 
-A transaction that approves a limit order prints its terms, one a line and none cut: what it waits for, the amount, the subnet, the validator, the limit price, the worst price it accepts, when it expires, the fee and who receives it, and who can execute it. A fee, or a sale of your whole position, has a warning of its own, and so has a sale whose position could not be read. An order placed by a message reaches the wallet as a digest alone, so its terms cannot be printed.
+A transaction that approves a limit order prints its terms, one a line and none cut: what it waits for, the account that signs it, the amount, the subnet, the validator, the limit price, the worst price it accepts, when it expires, the fee and who receives it, who can execute it, its nonce and its chain. A fee, or a sale of your whole position, has a warning of its own, and so has a sale whose position could not be read. An order placed by a message reaches the wallet as a digest alone, so its terms cannot be printed.
 
 When a site builds the multisig call itself, **From** is the multisig and **Signing as** is your account. The fees then include the deposit that opening the operation reserves on your account, given back once it is executed or cancelled.
 
