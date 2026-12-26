@@ -27,6 +27,7 @@ import {
 
 const IDLE_DESTINATION_VALIDATOR_RESOURCE: DestinationValidatorResource = { status: 'idle' };
 const EMPTY_DESTINATION_VALIDATOR_NAMES: Record<string, string> = {};
+const EMPTY_POSITIONS: StakePositionEntry[] = [];
 
 export interface UseStakeDataParams {
     pickerAccountAddress: string | undefined;
@@ -91,8 +92,10 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
     const destinationValidatorNetuid =
         operation === 'stake' ? selectedNetuid : operation === 'swap' ? destNetuid : null;
 
-    const [positions, setPositions] = useState<StakePositionEntry[]>([]);
-    const [positionsLoaded, setPositionsLoaded] = useState(false);
+    const [positionsRead, setPositionsRead] = useState<{ address: string; entries: StakePositionEntry[] } | null>(null);
+    // Those of another account would fill the amount of this one's sale until its own are read.
+    const positionsLoaded = positionsRead !== null && positionsRead.address === stakingAccountAddress;
+    const positions = positionsLoaded ? positionsRead.entries : EMPTY_POSITIONS;
     const [alphaPrices, setAlphaPricesState] = useState<Record<string, number>>({});
     const [subnets, setSubnets] = useState<SubnetMeta[]>([]);
     const [positionValidatorNames, setPositionValidatorNames] = useState<Record<string, string>>({});
@@ -207,28 +210,15 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
 
     // Positions
     useEffect(() => {
-        if (!stakingAccountAddress) {
-            setPositions([]);
-            setPositionsLoaded(false);
-            return;
-        }
+        setPositionsRead(null);
+        if (!stakingAccountAddress) return;
         let cancelled = false;
-        setPositions([]);
-        setPositionsLoaded(false);
+        const settle = (entries: StakePositionEntry[]) => {
+            if (!cancelled) setPositionsRead({ address: stakingAccountAddress, entries });
+        };
         void sendMessage('get_stake_positions', { address: stakingAccountAddress })
-            .then((res: { positions: StakePositionEntry[] }) => {
-                if (cancelled) return;
-                setPositions(res.positions);
-                setPositionsLoaded(true);
-            })
-            .catch(
-                catchDebug('[useStakeData]', 'fetch positions failed', () => {
-                    if (!cancelled) {
-                        setPositions([]);
-                        setPositionsLoaded(true);
-                    }
-                }),
-            );
+            .then((res: { positions: StakePositionEntry[] }) => settle(res.positions))
+            .catch(catchDebug('[useStakeData]', 'fetch positions failed', () => settle([])));
         return () => {
             cancelled = true;
         };

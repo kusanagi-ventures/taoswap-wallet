@@ -1407,6 +1407,164 @@ it.each([
     });
 });
 
+describe('a sale when the account that sells changes', () => {
+    type Context = ReturnType<typeof import('../stake/StakeWizardContext').useStakeWizard>;
+
+    /** Every account holds one position on SN9, at the same validator: `first` for the seller, 1000 for the others. */
+    async function mountSale(
+        opened: VaultAccountPublicInfo,
+        seller: string,
+        first: number,
+        intent: 'stake' | 'unstake' | 'transfer' = 'unstake',
+    ) {
+        const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+        let ctx!: Context;
+        function Probe() {
+            ctx = useStakeWizard();
+            return null;
+        }
+        const held = (alpha: number) => ({
+            netuid: 9,
+            hotkey: ADDR_LEDGER,
+            alphaAmount: alpha,
+            taoValue: alpha,
+            alphaAmountRao: String(alpha * 1e9),
+        });
+        setupAccounts([SOFTWARE_ACCOUNT, delegateAccount(), WATCH_ONLY_ACCOUNT], opened.address, [
+            proxyRelationship({ id: 'proxy_real_any', proxyType: 'Any', delay: 0 }),
+            proxyRelationship({ id: 'proxy_real_staking', proxyType: 'Staking', delay: 0 }),
+        ]);
+        walletStateSig.value = { ...walletStateSig.value, minStakeRao: '2000000' };
+        const answers = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation((action, payload) =>
+            action === 'get_stake_positions'
+                ? Promise.resolve({ positions: [held(payload.address === seller ? first : 1000)] })
+                : answers(action, payload),
+        );
+        stakingEntryIntentPrefillSig.value = intent;
+        stakingNetuidPrefillSig.value = 9;
+        stakingHotkeyPrefillSig.value = ADDR_LEDGER;
+        render(
+            <StakeWizardProvider
+                account={opened}
+                walletState={walletStateSig.value}
+                accounts={walletStateSig.value.accounts}
+            >
+                <Probe />
+            </StakeWizardProvider>,
+        );
+        const change = (action: Parameters<Context['dispatch']>[0]) => act(() => ctx.dispatch(action));
+        const holds = (alpha: number) => vi.waitFor(() => expect(ctx.data.positions[0]?.alphaAmount).toBe(alpha));
+        let routeIds: string[] = [];
+        if (opened.address === ADDR_DELEGATE) {
+            change({ type: 'SET_SENDER', account: opened });
+            await vi.waitFor(() => expect(ctx.derived.availableActOnBehalfRoutes).toHaveLength(2));
+            routeIds = ctx.derived.availableActOnBehalfRoutes.map(({ id }) => id);
+        }
+        const actFor = (grant: number) =>
+            change({ type: 'SET_EXECUTION_KIND', kind: 'act_on_behalf', routeId: routeIds[grant]! });
+        return { current: () => ctx, change, holds, actFor };
+    }
+
+    it.each(
+        (['picked', 'picked first', 'acted for', 'acted for no more'] as const).flatMap((way) => [
+            { way, first: 5, max: false },
+            { way, first: 5, max: true },
+            { way, first: 0.001, max: false },
+        ]),
+    )('sells 1000 for the account $way after $first of the former one, at Max: $max', async ({ way, first, max }) => {
+        const opened = way === 'picked first' ? WATCH_ONLY_ACCOUNT : delegateAccount();
+        const seller = way === 'acted for no more' ? ADDR_SOFTWARE : opened.address;
+        const { current, change, holds, actFor } = await mountSale(opened, seller, first);
+        if (way === 'acted for no more') actFor(0);
+        await holds(first);
+        await vi.waitFor(() => expect(Number(current().state.amountStr)).toBe(first));
+        if (max) change({ type: 'SET_UNSTAKE_ALL', enabled: true });
+
+        if (way === 'acted for') actFor(0);
+        else if (way === 'acted for no more') change({ type: 'SET_EXECUTION_KIND', kind: 'direct' });
+        else change({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+        await holds(1000);
+        await act(async () => {});
+        expect(current().derived.stakingAccountAddress).not.toBe(seller);
+        expect(current().state).toMatchObject({ amountStr: '1000.000000000', unstakeAll: false });
+    });
+
+    const typings = [
+        ['to sell', { type: 'SET_INPUT_AMOUNT', amount: '7' }, { amountStr: '7', lastEditedField: 'input' }],
+        ['to receive', { type: 'SET_OUTPUT_AMOUNT', amount: '7' }, { outputAmountStr: '7', lastEditedField: 'output' }],
+    ] as const;
+
+    it.each(
+        typings.flatMap(([side, typed]) => (['picked', 'acted for'] as const).map((way) => ({ way, side, typed }))),
+    )('forgets for the account $way an amount $side typed for the former one', async ({ way, typed }) => {
+        const { current, change, holds, actFor } = await mountSale(delegateAccount(), ADDR_DELEGATE, 5);
+        await vi.waitFor(() => expect(Number(current().state.amountStr)).toBe(5));
+        change(typed);
+        if (way === 'picked') change({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+        else actFor(0);
+        await holds(1000);
+        await act(async () => {});
+        expect(current().state).toMatchObject({
+            amountStr: '1000.000000000',
+            outputAmountStr: '',
+            lastEditedField: 'input',
+        });
+    });
+
+    it.each(typings)('keeps an amount %s typed since, also through another grant', async (_, typed, kept) => {
+        const { current, change, holds, actFor } = await mountSale(delegateAccount(), ADDR_DELEGATE, 5);
+        await vi.waitFor(() => expect(Number(current().state.amountStr)).toBe(5));
+        change({ type: 'SET_UNSTAKE_ALL', enabled: true });
+        actFor(0);
+        change(typed);
+        await holds(1000);
+        await act(async () => {});
+        expect(current().state).toMatchObject({ ...kept, unstakeAll: false });
+
+        const former = current().state.selectedExecutionRouteId;
+        actFor(1);
+        expect(current().state.selectedExecutionRouteId).not.toBe(former);
+        await vi.waitFor(() => expect(current().executionModelStatus).toBe('ready'));
+        await holds(1000);
+        await act(async () => {});
+        expect(current().derived.stakingAccountAddress).toBe(ADDR_SOFTWARE);
+        expect(current().state).toMatchObject({ ...kept, unstakeAll: false });
+    });
+
+    it('forgets a whole sale whose account changes in the very step that made it whole', async () => {
+        const { current, change, holds, actFor } = await mountSale(delegateAccount(), ADDR_SOFTWARE, 5);
+        actFor(0);
+        await holds(5);
+        change({ type: 'SET_INPUT_AMOUNT', amount: '3' });
+
+        // The worker no longer knows the grant, and the popup is not told yet.
+        walletStateSig.value = { ...walletStateSig.value, proxyRelationships: [] };
+        act(() => {
+            current().dispatch({ type: 'SET_INPUT_AMOUNT', amount: '5' });
+            current().dispatch({ type: 'SET_UNSTAKE_ALL', enabled: true });
+        });
+        await holds(1000);
+        await act(async () => {});
+        expect(current().derived.stakingAccountAddress).toBe(ADDR_DELEGATE);
+        expect(current().state).toMatchObject({ amountStr: '1000.000000000', unstakeAll: false });
+    });
+
+    it.each(['stake', 'transfer'] as const)(
+        'leaves the amount typed for a %s to the account acted for',
+        async (intent) => {
+            const { current, change, holds, actFor } = await mountSale(delegateAccount(), ADDR_DELEGATE, 5, intent);
+            await holds(5);
+            change({ type: 'SET_INPUT_AMOUNT', amount: '3' });
+            actFor(0);
+            await holds(1000);
+            await act(async () => {});
+            expect(current().derived).toMatchObject({ operation: intent, stakingAccountAddress: ADDR_SOFTWARE });
+            expect(current().state.amountStr).toBe('3');
+        },
+    );
+});
+
 it('keeps a purchase at the maximum of the subnet picked after it, until another amount is typed', async () => {
     const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
     let ctx!: ReturnType<typeof useStakeWizard>;

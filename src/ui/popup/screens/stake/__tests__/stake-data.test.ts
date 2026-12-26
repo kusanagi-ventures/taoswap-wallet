@@ -164,6 +164,20 @@ describe('useStakeData', () => {
         expect(result.current.positionsLoaded).toBe(false);
     });
 
+    it('gives no position once they could not be read', async () => {
+        const answers = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation((msg: string) =>
+            msg === 'get_stake_positions' ? Promise.reject(new Error('network')) : answers(msg),
+        );
+        const { result } = renderHook(() => useStakeData(BASE_PARAMS));
+        expect(result.current.positionsLoaded).toBe(false);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(result.current.positionsLoaded).toBe(true);
+        expect(result.current.positions).toEqual([]);
+    });
+
     it('ignores a stale positions response after the staking account changes', async () => {
         let resolveAlice: ((value: { positions: StakePositionEntry[] }) => void) | undefined;
         let resolveBob: ((value: { positions: StakePositionEntry[] }) => void) | undefined;
@@ -718,18 +732,20 @@ describe('useStakeData', () => {
         expect(result.current.feeReserveAllocation['5Roman']).toBeUndefined();
     });
 
-    it('refetches positions when tab changes', async () => {
+    it('refetches positions when tab changes, and gives none meanwhile', async () => {
         type P = Parameters<typeof useStakeData>[0];
-        const { rerender } = renderHook((props: P) => useStakeData(props), { initialProps: BASE_PARAMS });
+        const { result, rerender } = renderHook((props: P) => useStakeData(props), { initialProps: BASE_PARAMS });
         await act(async () => {
             await vi.advanceTimersByTimeAsync(0);
         });
         const initialCalls = sendMessageMock.mock.calls.filter((c: unknown[]) => c[0] === 'get_stake_positions').length;
 
         rerender({ ...BASE_PARAMS, operation: 'unstake' });
+        expect(result.current.positionsLoaded).toBe(false);
         await act(async () => {
             await vi.advanceTimersByTimeAsync(0);
         });
+        expect(result.current.positionsLoaded).toBe(true);
 
         const afterTabSwitch = sendMessageMock.mock.calls.filter(
             (c: unknown[]) => c[0] === 'get_stake_positions',

@@ -997,6 +997,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
     ]);
 
     const lastBuyMaxAmountStr = useRef<string>();
+    const lastSale = useRef<{ seller: string; state: StakeWizardState }>();
     // Single form reconcile — replaces Effect A/B/F/G/H (sides, validators, amounts, buy-max).
     // Runs with the render, so nothing is typed or picked between what it reads and what it writes.
     useLayoutEffect(() => {
@@ -1012,9 +1013,21 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
               )
             : undefined;
 
+        const former = lastSale.current;
+        const isFormerSale =
+            (operation === 'unstake' || operation === 'swap') &&
+            stakingAccountAddress !== null &&
+            former !== undefined &&
+            former.seller !== stakingAccountAddress &&
+            (wizardState.unstakeAll ||
+                (former.state.amountStr === wizardState.amountStr &&
+                    former.state.outputAmountStr === wizardState.outputAmountStr));
+        if (stakingAccountAddress !== null) lastSale.current = { seller: stakingAccountAddress, state: wizardState };
+
         const patch = resolveStakeFormPatch({
             state: toFormResolveState(wizardState),
             reason: 'positions',
+            isFormerSale,
             positions: data.positions,
             positionsLoaded: data.positionsLoaded,
             minStakeRao: ws.minStakeRao,
@@ -1039,6 +1052,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         wizardState.destHotkey,
         wizardState.allPositions,
         wizardState.amountStr,
+        wizardState.outputAmountStr,
         wizardState.unstakeAll,
         wizardState.useRecommendedValidator,
         wizardState.buyMaxAutofilled,

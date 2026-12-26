@@ -83,6 +83,8 @@ interface ResolveStakeFormPatchInput {
     validatorNames: Record<string, string>;
     /** After SELECT_SIDE / FLIP — sides already computed. */
     nextSides?: { source: StakeSide; dest: StakeSide };
+    /** The amount is that of a sale by another account than the one that sells now. */
+    isFormerSale?: boolean;
     destinationValidatorQuery?: DestinationValidatorQuery | null;
     destinationValidatorResource?: DestinationValidatorResource;
     /** Buy-max: fee-reserve-aware available input in TAO string. */
@@ -425,7 +427,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
             source = afterSender.source;
             dest = afterSender.dest;
         }
-        if (afterLoad || afterSender) {
+        if (afterLoad || afterSender || input.isFormerSale) {
             amountStr = '';
             outputAmountStr = '';
             lastEditedField = 'input';

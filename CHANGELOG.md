@@ -13,6 +13,7 @@
 - A purchase filled with the maximum stays at the maximum when you pick another subnet.
 - The maximum no longer replaces an amount that you type while a purchase opens or reads its fees, nor comes back once you empty the box.
 - A sale of every position reached with the flip arrow shows what it pays and its price impact for all that it sells, and its price limit is set for the whole sale.
+- When you pick another account, or act for one, a sale is filled with what that account holds, never with the amount of the one before.
 - The wallet follows a network upgrade within a block, and a site's request is read with the runtime it is signed for.
 - A stake through a proxy with a delay lists the deposit its announcement reserves, and is not signed when the proxy cannot pay it.
 - Closing the approval window on its QR step ends the signature at once.
