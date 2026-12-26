@@ -29,8 +29,7 @@ describe('discover subnet list styles', () => {
         );
     });
 
-    it('uses a transparent flat list with hover and no header divider', () => {
-        expect(globalCss).toMatch(/\.discover-page \.column-header\s*{[^}]*border-bottom:\s*0;/s);
+    it('uses a transparent flat list with hover', () => {
         expect(globalCss).toMatch(
             /\.discover-page \.list-group\s*{[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s,
         );

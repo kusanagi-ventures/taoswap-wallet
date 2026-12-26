@@ -6,10 +6,6 @@
     display: flex;
     flex-direction: column;
 }
-.u-flex-row {
-    display: flex;
-    flex-direction: row;
-}
 .u-flex-center {
     display: flex;
     align-items: center;
@@ -45,9 +41,6 @@
 .u-flex-shrink-0 {
     flex-shrink: 0;
 }
-.u-flex-grow-0 {
-    flex-grow: 0;
-}
 .u-inline-flex {
     display: inline-flex;
 }
@@ -71,15 +64,6 @@
 .u-gap-4 {
     gap: var(--sp-4);
 }
-.u-gap-5 {
-    gap: var(--sp-5);
-}
-.u-gap-6 {
-    gap: var(--sp-6);
-}
-.u-gap-8 {
-    gap: var(--sp-8);
-}
 
 /* Padding */
 .u-p-0 {
@@ -96,9 +80,6 @@
 }
 .u-p-4 {
     padding: var(--sp-4);
-}
-.u-p-5 {
-    padding: var(--sp-5);
 }
 .u-p-6 {
     padding: var(--sp-6);
@@ -131,10 +112,6 @@
     padding-left: var(--sp-4);
     padding-right: var(--sp-4);
 }
-.u-px-5 {
-    padding-left: var(--sp-5);
-    padding-right: var(--sp-5);
-}
 .u-pt-1 {
     padding-top: var(--sp-1);
 }
@@ -144,9 +121,6 @@
 .u-pt-3 {
     padding-top: var(--sp-3);
 }
-.u-pt-4 {
-    padding-top: var(--sp-4);
-}
 .u-pb-1 {
     padding-bottom: var(--sp-1);
 }
@@ -155,9 +129,6 @@
 }
 .u-pb-3 {
     padding-bottom: var(--sp-3);
-}
-.u-pb-4 {
-    padding-bottom: var(--sp-4);
 }
 .u-pr-2 {
     padding-right: var(--sp-2);
@@ -179,14 +150,8 @@
 .u-mt-4 {
     margin-top: var(--sp-4);
 }
-.u-mt-5 {
-    margin-top: var(--sp-5);
-}
 .u-mt-6 {
     margin-top: var(--sp-6);
-}
-.u-mt-auto {
-    margin-top: auto;
 }
 .u-mb-1 {
     margin-bottom: var(--sp-1);
@@ -197,14 +162,8 @@
 .u-mb-3 {
     margin-bottom: var(--sp-3);
 }
-.u-mb-4 {
-    margin-bottom: var(--sp-4);
-}
 .u-ml-auto {
     margin-left: auto;
-}
-.u-mr-1 {
-    margin-right: var(--sp-1);
 }
 .u-mr-2 {
     margin-right: var(--sp-2);
@@ -214,10 +173,6 @@
 }
 .u-ml-2 {
     margin-left: var(--sp-2);
-}
-.u-my-2 {
-    margin-top: var(--sp-2);
-    margin-bottom: var(--sp-2);
 }
 
 /* Typography — size */
@@ -230,17 +185,8 @@
 .u-text-base {
     font-size: var(--fs-base);
 }
-.u-text-md {
-    font-size: var(--fs-md);
-}
 .u-text-lg {
     font-size: var(--fs-lg);
-}
-.u-text-xl {
-    font-size: var(--fs-xl);
-}
-.u-text-xxl {
-    font-size: var(--fs-xxl);
 }
 .u-text-xxxl {
     font-size: var(--fs-xxxl);
@@ -274,33 +220,9 @@
 /* Typography — named styles. Role, size, line height and the colour the style
    is defined with, in one class. `font` is set before `font-variant-numeric`
    because the shorthand resets it. */
-.u-type-h1 {
-    font: var(--type-h1);
-    color: var(--text-1);
-}
-.u-type-h2 {
-    font: var(--type-h2);
-    color: var(--text-1);
-}
-.u-type-h3 {
-    font: var(--type-h3);
-    color: var(--text-1);
-}
-.u-type-body-large {
-    font: var(--type-body-large);
-    color: var(--text-1);
-}
-.u-type-body {
-    font: var(--type-body);
-    color: var(--text-1);
-}
 .u-type-caption {
     font: var(--type-caption);
     color: var(--text-2);
-}
-.u-type-label {
-    font: var(--type-label);
-    color: var(--text-3);
 }
 .u-type-address {
     font: var(--type-address);
@@ -333,17 +255,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.u-line-clamp-2 {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
 .u-uppercase {
     text-transform: uppercase;
-}
-.u-capitalize {
-    text-transform: capitalize;
 }
 .u-link {
     text-decoration: underline;
@@ -380,9 +293,6 @@
 }
 
 /* Backgrounds */
-.u-bg-0 {
-    background: var(--bg-0);
-}
 .u-bg-1 {
     background: var(--bg-1);
 }
@@ -394,9 +304,6 @@
 }
 
 /* Radius */
-.u-r-xs {
-    border-radius: var(--r-xs);
-}
 .u-r-sm {
     border-radius: var(--r-sm);
 }
@@ -431,9 +338,6 @@
 .u-overflow-y-auto {
     overflow-y: auto;
 }
-.u-overflow-x-hidden {
-    overflow-x: hidden;
-}
 
 /* Positioning */
 .u-relative {
@@ -442,32 +346,18 @@
 .u-absolute {
     position: absolute;
 }
-.u-absolute-center-x {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-}
 
 /* Opacity */
 .u-opacity-50 {
     opacity: 0.5;
-}
-.u-opacity-70 {
-    opacity: 0.7;
 }
 
 /* Cursor */
 .u-cursor-pointer {
     cursor: pointer;
 }
-.u-cursor-not-allowed {
-    cursor: not-allowed;
-}
 
 /* Visibility */
-.u-hidden {
-    display: none;
-}
 .u-sr-only {
     position: absolute;
     width: 1px;
@@ -491,11 +381,6 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-}
-.u-stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
 }
 
 /* Line-height */

@@ -104,7 +104,6 @@
     --control-selection-ink: var(--text-on-action);
     --focus-ring: var(--accent);
     --selection: color-mix(in srgb, var(--accent) 10%, transparent);
-    --section-badge-text: var(--accent);
     /* Market direction is a status, so it reads from the status palette rather than from two
        hand-picked hexes — a falling market was never contrast-checked and sat at 3.02:1 on light. */
     --discover-trend-up: var(--success);
@@ -214,7 +213,6 @@
     --opacity-disabled: 0.42;
     --disabled-picker-content-opacity: var(--opacity-disabled);
     --control-on-knob: var(--text-on-accent);
-    --qr-fg: #000000;
     --qr-bg: #ffffff;
     --matrix-tau: var(--accent);
     --matrix-code: var(--success);
@@ -295,13 +293,8 @@
     --lh-relaxed: 1.6;
 
     /* Named styles: role, size and line height in one declaration. Spend one
-       with `font: var(--type-body)`; the matching `.u-type-*` utility adds the
+       with `font: var(--type-caption)`; the matching `.u-type-*` utility adds the
        text colour the style is defined with. */
-    --type-h1: var(--role-display-weight) var(--fs-xxxl) / var(--lh-tight) var(--role-display-face);
-    --type-h2: var(--role-display-weight) var(--fs-xxl) / var(--lh-tight) var(--role-display-face);
-    --type-h3: var(--role-display-weight) var(--fs-xl) / var(--lh-tight) var(--role-display-face);
-    --type-body-large: var(--role-body-weight) var(--fs-md) / var(--lh-normal) var(--role-body-face);
-    --type-body: var(--role-body-weight) var(--fs-base) / var(--lh-normal) var(--role-body-face);
     --type-caption: var(--role-medium-weight) var(--fs-sm) / var(--lh-normal) var(--role-medium-face);
     --type-label: var(--role-medium-weight) var(--fs-xs) / var(--lh-normal) var(--role-medium-face);
     --type-address: var(--role-address-weight) var(--fs-sm) / var(--lh-normal) var(--role-address-face);
@@ -376,7 +369,6 @@
     --z-above-active: 2;
     --z-sticky: 10;
     --z-menu: 50;
-    --z-sheet: 490;
     --z-overlay: 500;
     --z-sheet-content: 510;
     --z-toast: 10000;
@@ -457,7 +449,6 @@
     --accent-text: #1b47bd;
     --action: #1b1a19;
     --action-hover: #282726;
-    --section-badge-text: var(--accent-text);
 
     --multisig: #2f7d70;
     --multisig-text: #1f574e;

@@ -63,7 +63,6 @@ describe('staking surface styles', () => {
 
     it('keeps proxy execution sheet descriptions readable', () => {
         expect(globalCss).toMatch(/\.execution-sheet-hint\s*{[^}]*font-size:\s*var\(--fs-sm\);/s);
-        expect(globalCss).not.toMatch(/\.execution-sheet-hint,\s*\.staking-proxy-sheet-context\s*{[^}]*font-size:/s);
     });
 
     it('keeps the sliding indicator opaque and the active option transparent for smooth animation', () => {

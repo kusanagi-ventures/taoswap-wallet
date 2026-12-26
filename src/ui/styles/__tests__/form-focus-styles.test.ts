@@ -37,7 +37,7 @@ describe('form control focus styles', () => {
         );
         expect(
             cssRule(
-                '.surface-raised .field-control:not(.field-control--error),\n.surface-raised .field-shell:not(.field-shell--error),\n.card .field-control:not(.field-control--error),\n.card .field-shell:not(.field-shell--error),\n.bottom-sheet-panel .field-control:not(.field-control--error),\n.bottom-sheet-panel .field-shell:not(.field-shell--error)',
+                '.card .field-control:not(.field-control--error),\n.card .field-shell:not(.field-shell--error),\n.bottom-sheet-panel .field-control:not(.field-control--error),\n.bottom-sheet-panel .field-shell:not(.field-shell--error)',
             ),
         ).toContain('background: var(--surface-control-nested);');
         expect(cssRule('.password-input-shell')).toContain('min-height: var(--ali-h);');
@@ -50,10 +50,10 @@ describe('form control focus styles', () => {
             /\.field-shell:not\(\.field-shell--error\):hover,[\s\S]*?\.field-shell:not\(\.field-shell--error\):focus-within,[\s\S]*?{[^}]*background:\s*var\(--control-fill-hover\);/s,
         );
         expect(globalCss).toMatch(
-            /\.surface-raised \.field-control:not\(\.field-control--error\),[\s\S]*?\.bottom-sheet-panel \.field-shell:not\(\.field-shell--error\)\s*{[^}]*background:\s*var\(--surface-control-nested\);/s,
+            /\.card \.field-control:not\(\.field-control--error\),[\s\S]*?\.bottom-sheet-panel \.field-shell:not\(\.field-shell--error\)\s*{[^}]*background:\s*var\(--surface-control-nested\);/s,
         );
         expect(globalCss).toMatch(
-            /\.surface-raised \.field-control:not\(\.field-control--error\):hover,[\s\S]*?\.bottom-sheet-panel \.field-shell:not\(\.field-shell--error\):hover\s*{[^}]*background:\s*var\(--control-fill-hover\);/s,
+            /\.card \.field-control:not\(\.field-control--error\):hover,[\s\S]*?\.bottom-sheet-panel \.field-shell:not\(\.field-shell--error\):hover\s*{[^}]*background:\s*var\(--control-fill-hover\);/s,
         );
         expect(cssRule('.field-control--error')).toContain('background: var(--danger-soft);');
         expect(cssRule('.field-shell--error,\n.field-shell--error:has(input:focus-visible)')).toContain(

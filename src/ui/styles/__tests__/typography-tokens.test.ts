@@ -242,18 +242,7 @@ describe('typography tokens', () => {
     it('composes every named style from a role, a size and a line height', () => {
         const styles = Object.fromEntries(declared(/--type-([a-z1-3-]+): ([^;]+);/g).map((m) => [m[1], m[2]]));
 
-        expect(Object.keys(styles).sort()).toEqual([
-            'address',
-            'body',
-            'body-large',
-            'caption',
-            'code',
-            'h1',
-            'h2',
-            'h3',
-            'label',
-            'page-title',
-        ]);
+        expect(Object.keys(styles).sort()).toEqual(['address', 'caption', 'code', 'label', 'page-title']);
         for (const value of Object.values(styles)) {
             expect(value).toMatch(
                 /^var\(--role-[a-z]+-weight\) var\(--fs-[a-z]+\) \/ var\(--lh-[a-z]+\) var\(--role-[a-z]+-face\)$/,
@@ -261,11 +250,11 @@ describe('typography tokens', () => {
         }
     });
 
-    it('sets headings tight, and the page title with them', () => {
+    it('sets the page title tight, and running text at the normal line height', () => {
         const styles = Object.fromEntries(declared(/--type-([a-z1-3-]+): ([^;]+);/g).map((m) => [m[1], m[2]]));
 
-        for (const heading of ['h1', 'h2', 'h3', 'page-title']) expect(styles[heading]).toContain('var(--lh-tight)');
-        for (const text of ['body', 'body-large', 'caption', 'code', 'label', 'address']) {
+        expect(styles['page-title']).toContain('var(--lh-tight)');
+        for (const text of ['caption', 'code', 'label', 'address']) {
             expect(styles[text]).toContain('var(--lh-normal)');
         }
         expect(globalCss).toMatch(/\.screen-header__title\s*{[^}]*font:\s*var\(--type-page-title\);/s);

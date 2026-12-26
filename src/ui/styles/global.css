@@ -111,15 +111,6 @@
     margin-block-start: var(--sp-2);
 }
 
-.tab-body {
-    padding-top: var(--sp-3);
-    gap: var(--sp-3);
-}
-
-.tab-body > .screen-content {
-    padding-top: 0;
-}
-
 /* ── Screen header ── */
 .screen-header {
     display: flex;
@@ -210,18 +201,7 @@
     opacity: 0.92;
 }
 
-/* ── Column header (table-like label row above scrollable lists) ── */
-.column-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-shrink: 0;
-    padding: 0 var(--sp-2) var(--sp-2) var(--sp-2);
-    font-size: var(--fs-xs);
-    color: var(--text-3);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
+/* ── Column sort button ── */
 .column-header__sort-btn {
     all: unset;
     display: inline-flex;
@@ -248,9 +228,6 @@
 .subnet-detail-page {
     gap: var(--sp-4);
     font-size: var(--fs-base);
-}
-.discover-page .column-header {
-    border-bottom: 0;
 }
 .discover-page {
     /* The three data columns are declared once. The header prepends the star column; the row's
@@ -551,14 +528,8 @@
 .screen-enter-forward {
     animation: slide-in-right var(--duration-normal) var(--ease);
 }
-.screen-exit-forward {
-    animation: slide-out-left var(--duration-normal) var(--ease) forwards;
-}
 .screen-enter-back {
     animation: slide-in-left var(--duration-normal) var(--ease);
-}
-.screen-exit-back {
-    animation: slide-out-right var(--duration-normal) var(--ease) forwards;
 }
 
 @keyframes slide-in-right {
@@ -571,16 +542,6 @@
         opacity: 1;
     }
 }
-@keyframes slide-out-left {
-    from {
-        transform: translateX(0);
-        opacity: 1;
-    }
-    to {
-        transform: translateX(-30%);
-        opacity: 0;
-    }
-}
 @keyframes slide-in-left {
     from {
         transform: translateX(-30%);
@@ -589,16 +550,6 @@
     to {
         transform: translateX(0);
         opacity: 1;
-    }
-}
-@keyframes slide-out-right {
-    from {
-        transform: translateX(0);
-        opacity: 1;
-    }
-    to {
-        transform: translateX(100%);
-        opacity: 0;
     }
 }
 
@@ -1172,28 +1123,6 @@
     background: var(--sheet-surface);
 }
 
-@keyframes toast-enter {
-    from {
-        transform: translateY(-8px);
-        opacity: 0;
-    }
-    to {
-        transform: translateY(0);
-        opacity: 1;
-    }
-}
-
-@keyframes toast-exit {
-    from {
-        transform: translateY(0);
-        opacity: 1;
-    }
-    to {
-        transform: translateY(-8px);
-        opacity: 0;
-    }
-}
-
 /* ── Semantic surfaces ── */
 [data-surface='card'] {
     --_surface-fill: var(--surface-card);
@@ -1427,57 +1356,6 @@ button.stake-form-account-picker {
 }
 .device-anim__icon--breathing {
     animation: device-anim-breathe 2.8s ease-in-out infinite;
-}
-
-/* ── Tx progress phase animations ── */
-@keyframes tx-pulse-scale {
-    0%,
-    100% {
-        transform: scale(1);
-        opacity: 0.5;
-    }
-    50% {
-        transform: scale(1.15);
-        opacity: 1;
-    }
-}
-@keyframes tx-pen-write {
-    0%,
-    100% {
-        transform: rotate(0deg) translateY(0);
-    }
-    25% {
-        transform: rotate(-8deg) translateY(-1px);
-    }
-    75% {
-        transform: rotate(8deg) translateY(1px);
-    }
-}
-@keyframes tx-fly-up {
-    0% {
-        transform: translateY(0);
-        opacity: 1;
-    }
-    70% {
-        transform: translateY(-8px);
-        opacity: 0.3;
-    }
-    71% {
-        transform: translateY(4px);
-        opacity: 0;
-    }
-    100% {
-        transform: translateY(0);
-        opacity: 1;
-    }
-}
-@keyframes tx-check-draw {
-    from {
-        stroke-dashoffset: 24;
-    }
-    to {
-        stroke-dashoffset: 0;
-    }
 }
 
 /* ── Tx progress bar ── */
@@ -1823,8 +1701,7 @@ button.stake-form-account-picker {
     gap: var(--sp-1);
 }
 
-.quick-controls-sheet__row > svg,
-.quick-controls-sheet__row > .theme-icon {
+.quick-controls-sheet__row > svg {
     width: var(--nav-icon-size);
     height: var(--nav-icon-size);
     flex-shrink: 0;
@@ -1960,12 +1837,6 @@ button.stake-form-account-picker {
 .list-row[data-interactive='true']:hover .subnet-icon {
     background: var(--token-icon-bg-hover);
     color: var(--accent-hover);
-}
-
-/* Header icon buttons (home) */
-.header-icon-btn {
-    width: 26px;
-    height: 26px;
 }
 
 /* ── TAO price label ── */
@@ -2279,12 +2150,6 @@ button.stake-form-account-picker {
     margin-top: var(--sp-micro);
 }
 
-/* ── Wallet Ledger icon ── */
-.wallet-ledger-icon {
-    color: var(--ledger-text);
-    display: block;
-}
-
 /* ── Bottom navbar ── */
 .navbar-label {
     font-size: var(--fs-xs);
@@ -2448,14 +2313,6 @@ button.stake-form-account-picker {
     opacity: var(--opacity-disabled);
     pointer-events: none;
 }
-/* ── Dev mode infinity symbol ── */
-.dev-infinity {
-    font-size: 2.2em;
-    line-height: 0;
-    position: relative;
-    top: -0.1em;
-}
-
 /* ── Copy button ── */
 .copy-btn {
     display: inline-flex;
@@ -2784,16 +2641,6 @@ button.stake-form-account-picker {
 }
 
 /* Info bars */
-.sign-account-bar {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--r-sm);
-    background: var(--control-fill);
-    font-size: var(--fs-sm);
-    color: var(--text-3);
-}
 .sign-remembered-bar {
     display: flex;
     align-items: center;
@@ -2842,12 +2689,6 @@ button.stake-form-account-picker {
     width: 18px;
     height: 18px;
     margin-left: auto;
-}
-.sign-card-indent {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding-top: var(--sp-2);
 }
 
 /* ── Decoded JSON block ── */
@@ -3102,8 +2943,6 @@ button.stake-form-account-picker {
     box-shadow: inset 0 -1px 0 var(--focus-ring);
 }
 
-.surface-raised .field-control:not(.field-control--error),
-.surface-raised .field-shell:not(.field-shell--error),
 .card .field-control:not(.field-control--error),
 .card .field-shell:not(.field-shell--error),
 .bottom-sheet-panel .field-control:not(.field-control--error),
@@ -3111,8 +2950,6 @@ button.stake-form-account-picker {
     background: var(--surface-control-nested);
 }
 
-.surface-raised .field-control:not(.field-control--error):hover,
-.surface-raised .field-shell:not(.field-shell--error):hover,
 .card .field-control:not(.field-control--error):hover,
 .card .field-shell:not(.field-shell--error):hover,
 .bottom-sheet-panel .field-control:not(.field-control--error):hover,
@@ -4470,17 +4307,6 @@ button.stake-form-account-picker {
     margin-bottom: var(--sp-1);
 }
 
-.staking-proxy-trigger {
-    min-height: 32px;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    padding: var(--sp-1) 0;
-    text-align: left;
-}
-
 .staking-proxy-summary-row {
     min-width: 0;
     width: 100%;
@@ -4496,14 +4322,6 @@ button.stake-form-account-picker {
     font-size: var(--fs-xs);
 }
 
-.staking-proxy-trigger__switch {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-}
-
 .execution-sheet-hint {
     display: flex;
     flex-wrap: wrap;
@@ -4511,20 +4329,6 @@ button.stake-form-account-picker {
     color: var(--text-3);
     font-size: var(--fs-sm);
     padding: 0 var(--sp-1) var(--sp-1);
-}
-
-.staking-proxy-sheet-context {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-    color: var(--text-3);
-    font-size: var(--fs-xs);
-    padding: 0 var(--sp-1) var(--sp-1);
-}
-
-.staking-proxy-sheet-context > span:first-child {
-    color: var(--text-1);
-    font-weight: var(--role-medium-weight);
 }
 
 .staking-proxy-route-row {
@@ -5004,11 +4808,6 @@ button.stake-form-account-picker {
     color: var(--accent);
 }
 
-.context-menu-divider {
-    border: none;
-    margin: var(--sp-2) 0;
-}
-
 .change-badge {
     display: inline-flex;
     align-items: center;
@@ -5085,18 +4884,6 @@ button.stake-form-account-picker {
     white-space: nowrap;
 }
 
-/* Icon button (toolbar) */
-.icon-btn {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--r-sm);
-    color: var(--text-3);
-    flex-shrink: 0;
-}
-
 /* Hint / description text */
 .hint-text {
     font-size: var(--fs-xs);
@@ -5143,9 +4930,6 @@ button.stake-form-account-picker {
 .option-desc {
     font-size: var(--fs-xs);
     color: var(--text-3);
-}
-.option-desc--tight {
-    margin-top: var(--sp-micro);
 }
 .dev-surface-card {
     background: var(--control-fill);
@@ -5406,8 +5190,7 @@ button.stake-form-account-picker {
 .collapsible-header__chevron--collapsed {
     transform: rotate(-90deg);
 }
-.collapsible-header__title,
-.collapsible-header__count {
+.collapsible-header__title {
     line-height: 1;
 }
 .collapsible-header__trailing {
@@ -6420,11 +6203,6 @@ button.stake-form-account-picker {
     border: none;
     color: var(--accent);
     padding: 0;
-}
-.connect-accounts-info {
-    font-size: var(--fs-xs);
-    margin: 0;
-    line-height: var(--lh-normal);
 }
 
 /* ── Value amount (unified stake/balance display) ── */
