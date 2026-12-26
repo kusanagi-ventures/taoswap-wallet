@@ -2,7 +2,7 @@
 
 ## 0.6.8
 
-- The wallet opened again shows your last transaction as long as no window has told you how it ended: still running, done or failed. One whose outcome is not known can be checked from there.
+- The wallet, opened or unlocked again, shows your last transaction as long as no window has told you how it ended: still running, done or failed. One whose outcome is not known can be checked from there.
 - An amount that you type to sell or to swap stays as you typed it, as it does for a purchase: while your positions are read, when you pick another validator, and once you empty the box.
 - The flip arrow of the staking form exchanges the two amounts only when it changes what you sell, and brings a purchase back as you set it when you press it twice.
 - Opened by Swap, the staking form takes an amount as soon as it knows what you hold.
