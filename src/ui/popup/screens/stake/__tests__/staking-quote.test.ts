@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/preact';
-import pallet from '../../../../../background/__fixtures__/pallet-limits.json';
 import type { SimulateSwapPayload } from '../../../../../shared/messages';
+import { chainPool, chainTrades } from '../../../../../test-helpers/chain-trades';
 
 const sendMessageMock = vi.fn();
 vi.mock('../../../../lib/api', () => ({
@@ -78,9 +78,8 @@ afterEach(() => {
 });
 
 describe('against the staking pallet', () => {
-    const pools = pallet.pools as Record<string, { taoRao: string; alphaRao: string; quote: string; feeRate: number }>;
     const tao = (rao: bigint) => `${rao / 1_000_000_000n}.${(rao % 1_000_000_000n).toString().padStart(9, '0')}`;
-    const routes = pallet.trades.flatMap(({ from, to, ...trade }): (typeof trade & { params: Params })[] => {
+    const routes = chainTrades.flatMap(({ from, to, ...trade }): (typeof trade & { params: Params })[] => {
         const route = { ...STAKE, slippagePercent: 0, amountStr: tao(BigInt(trade.amountRao)) };
         const moves = { ...route, selectedNetuid: from, destNetuid: to };
         return [
@@ -96,26 +95,19 @@ describe('against the staking pallet', () => {
     const slack = ({ params }: (typeof routes)[number]) => {
         const bought = params.operation === 'stake' ? params.selectedNetuid : params.destNetuid;
         if (!bought) return 1;
-        const { taoRao, alphaRao, quote: weight } = pools[bought];
-        const taoWeight = Number(weight) / 1e18;
+        const { taoRao, alphaRao, taoWeight } = chainPool(bought);
         return 2 + (Number(alphaRao) / Number(taoRao)) * (taoWeight / (1 - taoWeight));
-    };
-
-    const poolOf = (netuid: number) => {
-        const { taoRao, alphaRao, quote: weight, feeRate } = pools[netuid];
-        const taoWeight = Number(weight) / 1e18;
-        return { taoRao: BigInt(taoRao), alphaRao: BigInt(alphaRao), feeRate, taoWeight, open: true };
     };
 
     beforeEach(() => {
         sendMessageMock.mockImplementation((_type, { netuid, ...payload }: SimulateSwapPayload) =>
-            Promise.resolve(quoteSwap(poolOf(netuid), payload)),
+            Promise.resolve(quoteSwap(chainPool(netuid), payload)),
         );
     });
 
     /** The tightest limit of the last call of a batch, run after a first one that sells `firstRao` through both pools. */
     function tightestAfter(firstRao: bigint, lastRao: bigint, from: number, to: number) {
-        const [sold, bought] = [poolOf(from), poolOf(to)];
+        const [sold, bought] = [chainPool(from), chainPool(to)];
         const taoRao = swapOutput(sold, firstRao, 'alpha_to_tao');
         // The fee goes through the pool too, sold for the block's author.
         sold.taoRao -= swapOutput({ ...sold, feeRate: 0 }, firstRao, 'alpha_to_tao');
@@ -132,7 +124,7 @@ describe('against the staking pallet', () => {
     it('signs for a batch between two subnets the limit its last call is filled at', async () => {
         const off: string[] = [];
         const { result, rerender } = quote(STAKE);
-        for (const { from, to, amountRao } of pallet.trades.filter((trade) => trade.from && trade.to)) {
+        for (const { from, to, amountRao } of chainTrades.filter((trade) => trade.from && trade.to)) {
             for (const share of [10n, 50n, 90n]) {
                 const [sold, last] = [BigInt(amountRao), (BigInt(amountRao) * share) / 100n];
                 const swap = { ...SWAP, selectedNetuid: from, destNetuid: to, amountStr: tao(sold) };
@@ -141,7 +133,7 @@ describe('against the staking pallet', () => {
                 const signed = Number(result.current.limitPriceRao);
                 const gap = signed / tightestAfter(sold - last, last, from, to) - 1;
                 // To within the fee, whose own sale the quote of the former calls leaves out.
-                if (Math.abs(gap) > pools[from].feeRate / 65_535)
+                if (Math.abs(gap) > chainPool(from).feeRate / 65_535)
                     off.push(`${from} > ${to}, ${amountRao}, ${share} %: ${gap}`);
             }
         }

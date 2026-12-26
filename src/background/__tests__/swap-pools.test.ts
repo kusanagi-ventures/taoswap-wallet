@@ -9,8 +9,8 @@ import {
     calcLimitPriceSwap,
     calcLimitPriceUnstake,
 } from '../../ui/popup/screens/stake/limitPrice';
-import pallet from '../__fixtures__/pallet-limits.json';
 import recorded from '../__fixtures__/runtime-swaps.json';
+import { chainPool, chainTrades } from '../../test-helpers/chain-trades';
 import { parseMetadataHex } from '../chain/metadata';
 
 const RPC = 'wss://node';
@@ -206,37 +206,26 @@ describe('checkSubtokenEnabled', () => {
 });
 
 describe('against the staking pallet', () => {
-    const told = pallet.pools as Record<string, { taoRao: string; alphaRao: string; quote: string; feeRate: number }>;
-    const pool = (netuid: number) => {
-        const { taoRao, alphaRao, quote: weight, feeRate } = told[netuid];
-        return {
-            taoRao: BigInt(taoRao),
-            alphaRao: BigInt(alphaRao),
-            taoWeight: Number(weight) / 1e18,
-            feeRate,
-            open: true,
-        };
-    };
     /** Each half of a trade, the TAO of the first going into the second. */
     const halves = ({ from, to, amountRao }: { from: number; to: number; amountRao: string }) => {
-        const sale = from ? quoteSwap(pool(from), { amountRao, direction: 'alpha_to_tao' }) : null;
+        const sale = from ? quoteSwap(chainPool(from), { amountRao, direction: 'alpha_to_tao' }) : null;
         const taoRao = sale?.taoAmountRao ?? amountRao;
         const purchase = to
-            ? quoteSwap(pool(to), { amountRao: taoRao, direction: 'tao_to_alpha', feePaid: sale !== null })
+            ? quoteSwap(chainPool(to), { amountRao: taoRao, direction: 'tao_to_alpha', feePaid: sale !== null })
             : null;
         return { sale, purchase };
     };
-    const limitOf = (trade: (typeof pallet.trades)[number], slippage: number) => {
+    const limitOf = (trade: (typeof chainTrades)[number], slippage: number) => {
         const { sale, purchase } = halves(trade);
         if (sale && purchase) return calcLimitPriceSwap(sale, purchase, trade.amountRao, slippage);
         return sale
             ? calcLimitPriceUnstake(sale.priceAfter!, slippage)
             : calcLimitPriceStake(purchase!.priceAfter!, slippage);
     };
-    const name = ({ from, to, amountRao }: (typeof pallet.trades)[number]) => `${from} > ${to}, ${amountRao}`;
+    const name = ({ from, to, amountRao }: (typeof chainTrades)[number]) => `${from} > ${to}, ${amountRao}`;
 
     it('returns what each trade received, one fee between two subnets included', () => {
-        const off = pallet.trades.flatMap((trade) => {
+        const off = chainTrades.flatMap((trade) => {
             const { sale, purchase } = halves(trade);
             const output = BigInt(purchase?.alphaAmountRao ?? sale!.taoAmountRao);
             const received = BigInt(trade.outputRao);
@@ -249,7 +238,7 @@ describe('against the staking pallet', () => {
     });
 
     it('signs the tightest limit each trade is filled at once the slippage is nil', () => {
-        const off = pallet.trades.flatMap((trade) => {
+        const off = chainTrades.flatMap((trade) => {
             const gap = Math.abs(Number(limitOf(trade, 0)) - Number(trade.limitRao));
             return gap <= 1 || gap / Number(trade.limitRao) <= 1e-9 ? [] : [`${name(trade)}: ${gap}`];
         });
@@ -257,7 +246,7 @@ describe('against the staking pallet', () => {
     });
 
     it.each([0.1, 0.5, 5])('leaves a room of %s percent past it, no more', (slippage) => {
-        const off = pallet.trades.flatMap((trade) => {
+        const off = chainTrades.flatMap((trade) => {
             const limit = Number(limitOf(trade, slippage));
             const room = trade.from ? 1 - limit / Number(trade.limitRao) : limit / Number(trade.limitRao) - 1;
             return Math.abs(room * 100 - slippage) <= 1e-4 + 2e2 / Number(trade.limitRao)
@@ -268,10 +257,10 @@ describe('against the staking pallet', () => {
     });
 
     it('asks for the least amount that returns an output typed', () => {
-        const off = pallet.trades.flatMap((trade) => {
+        const off = chainTrades.flatMap((trade) => {
             const sells = trade.from !== 0;
             const direction = sells ? ('alpha_to_tao' as const) : ('tao_to_alpha' as const);
-            const held = pool(sells ? trade.from : trade.to);
+            const held = chainPool(sells ? trade.from : trade.to);
             const outputOf = (amountRao: string, exactOutput = false) => {
                 const { taoAmountRao, alphaAmountRao } = quoteSwap(held, { amountRao, direction, exactOutput });
                 return exactOutput === sells ? BigInt(alphaAmountRao) : BigInt(taoAmountRao);
@@ -285,7 +274,7 @@ describe('against the staking pallet', () => {
     });
 
     it('asks for nothing where no amount returns that much', () => {
-        const held = pool(pallet.trades.find(({ to }) => to !== 0)!.to);
+        const held = chainPool(chainTrades.find(({ to }) => to !== 0)!.to);
         const quote = quoteSwap(held, {
             amountRao: held.alphaRao.toString(),
             direction: 'tao_to_alpha',

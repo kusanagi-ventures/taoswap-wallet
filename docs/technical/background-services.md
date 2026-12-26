@@ -96,6 +96,8 @@ Permission mutations use a restrictive pending state before the encrypted-vault 
 
 `src/background/__fixtures__/runtime-swaps.json` records what the runtime itself answered, on Finney and on the testnet; the tests hold the wallet to it, within one rao.
 
+`src/background/__fixtures__/swap_logic_vectors.json` is the same file in every Taoswap client. Its `chain` part holds what the staking pallet answered to 124 trades, their output and the tightest price limit it fills them at, on eight Finney pools and two of unequal weights.
+
 ## Stake that may leave
 
 A sale, a swap and a transfer to another subnet are held to the `available` of `get_stake_availability_for_coldkeys`, the figure the runtime itself enforces: the stake less its lock, the miner collateral and what backs a short. The lock of `get_coldkey_lock` cannot replace it, since it counts the alpha a long has already taken off the stake. Every subnet of the account is read at once, so the node does not learn which one is about to be sold.
