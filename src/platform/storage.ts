@@ -17,10 +17,6 @@ export async function removeLocalStorageValue(key: string): Promise<void> {
     await webext.storage.local.remove(key);
 }
 
-export async function clearLocalStorage(): Promise<void> {
-    await webext.storage.local.clear();
-}
-
 // chrome.storage.session — memory-backed, survives SW restarts within a browser session,
 // never written to disk, cleared on browser close. Available since Chrome 102 / Firefox 115.
 // Falls back to no-op if not available (pre-102 browsers), which degrades to pure in-memory.
@@ -65,10 +61,4 @@ export async function removeSessionStorageValue(key: string): Promise<void> {
     const session = getSessionArea();
     if (!session) return;
     await session.remove(key);
-}
-
-export async function clearSessionStorage(): Promise<void> {
-    const session = getSessionArea();
-    if (!session?.clear) return;
-    await session.clear();
 }

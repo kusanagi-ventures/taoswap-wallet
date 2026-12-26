@@ -134,27 +134,6 @@ export function XCircleIcon({ size = 14, color = 'currentColor', class: cls, sty
     );
 }
 
-/** Arrow pointing up (send). */
-export function ArrowUpIcon({ size = 14, color = 'currentColor', class: cls, style: s, strokeWidth = 2 }: IconProps) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={color}
-            stroke-width={strokeWidth}
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            class={cls}
-            style={s}
-        >
-            <path d="M12 19V5M5 12l7-7 7 7" />
-        </svg>
-    );
-}
-
 /** Arrow pointing down (receive). */
 export function ArrowDownIcon({ size = 14, color = 'currentColor', class: cls, style: s, strokeWidth = 2 }: IconProps) {
     return (
@@ -179,33 +158,6 @@ export function ArrowDownIcon({ size = 14, color = 'currentColor', class: cls, s
 /** Two circular arrows (swap cycle). */
 export function SwapCycleIcon({ size = 14, color = 'currentColor', class: cls, style: s, strokeWidth = 2 }: IconProps) {
     return <EcosystemIcon name="flip" size={size} color={color} class={cls} style={s} strokeWidth={strokeWidth} />;
-}
-
-/** Vertical bidirectional arrow (swap direction). */
-export function ArrowUpDownIcon({
-    size = 14,
-    color = 'currentColor',
-    class: cls,
-    style: s,
-    strokeWidth = 2,
-}: IconProps) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={color}
-            stroke-width={strokeWidth}
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            class={cls}
-            style={s}
-        >
-            <path d="M7 3v18M7 3l-4 4M7 3l4 4M17 21V3M17 21l-4-4M17 21l4-4" />
-        </svg>
-    );
 }
 
 /** Success checkmark. */
@@ -277,11 +229,6 @@ export function SidePanelIcon({ size = 16, color = 'currentColor', class: cls, s
             <path d="M18 8h1" />
         </svg>
     );
-}
-
-/** Paper plane (send prompt). */
-export function SendMessageIcon({ size = 14, color = 'currentColor', class: cls, style: s }: IconProps) {
-    return <EcosystemIcon name="send" size={size} color={color} class={cls} style={s} strokeWidth={2} />;
 }
 
 /** Right chevron (navigate forward). */
@@ -690,50 +637,6 @@ export function RefreshIcon({ size = 14, color = 'currentColor', class: cls, sty
     return <EcosystemIcon name="regenerate" size={size} color={color} class={cls} style={s} strokeWidth={2} />;
 }
 
-/** Pen writing (signing transaction). */
-export function PenWriteIcon({ size = 16, color = 'currentColor', class: cls, style: s }: IconProps) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={color}
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            class={cls}
-            style={s}
-        >
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-        </svg>
-    );
-}
-
-/** Arrow flying up (submitting transaction). */
-export function SubmitArrowIcon({ size = 16, color = 'currentColor', class: cls, style: s }: IconProps) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={color}
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            class={cls}
-            style={s}
-        >
-            <line x1="12" y1="19" x2="12" y2="5" />
-            <polyline points="5 12 12 5 19 12" />
-        </svg>
-    );
-}
-
 /** Angle brackets (developer/code). */
 export function CodeBracketsIcon({ size = 16, color = 'currentColor', class: cls, style: s }: IconProps) {
     return <EcosystemIcon name="developers" size={size} color={color} class={cls} style={s} strokeWidth={2} />;
@@ -770,29 +673,6 @@ export function SettingsGearIcon({ size = 20, color = 'currentColor', class: cls
             style={s}
             strokeWidth={ICON_STROKE_WIDTH}
         />
-    );
-}
-
-/** Share/upload variant. */
-export function ShareIcon({ size = 14, color = 'currentColor', class: cls, style: s }: IconProps) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={color}
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            class={cls}
-            style={s}
-        >
-            <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8" />
-            <polyline points="16 6 12 2 8 6" />
-            <line x1="12" y1="2" x2="12" y2="15" />
-        </svg>
     );
 }
 

@@ -135,12 +135,6 @@ export function truncateMiddle(str: string, headLen = 6, tailLen = 6): string {
     return `${str.slice(0, headLen)}...${str.slice(-tailLen)}`;
 }
 
-export const TRUNCATE = {
-    DEFAULT: [8, 6] as const,
-    WIDE: [10, 8] as const,
-    DEBUG: [12, 8] as const,
-} as const;
-
 /** Convert a hex-encoded or numeric chain value to its decimal string representation. */
 export function hexToDecimal(value: string | number): string {
     if (typeof value === 'number') return String(value);

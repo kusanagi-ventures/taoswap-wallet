@@ -15,7 +15,6 @@ import type { ParsedMetadata } from './metadata';
 import { getCallFieldNames, getCallFieldInfo } from './metadata';
 import { sameCall } from './call-meaning';
 import { PALLETS, CALLS } from './pallets';
-import { toHex } from '@polkadot-api/utils';
 
 // ---------------------------------------------------------------------------
 // Call-type ID resolution (cached per ParsedMetadata instance)
@@ -297,11 +296,4 @@ export function flattenBatch(
     result[1] = batchLoc[1];
     result.set(encodedArgs, 2);
     return sameCall(parsed, result);
-}
-
-/**
- * Convert call data to hex string.
- */
-export function callDataToHex(callData: Uint8Array): string {
-    return toHex(callData);
 }

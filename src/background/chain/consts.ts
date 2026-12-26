@@ -64,20 +64,5 @@ export const MEV_INNER_NONCE_OFFSET = 1;
 /** Size of a sr25519/ed25519 signature in bytes (1 type prefix + 64 signature). */
 export const SIGNATURE_SIZE_BYTES = 65;
 
-/** Fake signature byte array size for fee estimation (type byte + 64 zero bytes). */
-export const FAKE_SIGNATURE_SIZE = 66;
-
-/**
- * Payload byte length threshold: ExtrinsicPayload bytes longer than this
- * are blake2b-hashed before signing (Polkadot standard).
- */
-export const PAYLOAD_HASH_THRESHOLD = 256;
-
 /** Preferred metadata version to request via Metadata runtime API. */
 export const PREFERRED_METADATA_VERSION = 15;
-
-/**
- * Extrinsic format version for PAPI v4 extrinsics.
- * Used with createV4Tx from @polkadot-api/tx-utils.
- */
-export const EXTRINSIC_VERSION = 4;

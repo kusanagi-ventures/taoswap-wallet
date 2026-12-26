@@ -61,12 +61,3 @@ export function hasCapability(account: AccountLike, cap: AccountCapability, ctx?
             return true;
     }
 }
-
-/** Accounts in `accounts` that satisfy `capability`. */
-export function getEligibleAccounts<T extends AccountLike>(
-    accounts: T[],
-    capability: AccountCapability,
-    ctx?: CapabilityContext,
-): T[] {
-    return accounts.filter((a) => hasCapability(a, capability, ctx));
-}

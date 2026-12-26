@@ -8,7 +8,7 @@ import {
     isLedgerBusyError,
     mapLedgerError,
 } from '../../shared/ledger-errors';
-import { catchDebug, debug, errDetail } from '../../shared/logger';
+import { debug, errDetail } from '../../shared/logger';
 import { openOrFocusTab } from './tabs';
 import type { LedgerCapabilities, LedgerConnectedDevice, LedgerAccountCandidate } from '../../shared/types';
 import type { LedgerFetchAccountsPayload, LedgerIsAppOpenResult } from '../../shared/messages';
@@ -40,12 +40,6 @@ function mapDevice(device: {
 
 export async function getLedgerCapabilities(): Promise<LedgerCapabilities> {
     return sendMessage('ledger_get_capabilities');
-}
-
-export function notifyDeviceAuthorized(): void {
-    sendMessage('ledger_request_device_access', { transport: 'hid', selected: true }).catch(
-        catchDebug('[ledger]', 'notify device authorized failed'),
-    );
 }
 
 export async function openLedgerAuthWindow(): Promise<void> {

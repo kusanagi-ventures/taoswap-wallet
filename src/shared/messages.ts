@@ -14,9 +14,7 @@ import type {
     PureProxyHoldings,
     PureProxyMeta,
     SubnetMeta,
-    WalletNotifyTxSubmittedParams,
     PageRpcEnvelope,
-    PageRpcResult,
     PopupState,
     PortfolioAggregate,
     StakingPreferences,
@@ -670,35 +668,15 @@ export interface CheckSubtokenEnabledResult {
     enabled: boolean;
 }
 
-/** Input for `get_validators_for_subnet`. */
-export interface GetValidatorsForSubnetPayload {
-    netuid: number;
-}
-
 /** Result for get_validators_for_subnet — list of validator SS58 hotkeys. */
 export interface GetValidatorsForSubnetResult {
     validators: string[];
-}
-
-/** Input for `get_validator_names`. */
-export interface GetValidatorNamesPayload {
-    hotkeys: string[];
 }
 
 /** Input for `get_order_validator_name`: a validator, and the account that the order acts for. */
 export interface GetOrderValidatorNamePayload {
     hotkey: string;
     account: string;
-}
-
-/** Input for `get_coldkey_names`. */
-export interface GetColdkeyNamesPayload {
-    coldkeys: string[];
-}
-
-/** Input for `get_hotkey_owners`. */
-export interface GetHotkeyOwnersPayload {
-    hotkeys: string[];
 }
 
 /** Input for `save_staking_preferences`. */
@@ -1846,14 +1824,6 @@ export type PopupActionResultMap = {
     measure_endpoint_latency: MeasureEndpointLatencyResult;
     abort_latency_test: void;
 };
-
-/** Page RPC result wrapper for the inpage bridge. */
-export interface PageRpcResponse {
-    result: PageRpcResult;
-}
-
-/** Params forwarded to the page for `wallet_notify_tx_submitted` (same shape as core type). */
-export interface NotifyTxSubmittedPayload extends WalletNotifyTxSubmittedParams {}
 
 export interface PrepareMessageAuthorityPayload {
     address: string;

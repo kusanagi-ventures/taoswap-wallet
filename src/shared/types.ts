@@ -890,25 +890,6 @@ export interface PageRpcErrorResult {
 export type PageRpcResult<T = unknown> =
     PageRpcPendingResult | PageRpcApprovedResult<T> | PageRpcRejectedResult | PageRpcErrorResult;
 
-/** PostMessage from injected script to content script. */
-export interface InpageRequestMessage {
-    source: 'tao-wallet:inpage';
-    target: 'tao-wallet:content';
-    id: string;
-    method: PageRpcMethod;
-    params?: unknown;
-}
-
-/** PostMessage reply from content script to injected script. */
-export interface InpageResponseMessage {
-    source: 'tao-wallet:content';
-    target: 'tao-wallet:inpage';
-    id: string;
-    success: boolean;
-    result?: unknown;
-    error?: string;
-}
-
 // --- Account helpers (UI + background) ---
 
 /** Resolves the crypto type for an account. Priority: account-level field > signer-kind inference. */

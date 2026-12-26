@@ -1,7 +1,6 @@
 import { i18n } from '../../../../i18n';
 import { MAX_SLIPPAGE_PERCENT, MIN_SLIPPAGE_PERCENT, RAO_PER_TAO } from '../../../../shared/constants';
 import { raoToTaoString } from '../../../../shared/utils';
-import type { StakingOperation } from './stakeSides';
 import type { RecommendedValidatorResolution } from './recommendedValidator';
 import { limitPriceRange, type LimitPriceDescriptor, type SlippageRefusal, type SlippageSetting } from './slippage';
 
@@ -423,9 +422,4 @@ export function dustSwapBlocked(minTao: string): string {
 
 export function dustSellWarning(minTao: string): string {
     return i18n.t('staking:warning.dustSellWarning', { minTao });
-}
-
-export function validatorLabel(operation: StakingOperation): string {
-    if (operation === 'swap') return COPY.sourceValidatorLabel;
-    return COPY.validatorConfirmLabel;
 }

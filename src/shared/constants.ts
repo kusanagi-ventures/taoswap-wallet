@@ -130,7 +130,6 @@ export const DELEGATE_PROXY_DISCOVERY_TTL_MS = 30 * 60 * 1000;
 export const DELEGATE_PROXY_DISCOVERY_FAILURE_TTL_MS = 5 * 60 * 1000;
 export const DELEGATE_PROXY_DISCOVERY_PAGE_SIZE = 500;
 export const DELEGATE_PROXY_DISCOVERY_STORAGE_BATCH = 50;
-export const DELEGATE_PROXY_DISCOVERY_RPC_TIMEOUT_MS = 60_000;
 
 /** Max parallel per-account chain reads during a pending reconcile pass. */
 export const PENDING_RECONCILE_CONCURRENCY = 3;
@@ -178,9 +177,6 @@ export const QR_TRANSFER_QUIET_ZONE_MODULES = 4;
  * guessing it.
  */
 export const ACCOUNT_TRANSFER_FORMAT = 'taoapp-account-transfer';
-export const ACCOUNT_TRANSFER_VERSION = 1;
-/** The sealed plaintext is the vault's account list, at the vault's version. */
-export const ACCOUNT_TRANSFER_VAULT_VERSION = 1;
 export const TRANSFER_CODE_DIGITS = 16;
 export const TRANSFER_CODE_GROUP = 4;
 /**
@@ -231,7 +227,6 @@ export const ANNOUNCEMENT_GRACE_PERIOD_MS = 10 * 60 * 1000; // 10 minutes
 export const ANNOUNCEMENT_COUNTDOWN_MAX_RETRIES = 2;
 export const DEFAULT_BLOCK_TIME_SECONDS = 12;
 export const POST_EXECUTE_SYNC_DELAY_MS = 3_000;
-export const ANNOUNCE_HINT_DISMISS_MS = 10_000;
 export const CHAIN_ERROR_PREFIX = 'Transaction failed on-chain:';
 export const UNKNOWN_CALL_DESCRIPTION = 'Unknown call';
 export const NOTIFICATION_TITLE = 'Taoswap Wallet';
@@ -608,13 +603,7 @@ export const PURE_CREATED_EVENT = { section: 'proxy', method: 'PureCreated' } as
 
 /** frame_system event section — its per-extrinsic bookkeeping events are collapsed by default. */
 export const SYSTEM_EVENT_SECTION = 'system';
-
-/** frame_system event methods marking extrinsic dispatch outcome. */
-export const EXTRINSIC_SUCCESS_EVENT = 'ExtrinsicSuccess';
 export const EXTRINSIC_FAILED_EVENT = 'ExtrinsicFailed';
-
-/** 24 hours in milliseconds. */
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** TTL for current subnet prices cache (15 minutes). */
 export const SUBNET_PRICES_CURRENT_TTL_MS = 15 * 60 * 1000;
@@ -631,9 +620,6 @@ export const DEFAULT_ARCHIVE_ENDPOINT = 'wss://archive.chain.opentensor.ai:443';
 
 /** Archive endpoints that support historical block queries. */
 export const ARCHIVE_ENDPOINTS = new Set(['wss://archive.chain.opentensor.ai:443', 'wss://archive.kusanagi.ventures']);
-
-/** Approximate number of blocks produced in 24 hours (12s block time). */
-export const BLOCKS_PER_DAY = 7200;
 
 /** TTL for subnet detail cache (5 minutes). */
 export const SUBNET_DETAIL_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -694,8 +680,6 @@ export const SDK_METADATA_HASH_ENABLED = 1;
 export const VAULT_PLAINTEXT_VERSION = 2;
 export const LEGACY_VAULT_PLAINTEXT_VERSION = 1;
 export const PQ_MNEMONIC_WORDS = 24;
-
-export const SECONDS_PER_DAY = 86400;
 
 /** SCALE u64 generation field in pinned HashedAccounts registration records. */
 export const SDK_GENERATION_BYTES = 8;

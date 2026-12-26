@@ -341,34 +341,6 @@ export async function lockVaultWithSession(
     return encryptVaultWithSession(vault, session, encryptedVault);
 }
 
-export async function addGeneratedAccountToVault(
-    vault: VaultPlaintext,
-    label?: string,
-    cryptoType: AccountType = DEFAULT_CRYPTO_TYPE,
-    options: SoftwareAccountOptions = {},
-): Promise<{ vault: VaultPlaintext; mnemonic: string; address: string }> {
-    const account = await createGeneratedAccount(
-        label || softwareAccountLabel(nextSoftwareAccountIndex(vault.accounts.length)),
-        cryptoType,
-        options,
-    );
-    ensureAccountUniqueness(vault, account);
-
-    const next = bumpUpdatedAt({
-        ...vault,
-        accounts: [...vault.accounts, account],
-    });
-
-    if (account.signer.kind !== KIND.software) throw new Error('Expected software account.');
-    return {
-        vault: next,
-        mnemonic:
-            account.signer.mnemonic ??
-            (account.signer.recovery?.kind === 'mnemonic' ? account.signer.recovery.phrase : ''),
-        address: account.address,
-    };
-}
-
 export async function addImportedAccountToVault(
     vault: VaultPlaintext,
     mnemonic: string | Recovery,

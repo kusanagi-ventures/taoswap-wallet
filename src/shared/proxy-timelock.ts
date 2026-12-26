@@ -88,11 +88,6 @@ export function formatDelayedProxyResultMessage(configuredDelay: number, blockTi
     return i18n.t('proxy.resultMessage', { ns: 'common', waitBlocks, duration });
 }
 
-export function formatApprovalPostSignAnnounceMessage(configuredDelay: number, blockTimeSeconds: number): string {
-    const { waitBlocks, duration } = formatWaitBlocksAndDuration(configuredDelay, blockTimeSeconds);
-    return i18n.t('proxy.approvalPostSign', { ns: 'common', waitBlocks, duration });
-}
-
 export function formatStakingDelayedAnnouncementMessage(configuredDelay: number, blockTimeSeconds: number): string {
     const { waitBlocks, duration } = formatWaitBlocksAndDuration(configuredDelay, blockTimeSeconds);
     return i18n.t('proxy.stakingDelayedAnnouncement', { ns: 'common', waitBlocks, duration });

@@ -455,11 +455,6 @@ export async function fetchAlphaPrices(rpcEndpoint: string): Promise<Record<stri
     return result;
 }
 
-/** Exported for unit testing only. Do NOT import in production code. */
-export const _testing = {
-    clearPositionsCache: () => positionsCache.clear(),
-};
-
 /** Runtime fee Preserve/Polite withdrawal followed by Currency::reserve. */
 export function canAffordFeeAndReserve(
     balance: { data: { free: bigint; reserved: bigint; frozen: bigint }; providers: number | bigint },
