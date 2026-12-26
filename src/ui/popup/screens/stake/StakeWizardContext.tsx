@@ -441,10 +441,10 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
     const sellsOneByOne =
         (selectedExecutionRoute?.delay ?? 0) > 0 &&
         stakingRouteSupportsLimitPrice({ operation, selectedNetuid, destinationNetuid: destNetuid });
-    useEffect(() => {
-        if (sellsOneByOne && hasAllPositions && wizardState.stage === 'form')
+    useLayoutEffect(() => {
+        if (sellsOneByOne && hasAllPositions && !wizardState.isAmountTyped && wizardState.stage === 'form')
             dispatch({ type: 'SET_ALL_POSITIONS', enabled: false });
-    }, [sellsOneByOne, hasAllPositions, wizardState.stage]);
+    }, [sellsOneByOne, hasAllPositions, wizardState.isAmountTyped, wizardState.stage]);
     const allPositionsMode = wizardState.confirmQuote
         ? Boolean(wizardState.confirmQuote.batchEntries)
         : hasAllPositions && !sellsOneByOne;

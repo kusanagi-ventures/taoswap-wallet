@@ -1576,6 +1576,15 @@ describe('a sale when the account that sells changes', () => {
 });
 
 describe('two positions of a subnet, through a proxy', () => {
+    const held = (hotkey: string, alpha: number) => ({
+        netuid: 9,
+        hotkey,
+        alphaAmount: alpha,
+        taoValue: alpha,
+        alphaAmountRao: String(alpha * 1e9),
+    });
+    const positions = [held(ADDR_LEDGER, 5), held(ADDR_WATCH_ONLY, 7)];
+
     it.each([
         ['a sale at once', 'unstake', 0, 0, true],
         ['an announced sale', 'unstake', 5, 0, false],
@@ -1591,19 +1600,8 @@ describe('two positions of a subnet, through a proxy', () => {
             shown.push(`${allPositionsMode ? 'both' : 'one'} after ${proxyDelay} blocks`);
             return null;
         }
-        const held = (hotkey: string, alpha: number) => ({
-            netuid: 9,
-            hotkey,
-            alphaAmount: alpha,
-            taoValue: alpha,
-            alphaAmountRao: String(alpha * 1e9),
-        });
-        setupAccounts(
-            [SOFTWARE_ACCOUNT, delegateAccount()],
-            ADDR_SOFTWARE,
-            [proxyRelationship({ proxyType: 'Staking', delay })],
-            [held(ADDR_LEDGER, 5), held(ADDR_WATCH_ONLY, 7)],
-        );
+        const proxies = [proxyRelationship({ proxyType: 'Staking', delay })];
+        setupAccounts([SOFTWARE_ACCOUNT, delegateAccount()], ADDR_SOFTWARE, proxies, positions);
         stakingEntryIntentPrefillSig.value = intent;
         stakingNetuidPrefillSig.value = 9;
         const { accounts } = walletStateSig.value;
@@ -1628,6 +1626,44 @@ describe('two positions of a subnet, through a proxy', () => {
         expect(ctx.derived.showSourcePositionPicker).toBe(true);
         change({ type: 'SET_HOTKEY', hotkey: ADDR_WATCH_ONLY });
         await vi.waitFor(() => expect(Number(ctx.state.amountStr)).toBe(7));
+    });
+
+    it('an amount typed for an announced sale while they are read is kept for the one picked', async () => {
+        const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
+        let ctx!: ReturnType<typeof useStakeWizard>;
+        function Probe() {
+            ctx = useStakeWizard();
+            return null;
+        }
+        const proxies = [proxyRelationship({ proxyType: 'Staking', delay: 5 })];
+        setupAccounts([SOFTWARE_ACCOUNT, delegateAccount()], ADDR_SOFTWARE, proxies, positions);
+        const answers = sendMessageMock.getMockImplementation()!;
+        let read = () => {};
+        const isRead = new Promise<void>((resolve) => (read = resolve));
+        sendMessageMock.mockImplementation((action, payload) =>
+            action === 'get_stake_positions' ? isRead.then(() => answers(action, payload)) : answers(action, payload),
+        );
+        stakingEntryIntentPrefillSig.value = 'unstake';
+        stakingNetuidPrefillSig.value = 9;
+        const { accounts } = walletStateSig.value;
+        render(
+            <StakeWizardProvider account={SOFTWARE_ACCOUNT} walletState={walletStateSig.value} accounts={accounts}>
+                <Probe />
+            </StakeWizardProvider>,
+        );
+        const change = (action: Parameters<typeof ctx.dispatch>[0]) => act(() => ctx.dispatch(action));
+        change({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+        await vi.waitFor(() => expect(ctx.derived.availableProxyRoutes).toHaveLength(1));
+        change({ type: 'SET_EXECUTION_KIND', kind: 'proxy', routeId: ctx.derived.availableProxyRoutes[0].id });
+        await vi.waitFor(() => expect(ctx.derived.proxyDelay).toBe(5));
+        change({ type: 'SET_INPUT_AMOUNT', amount: '3' });
+        read();
+        await vi.waitFor(() => expect(ctx.data.positionsLoaded).toBe(true));
+        await act(async () => {});
+        expect(ctx.state).toMatchObject({ amountStr: '3', isAmountTyped: true, allPositions: false });
+        change({ type: 'SET_HOTKEY', hotkey: ADDR_WATCH_ONLY });
+        await act(async () => {});
+        expect(ctx.state).toMatchObject({ amountStr: '3', hotkey: ADDR_WATCH_ONLY });
     });
 });
 

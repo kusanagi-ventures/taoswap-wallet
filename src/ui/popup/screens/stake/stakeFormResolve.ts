@@ -416,7 +416,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
             isAmountTyped = false;
         }
         unstakeAll = false;
-        buyMaxAutofilled = false;
+        buyMaxAutofilled = isAmountTyped;
     } else if (reason === 'positions') {
         const afterLoad = reconcileSidesAfterLoad({
             entryIntent: state.entryIntent,

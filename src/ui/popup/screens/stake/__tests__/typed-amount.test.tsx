@@ -259,6 +259,30 @@ describe('a sale that holds the whole of a position', () => {
     });
 });
 
+describe('a purchase that the arrow turns into a sale and back', () => {
+    it.each([
+        ['an empty box', '', ''],
+        ['the amount typed for it', '0.5', '0.5'],
+    ])('holds %s', async (_, typed, kept) => {
+        const flips = async (token: RegExp) => {
+            const arrow = await screen.findByRole<HTMLButtonElement>('button', { name: 'Flip source and destination' });
+            await waitFor(() => expect(arrow.disabled).toBe(false));
+            fireEvent.click(arrow);
+            const card = within(pays().closest('.card') as HTMLElement);
+            await waitFor(() => card.getByRole('button', { name: token }));
+        };
+        await openRead('stake');
+        empty(pays());
+        type(pays(), typed);
+        await flips(/SN9/);
+        sendMessageMock.mockClear();
+        await flips(/Available TAO/);
+        await waitFor(() => expect(sent('estimate_stake_fee')).not.toHaveLength(0), { timeout: 3_000 });
+        await act(async () => {});
+        expect(pays().value).toBe(kept);
+    });
+});
+
 describe('a form opened without a subnet', () => {
     it.each(['unstake', 'swap', 'transfer'] as const)(
         'to %s takes an amount once its sides are known',
