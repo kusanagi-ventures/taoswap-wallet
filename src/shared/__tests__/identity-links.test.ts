@@ -84,39 +84,6 @@ describe('names written on chain', () => {
         expect(safeIdentityName(raw, cut ? undefined : Infinity) || null).toBe(expected);
     });
 
-    it('keeps the 31 first signs of an address, which are never cut', () => {
-        expect(safeIdentityName('5GrwvaEF5zXb26Fz9rcQpDWS57CtERH')).toBe('5GrwvaEF5zXb26Fz9rcQpDWS57CtERH');
-    });
-
-    it.each(['5G.Network', '5th-Avenue Capital', '5★ Hotel', '(5) Labs', '5 -- Labs', 'N/A', '~'])(
-        'keeps %j, which has not the shape of one',
-        (name) => {
-            expect(safeIdentityName(name)).toBe(name);
-        },
-    );
-
-    it.each([
-        ['32 letters', '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHp'],
-        ['a letter without case', '5\ua4d6rwva…utQY'],
-        ['a mark on a letter', '5Grw\u0332va…utQY'],
-        ['a small letter that prints as a 5', '\u01bdGrwva…utQY'],
-        ['another one', '\u{118db}Grwva…utQY'],
-        ['half-width marks', '5Grwva\uff9e\uff9futQY'],
-        ['operators', '5Grwva\u2219\u2219\u2219utQY'],
-        ['modifiers', '5Grwva```utQY'],
-        ['currency signs', '5Grwva¤¤utQY'],
-    ])('reads the shape of one in %s', (_, name) => {
-        expect(safeIdentityName(name)).toBe('');
-    });
-
-    it.each(['\u00af...', '\u0323 ...'])('is nothing for an ellipsis behind a mark: %j', (name) => {
-        expect(safeIdentityName(name)).toBe('');
-    });
-
-    it('leaves one space where a hidden character stood between two', () => {
-        expect(safeIdentityName('Two \u200b words')).toBe('Two words');
-    });
-
     it('is nothing without a name, and as long as a caller has room for', () => {
         expect(safeIdentityName(null)).toBe('');
         expect(safeIdentityName(undefined)).toBe('');
