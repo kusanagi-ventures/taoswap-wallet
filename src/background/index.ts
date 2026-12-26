@@ -835,11 +835,17 @@ webext.alarms.onAlarm.addListener((alarm: { name: string }) => {
     if (alarm.name === AUTO_LOCK_ALARM_NAME) {
         void controller.handleAutoLockAlarm();
     }
-    if (alarm.name === DEV_MODE_ALARM_NAME) {
-        void controller.handleDevModeAlarm();
-    }
-    if (alarm.name === DEV_MODE_NETWORK_SWITCH_ALARM_NAME) {
-        void controller.handleDevModeNetworkSwitchAlarm();
+    if (alarm.name === DEV_MODE_ALARM_NAME || alarm.name === DEV_MODE_NETWORK_SWITCH_ALARM_NAME) {
+        void (async () => {
+            try {
+                // A worker that the alarm wakes has not read the open wallet yet.
+                await controller.init();
+                if (alarm.name === DEV_MODE_ALARM_NAME) await controller.handleDevModeAlarm();
+                else await controller.handleDevModeNetworkSwitchAlarm();
+            } catch (error) {
+                debug('[bg]', 'developer mode alarm failed', errDetail(error));
+            }
+        })();
     }
     if (alarm.name === PENDING_RECONCILE_ALARM_NAME) {
         void controller.handlePendingReconcileAlarm();

@@ -18,6 +18,8 @@ import {
     DEFAULT_NETWORK,
     DEV_ACCOUNTS_STORAGE_KEY,
     DEV_MODE_ALARM_NAME,
+    DEV_MODE_NETWORK_SWITCH_ALARM_NAME,
+    DEV_MODE_NETWORK_SWITCH_DELAY_MINUTES,
     NETWORK_PRESETS,
     SESSION_KEYS,
     STORAGE_KEYS,
@@ -258,10 +260,16 @@ describe('wallet unlock maintenance', () => {
 });
 
 // The alarm of an ending rings once, and does nothing to a locked wallet: a lock comes after 15 minutes, the ending after 4 hours.
-describe.each(['unlock', 'unlockPasskey'] as const)('the developer mode at an %s', (by) => {
+describe.each(['unlock', 'unlockPasskey', 'restoreBackup'] as const)('the developer mode at %s', (by) => {
     const testnet = NETWORK_PRESETS.find(({ id }) => id === 'testnet')!;
+    const enabled = (hoursAgo: number) => ({
+        developerMode: true,
+        devModeAutoDisableHours: 4,
+        devModeEnabledAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+        network: testnet,
+    });
 
-    async function unlocked(settings: object) {
+    async function opened(settings: object, end = async () => {}) {
         const controller = new WalletController();
         await controller.init();
         const state = makeUnlockedState();
@@ -271,34 +279,47 @@ describe.each(['unlock', 'unlockPasskey'] as const)('the developer mode at an %s
             return controller.getPopupState();
         };
         vi.spyOn(walletOps, 'unlock').mockImplementation(open);
+        vi.spyOn(walletOps, 'restoreBackup').mockImplementation(open);
         vi.spyOn(passkeyOps, 'unlockPasskey').mockImplementation(open);
-        const ended = vi.spyOn(settingsOps, 'handleDevModeAlarm').mockReset().mockResolvedValue(undefined);
-        const back = vi.spyOn(settingsOps, 'updateNetworkToDefault').mockReset().mockResolvedValue(undefined);
+        const ended = vi.spyOn(settingsOps, 'handleDevModeAlarm').mockReset().mockImplementation(end);
         vi.mocked(scheduleAlarm).mockClear();
         await controller[by]({} as never);
         await new Promise((settled) => setTimeout(settled));
-        const rearmed = vi.mocked(scheduleAlarm).mock.calls.filter(([name]) => name === DEV_MODE_ALARM_NAME);
-        return { ended: ended.mock.calls.length, back: back.mock.calls.length, rearmed: rearmed.map(([, at]) => at) };
+        const alarms = Object.fromEntries(vi.mocked(scheduleAlarm).mock.calls);
+        return {
+            ended: ended.mock.calls.length,
+            modeEndsIn: alarms[DEV_MODE_ALARM_NAME],
+            networkEndsIn: alarms[DEV_MODE_NETWORK_SWITCH_ALARM_NAME],
+        };
     }
-    const enabled = (hoursAgo: number) => ({
-        developerMode: true,
-        devModeAutoDisableHours: 4,
-        devModeEnabledAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
-        network: testnet,
-    });
 
     it.each([
-        ['ends past its hours', enabled(5), { ended: 1, back: 0, rearmed: [] }],
-        ['goes on until then', enabled(1), { ended: 0, back: 0, rearmed: [180] }],
-        ['takes back the network it chose', { network: testnet }, { ended: 0, back: 1, rearmed: [] }],
-        ['has nothing to end', {}, { ended: 0, back: 0, rearmed: [] }],
+        ['ends past its hours', enabled(5), { ended: 1 }],
+        ['goes on until then', enabled(1), { ended: 0, modeEndsIn: 180 }],
+        [
+            'gives the network it chose the delay it had',
+            { network: testnet },
+            { ended: 0, networkEndsIn: DEV_MODE_NETWORK_SWITCH_DELAY_MINUTES },
+        ],
+        ['has nothing to end', {}, { ended: 0 }],
     ])('%s', async (_, settings, expected) => {
-        await expect(unlocked(settings)).resolves.toEqual(expected);
+        await expect(opened(settings)).resolves.toEqual({
+            modeEndsIn: undefined,
+            networkEndsIn: undefined,
+            ...expected,
+        });
     });
 
     it('leaves that network until the alarm that was set for it', async () => {
         vi.mocked(isAlarmArmed).mockResolvedValueOnce(true);
-        await expect(unlocked({ network: testnet })).resolves.toEqual({ ended: 0, back: 0, rearmed: [] });
+        await expect(opened({ network: testnet })).resolves.toMatchObject({ ended: 0, networkEndsIn: undefined });
+    });
+
+    it.each([
+        ['waits for no ending', () => new Promise<void>(() => {})],
+        ['opens though the ending fails', () => Promise.reject(new Error('quota'))],
+    ])('%s', async (_, end) => {
+        await expect(opened(enabled(5), end)).resolves.toMatchObject({ ended: 1 });
     });
 });
 

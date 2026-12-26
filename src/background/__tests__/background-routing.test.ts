@@ -3,6 +3,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    DEV_MODE_ALARM_NAME,
+    DEV_MODE_NETWORK_SWITCH_ALARM_NAME,
     PENDING_RECONCILE_ALARM_NAME,
     LEGACY_ANNOUNCEMENT_CHECK_ALARM_NAME,
     POPUP_UI_PATH,
@@ -94,6 +96,8 @@ const controllerMock = {
     refreshTaoPrice: vi.fn(),
     handleAutoLockAlarm: vi.fn(async () => undefined),
     handlePendingReconcileAlarm: vi.fn(async () => undefined),
+    handleDevModeAlarm: vi.fn(async () => undefined),
+    handleDevModeNetworkSwitchAlarm: vi.fn(async () => undefined),
     handleApprovalWindowClosed: vi.fn(async () => undefined),
     requestLedgerDeviceAccess: vi.fn(async () => ({ authorized: true })),
     unlockPasskey: vi.fn(async () => undefined),
@@ -1065,6 +1069,22 @@ describe('background routing and sender/message validation', () => {
             onAlarmListeners[0]({ name: PENDING_RECONCILE_ALARM_NAME });
 
             expect(controllerMock.handlePendingReconcileAlarm).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            [DEV_MODE_ALARM_NAME, 'handleDevModeAlarm'],
+            [DEV_MODE_NETWORK_SWITCH_ALARM_NAME, 'handleDevModeNetworkSwitchAlarm'],
+        ] as const)('reads the open wallet before it answers %s', async (name, handler) => {
+            await loadMessageHandler();
+            let read = () => {};
+            controllerMock.init.mockReturnValueOnce(new Promise((done) => (read = () => done(undefined))));
+
+            onAlarmListeners[0]({ name });
+            await new Promise((settled) => setTimeout(settled));
+            expect(controllerMock[handler]).not.toHaveBeenCalled();
+
+            read();
+            await vi.waitFor(() => expect(controllerMock[handler]).toHaveBeenCalledTimes(1));
         });
 
         it('ignores unrelated alarm names for pending reconcile', async () => {

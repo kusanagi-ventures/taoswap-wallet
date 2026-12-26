@@ -44,6 +44,7 @@ import {
     DEFAULT_NETWORK,
     DEV_MODE_ALARM_NAME,
     DEV_MODE_NETWORK_SWITCH_ALARM_NAME,
+    DEV_MODE_NETWORK_SWITCH_DELAY_MINUTES,
     PENDING_RECONCILE_CONCURRENCY,
     PENDING_RECONCILE_INTERVAL_MINUTES,
     RECONCILE_PASSIVE_COOLDOWN_MS,
@@ -2167,6 +2168,9 @@ export class WalletController {
         // never lost, then arm the cadence and validate restored pending state against the chain.
         await multisigOps.reconcileCallDataShadow(this);
         this.ensurePendingReconcileAlarm();
+        void this.endDevModeOnTime().catch((err) => {
+            debug('[controller]', 'end of the developer mode failed', errDetail(err));
+        });
         void this.reconcileActivePending();
         return this.getPopupState();
     }
@@ -2268,7 +2272,7 @@ export class WalletController {
     async updateDeveloperMode(payload: UpdateDeveloperModePayload): Promise<PopupState> {
         return settingsOps.updateDeveloperMode(this, payload);
     }
-    /** Ends the developer mode and the network it chose once past their time: their alarms do nothing to a locked wallet. */
+    /** Ends the developer mode past its time, and has the network it chose end after it: their alarms do nothing to a locked wallet. */
     private async endDevModeOnTime(): Promise<void> {
         const settings = this.vault.unlockedState?.settings;
         if (settings?.developerMode) {
@@ -2286,7 +2290,7 @@ export class WalletController {
             }
         } else if (settings && endpointRequiresDevMode(settings.network.rpcEndpoint)) {
             if (!(await isAlarmArmed(DEV_MODE_NETWORK_SWITCH_ALARM_NAME))) {
-                await settingsOps.updateNetworkToDefault(this);
+                await scheduleAlarm(DEV_MODE_NETWORK_SWITCH_ALARM_NAME, DEV_MODE_NETWORK_SWITCH_DELAY_MINUTES);
             }
         }
     }
