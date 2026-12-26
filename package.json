@@ -38,6 +38,8 @@
     },
     "dependencies": {
         "@noble/ciphers": "^2.2.0",
+        "@noble/curves": "~1.9.2",
+        "@noble/hashes": "~1.8.0",
         "@polkadot-api/merkleize-metadata": "^1.1.29",
         "@polkadot-api/metadata-builders": "^0.14.3",
         "@polkadot-api/substrate-bindings": "^0.20.3",

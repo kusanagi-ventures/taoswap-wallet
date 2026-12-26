@@ -5419,6 +5419,8 @@ __metadata:
   resolution: "taoswap-wallet@workspace:."
   dependencies:
     "@noble/ciphers": "npm:^2.2.0"
+    "@noble/curves": "npm:~1.9.2"
+    "@noble/hashes": "npm:~1.8.0"
     "@playwright/test": "npm:^1.58.2"
     "@polkadot-api/merkleize-metadata": "npm:^1.1.29"
     "@polkadot-api/metadata-builders": "npm:^0.14.3"
