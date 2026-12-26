@@ -139,6 +139,25 @@ it('an order whose line fell silent is not sent to the node that the wallet is l
     await seconds(6);
     expect(node.pool).toEqual([]);
     expect(record(operationId)).toMatchObject({ phase: 'error', error: ORDER_CHANGED_ERROR });
+    await buy();
+    await seconds(6);
+    expect(node.pool).toHaveLength(1);
+});
+
+it('an order that waits is dropped by a change of network that fails, and one asked again is sent', async () => {
+    node.isUp = false;
+    const { operationId } = await buy();
+    const moved = wallet.updateNetwork({ ...OTHER_NETWORK, genesisHash: '' }).catch((err: Error) => err);
+    await seconds(20);
+    expect(await moved).toBeInstanceOf(Error);
+    expect(wallet.vault.requireUnlockedState().settings.network.rpcEndpoint).toBe(network.rpcEndpoint);
+    networkIsBack();
+    await seconds(6);
+    expect(node.pool).toEqual([]);
+    expect(record(operationId)?.phase).toBe('error');
+    await buy();
+    await seconds(6);
+    expect(node.pool).toHaveLength(1);
 });
 
 it('an order that waits is dropped once the wallet is deleted, and leaves nothing behind', async () => {
@@ -203,6 +222,7 @@ it.each<[string, () => Promise<unknown>]>([
     ['loses another account', () => wallet.removeAccount({ address: OTHER, force: true })],
     ['takes another account', () => wallet.addWatchOnlyAccount({ address: HOTKEY, label: 'Added' })],
     ['is unlocked while it is open', () => wallet.unlock({ password })],
+    ['is told to stay on its network', async () => void wallet.updateNetwork({ ...network })],
 ])('an order that waits is sent once the network answers, when the wallet %s', async (_, act) => {
     node.isUp = false;
     const { operationId } = await buy();
