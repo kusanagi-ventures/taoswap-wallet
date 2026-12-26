@@ -1040,8 +1040,6 @@ export type OnChainEventPhase = 'applyExtrinsic' | 'initialization' | 'finalizat
 export interface OnChainEvent {
     section: string;
     method: string;
-    /** Comma-joined stringified event data for a compact summary. */
-    dataSummary: string;
     /** Structured event data (BigInt-safe object for JSON rendering). */
     dataJson?: unknown;
     /** Block execution phase this event belongs to. */
@@ -1084,8 +1082,6 @@ export interface BlockDetailsResult {
     blockNumber: number;
     blockHash: string;
     parentHash: string;
-    extrinsicsRoot: string;
-    stateRoot: string;
     specVersion: number;
     /** Block timestamp in ms from `timestamp.now`, when available. */
     timestampMs?: number;
@@ -1580,9 +1576,7 @@ export interface SubnetDetailData {
     marketCapTao: number | null;
     subnetVolume: number;
     emissionPct: number | null;
-    tempo: number;
     numUids: number | null;
-    maxUids: number | null;
     maxValidators: number | null;
     validatorCount: number | null;
     ownerColdkey: string;

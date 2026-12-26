@@ -34,8 +34,6 @@ const RESULT: BlockDetailsResult = {
     blockNumber: 42,
     blockHash: PARAMS.blockHash,
     parentHash: '0xparent',
-    extrinsicsRoot: '0xextroot',
-    stateRoot: '0xstateroot',
     specVersion: 424,
     timestampMs: 1_700_000_000_000,
     extrinsicsCount: 3,
@@ -64,7 +62,6 @@ const RESULT: BlockDetailsResult = {
                 {
                     section: 'balances',
                     method: 'Transfer',
-                    dataSummary: 'from: 5abc, amount: 7',
                     dataJson: { from: '5abc', amount: '7' },
                     phase: 'applyExtrinsic',
                     phaseIndex: 1,
@@ -73,7 +70,6 @@ const RESULT: BlockDetailsResult = {
                 {
                     section: 'system',
                     method: 'ExtrinsicSuccess',
-                    dataSummary: '',
                     phase: 'applyExtrinsic',
                     phaseIndex: 1,
                     isSystem: true,

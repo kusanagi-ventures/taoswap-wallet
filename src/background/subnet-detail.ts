@@ -122,8 +122,6 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
     const taoInPool = Number(taoInRao) / RAO_PER_TAO;
     const subnetVolume = Number(volumeRao) / RAO_PER_TAO;
 
-    const tempo = Number(raw.tempo ?? 0);
-
     const ownerHotkey = String(raw.ownerHotkey ?? raw.owner_hotkey ?? '');
     const ownerColdkey = String(raw.ownerColdkey ?? raw.owner_coldkey ?? '');
 
@@ -151,7 +149,6 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
         description,
         taoInPool,
         subnetVolume,
-        tempo,
         ...extras,
         ownerColdkey,
         ownerHotkey,
@@ -160,24 +157,18 @@ async function fetchSubnetDetailFromChain(chain: ChainHandle, netuid: number): P
     };
 }
 
-type MetagraphExtras = Pick<SubnetDetailData, 'numUids' | 'maxUids' | 'maxValidators' | 'validatorCount'>;
+type MetagraphExtras = Pick<SubnetDetailData, 'numUids' | 'maxValidators' | 'validatorCount'>;
 
-const UNKNOWN_EXTRAS: MetagraphExtras = { numUids: null, maxUids: null, maxValidators: null, validatorCount: null };
+const UNKNOWN_EXTRAS: MetagraphExtras = { numUids: null, maxValidators: null, validatorCount: null };
 
 const SELECTIVE_INDEXES = {
     NUM_UIDS: 30,
-    MAX_UIDS: 31,
     MAX_VALIDATORS: 29,
     VALIDATOR_PERMIT: 57,
 };
 
 async function fetchMetagraphExtras(chain: ChainHandle, netuid: number): Promise<MetagraphExtras> {
-    const indexes = [
-        SELECTIVE_INDEXES.NUM_UIDS,
-        SELECTIVE_INDEXES.MAX_UIDS,
-        SELECTIVE_INDEXES.MAX_VALIDATORS,
-        SELECTIVE_INDEXES.VALIDATOR_PERMIT,
-    ];
+    const indexes = [SELECTIVE_INDEXES.NUM_UIDS, SELECTIVE_INDEXES.MAX_VALIDATORS, SELECTIVE_INDEXES.VALIDATOR_PERMIT];
 
     const json = (await chain.runtimeCall(
         RUNTIME_APIS.SubnetInfoRuntimeApi,
@@ -190,7 +181,6 @@ async function fetchMetagraphExtras(chain: ChainHandle, netuid: number): Promise
 
     return {
         numUids: Number(json.numUids ?? json.num_uids ?? 0),
-        maxUids: Number(json.maxUids ?? json.max_uids ?? 0),
         maxValidators: Number(json.maxValidators ?? json.max_validators ?? 0),
         validatorCount: validatorPermit.filter(Boolean).length,
     };

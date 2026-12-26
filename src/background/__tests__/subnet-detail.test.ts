@@ -101,7 +101,6 @@ describe('getSubnetDetail', () => {
             },
             {
                 numUids: 128,
-                maxUids: 256,
                 maxValidators: 64,
                 burn: '100000000',
                 registrationAllowed: true,
@@ -122,13 +121,11 @@ describe('getSubnetDetail', () => {
         expect(result.netuid).toBe(5);
         expect(result.name).toBe('Test');
         expect(result.tokenSymbol).toBe('T');
-        expect(result.tempo).toBe(360);
         expect(result.taoInPool).toBe(1);
         expect(result.subnetVolume).toBe(5);
         expect(result.marketCapTao).toBe(2);
         expect(getSubnetMetadataAll).toHaveBeenCalledWith('wss://test', { figures: true });
         expect(result.numUids).toBe(128);
-        expect(result.maxUids).toBe(256);
         expect(result.maxValidators).toBe(64);
         expect(result.validatorCount).toBe(3);
         expect(result.ownerHotkey).toBe('5HotKey');
@@ -159,7 +156,7 @@ describe('getSubnetDetail', () => {
 
         configureMockChain(
             { netuid: 5, subnetName: [84], tokenSymbol: [84] },
-            { numUids: 128, maxUids: 256, maxValidators: 64, validatorPermit: [true, false] },
+            { numUids: 128, maxValidators: 64, validatorPermit: [true, false] },
         );
         for (let opening = 0; opening < 2; opening++)
             await expect(open()).resolves.toMatchObject({ numUids: 128, maxValidators: 64, validatorCount: 1 });
@@ -205,7 +202,7 @@ describe('getSubnetDetail', () => {
                 networkRegisteredAt: 0,
                 subnetIdentity: null,
             },
-            { numUids: 10, maxUids: 20, maxValidators: 5, burn: '0', registrationAllowed: false, validatorPermit: [] },
+            { numUids: 10, maxValidators: 5, burn: '0', registrationAllowed: false, validatorPermit: [] },
         );
 
         const result = await getSubnetDetail(7, 'wss://test', '0xgenesis', null, '24h', null, null);
@@ -236,7 +233,7 @@ describe('getSubnetDetail', () => {
                 networkRegisteredAt: 0,
                 subnetIdentity: null,
             },
-            { numUids: 0, maxUids: 0, maxValidators: 0, burn: '0', registrationAllowed: false, validatorPermit: [] },
+            { numUids: 0, maxValidators: 0, burn: '0', registrationAllowed: false, validatorPermit: [] },
             { name: '0x20', url: '0x202020', description: '0x', discord: null },
         );
 
@@ -340,7 +337,7 @@ describe('getSubnetDetail', () => {
                 networkRegisteredAt: 0,
                 subnetIdentity: null,
             },
-            { numUids: 0, maxUids: 0, maxValidators: 0, burn: '0', registrationAllowed: false, validatorPermit: [] },
+            { numUids: 0, maxValidators: 0, burn: '0', registrationAllowed: false, validatorPermit: [] },
         );
 
         const result = await getSubnetDetail(0, 'wss://test', '0xgenesis', null, '24h', null, null);

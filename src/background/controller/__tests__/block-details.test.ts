@@ -88,14 +88,7 @@ vi.mock('../../../shared/codec', () => ({
 }));
 
 import { getChainHandle } from '../../chain';
-import {
-    getBlockDetails,
-    extractFeeRao,
-    isSystemEvent,
-    formatExtrinsicId,
-    resolveOutcome,
-    summarizeEventData,
-} from '../block-details';
+import { getBlockDetails, extractFeeRao, isSystemEvent, formatExtrinsicId, resolveOutcome } from '../block-details';
 import type { InclusionEvent } from '../../chain';
 
 const BLOCK_HASH = '0xblock01';
@@ -198,24 +191,6 @@ describe('pure helpers', () => {
 
     it('extractFeeRao returns undefined when no fee event present', () => {
         expect(extractFeeRao([makeEvent('system', 'ExtrinsicSuccess', 0)])).toBeUndefined();
-    });
-
-    it('summarizeEventData joins stringified items from object data', () => {
-        const data = { '0': '5Who', '1': FEE_RAO, '2': '0', length: 3 };
-        expect(summarizeEventData(data)).toBe(`5Who, ${FEE_RAO}, 0`);
-    });
-
-    it('summarizeEventData handles bigint values without throwing', () => {
-        const data = { '0': '5Who', '1': BigInt('1000000000000'), length: 2 };
-        expect(summarizeEventData(data)).toBe('5Who, 1000000000000');
-    });
-
-    it('summarizeEventData handles PAPI enum objects as readable strings', () => {
-        const data = { '0': { type: 'Module', value: { index: 5 } }, length: 1 };
-        const result = summarizeEventData(data);
-        expect(result).toContain('Module');
-        expect(result).toContain('5');
-        expect(result).not.toContain('"');
     });
 
     it('resolveOutcome returns success when ExtrinsicSuccess present', () => {

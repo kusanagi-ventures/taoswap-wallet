@@ -53,26 +53,6 @@ export function extractFeeRao(events: InclusionEvent[]): string | undefined {
     return value != null ? String(value) : undefined;
 }
 
-function stringifyValue(v: unknown): string {
-    return serializeArgValue(v);
-}
-
-/** Compact comma-joined summary of event data for display. */
-export function summarizeEventData(data: unknown): string {
-    try {
-        if (data && typeof data === 'object' && 'length' in data) {
-            const obj = data as Record<string, unknown>;
-            const keys = Object.keys(obj).filter((k) => k !== 'length');
-            return keys.map((k) => stringifyValue(obj[k])).join(', ');
-        }
-        const items = Array.from(data as Iterable<unknown>);
-        return items.map((d) => stringifyValue(d)).join(', ');
-    } catch (err) {
-        debug('[block-details]', 'summarize event data failed', errDetail(err));
-        return '';
-    }
-}
-
 /** Scoped execution evidence; an approval does not execute the proposed call. */
 export function resolveOutcome(
     chain: ChainHandle,
@@ -152,7 +132,6 @@ function toOnChainEvent(record: InclusionEvent): OnChainEvent {
     return {
         section,
         method,
-        dataSummary: summarizeEventData(data),
         dataJson,
         phase,
         phaseIndex,
@@ -179,8 +158,6 @@ interface ParsedExtrinsic {
 interface ParsedBlockData {
     blockNumber: number;
     parentHash: string;
-    extrinsicsRoot: string;
-    stateRoot: string;
     extrinsics: ParsedExtrinsic[];
 }
 
@@ -255,8 +232,6 @@ async function parseBlockWithDecoder(raw: unknown, metadataHex: string): Promise
     const header = block.header as {
         number: string;
         parentHash: string;
-        extrinsicsRoot: string;
-        stateRoot: string;
     };
     const blockNumber = typeof header.number === 'string' ? parseInt(header.number, 16) : Number(header.number);
 
@@ -309,8 +284,6 @@ async function parseBlockWithDecoder(raw: unknown, metadataHex: string): Promise
     return {
         blockNumber,
         parentHash: header.parentHash,
-        extrinsicsRoot: header.extrinsicsRoot,
-        stateRoot: header.stateRoot,
         extrinsics,
     };
 }
@@ -459,8 +432,6 @@ export async function readBlockDetails(
         blockNumber,
         blockHash,
         parentHash: blockData.parentHash,
-        extrinsicsRoot: blockData.extrinsicsRoot,
-        stateRoot: blockData.stateRoot,
         specVersion,
         timestampMs,
         extrinsicsCount: extrinsics.length,

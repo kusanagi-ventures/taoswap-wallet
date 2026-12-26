@@ -20,8 +20,6 @@ const RESULT: BlockDetailsResult = {
     blockNumber: 42,
     blockHash: '0xblock',
     parentHash: '0xparent',
-    extrinsicsRoot: '0xextroot',
-    stateRoot: '0xstateroot',
     specVersion: 424,
     extrinsicsCount: 3,
     eventsCount: 9,
