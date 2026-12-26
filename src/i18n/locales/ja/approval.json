@@ -9,7 +9,7 @@
     "terminal.expired": "期限切れ",
     "terminal.approved": "承認済み",
     "terminal.rejected": "拒否済み",
-    "terminal.error": "失敗",
+    "terminal.error": "エラー",
     "terminal.requestExpired": "リクエスト期限切れ",
     "terminal.requestExpiredMessage": "dAppに戻って新しいリクエストを作成してください。",
     "terminal.alreadyApproved": "承認済み",

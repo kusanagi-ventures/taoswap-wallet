@@ -215,7 +215,7 @@ export function WebAuthnPage() {
     useEffect(() => {
         if (!params) {
             setStatus('error');
-            setErrorMsg(i18n.t('common:operationFailed'));
+            setErrorMsg(i18n.t('auth:passkey.tab.invalidParameters'));
             return;
         }
         void run(params);
@@ -248,7 +248,7 @@ export function WebAuthnPage() {
             setStatus('success');
         } catch (err) {
             debug('[WebAuthn]', 'WebAuthn run() failed', errDetail(err));
-            const msg = (err as Error).message || i18n.t('common:operationFailed');
+            const msg = (err as Error).message || i18n.t('auth:passkey.tab.operationFailed');
             const dismissed =
                 (err as DOMException).name === 'NotAllowedError' || (err as DOMException).name === 'AbortError';
             sendResult({ ok: false, error: msg, dismissed });

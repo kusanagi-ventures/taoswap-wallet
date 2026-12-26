@@ -9,7 +9,7 @@
     "terminal.expired": "Expirada",
     "terminal.approved": "Aprovada",
     "terminal.rejected": "Rejeitada",
-    "terminal.error": "Falhou",
+    "terminal.error": "Erro",
     "terminal.requestExpired": "Expirada",
     "terminal.requestExpiredMessage": "Volte ao dApp e crie uma nova solicitação.",
     "terminal.alreadyApproved": "Já aprovado",

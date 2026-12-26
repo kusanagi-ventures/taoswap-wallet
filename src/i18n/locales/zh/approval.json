@@ -9,7 +9,7 @@
     "terminal.expired": "已过期",
     "terminal.approved": "已批准",
     "terminal.rejected": "已拒绝",
-    "terminal.error": "失败",
+    "terminal.error": "错误",
     "terminal.requestExpired": "请求已过期",
     "terminal.requestExpiredMessage": "返回 dApp 并创建新请求。",
     "terminal.alreadyApproved": "已批准",

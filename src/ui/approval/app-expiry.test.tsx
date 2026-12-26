@@ -131,7 +131,7 @@ describe('ApprovalApp expiry vs terminal status precedence', () => {
     it.each([
         ['approved', 'Approuvée'],
         ['rejected', 'Rejetée'],
-        ['error', 'Échouée'],
+        ['error', 'Erreur'],
         ['pending', 'Expirée'],
     ] as const)('names the state of a closed request in the language of the wallet: %s', async (status, shown) => {
         i18n.addResourceBundle('fr', 'approval', frApproval);
