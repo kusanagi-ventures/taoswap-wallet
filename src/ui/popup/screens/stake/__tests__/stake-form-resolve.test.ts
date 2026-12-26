@@ -1205,6 +1205,31 @@ describe('resolveAfterFlip', () => {
         expect(backToSell?.allPositions === false).toBe(false);
     });
 
+    it.each([
+        ['every position', [pos(9, '5A', 7), pos(9, '5B', 5)]],
+        ['a position under the minimum', [pos(9, '5A', 0.01)]],
+    ])('gives a purchase back as it was after a sale of %s', (_, positions) => {
+        const input = {
+            positions,
+            positionsLoaded: true,
+            minStakeRao: String(1e9),
+            isFinney: true,
+            validatorNames: {},
+            hasFreeTao: true,
+        };
+        const purchase = baseState({ dest: netuidSide(9), hotkey: TAO, allPositions: true, amountStr: '0.3' });
+        const sale = { ...purchase, ...resolveAfterFlip({ ...input, state: purchase }) };
+        expect(sale).toMatchObject({ source: netuidSide(9), dest: FREE_TAO_SIDE, unstakeAll: true });
+        const back = { ...sale, ...resolveAfterFlip({ ...input, state: sale }) };
+        expect(back).toMatchObject({
+            source: FREE_TAO_SIDE,
+            dest: netuidSide(9),
+            amountStr: '0.3',
+            lastEditedField: 'input',
+            unstakeAll: false,
+        });
+    });
+
     it('returns null when smart flip is a no-op', () => {
         const state = baseState({
             source: FREE_TAO_SIDE,

@@ -45,6 +45,14 @@ export function buildConfirmQuote(
     };
 }
 
+/** Whether the amount to receive sets the order. One that sells everything is set by what it sells. */
+export function isSetByOutput(
+    state: Pick<StakeWizardState, 'lastEditedField' | 'unstakeAll'>,
+    allPositionsMode: boolean,
+): boolean {
+    return state.lastEditedField === 'output' && !state.unstakeAll && !allPositionsMode;
+}
+
 /** All that a review shows and a signature sends. One that is no longer the form's when its fees arrive is not entered. */
 export function orderKey(state: StakeWizardState): string {
     return JSON.stringify([

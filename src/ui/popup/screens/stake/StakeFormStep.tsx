@@ -51,6 +51,7 @@ import {
 } from './stakeSides';
 import { COPY, dustSwapBlocked, dustSellWarning } from './stakeConstants';
 import { useStakeWizard } from './StakeWizardContext';
+import { isSetByOutput } from './stakeReducer';
 import {
     resolveAfterFlip,
     resolveAfterRecommended,
@@ -329,6 +330,7 @@ export function StakeFormStep() {
     };
 
     const outputDisabled = derived.allPositionsMode || state.unstakeAll;
+    const setByOutput = isSetByOutput(state, derived.allPositionsMode);
     const advancedRoute = {
         operation: derived.operation,
         selectedNetuid: derived.selectedNetuid,
@@ -597,9 +599,7 @@ export function StakeFormStep() {
                         balanceTip={balanceOnBehalfTip}
                         insufficient={derived.insufficientBalance}
                         inputRef={buyInputRef}
-                        loading={
-                            quote.loading && state.lastEditedField === 'output' && !derived.effectiveInputValue.trim()
-                        }
+                        loading={quote.loading && setByOutput && !derived.effectiveInputValue.trim()}
                         onMax={handleMaxSource}
                         onTokenClick={() => setPositionPickerOpen(true)}
                         tokenIcon={<SubnetIcon logoUrl="" tokenSymbol={ROOT_SUBNET.tokenSymbol} />}
@@ -631,9 +631,7 @@ export function StakeFormStep() {
                         insufficient={
                             state.dest.kind === 'freeTao' ? derived.sellInsufficient : derived.swapInsufficient
                         }
-                        loading={
-                            quote.loading && state.lastEditedField === 'output' && !derived.effectiveInputValue.trim()
-                        }
+                        loading={quote.loading && setByOutput && !derived.effectiveInputValue.trim()}
                         disabled={derived.allPositionsMode}
                         onMax={derived.allPositionsMode ? undefined : handleMaxSource}
                         onTokenClick={() => setPositionPickerOpen(true)}
@@ -707,9 +705,7 @@ export function StakeFormStep() {
                         onInput={outputDisabled ? () => {} : (v) => dispatch({ type: 'SET_OUTPUT_AMOUNT', amount: v })}
                         inputLabel={COPY.destinationAmountLabel}
                         disabled={outputDisabled}
-                        loading={
-                            quote.loading && state.lastEditedField === 'input' && !derived.effectiveOutputValue.trim()
-                        }
+                        loading={quote.loading && !setByOutput && !derived.effectiveOutputValue.trim()}
                         tokenSymbol={ROOT_SUBNET.tokenSymbol}
                         tokenName={COPY.availableTao}
                         tokenIcon={<SubnetIcon logoUrl="" tokenSymbol={ROOT_SUBNET.tokenSymbol} />}
@@ -722,9 +718,7 @@ export function StakeFormStep() {
                         onInput={outputDisabled ? () => {} : (v) => dispatch({ type: 'SET_OUTPUT_AMOUNT', amount: v })}
                         inputLabel={COPY.destinationAmountLabel}
                         disabled={outputDisabled}
-                        loading={
-                            quote.loading && state.lastEditedField === 'input' && !derived.effectiveOutputValue.trim()
-                        }
+                        loading={quote.loading && !setByOutput && !derived.effectiveOutputValue.trim()}
                         tokenSymbol={derived.subnetDisplay(displayedDestNetuid)?.tokenSymbol || ALPHA_SYMBOL}
                         tokenName={derived.subnetDisplay(displayedDestNetuid)?.name}
                         tokenPlaceholder={COPY.selectSubnetPlaceholder}

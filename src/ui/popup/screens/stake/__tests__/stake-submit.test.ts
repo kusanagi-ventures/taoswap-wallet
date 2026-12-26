@@ -954,6 +954,41 @@ describe('useStakeSubmit', () => {
             );
         });
 
+        it.each([
+            ['every position', { allPositions: true, hotkey: '' }, '0'],
+            ['a position under the minimum', { allPositions: false, unstakeAll: true }, '12000000000'],
+        ])('bidirectional output mode: sells %s whole, whatever was to be received', async (_, sale, amountRao) => {
+            const held = (hotkey: string, alpha: number) => ({
+                netuid: 1,
+                hotkey,
+                alphaAmount: alpha,
+                taoValue: alpha,
+                alphaAmountRao: String(alpha * 1e9),
+            });
+            const dispatch = vi.fn();
+            const params = makeSubmitParams({
+                dispatch,
+                state: makeState({
+                    entryIntent: 'unstake',
+                    source: netuidSide(1),
+                    dest: FREE_TAO_SIDE,
+                    amountStr: '12',
+                    outputAmountStr: '1',
+                    lastEditedField: 'output',
+                    ...sale,
+                }),
+                data: makeData({ positions: [held(MOCK_ACCOUNT.address, 7), held(MOCK_DELEGATE.address, 5)] }),
+                derived: { ...makeDerived(), allPositionsMode: sale.allPositions },
+                quote: makeQuote({ estimatedInputRao: null }),
+            });
+            await useStakeSubmit(params).handleContinue();
+
+            expect(sendMessageMock).toHaveBeenCalledWith('estimate_stake_fee', expect.objectContaining({ amountRao }));
+            expect(dispatch).toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'ENTER_CONFIRM', amountStr: undefined }),
+            );
+        });
+
         it('bidirectional output mode: errors when estimatedInputRao is null', async () => {
             const dispatch = vi.fn();
             const params = makeSubmitParams({

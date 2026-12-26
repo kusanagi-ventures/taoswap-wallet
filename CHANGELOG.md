@@ -11,6 +11,7 @@
 - Send TAO lists the accounts a proxy may really send for, and signs with the proxy whose type allows it.
 - A position worth less than the minimum stake can be sold whole from its own screen, alone or picked beside others.
 - A purchase filled with the maximum stays at the maximum when you pick another subnet.
+- A sale of every position reached with the flip arrow shows what it pays and its price impact for all that it sells, and its price limit is set for the whole sale.
 - The wallet follows a network upgrade within a block, and a site's request is read with the runtime it is signed for.
 - A stake through a proxy with a delay lists the deposit its announcement reserves, and is not signed when the proxy cannot pay it.
 - Closing the approval window on its QR step ends the signature at once.

@@ -23,7 +23,13 @@ import {
     STAKING_LIMIT_PRICE_NONE,
     type StakingWizardRouteInput,
 } from './stakeLimitPrice';
-import { buildConfirmQuote, orderKey, type StakeWizardState, type StakeWizardAction } from './stakeReducer';
+import {
+    buildConfirmQuote,
+    isSetByOutput,
+    orderKey,
+    type StakeWizardState,
+    type StakeWizardAction,
+} from './stakeReducer';
 import { toWizardRouteInput } from './stakeSides';
 import type { StakeData } from './useStakeData';
 import type { StakingQuote } from './useStakingQuote';
@@ -189,12 +195,12 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             debug('[useStakeSubmit]', 'refresh prices failed', errDetail(err));
         }
 
-        const effectiveAmountRao =
-            state.lastEditedField === 'input'
-                ? safeTaoStringToRao(state.amountStr)
-                : BigInt(quote.estimatedInputRao ?? '0');
+        const setByOutput = isSetByOutput(state, derived.allPositionsMode);
+        const effectiveAmountRao = setByOutput
+            ? BigInt(quote.estimatedInputRao ?? '0')
+            : safeTaoStringToRao(state.amountStr);
 
-        if (state.lastEditedField === 'output' && !quote.estimatedInputRao) {
+        if (setByOutput && !quote.estimatedInputRao) {
             dispatch({ type: 'SET_FORM_ERROR', error: COPY.errorUnableToCalcInput });
             return;
         }
@@ -212,12 +218,11 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
             return;
         }
         const allPositionsMode = routeInput.allPositions;
-        const typedByOutput = state.lastEditedField === 'output' && !allPositionsMode && !state.unstakeAll;
         const enterConfirm = (fees: EstimateStakeFeeResult, limitPriceRao: string, batchEntries?: BatchEntry[]) =>
             dispatch({
                 type: 'ENTER_CONFIRM',
                 order: orderKey(state),
-                amountStr: typedByOutput ? raoToTaoString(effectiveAmountRao) : undefined,
+                amountStr: setByOutput ? raoToTaoString(effectiveAmountRao) : undefined,
                 feeStr: fees.estimatedFeeRao,
                 wrapperFeeStr: fees.estimatedWrapperFeeRao ?? '',
                 announcementDepositRao: fees.announcementDepositRao,

@@ -4,6 +4,7 @@ import { DEFAULT_STAKING_PREFERENCES } from '../../../../../shared/staking-prefe
 import {
     stakeReducer,
     createInitialState,
+    isSetByOutput,
     buildConfirmQuote,
     orderKey,
     type StakeWizardState,
@@ -319,6 +320,16 @@ describe('stakeReducer', () => {
                 amount: '2',
             });
             expect(after.formError).toBe('');
+        });
+    });
+
+    describe('isSetByOutput', () => {
+        it('takes the amount to receive, unless everything is sold', () => {
+            const typed = reduce(baseState(), { type: 'SET_OUTPUT_AMOUNT', amount: '100' });
+            expect(isSetByOutput(typed, false)).toBe(true);
+            expect(isSetByOutput(typed, true)).toBe(false);
+            expect(isSetByOutput({ ...typed, unstakeAll: true }, false)).toBe(false);
+            expect(isSetByOutput({ ...typed, lastEditedField: 'input' }, false)).toBe(false);
         });
     });
 

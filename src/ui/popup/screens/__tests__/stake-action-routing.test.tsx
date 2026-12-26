@@ -1487,7 +1487,10 @@ it.each([
     );
 });
 
-it('quotes a swap of every position whole, then what its calls sell before the last one', async () => {
+it.each([
+    ['with nothing typed', {}],
+    ['over an amount to receive', { outputAmountStr: '1', lastEditedField: 'output' as const }],
+])('quotes a swap of every position whole, then what its calls sell before the last one, %s', async (_, typed) => {
     const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
     let ctx!: ReturnType<typeof useStakeWizard>;
     function Probe() {
@@ -1543,11 +1546,15 @@ it('quotes a swap of every position whole, then what its calls sell before the l
                 hotkey: '',
                 allPositions: true,
                 sidesTouched: true,
+                ...typed,
             },
         });
     });
     await vi.waitFor(() => expect(ctx.derived.allPositionsMode).toBe(true));
     await vi.waitFor(() => expect(sold.slice(-2)).toEqual(['25000000000', '20000000000']));
+    await vi.waitFor(() => expect(ctx.derived.effectiveOutputValue).toBe('25'));
+    expect(ctx.derived.effectiveInputValue).toBe('25.000000000');
+    expect(ctx.derived.effectiveInputRao).toBe(25_000_000_000n);
 });
 
 describe('Transfer Stake relay execution transitions', () => {

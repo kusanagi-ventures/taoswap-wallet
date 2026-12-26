@@ -1,7 +1,13 @@
 import { createContext } from 'preact';
 import { useCallback, useContext, useReducer, useMemo, useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { stakeReducer, createInitialState, type StakeWizardState, type StakeWizardAction } from './stakeReducer';
+import {
+    stakeReducer,
+    createInitialState,
+    isSetByOutput,
+    type StakeWizardState,
+    type StakeWizardAction,
+} from './stakeReducer';
 import { useStakeData, type StakeData } from './useStakeData';
 import { useStakingQuote, type StakingQuote } from './useStakingQuote';
 import { useStakeSubmit, type StakeSubmitActions } from './useStakeSubmit';
@@ -452,13 +458,14 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         ? slippageRefusal(wizardState.slippage, limitPriceDescriptor)
         : null;
 
+    const setByOutput = isSetByOutput(wizardState, allPositionsMode);
     const quote = useStakingQuote({
         operation,
         selectedNetuid: selectedNetuid,
         destNetuid: destNetuid,
         amountStr: wizardState.amountStr,
         outputAmountStr: wizardState.outputAmountStr,
-        lastEditedField: wizardState.lastEditedField,
+        lastEditedField: setByOutput ? 'output' : 'input',
         alphaPrices: data.alphaPrices,
         slippagePercent: quotedTolerance(wizardState.slippage, limitPriceDescriptor),
         lastCallRao: allPositionsMode ? eligibleSourcePositions.at(-1)?.alphaAmountRao : undefined,
@@ -610,25 +617,22 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         wizardState.destHotkey,
     );
 
-    const effectiveInputValue =
-        wizardState.lastEditedField === 'input'
-            ? wizardState.amountStr
-            : quote.estimatedInputRao
-              ? raoToTaoString(BigInt(quote.estimatedInputRao))
-              : '';
-    const effectiveInputRao =
-        wizardState.lastEditedField === 'input'
-            ? wizardState.amountStr
-                ? safeTaoStringToRao(wizardState.amountStr)
-                : 0n
-            : BigInt(quote.estimatedInputRao ?? '0');
+    const effectiveInputValue = !setByOutput
+        ? wizardState.amountStr
+        : quote.estimatedInputRao
+          ? raoToTaoString(BigInt(quote.estimatedInputRao))
+          : '';
+    const effectiveInputRao = !setByOutput
+        ? wizardState.amountStr
+            ? safeTaoStringToRao(wizardState.amountStr)
+            : 0n
+        : BigInt(quote.estimatedInputRao ?? '0');
 
-    const effectiveOutputValue =
-        wizardState.lastEditedField === 'output'
-            ? wizardState.outputAmountStr
-            : quote.estimatedOutputRao
-              ? raoToTaoString(BigInt(quote.estimatedOutputRao))
-              : '';
+    const effectiveOutputValue = setByOutput
+        ? wizardState.outputAmountStr
+        : quote.estimatedOutputRao
+          ? raoToTaoString(BigInt(quote.estimatedOutputRao))
+          : '';
 
     const hotkeyInvalid =
         !wizardState.useRecommendedValidator &&
