@@ -4,9 +4,9 @@ import { ROOT_SUBNET } from '../../../shared/constants';
 import { PALLETS, CALLS } from '../../chain/pallets';
 
 import {
-    buildBatchUnstakeCallData,
-    buildBatchSwapStakeCallData,
-    buildBatchMoveStakeCallData,
+    buildBatchUnstakeCalls,
+    buildBatchSwapStakeCalls,
+    buildBatchMoveStakeCalls,
     buildTransferStakeCallData,
     shouldUseMoveStakeForSwap,
     shouldUseMoveStakeForSwapBatch,
@@ -14,24 +14,20 @@ import {
 } from '../staking-tx';
 
 const singleCallBytes = new Uint8Array([5, 1]);
-const batchBytes = new Uint8Array([26, 0]);
 
 function makeChain() {
-    return {
-        buildCall: vi.fn(() => singleCallBytes),
-        buildBatchAll: vi.fn(() => batchBytes),
-    } as any;
+    return { buildCall: vi.fn(() => singleCallBytes) } as any;
 }
 
-describe('buildBatchUnstakeCallData', () => {
+describe('buildBatchUnstakeCalls', () => {
     const entries = [
         { hotkey: '5Hk1', amountRao: '100000000000' },
         { hotkey: '5Hk2', amountRao: '200000000000' },
     ];
 
-    it('creates batchAll with 2 remove_stake_full_limit for non-root subnet', () => {
+    it('builds 2 remove_stake_full_limit for non-root subnet', () => {
         const chain = makeChain();
-        buildBatchUnstakeCallData(chain, entries, 1, '500000000');
+        buildBatchUnstakeCalls(chain, entries, 1, '500000000');
         expect(chain.buildCall).toHaveBeenCalledTimes(2);
         expect(chain.buildCall).toHaveBeenCalledWith(
             PALLETS.SubtensorModule,
@@ -43,20 +39,11 @@ describe('buildBatchUnstakeCallData', () => {
             CALLS.SubtensorModule.remove_stake_full_limit,
             ['5Hk2', 1, '500000000'],
         );
-        expect(chain.buildBatchAll).toHaveBeenCalledWith([singleCallBytes, singleCallBytes]);
-    });
-
-    it('creates single callData (no batchAll) with 1 entry', () => {
-        const chain = makeChain();
-        const result = buildBatchUnstakeCallData(chain, [entries[0]], 1, '500000000');
-        expect(chain.buildCall).toHaveBeenCalledTimes(1);
-        expect(chain.buildBatchAll).not.toHaveBeenCalled();
-        expect(result).toBe(singleCallBytes);
     });
 
     it('uses remove_stake for root subnet', () => {
         const chain = makeChain();
-        buildBatchUnstakeCallData(chain, entries, ROOT_SUBNET.netuid, '0');
+        buildBatchUnstakeCalls(chain, entries, ROOT_SUBNET.netuid, '0');
         expect(chain.buildCall).toHaveBeenCalledTimes(2);
         expect(chain.buildCall).toHaveBeenCalledWith(PALLETS.SubtensorModule, CALLS.SubtensorModule.remove_stake, [
             '5Hk1',
@@ -71,15 +58,15 @@ describe('buildBatchUnstakeCallData', () => {
     });
 });
 
-describe('buildBatchSwapStakeCallData', () => {
+describe('buildBatchSwapStakeCalls', () => {
     const entries = [
         { hotkey: '5Hk1', amountRao: '100000000000' },
         { hotkey: '5Hk2', amountRao: '200000000000' },
     ];
 
-    it('creates batchAll with 2 swap_stake_limit calls', () => {
+    it('builds 2 swap_stake_limit calls', () => {
         const chain = makeChain();
-        buildBatchSwapStakeCallData(chain, entries, 1, 2, '500000000', false);
+        buildBatchSwapStakeCalls(chain, entries, 1, 2, '500000000', false);
         expect(chain.buildCall).toHaveBeenCalledTimes(2);
         expect(chain.buildCall).toHaveBeenCalledWith(PALLETS.SubtensorModule, CALLS.SubtensorModule.swap_stake_limit, [
             '5Hk1',
@@ -97,7 +84,6 @@ describe('buildBatchSwapStakeCallData', () => {
             '500000000',
             false,
         ]);
-        expect(chain.buildBatchAll).toHaveBeenCalledWith([singleCallBytes, singleCallBytes]);
     });
 
     /** `get_max_amount_move`: out of root, the limit is origin price over destination price, 1 over the ceiling it reads back. */
@@ -109,7 +95,7 @@ describe('buildBatchSwapStakeCallData', () => {
         ['a ceiling of 1.7 TAO per alpha', '1700000001'],
     ])('signs %s as the runtime reads it, out of root', (_, ceiling) => {
         const chain = makeChain();
-        buildBatchSwapStakeCallData(chain, [entries[0]], ROOT_SUBNET.netuid, 64, ceiling, false);
+        buildBatchSwapStakeCalls(chain, [entries[0]], ROOT_SUBNET.netuid, 64, ceiling, false);
         const signed = BigInt(chain.buildCall.mock.calls[0][2][4]);
         const read = ceilingRead(signed);
         expect(read >= BigInt(ceiling)).toBe(true);
@@ -122,20 +108,12 @@ describe('buildBatchSwapStakeCallData', () => {
         ['out of root without a limit', ROOT_SUBNET.netuid, 64, '0', '0'],
     ])('signs the limit as given %s', (_, origin, destination, limit, signed) => {
         const chain = makeChain();
-        buildBatchSwapStakeCallData(chain, [entries[0]], origin, destination, limit, false);
+        buildBatchSwapStakeCalls(chain, [entries[0]], origin, destination, limit, false);
         expect(String(chain.buildCall.mock.calls[0][2][4])).toBe(signed);
-    });
-
-    it('returns single callData for 1 entry', () => {
-        const chain = makeChain();
-        const result = buildBatchSwapStakeCallData(chain, [entries[0]], 1, 2, '500000000', true);
-        expect(chain.buildCall).toHaveBeenCalledTimes(1);
-        expect(chain.buildBatchAll).not.toHaveBeenCalled();
-        expect(result).toBe(singleCallBytes);
     });
 });
 
-describe('buildBatchMoveStakeCallData', () => {
+describe('buildBatchMoveStakeCalls', () => {
     const entries = [
         { hotkey: '5Hk1', amountRao: '100000000000' },
         { hotkey: '5Hk2', amountRao: '200000000000' },
@@ -143,17 +121,16 @@ describe('buildBatchMoveStakeCallData', () => {
 
     it('limits the price of each move to another subnet', () => {
         const chain = makeChain();
-        buildBatchMoveStakeCallData(chain, entries, '5Dest', 1, 2, '500000000', true);
+        buildBatchMoveStakeCalls(chain, entries, '5Dest', 1, 2, '500000000', true);
         expect(chain.buildCall.mock.calls).toEqual([
             ['SubtensorModule', 'move_stake_limit', ['5Hk1', '5Dest', 1, 2, '100000000000', '500000000', true]],
             ['SubtensorModule', 'move_stake_limit', ['5Hk2', '5Dest', 1, 2, '200000000000', '500000000', true]],
         ]);
-        expect(chain.buildBatchAll).toHaveBeenCalledWith([singleCallBytes, singleCallBytes]);
     });
 
     it('moves within a subnet without a limit, which has no price there', () => {
         const chain = makeChain();
-        buildBatchMoveStakeCallData(chain, entries, '5Dest', 1, 1, '500000000', true);
+        buildBatchMoveStakeCalls(chain, entries, '5Dest', 1, 1, '500000000', true);
         expect(chain.buildCall.mock.calls).toEqual([
             ['SubtensorModule', 'move_stake', ['5Hk1', '5Dest', 1, 1, '100000000000']],
             ['SubtensorModule', 'move_stake', ['5Hk2', '5Dest', 1, 1, '200000000000']],
@@ -162,18 +139,10 @@ describe('buildBatchMoveStakeCallData', () => {
 
     it('signs the limit of a move out of root as a swap does', () => {
         const [moved, swapped] = [makeChain(), makeChain()];
-        buildBatchMoveStakeCallData(moved, [entries[0]], '5Dest', ROOT_SUBNET.netuid, 64, '125000000', false);
-        buildBatchSwapStakeCallData(swapped, [entries[0]], ROOT_SUBNET.netuid, 64, '125000000', false);
+        buildBatchMoveStakeCalls(moved, [entries[0]], '5Dest', ROOT_SUBNET.netuid, 64, '125000000', false);
+        buildBatchSwapStakeCalls(swapped, [entries[0]], ROOT_SUBNET.netuid, 64, '125000000', false);
         expect(moved.buildCall.mock.calls[0][2].slice(-2)).toEqual(['8000000000', false]);
         expect(swapped.buildCall.mock.calls[0][2].slice(-2)).toEqual(['8000000000', false]);
-    });
-
-    it('returns a single move for 1 entry', () => {
-        const chain = makeChain();
-        const result = buildBatchMoveStakeCallData(chain, [entries[0]], '5Dest', 1, 2, '500000000', false);
-        expect(chain.buildCall).toHaveBeenCalledTimes(1);
-        expect(chain.buildBatchAll).not.toHaveBeenCalled();
-        expect(result).toBe(singleCallBytes);
     });
 });
 

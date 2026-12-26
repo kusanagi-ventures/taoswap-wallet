@@ -55,42 +55,6 @@ async function withRateLimitRetry<T>(fn: () => Promise<T>, tag: string): Promise
 }
 
 /**
- * Fetches the lock state for a single (coldkey, netuid) pair, its `lockedMassRao` counting the alpha a long holds off
- * the stake. What may leave a subnet is `fetchStakeAvailability`'s to say.
- * Encoding/decoding via ChainHandle.runtimeCall (PAPI DynamicBuilder).
- */
-export async function fetchLockForSubnet(
-    rpcEndpoint: string,
-    coldkey: string,
-    netuid: number,
-): Promise<LockInfo | null> {
-    const chain = await getChainHandle(rpcEndpoint);
-
-    const [rawLock, decayRaw] = await Promise.all([
-        chain.runtimeCall(RUNTIME_APIS.StakeInfoRuntimeApi, RUNTIME_API_METHODS.StakeInfoRuntimeApi.getColdkeyLock, [
-            coldkey,
-            netuid,
-        ]) as Promise<RawLockState | undefined>,
-        chain.getStorage(PALLETS.SubtensorModule, STORAGE.SubtensorModule.DecayingLock, [coldkey, netuid]),
-    ]);
-
-    if (!rawLock || (rawLock.locked_mass === 0n && rawLock.conviction === 0n && rawLock.last_update === 0n)) {
-        return null;
-    }
-
-    // DecayingLock stores a bool where false (0x00) = perpetual, true (0x01) = decaying.
-    // Absent key (undefined/fallback) is treated as decaying.
-    const perpetual = typeof decayRaw === 'boolean' ? !decayRaw : false;
-
-    return {
-        lockedMassRao: rawLock.locked_mass.toString(),
-        conviction: rawLock.conviction.toString(),
-        lastUpdate: Number(rawLock.last_update),
-        perpetual,
-    };
-}
-
-/**
  * Fetches per-subnet stake availability (total/locked/available) for a coldkey.
  *
  * Uses StakeInfoRuntimeApi.get_stake_availability_for_coldkeys via chain.runtimeCall.

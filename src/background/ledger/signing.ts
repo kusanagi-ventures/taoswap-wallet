@@ -10,7 +10,6 @@ import { RPC_TIMEOUT_MS } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
 import type { NetworkConfig, SignPayloadRequest } from '../../shared/types';
 import { bytesToSign } from '../../domain/signed-payload';
-import type { SignerPayloadJSON } from '../chain/types';
 import { getChainHandle } from '../chain';
 import { createMerkleized, getOrComputeMerkleized } from '../../domain/metadata-hash';
 import { withTimeout } from '../utils';
@@ -100,24 +99,6 @@ function selectMetadataCandidate(candidates: MerkleizedCandidate[], request: Sig
     }
 
     return candidates[0];
-}
-
-/**
- * Enriches a SignPayloadRequest with Ledger-specific metadata fields.
- * Uses bytesToSign to compute the payload bytes for Ledger signing.
- */
-export async function enrichLedgerPayloadRequest(
-    metadataRpc: string,
-    payload: SignerPayloadJSON,
-    request: SignPayloadRequest,
-): Promise<void> {
-    try {
-        request.metadataBytesHex = metadataRpc;
-        request.payloadToSignHex = toHex(bytesToSign(metadataRpc, payload).bytes);
-    } catch (err) {
-        debug('[ledger-signing]', 'enrichLedgerPayloadRequest failed', errDetail(err));
-        throw err;
-    }
 }
 
 export async function createLedgerSigningPayload(

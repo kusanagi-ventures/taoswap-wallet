@@ -274,28 +274,6 @@ export function shouldUseMoveStakeForSwapBatch(
     return Boolean(destinationHotkey?.trim());
 }
 
-export function buildBatchUnstakeCallData(
-    chain: ChainHandle,
-    entries: BatchEntry[],
-    netuid: number,
-    limitPrice: string,
-): Uint8Array {
-    const calls = entries.map((e) =>
-        netuid === ROOT_SUBNET.netuid
-            ? chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.remove_stake, [
-                  e.hotkey,
-                  netuid,
-                  e.amountRao,
-              ])
-            : chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.remove_stake_full_limit, [
-                  e.hotkey,
-                  netuid,
-                  limitPrice || DEFAULT_LIMIT_PRICE,
-              ]),
-    );
-    return calls.length === 1 ? calls[0] : chain.buildBatchAll(calls);
-}
-
 export function buildBatchUnstakeCalls(
     chain: ChainHandle,
     entries: BatchEntry[],
@@ -317,20 +295,6 @@ export function buildBatchUnstakeCalls(
     );
 }
 
-export function buildBatchSwapStakeCallData(
-    chain: ChainHandle,
-    entries: BatchEntry[],
-    originNetuid: number,
-    destinationNetuid: number,
-    limitPrice: string,
-    allowPartial: boolean,
-): Uint8Array {
-    const calls = entries.map((e) =>
-        buildSwapStakeCallData(chain, e.hotkey, originNetuid, destinationNetuid, e.amountRao, limitPrice, allowPartial),
-    );
-    return calls.length === 1 ? calls[0] : chain.buildBatchAll(calls);
-}
-
 export function buildBatchSwapStakeCalls(
     chain: ChainHandle,
     entries: BatchEntry[],
@@ -342,27 +306,6 @@ export function buildBatchSwapStakeCalls(
     return entries.map((e) =>
         buildSwapStakeCallData(chain, e.hotkey, originNetuid, destinationNetuid, e.amountRao, limitPrice, allowPartial),
     );
-}
-
-export function buildBatchMoveStakeCallData(
-    chain: ChainHandle,
-    entries: BatchEntry[],
-    destinationHotkey: string,
-    originNetuid: number,
-    destinationNetuid: number,
-    limitPrice: string,
-    allowPartial: boolean,
-): Uint8Array {
-    const calls = buildBatchMoveStakeCalls(
-        chain,
-        entries,
-        destinationHotkey,
-        originNetuid,
-        destinationNetuid,
-        limitPrice,
-        allowPartial,
-    );
-    return calls.length === 1 ? calls[0] : chain.buildBatchAll(calls);
 }
 
 export function buildBatchMoveStakeCalls(
