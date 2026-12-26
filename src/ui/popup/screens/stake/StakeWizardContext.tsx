@@ -38,6 +38,7 @@ import {
     isAllPositionsRequested,
     operationFromSides,
     routeDestNetuid,
+    sidesAwaitPositions,
 } from './stakeSides';
 import { resolveStakeFormPatch, toFormResolveState } from './stakeFormResolve';
 import {
@@ -113,6 +114,8 @@ export interface DerivedStakeValues {
     operation: 'stake' | 'unstake' | 'swap' | 'transfer';
     selectedNetuid: number | null;
     destNetuid: number | null;
+    /** The positions being read choose the sides: an amount would be one of no token yet. */
+    sidesPending: boolean;
     isQrSignerAccount: boolean;
     isDeviceAccount: boolean;
     isLedgerAccount: boolean;
@@ -406,6 +409,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         rpcEndpoint: ws.network.rpcEndpoint,
         loadDestinationValidators,
     });
+    const sidesPending = sidesAwaitPositions({ ...wizardState, positionsLoaded: data.positionsLoaded });
 
     const swapExcludeHotkey =
         operation === 'swap' &&
@@ -846,6 +850,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         operation,
         selectedNetuid,
         destNetuid,
+        sidesPending,
         isQrSignerAccount,
         isDeviceAccount,
         isLedgerAccount,
@@ -1005,6 +1010,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         if (wizardState.stage !== 'form') return;
         const buyMaxReady =
             operation === 'stake' &&
+            !sidesPending &&
             data.senderBalanceRao !== null &&
             BigInt(data.senderBalanceRao) > 0n &&
             data.innerFeeEstimateRao !== null;
@@ -1070,6 +1076,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         ws.minStakeRao,
         isFinney,
         operation,
+        sidesPending,
     ]);
 
     // Effect C — reconcile preferences on sender change

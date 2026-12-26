@@ -312,13 +312,13 @@ export function StakeFormStep() {
                 derived.stakingAccountAddress,
                 data.feeReserveAllocation,
             );
-            dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(available) });
+            dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(available), isMax: true });
             return;
         }
         if (sourceNetuid === null || derived.allPositionsMode || !state.hotkey) return;
         const pos = data.positions.find((p) => p.netuid === sourceNetuid && p.hotkey === state.hotkey.trim());
         const amountRao = pos ? BigInt(pos.alphaAmountRao) : 0n;
-        dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(amountRao) });
+        dispatch({ type: 'SET_INPUT_AMOUNT', amount: raoToTaoString(amountRao), isMax: true });
         if (amountRao > 0n && state.dest.kind === 'freeTao') {
             dispatch({ type: 'SET_UNSTAKE_ALL', enabled: true });
         }
@@ -329,7 +329,7 @@ export function StakeFormStep() {
         submit.savePreferences();
     };
 
-    const outputDisabled = derived.allPositionsMode || state.unstakeAll;
+    const outputDisabled = derived.allPositionsMode || state.unstakeAll || derived.sidesPending;
     const setByOutput = isSetByOutput(state, derived.allPositionsMode);
     const advancedRoute = {
         operation: derived.operation,
@@ -600,7 +600,8 @@ export function StakeFormStep() {
                         insufficient={derived.insufficientBalance}
                         inputRef={buyInputRef}
                         loading={quote.loading && setByOutput && !derived.effectiveInputValue.trim()}
-                        onMax={handleMaxSource}
+                        disabled={derived.sidesPending}
+                        onMax={derived.sidesPending ? undefined : handleMaxSource}
                         onTokenClick={() => setPositionPickerOpen(true)}
                         tokenIcon={<SubnetIcon logoUrl="" tokenSymbol={ROOT_SUBNET.tokenSymbol} />}
                         showChevron
@@ -632,7 +633,7 @@ export function StakeFormStep() {
                             state.dest.kind === 'freeTao' ? derived.sellInsufficient : derived.swapInsufficient
                         }
                         loading={quote.loading && setByOutput && !derived.effectiveInputValue.trim()}
-                        disabled={derived.allPositionsMode}
+                        disabled={derived.allPositionsMode || derived.sidesPending}
                         onMax={derived.allPositionsMode ? undefined : handleMaxSource}
                         onTokenClick={() => setPositionPickerOpen(true)}
                         tokenIcon={

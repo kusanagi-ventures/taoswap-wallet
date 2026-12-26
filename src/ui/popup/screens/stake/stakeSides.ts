@@ -248,6 +248,20 @@ interface ReconcileSidesAfterLoadArgs {
     hadPrefillNetuid: boolean;
 }
 
+/** Whether the positions still to be read choose the sides: a form opened to sell or swap, without a subnet. */
+export function sidesAwaitPositions(args: Omit<ReconcileSidesAfterLoadArgs, 'positions'>): boolean {
+    const defaults = defaultStakeSides();
+    return (
+        !args.positionsLoaded &&
+        !args.sidesTouched &&
+        !args.hadPrefillNetuid &&
+        args.entryIntent !== null &&
+        args.entryIntent !== 'stake' &&
+        stakeSidesEqual(args.source, defaults.source) &&
+        stakeSidesEqual(args.dest, defaults.dest)
+    );
+}
+
 /**
  * After positions load: upgrade Sell/Swap open-without-netuid defaults to largest position,
  * or fall back to the default sides when a netuid From has no positions left.

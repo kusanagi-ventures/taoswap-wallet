@@ -341,6 +341,19 @@ describe('stakeReducer', () => {
         });
     });
 
+    it.each<[string, StakeWizardAction, boolean]>([
+        ['an amount typed to sell', { type: 'SET_INPUT_AMOUNT', amount: '2' }, true],
+        ['an amount typed to receive', { type: 'SET_OUTPUT_AMOUNT', amount: '2' }, true],
+        ['a box emptied by hand', { type: 'SET_INPUT_AMOUNT', amount: '' }, true],
+        ['the maximum', { type: 'SET_INPUT_AMOUNT', amount: '2', isMax: true }, false],
+        ['every position', { type: 'SET_ALL_POSITIONS', enabled: true }, false],
+        ['every position no more', { type: 'SET_ALL_POSITIONS', enabled: false }, false],
+        ['another account', { type: 'SET_SENDER', account: MOCK_ACCOUNT_B }, false],
+    ])('knows whether %s was typed: %s', (_, action, isAmountTyped) => {
+        const before = baseState({ senderAccount: MOCK_ACCOUNT_A, isAmountTyped: !isAmountTyped });
+        expect(reduce(before, action).isAmountTyped).toBe(isAmountTyped);
+    });
+
     describe('isSetByOutput', () => {
         it('takes the amount to receive, unless everything is sold', () => {
             const typed = reduce(baseState(), { type: 'SET_OUTPUT_AMOUNT', amount: '100' });

@@ -48,6 +48,7 @@ export interface StakeFormResolveState {
     amountStr: string;
     outputAmountStr: string;
     lastEditedField: 'input' | 'output';
+    isAmountTyped: boolean;
     unstakeAll: boolean;
     useRecommendedValidator: boolean;
     /** One-shot buy max autofill consumed for current sender. */
@@ -67,6 +68,7 @@ export interface StakeFormPatch {
     amountStr?: string;
     outputAmountStr?: string;
     lastEditedField?: 'input' | 'output';
+    isAmountTyped?: boolean;
     unstakeAll?: boolean;
     useRecommendedValidator?: boolean;
     buyMaxAutofilled?: boolean;
@@ -132,6 +134,7 @@ export function resolveValidatorSlots(args: {
     isFinney: boolean;
     destinationValidatorQuery?: DestinationValidatorQuery | null;
     destinationValidatorResource?: DestinationValidatorResource;
+    isAmountTyped?: boolean;
     /** When true, force invalidate both slots (flip / sender). */
     forceInvalidateBoth?: boolean;
     /** Sides before this transition (for invalidate). Defaults to prev. */
@@ -214,6 +217,8 @@ export function resolveValidatorSlots(args: {
         validatorDisplayName = nameFor(only.hotkey, args.validatorNames);
         // Keep preference sticky; consumers gate via isAllPositionsMode.
     } else if (sourceEligible.length > 1) {
+        // Every position is sold whole, which is not what was typed: its validator is picked.
+        if (args.isAmountTyped) allPositions = false;
         const stillEligible = sourceEligible.some((p) => p.hotkey === hotkey);
         if (allPositions && hotkey) {
             hotkey = '';
@@ -349,6 +354,7 @@ function patchFromDiff(before: StakeFormResolveState, after: StakeFormResolveSta
     if (before.amountStr !== after.amountStr) patch.amountStr = after.amountStr;
     if (before.outputAmountStr !== after.outputAmountStr) patch.outputAmountStr = after.outputAmountStr;
     if (before.lastEditedField !== after.lastEditedField) patch.lastEditedField = after.lastEditedField;
+    if (before.isAmountTyped !== after.isAmountTyped) patch.isAmountTyped = after.isAmountTyped;
     if (before.unstakeAll !== after.unstakeAll) patch.unstakeAll = after.unstakeAll;
     if (before.useRecommendedValidator !== after.useRecommendedValidator)
         patch.useRecommendedValidator = after.useRecommendedValidator;
@@ -369,6 +375,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
     let amountStr = state.amountStr;
     let outputAmountStr = state.outputAmountStr;
     let lastEditedField = state.lastEditedField;
+    let isAmountTyped = state.isAmountTyped;
     let unstakeAll = state.unstakeAll;
     let buyMaxAutofilled = state.buyMaxAutofilled;
 
@@ -388,6 +395,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
             amountStr = '';
             outputAmountStr = '';
             lastEditedField = 'input';
+            isAmountTyped = false;
             unstakeAll = false;
         }
         unstakeAll = false;
@@ -396,10 +404,17 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         dest = input.nextSides.dest;
         sidesTouched = true;
         hadPrefillNetuid = false;
-        // Flip swaps amounts — caller passes swapped strings via next state prep
-        amountStr = state.outputAmountStr;
-        outputAmountStr = state.amountStr;
-        lastEditedField = state.lastEditedField === 'input' ? 'output' : 'input';
+        if (!stakeSidesEqual(prevSource, source)) {
+            amountStr = state.outputAmountStr;
+            outputAmountStr = state.amountStr;
+            lastEditedField = state.lastEditedField === 'input' ? 'output' : 'input';
+        } else if (lastEditedField === 'output') {
+            // The amount to receive was one of another token.
+            amountStr = '';
+            outputAmountStr = '';
+            lastEditedField = 'input';
+            isAmountTyped = false;
+        }
         unstakeAll = false;
         buyMaxAutofilled = false;
     } else if (reason === 'positions') {
@@ -431,9 +446,12 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
             amountStr = '';
             outputAmountStr = '';
             lastEditedField = 'input';
+            isAmountTyped = false;
             unstakeAll = false;
         }
         if (afterLoad) buyMaxAutofilled = false;
+        // An amount typed to sell does not turn into the maximum of a purchase.
+        if ((afterLoad || afterSender) && state.isAmountTyped) buyMaxAutofilled = true;
     }
 
     // 2) Recommended gate — compare against prior SSOT in `state`, never pre-mutate it.
@@ -460,6 +478,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         isFinney: input.isFinney,
         destinationValidatorQuery: input.destinationValidatorQuery,
         destinationValidatorResource: input.destinationValidatorResource,
+        isAmountTyped,
         forceInvalidateBoth,
         prevSource,
         prevDest,
@@ -487,14 +506,16 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         : 0;
     const allPositionsMode = isAllPositionsMode(operation, allPositions, eligiblePositionCount);
 
-    // 4) Amounts — single-hotkey fill only when route/hotkey changes or amount empty (Effect H once-key).
+    // 4) Amounts — single-hotkey fill only when route/hotkey changes or amount empty (Effect H once-key), never over
+    // what was typed.
     const syncSellAmount =
         allPositionsMode ||
-        !amountStr.trim() ||
-        hotkey !== state.hotkey ||
-        allPositions !== state.allPositions ||
-        reason === 'select_side' ||
-        reason === 'flip';
+        (!isAmountTyped &&
+            (!amountStr.trim() ||
+                hotkey !== state.hotkey ||
+                allPositions !== state.allPositions ||
+                reason === 'select_side' ||
+                reason === 'flip'));
 
     const amounts = resolveAmountSlots({
         operation,
@@ -528,6 +549,7 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
         amountStr: amounts.amountStr,
         outputAmountStr,
         lastEditedField,
+        isAmountTyped,
         unstakeAll: amounts.unstakeAll,
         useRecommendedValidator: useRecommended,
         buyMaxAutofilled: amounts.buyMaxAutofilled ?? buyMaxAutofilled,
@@ -605,6 +627,7 @@ export function toFormResolveState(state: StakeFormResolveState): StakeFormResol
         amountStr: state.amountStr,
         outputAmountStr: state.outputAmountStr,
         lastEditedField: state.lastEditedField,
+        isAmountTyped: state.isAmountTyped,
         unstakeAll: state.unstakeAll,
         useRecommendedValidator: state.useRecommendedValidator,
         buyMaxAutofilled: state.buyMaxAutofilled,

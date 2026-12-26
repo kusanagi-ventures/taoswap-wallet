@@ -46,6 +46,7 @@ function baseState(over: Partial<StakeFormResolveState> = {}): StakeFormResolveS
         amountStr: '',
         outputAmountStr: '',
         lastEditedField: 'input',
+        isAmountTyped: false,
         unstakeAll: false,
         useRecommendedValidator: true,
         buyMaxAutofilled: false,
@@ -481,6 +482,28 @@ describe('resolveAfterSelectSide', () => {
             destValidatorDisplayName: 'First available',
             useRecommendedValidator: false,
         });
+    });
+
+    it('proposes the whole of the position picked after an amount was typed for another', () => {
+        const state = baseState({
+            entryIntent: 'unstake',
+            source: netuidSide(5),
+            dest: FREE_TAO_SIDE,
+            hotkey: '5A',
+            amountStr: '3',
+            isAmountTyped: true,
+        });
+        const patch = resolveAfterSelectSide({
+            state,
+            positions: [pos(5, '5A'), pos(9, '5B', 20)],
+            positionsLoaded: true,
+            minStakeRao: null,
+            isFinney: true,
+            validatorNames: {},
+            which: 'source',
+            side: netuidSide(9),
+        });
+        expect(patch).toMatchObject({ hotkey: '5B', amountStr: '20.000000000', isAmountTyped: false });
     });
 
     it('swap From change does not clear destHotkey', () => {
@@ -1233,6 +1256,55 @@ describe('resolveAfterFlip', () => {
             amountStr: '0.3',
             lastEditedField: 'input',
             unstakeAll: false,
+        });
+    });
+
+    describe('moves the amounts', () => {
+        const press = (state: StakeFormResolveState, positions = [pos(9, '5A', 20)]): StakeFormResolveState => ({
+            ...state,
+            ...resolveAfterFlip({
+                state,
+                positions,
+                positionsLoaded: true,
+                minStakeRao: null,
+                isFinney: true,
+                validatorNames: {},
+                hasFreeTao: true,
+            }),
+        });
+        const toRoot = (over: Partial<StakeFormResolveState>) =>
+            baseState({ entryIntent: 'swap', source: netuidSide(9), dest: netuidSide(0), hotkey: '5A', ...over });
+        const sameSubnet = { source: netuidSide(9), dest: netuidSide(9), lastEditedField: 'input' };
+
+        it.each([
+            ['the whole of a position', { amountStr: '20.000000000' }, '20.000000000'],
+            ['an amount that was typed', { amountStr: '3', isAmountTyped: true }, '3'],
+        ])('with their token only: %s is still what leaves the same subnet', (_, amounts, amountStr) => {
+            const after = press(toRoot(amounts));
+            expect(after).toMatchObject({ ...sameSubnet, amountStr, outputAmountStr: '' });
+        });
+
+        it('with their token only: what was to be received of another one is forgotten', () => {
+            const typed = { outputAmountStr: '3', lastEditedField: 'output', isAmountTyped: true } as const;
+            const whole = { amountStr: '20.000000000', outputAmountStr: '', isAmountTyped: false };
+            expect(press(toRoot(typed))).toMatchObject({ ...sameSubnet, ...whole });
+        });
+
+        it.each([1, 2])('so that a purchase of what was typed comes back as it was, with %i validators', (count) => {
+            const positions = [pos(9, '5A', 20), pos(9, '5B', 30)].slice(0, count);
+            const purchase = baseState({
+                dest: netuidSide(9),
+                hotkey: TAO,
+                allPositions: true,
+                outputAmountStr: '7',
+                lastEditedField: 'output',
+                isAmountTyped: true,
+            });
+            const sale = press(purchase, positions);
+            expect(sale).toMatchObject({ source: netuidSide(9), dest: FREE_TAO_SIDE, unstakeAll: false });
+            expect(sale).toMatchObject({ amountStr: '7', lastEditedField: 'input', hotkey: count === 1 ? '5A' : '' });
+            const back = { source: FREE_TAO_SIDE, outputAmountStr: '7', lastEditedField: 'output' };
+            expect(press(sale, positions)).toMatchObject(back);
         });
     });
 

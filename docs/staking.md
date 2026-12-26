@@ -21,7 +21,7 @@ You can open staking from:
 - a subnet or validator in [Staked Positions](./staked-positions.md);
 - a subnet page in [Discover](./discover.md).
 
-If you open staking from a subnet or position, the wallet fills in part of the form for you. You can still change the account, subnet, validator, or amount before you continue.
+If you open staking from a subnet or position, the wallet fills in part of the form for you. You can still change the account, subnet, validator, or amount before you continue. An amount you type stays as typed until you pick another subnet or account.
 
 ## Choose the account first
 

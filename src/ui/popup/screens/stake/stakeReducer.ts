@@ -95,6 +95,8 @@ export interface StakeWizardState {
     amountStr: string;
     outputAmountStr: string;
     lastEditedField: 'input' | 'output';
+    /** The amount was typed, or emptied, by hand: the form does not fill it. */
+    isAmountTyped: boolean;
     unstakeAll: boolean;
     /** Sticky user preference; effective mode also requires multiple eligible source positions. */
     allPositions: boolean;
@@ -136,7 +138,7 @@ export interface StakeWizardState {
 export type StakeWizardAction =
     | { type: 'SET_SENDER'; account: VaultAccountPublicInfo | null }
     | { type: 'SET_HOTKEY'; hotkey: string; displayName?: string }
-    | { type: 'SET_INPUT_AMOUNT'; amount: string }
+    | { type: 'SET_INPUT_AMOUNT'; amount: string; isMax?: boolean }
     | { type: 'SET_OUTPUT_AMOUNT'; amount: string }
     | { type: 'SET_UNSTAKE_ALL'; enabled: boolean }
     | { type: 'SET_ALL_POSITIONS'; enabled: boolean; amountStr?: string }
@@ -228,6 +230,7 @@ export function createInitialState(prefs?: InitialPrefs): StakeWizardState {
         amountStr: '',
         outputAmountStr: '',
         lastEditedField: 'input',
+        isAmountTyped: false,
         unstakeAll: false,
         allPositions: true,
         destHotkey: '',
@@ -297,6 +300,7 @@ function applyFormPatch(state: StakeWizardState, patch: StakeFormPatch): StakeWi
         ...(patch.amountStr !== undefined ? { amountStr: patch.amountStr } : {}),
         ...(patch.outputAmountStr !== undefined ? { outputAmountStr: patch.outputAmountStr } : {}),
         ...(patch.lastEditedField !== undefined ? { lastEditedField: patch.lastEditedField } : {}),
+        ...(patch.isAmountTyped !== undefined ? { isAmountTyped: patch.isAmountTyped } : {}),
         ...(patch.unstakeAll !== undefined ? { unstakeAll: patch.unstakeAll } : {}),
         ...(patch.useRecommendedValidator !== undefined
             ? { useRecommendedValidator: patch.useRecommendedValidator }
@@ -346,6 +350,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 amountStr: '',
                 outputAmountStr: '',
                 lastEditedField: 'input',
+                isAmountTyped: false,
                 unstakeAll: false,
                 buyMaxAutofilled: false,
                 formError: '',
@@ -363,7 +368,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
             const hotkeyChanged = action.hotkey !== state.hotkey;
             const nextDisplayName = action.displayName ?? state.validatorDisplayName;
             const nextAllPositions = action.hotkey.trim() ? false : state.allPositions;
-            const clearSellAmount = hotkeyChanged && (op === 'unstake' || op === 'swap');
+            const clearSellAmount = hotkeyChanged && !state.isAmountTyped && (op === 'unstake' || op === 'swap');
             if (
                 !hotkeyChanged &&
                 nextDisplayName === state.validatorDisplayName &&
@@ -396,6 +401,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 ...state,
                 amountStr: action.amount,
                 lastEditedField: 'input',
+                isAmountTyped: !action.isMax,
                 unstakeAll: false,
                 buyMaxAutofilled: state.buyMaxAutofilled || state.source.kind === 'freeTao',
                 formError: '',
@@ -406,6 +412,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 ...state,
                 outputAmountStr: action.amount,
                 lastEditedField: 'output',
+                isAmountTyped: true,
                 unstakeAll: false,
                 formError: '',
             };
@@ -417,6 +424,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
             return {
                 ...state,
                 allPositions: action.enabled,
+                isAmountTyped: false,
                 formError: '',
                 ...(action.enabled
                     ? {
