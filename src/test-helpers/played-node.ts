@@ -20,6 +20,8 @@ export const node = {
     others: [] as string[],
     /** The request that the network does not live to answer. */
     lastWords: '',
+    /** The request that a line falls silent at, once: the node goes on answering the next line. */
+    hushedAt: '',
     /** The request that takes more than a moment. */
     slow: { method: '', ms: 0 },
     isRefusing: false,
@@ -68,6 +70,7 @@ export class Line extends EventTarget {
         const { id, method, params } = JSON.parse(raw);
         node.asked.push(method);
         if (method === node.lastWords) node.isUp = false;
+        if (method === node.hushedAt) [this.isSilent, node.hushedAt] = [true, ''];
         setTimeout(
             () => {
                 if (!this.isServed || this.isSilent) return;
@@ -92,6 +95,6 @@ export const networkIsBack = () => {
 };
 
 export const resetNode = () => {
-    const quiet = { isUp: true, lastWords: '', slow: {}, isRefusing: false };
+    const quiet = { isUp: true, lastWords: '', hushedAt: '', slow: {}, isRefusing: false };
     Object.assign(node, { ...quiet, others: [], nonce: 5, asked: [], pool: [] });
 };

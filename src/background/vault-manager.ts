@@ -121,7 +121,8 @@ function parseProxyRelationshipsCacheFromStorage(
 
 /** Loads/saves encrypted vault, unlock sessions, auto-lock alarm, signing keys. */
 export class VaultManager {
-    /** Raised by a lock, a deletion, another wallet or another password, not by an unlock: it may find the wallet open. */
+    /** Raised by a lock, a deletion, another wallet, another password or a move to another node as it begins, not by an unlock: it may
+     *  find the wallet open. */
     signingSessionRevision = 0;
     encryptedVault: EncryptedVault | null = null;
     unlockedState: VaultUnlockedState | null = null;

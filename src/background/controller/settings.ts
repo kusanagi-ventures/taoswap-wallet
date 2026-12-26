@@ -75,7 +75,7 @@ export async function updateNetwork(
     payload: UpdateNetworkPayload,
 ): Promise<PopupState> {
     ctx.requireInitialized();
-    ctx.vault.requireUnlockedState();
+    const { network: left } = ctx.vault.requireUnlockedState().settings;
 
     const gen = ctx.networkSwitchGen;
     const rpcEndpoint = assertString(payload.rpcEndpoint, 'RPC endpoint');
@@ -83,6 +83,8 @@ export async function updateNetwork(
         throw new Error(ERR_INVALID_RPC_PROTOCOL);
     }
 
+    // The reads below close the line of the network that is left: an order that waited on it would leave by a new one.
+    if (rpcEndpoint !== left.rpcEndpoint) ctx.vault.signingSessionRevision++;
     const blockTimePromise = resolveBlockTime(rpcEndpoint);
 
     let genesisHash = String(payload.genesisHash ?? '').trim();

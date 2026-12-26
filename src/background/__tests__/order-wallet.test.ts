@@ -130,6 +130,17 @@ it.each<[string, () => Promise<unknown>, string]>([
     expect(record(operationId)).toMatchObject({ phase: 'error', error: said });
 });
 
+it('an order whose line fell silent is not sent to the node that the wallet is leaving', async () => {
+    node.hushedAt = 'system_chain';
+    const { operationId } = await buy();
+    await seconds(1);
+    expect(node.hushedAt).toBe('');
+    await moveTo({ ...network, rpcEndpoint: OTHER_ENDPOINT });
+    await seconds(6);
+    expect(node.pool).toEqual([]);
+    expect(record(operationId)).toMatchObject({ phase: 'error', error: ORDER_CHANGED_ERROR });
+});
+
 it('an order that waits is dropped once the wallet is deleted, and leaves nothing behind', async () => {
     node.isUp = false;
     const { operationId } = await buy();
