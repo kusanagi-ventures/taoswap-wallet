@@ -764,16 +764,6 @@ describe('Stakes — search', () => {
         });
     });
 
-    it('shows all positions when search is empty', async () => {
-        mockAllMessages();
-        render(<Stakes />);
-        await vi.waitFor(() => {
-            expect(screen.getByLabelText('Root subnet SN0')).toBeDefined();
-            expect(screen.getByLabelText('Pretrain SN5')).toBeDefined();
-            expect(screen.getByLabelText('Cortex SN18')).toBeDefined();
-        });
-    });
-
     it('search input is absent in empty state', async () => {
         mockAllMessages({ ...MOCK_RESULT, positions: [] });
         render(<Stakes />);

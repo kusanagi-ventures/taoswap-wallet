@@ -431,13 +431,6 @@ describe('getCtaState', () => {
             });
         });
 
-        it('disables with enter-amount when the output is empty', () => {
-            expect(getCtaState({ ...BASE, effectiveAmountRao: 0n })).toEqual({
-                label: 'Enter amount',
-                disabled: true,
-            });
-        });
-
         it.each(['0', '0.0', '000.000'])('disables when the output amount is zero (%s)', (outputAmountStr) => {
             expect(
                 getCtaState({

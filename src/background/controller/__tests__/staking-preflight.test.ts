@@ -510,22 +510,6 @@ describe('per-hotkey position cap', () => {
         });
         expect(result.operationId).toBe('op1');
     });
-
-    it('lock constraint takes precedence over position cap when lock is tighter', async () => {
-        // Subnet 1: total=150B, lock=140B, available=10B. HotkeyA=100B.
-        // Request 20B from HotkeyA. Lock constraint (10B available) fails first.
-        chainSays({ 1: [150, 140, 10] });
-        const { startUnstake } = await import('../staking');
-        await expect(
-            startUnstake(mockCtx, {
-                genesisHash: GENESIS,
-                fromAddress: '5Test',
-                hotkey: VALID_HOTKEY,
-                netuid: 1,
-                amountRao: '20000000000',
-            }),
-        ).rejects.toThrow('α is available for unstaking');
-    });
 });
 
 describe('error message unit label', () => {

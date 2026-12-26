@@ -20,7 +20,6 @@ import {
 } from '../staking-fee-lines';
 import {
     computeRelayBalanceThresholdRao,
-    resolveMevWrapperPaymentAddress,
     resolveStakingMevRelayFlags,
     resolveWrapperFeePayerAddress,
 } from '../relay-policy';
@@ -47,73 +46,6 @@ function baseCtx(overrides: Partial<StakingFeeContext> = {}): StakingFeeContext 
         ...overrides,
     };
 }
-
-describe('resolveMevWrapperPaymentAddress', () => {
-    const EXEC = '5Exec';
-
-    it('uses relay when personal relay is active', () => {
-        expect(resolveMevWrapperPaymentAddress(EXEC, true, RELAY)).toBe(RELAY);
-    });
-
-    it('uses execution signer when personal relay is inactive', () => {
-        expect(resolveMevWrapperPaymentAddress(EXEC, false, RELAY)).toBe(EXEC);
-        expect(resolveMevWrapperPaymentAddress(EXEC, true, undefined)).toBe(EXEC);
-        expect(resolveMevWrapperPaymentAddress(EXEC, false, undefined)).toBe(EXEC);
-    });
-});
-
-describe('resolveStakingMevRelayFlags', () => {
-    it('matches submit: mev off', () => {
-        expect(resolveStakingMevRelayFlags(baseCtx({ mevShield: false }))).toEqual({ useRelay: false });
-    });
-
-    it('matches submit: proxy blocks all relay modes', () => {
-        expect(
-            resolveStakingMevRelayFlags(
-                baseCtx({
-                    mevShield: true,
-                    relayEnabled: true,
-                    relayMode: 'external',
-                    viaProxy: true,
-                }),
-            ),
-        ).toEqual({ useRelay: false });
-    });
-
-    it('matches submit: proxy blocks personal relay', () => {
-        expect(
-            resolveStakingMevRelayFlags(
-                baseCtx({
-                    mevShield: true,
-                    relayEnabled: true,
-                    relayMode: 'personal',
-                    personalRelayAddress: RELAY,
-                    compensateRelayFee: true,
-                    viaProxy: true,
-                }),
-            ),
-        ).toEqual({ useRelay: false });
-    });
-
-    it('matches submit: personal relay with compensate when not viaProxy', () => {
-        expect(
-            resolveStakingMevRelayFlags(
-                baseCtx({
-                    mevShield: true,
-                    relayEnabled: true,
-                    relayMode: 'personal',
-                    personalRelayAddress: RELAY,
-                    compensateRelayFee: true,
-                    viaProxy: false,
-                }),
-            ),
-        ).toEqual({
-            useRelay: true,
-            relayAddress: RELAY,
-            compensateRelayFee: true,
-        });
-    });
-});
 
 describe('computeFeeReserveAllocation', () => {
     it('ignores invalid inner fee strings', () => {
@@ -209,40 +141,6 @@ describe('computeFeeReserveAllocation', () => {
         );
         expect(alloc[TESTNET]).toBe(150000n);
         expect(alloc[RELAY]).toBeUndefined();
-    });
-});
-
-describe('computeRelayBalanceThresholdRao', () => {
-    it('returns 0 when personal relay inactive', () => {
-        expect(computeRelayBalanceThresholdRao(baseCtx())).toBe(0n);
-    });
-
-    it('returns MIN_RELAY when compensate enabled', () => {
-        expect(
-            computeRelayBalanceThresholdRao(
-                baseCtx({
-                    mevShield: true,
-                    relayEnabled: true,
-                    relayMode: 'personal',
-                    personalRelayAddress: RELAY,
-                    compensateRelayFee: true,
-                }),
-            ),
-        ).toBe(BigInt(MIN_RELAY_BALANCE_RAO));
-    });
-
-    it('returns max(wrapper, MIN_RELAY) when relay pays wrapper without compensate', () => {
-        expect(
-            computeRelayBalanceThresholdRao(
-                baseCtx({
-                    mevShield: true,
-                    relayEnabled: true,
-                    relayMode: 'personal',
-                    personalRelayAddress: RELAY,
-                    wrapperFeeRao: '200000',
-                }),
-            ),
-        ).toBe(200000n);
     });
 });
 

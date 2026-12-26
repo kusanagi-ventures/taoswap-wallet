@@ -62,7 +62,7 @@ function makeAccount(address: string, kind: string = KIND.software): VaultAccoun
     };
 }
 
-describe('relay-policy moved helpers (1:1 with staking-fee-lines)', () => {
+describe('relay fee helpers', () => {
     describe('resolveMevWrapperPaymentAddress', () => {
         it('uses relay when personal relay is active', () => {
             expect(resolveMevWrapperPaymentAddress('5Exec', true, RELAY)).toBe(RELAY);
@@ -70,6 +70,8 @@ describe('relay-policy moved helpers (1:1 with staking-fee-lines)', () => {
 
         it('uses execution signer when personal relay is inactive', () => {
             expect(resolveMevWrapperPaymentAddress('5Exec', false, RELAY)).toBe('5Exec');
+            expect(resolveMevWrapperPaymentAddress('5Exec', true, undefined)).toBe('5Exec');
+            expect(resolveMevWrapperPaymentAddress('5Exec', false, undefined)).toBe('5Exec');
         });
     });
 
@@ -177,6 +179,24 @@ describe('relay-policy moved helpers (1:1 with staking-fee-lines)', () => {
                 }),
             );
             expect(threshold).toBe(BigInt(MIN_RELAY_BALANCE_RAO));
+        });
+
+        it('returns zero when the personal relay is inactive', () => {
+            expect(computeRelayBalanceThresholdRao(baseCtx())).toBe(0n);
+        });
+
+        it('returns the wrapper fee when the relay pays it and it is above MIN_RELAY_BALANCE', () => {
+            expect(
+                computeRelayBalanceThresholdRao(
+                    baseCtx({
+                        mevShield: true,
+                        relayEnabled: true,
+                        relayMode: 'personal',
+                        personalRelayAddress: RELAY,
+                        wrapperFeeRao: '200000',
+                    }),
+                ),
+            ).toBe(200000n);
         });
 
         it('returns zero when relay is blocked by proxy', () => {

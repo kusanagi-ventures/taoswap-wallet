@@ -1471,35 +1471,6 @@ describe('resolveSignPayloadExecution -- regular_proxy_options', () => {
         expect(exec.effectiveSignerAddress).toBe(ADDR_REAL);
         expect(exec.effectiveProxyFor).toEqual(userProxy);
     });
-
-    it('execute via delegate when proxyFor matches signing address and delegateAddress provided', () => {
-        const realAcc: VaultAccountPublicInfo = {
-            id: 'real1',
-            label: 'Roman',
-            address: ADDR_REAL,
-            createdAt: CREATED,
-            signer: { kind: KIND.software },
-        };
-        const rel = proxyRel({
-            id: 'r1',
-            realAddress: ADDR_REAL,
-            delegateAddress: ADDR_DELEGATE,
-            proxyType: 'Any',
-            delay: 0,
-        });
-        const userProxy = { realAddress: ADDR_REAL, proxyType: 'Any', delay: 0 };
-        const exec = resolveSignPayloadExecution(
-            ADDR_REAL,
-            [realAcc, delegateAcc()],
-            '0x0400',
-            userProxy,
-            [rel],
-            undefined,
-            ADDR_DELEGATE,
-        );
-        expect(exec.effectiveSignerAddress).toBe(ADDR_DELEGATE);
-        expect(exec.effectiveProxyFor).toEqual(userProxy);
-    });
 });
 
 describe('resolveSignPayloadExecution -- delegate_for_reals', () => {

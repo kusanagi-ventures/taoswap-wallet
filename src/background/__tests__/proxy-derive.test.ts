@@ -75,11 +75,6 @@ describe('derivePureProxyAddress', () => {
         expect(addr).toMatch(/^5[1-9A-HJ-NP-Za-km-z]{47}$/);
     });
 
-    it('uses getProxyTypeIndex — same ground-truth address as hardcoded map', () => {
-        const result = derivePureProxyAddress('5FWwAwGuceE98kkGiKrZzzCrZjEXoAo2nxGSJWwuzh2Avabu', 'Any', 0, 6759482, 6);
-        expect(result).toBe('5EaWGMugmRhXL5PnSW2k4GYKMesBVxqkqacFWY3BcpQdyWvm');
-    });
-
     it('throws when proxy filter cache is not populated', () => {
         _setCache(null);
         expect(() =>

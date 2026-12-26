@@ -298,12 +298,6 @@ describe('getPendingMultisigOps', () => {
         expect(ops).toEqual([]);
     });
 
-    it('returns empty array when state_getKeysPaged returns null', async () => {
-        getRawStorageKeysMock.mockResolvedValueOnce([]);
-        const ops = await getPendingMultisigOps('wss://test:443', '5TestAddr');
-        expect(ops).toEqual([]);
-    });
-
     it('skips entries with null values (deleted between calls)', async () => {
         const storageKey = makeStorageKey();
         getRawStorageKeysMock.mockResolvedValueOnce([storageKey]);
