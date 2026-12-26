@@ -29,7 +29,7 @@ export function serializeArgValue(value: unknown): string {
     if (typeof value !== 'object') return String(value);
 
     if (Array.isArray(value)) {
-        return (value as unknown[]).map((item) => serializeArgValue(item)).join(', ');
+        return value.map(partText).join(', ');
     }
 
     const obj = value as Record<string, unknown>;
@@ -45,8 +45,13 @@ export function serializeArgValue(value: unknown): string {
     if (bytesHex !== undefined) return bytesHex;
 
     return Object.entries(obj)
-        .map(([k, v]) => `${k}: ${serializeArgValue(v)}`)
+        .map(([k, v]) => `${k}: ${partText(v)}`)
         .join(', ');
+}
+
+/** A part of a value: an option that holds nothing is said, since its absence is a term like any other. */
+function partText(value: unknown): string {
+    return value == null ? 'None' : serializeArgValue(value);
 }
 
 /** Whether a value reads as one: a text, a figure, bytes, or a choice that holds no more than one of these. */
@@ -67,25 +72,22 @@ function isOneLine(value: unknown): boolean {
     return parts.length <= PARTS_PER_LINE && parts.every(isSinglePart);
 }
 
-/** Each part of a value on a line of its own, under the names that lead to it. What an option leaves out has none. */
+/** Each part of a value on a line of its own, under the names that lead to it. */
 function linesOf(value: unknown, path: string): string[] {
     const under = (name: string | number) => (path ? `${path}.${name}` : String(name));
     const line = (text: string) => (path ? `${path}: ${text}` : text);
-    if (value == null) return [];
-    if (isSinglePart(value)) return [line(serializeArgValue(value))];
+    if (isSinglePart(value)) return [line(partText(value))];
     if (Array.isArray(value)) {
         if (value.length === 0) return [line('[]')];
         if (value.every((item) => typeof item === 'number' || typeof item === 'bigint')) {
             const starts = value.flatMap((_, i) => (i % PARTS_PER_LINE === 0 ? [i] : []));
             return starts.map((i) => line(serializeArgValue(value.slice(i, i + PARTS_PER_LINE))));
         }
-        return value.flatMap((item, i) =>
-            isOneLine(item) ? [line(serializeArgValue(item))] : linesOf(item, under(i + 1)),
-        );
+        return value.flatMap((item, i) => (isOneLine(item) ? [line(partText(item))] : linesOf(item, under(i + 1))));
     }
     const { type, value: held } = value as { type?: unknown; value?: unknown };
     if (typeof type === 'string') return [line(type), ...linesOf(held, path)];
-    return Object.entries(value).flatMap(([name, field]) => linesOf(field, under(name)));
+    return Object.entries(value as object).flatMap(([name, field]) => linesOf(field, under(name)));
 }
 
 /** The whole of a validator's stake, as the runtime writes a share of it. */

@@ -75,6 +75,8 @@ describe('the parts of an argument', () => {
         const long = Object.fromEntries(uids.slice(0, 6).map((i) => [`field_${i}`, i]));
         expect(odd([long])).toEqual(uids.slice(0, 6).map((i) => `1.field_${i}: ${i}`));
         expect(odd([{ to: 'a', of: 1 }])).toEqual(['to: a, of: 1']);
+        expect(odd([{ to: 'a', of: undefined }, undefined])).toEqual(['to: a, of: None', 'None']);
+        expect(odd({ to: undefined, of: undefined })).toEqual(['to: None', 'of: None']);
     });
 
     it('name a choice with what it holds, and tell an empty list from one left out', () => {
@@ -91,6 +93,7 @@ describe('the parts of an argument', () => {
         ]);
         expect(odd({ amount: { type: 'Fixed', value: 5n }, relayer: undefined, to })).toEqual([
             'amount: Fixed(5)',
+            'relayer: None',
             `to: ${FIRST}`,
         ]);
     });
@@ -107,7 +110,7 @@ describe('the parts of an argument', () => {
         expect(decodedArgs?.map((arg) => Object.keys(arg))).toEqual(Array(3).fill(['name', 'value']));
     });
 
-    it('name each field, however deep, and leave out what an option does not hold', () => {
+    it('name each field, however deep, and say when an option holds nothing', () => {
         const provider = `0x${'45'.repeat(32)}`;
         const terms = {
             signer: US,
@@ -143,6 +146,7 @@ describe('the parts of an argument', () => {
             `terms.fee_recipient: ${US}`,
             `terms.relayer: ${FIRST}`,
             `terms.relayer: ${SECOND}`,
+            'terms.max_slippage: None',
             'terms.chain_id: 964',
             'terms.partial_fills_enabled: false',
             'terms.has_linked_order: false',
