@@ -11,7 +11,7 @@ import { CALLS, PALLETS } from './chain/pallets';
 import type { RawDecodedCall } from './chain/types';
 import { getSubnetMetadataAll } from './subnet-metadata';
 import { withTimeout } from './utils';
-import { getValidatorNames } from './validator-data';
+import { getOrderValidatorName } from './validator-data';
 
 const PARTS_PER_BILLION = 1_000_000_000n;
 const HIGHEST_PRICE = BigInt(MAX_U64);
@@ -156,17 +156,19 @@ export async function readOrderFacts(rpcEndpoint: string, orders: LimitOrderTerm
     const stakes = new Map(
         await Promise.all(sellers.map(async (seller) => [seller, await readStakes(rpcEndpoint, seller)] as const)),
     );
-    // Named among the validators of every stake, the one of an order does not tell the node which is for sale.
-    const hotkeys = [...[...stakes.values()].flat(), ...orders].map(({ hotkey }) => hotkey);
-    const [subnets, validators] = await Promise.allSettled([
-        inTime(getSubnetMetadataAll(rpcEndpoint)),
-        inTime(getValidatorNames([...new Set(hotkeys)], rpcEndpoint)),
+    const validators = new Map(orders.map(({ hotkey, signer }) => [`${hotkey} ${signer}`, { hotkey, signer }]));
+    const [subnets, ...named] = await Promise.all([
+        inTime(getSubnetMetadataAll(rpcEndpoint)).catch(() => []),
+        ...[...validators].map(async ([key, { hotkey, signer }]): Promise<[string, string]> => [
+            key,
+            await inTime(getOrderValidatorName(hotkey, signer, rpcEndpoint)).catch(() => ''),
+        ]),
     ]);
+    const names = new Map(named);
     return orders.map((order) => {
         const { netuid, hotkey, signer } = order;
-        const subnetName =
-            subnets.status === 'fulfilled' ? subnets.value.find((subnet) => subnet.netuid === netuid)?.name : undefined;
-        const validatorName = validators.status === 'fulfilled' ? validators.value[hotkey] : undefined;
+        const subnetName = subnets.find((subnet) => subnet.netuid === netuid)?.name;
+        const validatorName = names.get(`${hotkey} ${signer}`);
         const held = stakes
             .get(signer)
             ?.find((stake) => stake.netuid === netuid && accountAddressesEqual(stake.hotkey, hotkey));

@@ -11,14 +11,15 @@ import { decodeCallRecursive } from '../chain/call-decoder';
 import { parseMetadataHex } from '../chain/metadata';
 
 const { names, positions, invalidate } = vi.hoisted(() => ({
-    names: { subnets: vi.fn(), validators: vi.fn() },
+    names: { subnets: vi.fn(), validator: vi.fn(), alone: vi.fn() },
     positions: vi.fn(),
     invalidate: vi.fn(),
 }));
 vi.mock('../subnet-metadata', () => ({ getSubnetMetadataAll: names.subnets }));
 vi.mock('../validator-data', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../validator-data')>()),
-    getValidatorNames: names.validators,
+    getOrderValidatorName: names.validator,
+    getValidatorNames: names.alone,
 }));
 vi.mock('../balance', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../balance')>()),
@@ -187,7 +188,7 @@ describe('what the chain says of an order', () => {
             { netuid: 1, name: 'Apex' },
             { netuid: 118, name: 'HODL' },
         ]);
-        names.validators.mockResolvedValue({ [VALIDATOR]: 'Kusanagi' });
+        names.validator.mockImplementation(async (hotkey: string) => (hotkey === VALIDATOR ? 'Kusanagi' : ''));
         positions.mockResolvedValue([held(118, VALIDATOR, '2028355366532')]);
     });
 
@@ -227,13 +228,13 @@ describe('what the chain says of an order', () => {
         await expect(factsOf(sale)).rejects.toThrow('The stake positions could not be read.');
         positions.mockRejectedValueOnce(new Error('offline'));
         await expect(factsOf(sale)).rejects.toThrow('offline');
-        expect(names.validators).not.toHaveBeenCalled();
+        expect(names.validator).not.toHaveBeenCalled();
         expect(await factsOf(sale)).toMatchObject([{ sellsWholePosition: true }]);
     });
 
     it('does without the names that the node leaves unsaid', async () => {
         names.subnets.mockRejectedValue(new Error('offline'));
-        names.validators.mockRejectedValue(new Error('offline'));
+        names.validator.mockRejectedValue(new Error('offline'));
         expect(await factsOf(sale)).toEqual([{ sellsWholePosition: true }]);
     });
 
@@ -241,7 +242,7 @@ describe('what the chain says of an order', () => {
         vi.useFakeTimers();
         try {
             names.subnets.mockReturnValue(new Promise(() => {}));
-            names.validators.mockReturnValue(new Promise(() => {}));
+            names.validator.mockReturnValue(new Promise(() => {}));
             const nameless = factsOf(sale);
             await vi.advanceTimersByTimeAsync(APPROVAL_PREFLIGHT_TIMEOUT_MS);
             expect(await nameless).toEqual([{ sellsWholePosition: true }]);
@@ -287,18 +288,25 @@ describe('what the chain says of an order', () => {
         expect(await factsOf(sale)).toMatchObject([{ sellsWholePosition: false }]);
     });
 
-    it('is asked once for all the orders of a call, among every validator of the account', async () => {
+    it('is asked once for all the orders of a call, and once for each validator of each account', async () => {
         const OTHER = '5DZmXqC4kvbHyRbcHYPu3fhkWqpjQZ2BCLgVsAjG6dfYsFqp';
         positions.mockResolvedValue([held(3, OTHER, '7'), held(118, VALIDATOR, '2028355366532')]);
         const facts = await factsOf(sale, { ...sale, netuid: 1 }, { ...sale, hotkey: PAID });
+        const asked = names.validator.mock.calls;
         expect(facts.map(({ subnetName }) => subnetName)).toEqual(['HODL', 'Apex', 'HODL']);
         expect(facts.map(({ validatorName }) => validatorName)).toEqual(['Kusanagi', 'Kusanagi', undefined]);
-        expect(names.validators).toHaveBeenCalledExactlyOnceWith([OTHER, VALIDATOR, PAID], node);
+        expect(asked).toEqual([VALIDATOR, PAID].map((hotkey) => [hotkey, US, node]));
         for (const read of [names.subnets, positions]) expect(read).toHaveBeenCalledTimes(1);
     });
 
     it('is asked of nobody for a call without an order', async () => {
         expect(await factsOf()).toEqual([]);
-        for (const read of [names.subnets, names.validators, positions]) expect(read).not.toHaveBeenCalled();
+        for (const read of [names.subnets, names.validator, positions]) expect(read).not.toHaveBeenCalled();
+    });
+
+    it('never asks the node for the validator of an order alone', async () => {
+        const purchase = { ...sale, type: 'LimitBuy' as const };
+        expect(await factsOf(purchase, sale)).toMatchObject([{ validatorName: 'Kusanagi' }, { subnetName: 'HODL' }]);
+        expect(names.alone).not.toHaveBeenCalled();
     });
 });
