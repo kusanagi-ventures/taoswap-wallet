@@ -336,7 +336,6 @@ async function buildProxyCapabilityChecker(
 }
 
 async function resolveApprovalProxyCapabilityChecker(
-    ctx: ApprovalControllerContext,
     request: ApprovalRequestRecord,
     rpcEndpoint: string,
 ): Promise<(proxyType: string) => boolean> {
@@ -1213,7 +1212,6 @@ export async function approveRequest(
             const networkMatch = signPayloadData.request.genesisHash === state.settings.network.genesisHash;
             const isAlreadyProxyCall = isAlreadyProxyApprovalCall(request.decodedCall, methodHex);
             const proxyChecker = await resolveApprovalProxyCapabilityChecker(
-                ctx,
                 request,
                 state.settings.network.rpcEndpoint,
             );
@@ -1350,7 +1348,7 @@ export async function approveRequest(
                   ctx.lastNetwork.genesisHash,
                   request.kind === APPROVAL_KIND.sign_raw
                       ? undefined
-                      : await resolveApprovalProxyCapabilityChecker(ctx, request, ctx.lastNetwork.rpcEndpoint),
+                      : await resolveApprovalProxyCapabilityChecker(request, ctx.lastNetwork.rpcEndpoint),
               );
         if (lockedDeviceSigner?.kind === KIND.ledger) {
             const accountsForLedger = ctx.vault.getAccountsPublicMetadataForUi();
@@ -1416,7 +1414,7 @@ export async function approveRequest(
             const methodHexLedger = signPayloadData.request.method ?? '';
             const networkMatch = signPayloadData.request.genesisHash === network.genesisHash;
             const isAlreadyProxyCallLedger = isAlreadyProxyApprovalCall(request.decodedCall, methodHexLedger);
-            const proxyCheckerLedger = await resolveApprovalProxyCapabilityChecker(ctx, request, network.rpcEndpoint);
+            const proxyCheckerLedger = await resolveApprovalProxyCapabilityChecker(request, network.rpcEndpoint);
             assertApprovalProxyForAllowed(proxyCheckerLedger, networkMatch ? payload.proxyFor : undefined);
             const { effectiveSignerAddress, effectiveProxyFor, effectiveMultisigFor } = resolveSignPayloadExecution(
                 signPayloadData.request.address,
@@ -1576,7 +1574,7 @@ export async function approveRequest(
             const methodHexQr = signPayloadData.request.method ?? '';
             const networkMatch = signPayloadData.request.genesisHash === network.genesisHash;
             const isAlreadyProxyCallQr = isAlreadyProxyApprovalCall(request.decodedCall, methodHexQr);
-            const proxyCheckerQr = await resolveApprovalProxyCapabilityChecker(ctx, request, network.rpcEndpoint);
+            const proxyCheckerQr = await resolveApprovalProxyCapabilityChecker(request, network.rpcEndpoint);
             assertApprovalProxyForAllowed(proxyCheckerQr, networkMatch ? payload.proxyFor : undefined);
             const { effectiveSignerAddress, effectiveProxyFor, effectiveMultisigFor } = resolveSignPayloadExecution(
                 signPayloadData.request.address,
@@ -1767,7 +1765,6 @@ export async function approveRequest(
         const networkMatch = signPayloadData.request.genesisHash === vault.settings.network.genesisHash;
         const isAlreadyProxyCallVault = isAlreadyProxyApprovalCall(request.decodedCall, methodHexVault);
         const proxyCheckerVault = await resolveApprovalProxyCapabilityChecker(
-            ctx,
             request,
             vault.settings.network.rpcEndpoint,
         );

@@ -178,7 +178,6 @@ describe('the accounts of a request', () => {
                 isRaw
                 rawData="0x6f6b"
                 isBlocked={false}
-                hasSignAsStep={false}
                 onNext={vi.fn()}
                 onReject={vi.fn()}
             />,

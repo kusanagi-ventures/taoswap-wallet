@@ -31,7 +31,6 @@ interface StepReviewProps {
     limitOrder?: LimitOrderConfirmation;
     isBlocked: boolean;
     isPlanPending?: boolean;
-    hasSignAsStep: boolean;
     calls?: DecodeResult;
     hideFooter?: boolean;
     showHeading?: boolean;
@@ -75,7 +74,6 @@ export function StepReview({
     limitOrder,
     isBlocked,
     isPlanPending,
-    hasSignAsStep,
     calls,
     hideFooter,
     showHeading,

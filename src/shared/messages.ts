@@ -796,7 +796,7 @@ export interface LedgerFetchAccountsResult {
     deviceName?: string;
 }
 
-/** Input for `ledger_request_device_access` (popup action / controller). */
+/** What the Ledger authorization page reports as `ledger_device_authorized`. */
 export interface LedgerRequestDeviceAccessPayload {
     transport?: 'hid' | 'webusb';
     selected?: boolean;
@@ -851,12 +851,10 @@ export interface DeriveMultisigPreviewResult {
     address: string;
 }
 
-/** Input for `get_multisig_pending_ops` (popup action / controller). */
 export interface GetMultisigPendingOpsPayload {
     multisigAddress: string;
 }
 
-/** Input for `get_all_multisig_pending_ops` — batch fetch for all multisig accounts. */
 export interface GetAllMultisigPendingOpsPayload {
     multisigAddresses: string[];
 }

@@ -16,11 +16,10 @@ import { Tooltip } from './ui';
 import { TOUR_TARGETS } from '../tour/tourTargets';
 
 interface BalanceCardProps {
-    address: string;
     showBalances: boolean;
 }
 
-export function BalanceCard({ address, showBalances }: BalanceCardProps) {
+export function BalanceCard({ showBalances }: BalanceCardProps) {
     const p = portfolio.value;
     const loading = portfolioLoading.value;
     const total = totalBalance.value;

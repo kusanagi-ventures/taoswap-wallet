@@ -39,7 +39,7 @@ describe('BalanceCard — a price that comes after the balances', () => {
         const before = walletState.value;
         displayCurrency.value = 'fiat';
         setPortfolio(null);
-        const { container } = render(<BalanceCard address={ADDR} showBalances />);
+        const { container } = render(<BalanceCard showBalances />);
         expect(container.querySelector('.balance-hero-value')?.textContent).toBe('— USD');
 
         walletState.value = { ...before, taoPriceInFiat: 250, fiatCurrency: 'usd' };
@@ -58,7 +58,7 @@ describe('BalanceCard — small balances', () => {
     ])('%d reads %s', (available, text) => {
         setPortfolio(5);
         portfolio.value = { ...portfolio.value!, available };
-        const { container } = render(<BalanceCard address={ADDR} showBalances />);
+        const { container } = render(<BalanceCard showBalances />);
         expect(container.querySelector('.balance-hero-value')?.textContent).toBe(text);
     });
 });
@@ -66,7 +66,7 @@ describe('BalanceCard — small balances', () => {
 describe('BalanceCard — rate tooltip', () => {
     it('exposes the stable home balance tour target', () => {
         setPortfolio(5);
-        const { container } = render(<BalanceCard address={ADDR} showBalances />);
+        const { container } = render(<BalanceCard showBalances />);
 
         expect(container.firstElementChild?.getAttribute('data-tour-id')).toBe(TOUR_TARGETS.homeFirstAccount.balance);
     });
@@ -76,7 +76,7 @@ describe('BalanceCard — rate tooltip', () => {
         try {
             displayCurrency.value = 'tao';
             setPortfolio(5);
-            render(<BalanceCard address={ADDR} showBalances />);
+            render(<BalanceCard showBalances />);
 
             const suffix = screen.getByRole('button', { name: /switch to/i });
             expect(suffix.textContent).toBe('TAO');
@@ -96,7 +96,7 @@ describe('BalanceCard — rate tooltip', () => {
         try {
             displayCurrency.value = 'tao';
             setPortfolio(null);
-            render(<BalanceCard address={ADDR} showBalances />);
+            render(<BalanceCard showBalances />);
 
             const suffix = screen.getByRole('button', { name: /switch to/i });
             fireEvent.mouseEnter(suffix.parentElement as HTMLElement);
@@ -111,7 +111,7 @@ describe('BalanceCard — rate tooltip', () => {
     it('toggles the display currency when the suffix is clicked', () => {
         displayCurrency.value = 'tao';
         setPortfolio(5);
-        render(<BalanceCard address={ADDR} showBalances />);
+        render(<BalanceCard showBalances />);
 
         fireEvent.click(screen.getByRole('button', { name: /switch to/i }));
         expect(displayCurrency.value).toBe('fiat');

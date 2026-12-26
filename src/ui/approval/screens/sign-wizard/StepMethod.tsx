@@ -1,12 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import type { ProxyRelationship, VaultAccountPublicInfo } from '../../../../shared/types';
+import type { VaultAccountPublicInfo } from '../../../../shared/types';
 import { KIND } from '../../../../shared/types';
 import type {
     EligibleProxyRelationship,
     ProxySigningPlan,
-    ProxyForPayload,
     PureProxyEntry,
 } from '../../../../domain/proxy-signing-plan';
 import { useTranslation } from '../../../../i18n/useTranslation';
@@ -41,7 +40,6 @@ const METHOD_DESCRIPTION_KEYS: Partial<Record<string, string>> = {
 interface StepMethodProps {
     proxyPlan: ProxySigningPlan;
     accounts: VaultAccountPublicInfo[];
-    proxyRelationships: ProxyRelationship[];
     selections: WizardSelections;
     onUpdateSelection: <K extends keyof WizardSelections>(key: K, value: WizardSelections[K]) => void;
     onSetMultisigSigningMode: (mode: MultisigSigningMode) => void;
@@ -50,7 +48,6 @@ interface StepMethodProps {
     multisigPureProxies: PureProxyEntry[];
     multisigOwnDelegates: EligibleProxyRelationship[];
     multisigProxies: EligibleProxyRelationship[];
-    bestOwnDelegate: { delegateAddress: string; proxyFor: ProxyForPayload; delay: number } | null;
     realDelegates: EligibleProxyRelationship[];
     proxiedAccounts: EligibleProxyRelationship[];
     signatoryBalances: Map<string, string | null>;
@@ -64,7 +61,6 @@ interface StepMethodProps {
 export function StepMethod({
     proxyPlan,
     accounts,
-    proxyRelationships,
     selections,
     onUpdateSelection,
     onSetMultisigSigningMode,
@@ -73,7 +69,6 @@ export function StepMethod({
     multisigPureProxies,
     multisigOwnDelegates,
     multisigProxies,
-    bestOwnDelegate,
     realDelegates,
     proxiedAccounts,
     signatoryBalances,

@@ -88,7 +88,7 @@ export function SignRequest({
     const proxyPlan = useMemo(() => request.proxyPlan ?? null, [request.proxyPlan]);
 
     // 4. Selections + derived
-    const sel = useSigningSelections(proxyPlan, accounts, proxyRelationships);
+    const sel = useSigningSelections(proxyPlan, accounts);
 
     // 5. Fee estimation
     const fee = useFeeEstimation(isRaw, methodHex, proxyPlan, sel.selections, signingAddress);
@@ -228,7 +228,6 @@ export function SignRequest({
                         limitOrder={limitOrder}
                         isBlocked={nav.isBlocked}
                         isPlanPending={nav.isPlanPending}
-                        hasSignAsStep={nav.hasSignAsStep}
                         calls={calls}
                         showHeading
                         onNext={nav.goNext}
@@ -247,7 +246,6 @@ export function SignRequest({
                     <StepMethod
                         proxyPlan={proxyPlan!}
                         accounts={accounts}
-                        proxyRelationships={proxyRelationships}
                         selections={sel.selections}
                         onUpdateSelection={sel.updateSelection}
                         onSetMultisigSigningMode={sel.setMultisigSigningMode}
@@ -256,7 +254,6 @@ export function SignRequest({
                         multisigPureProxies={sel.multisigPureProxies}
                         multisigOwnDelegates={sel.multisigOwnDelegates}
                         multisigProxies={sel.multisigProxies}
-                        bestOwnDelegate={sel.bestOwnDelegate}
                         realDelegates={sel.realDelegates}
                         proxiedAccounts={sel.proxiedAccounts}
                         signatoryBalances={sel.signatoryBalances}
@@ -317,7 +314,6 @@ export function SignRequest({
                                 rawData={rawData}
                                 limitOrder={limitOrder}
                                 isBlocked={nav.isBlocked}
-                                hasSignAsStep={nav.hasSignAsStep}
                                 calls={calls}
                                 hideFooter
                                 showHeading

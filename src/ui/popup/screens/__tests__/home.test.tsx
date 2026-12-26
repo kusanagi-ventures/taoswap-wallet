@@ -106,11 +106,7 @@ vi.mock('../../../lib/store', () => ({
 }));
 
 vi.mock('../../../components/BalanceCard', () => ({
-    BalanceCard: ({ address }: { address: string }) => (
-        <div data-testid="balance-card" data-address={address}>
-            Balance
-        </div>
-    ),
+    BalanceCard: () => <div data-testid="balance-card">Balance</div>,
 }));
 
 vi.mock('../../../components/BottomSheet', () => ({

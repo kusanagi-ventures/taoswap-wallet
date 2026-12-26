@@ -156,7 +156,6 @@ function baseProps(proxyPlan: ProxySigningPlan): StepMethodProps {
     return {
         proxyPlan,
         accounts: ACCOUNTS,
-        proxyRelationships: [],
         selections: defaultSelections(),
         onUpdateSelection: vi.fn() as StepMethodProps['onUpdateSelection'],
         onSetMultisigSigningMode: vi.fn(),
@@ -165,7 +164,6 @@ function baseProps(proxyPlan: ProxySigningPlan): StepMethodProps {
         multisigPureProxies: [],
         multisigOwnDelegates: [],
         multisigProxies: [],
-        bestOwnDelegate: null,
         realDelegates: [],
         proxiedAccounts: [],
         signatoryBalances: new Map(),

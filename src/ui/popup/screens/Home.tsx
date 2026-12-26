@@ -273,7 +273,7 @@ export function Home() {
             </div>
 
             {/* Balance */}
-            <BalanceCard address={account.address} showBalances={balancesVisible} />
+            <BalanceCard showBalances={balancesVisible} />
 
             {/* Action buttons */}
             <div class="home-action-grid u-mb-2" data-tour-id={TOUR_TARGETS.homeFirstAccount.primaryActions}>

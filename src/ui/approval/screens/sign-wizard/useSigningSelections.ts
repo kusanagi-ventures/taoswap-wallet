@@ -36,11 +36,7 @@ function sortByAccountLabel(
     });
 }
 
-export function useSigningSelections(
-    proxyPlan: ProxySigningPlan | null,
-    accounts: VaultAccountPublicInfo[],
-    proxyRelationships: ProxyRelationship[],
-) {
+export function useSigningSelections(proxyPlan: ProxySigningPlan | null, accounts: VaultAccountPublicInfo[]) {
     // --- Pure proxy ---
     const eligiblePureProxies: PureProxyEntry[] =
         proxyPlan?.kind === KIND.pure
@@ -488,7 +484,6 @@ export function useSigningSelections(
         multisigPureProxies,
         multisigOwnDelegates,
         multisigProxies,
-        bestOwnDelegate,
         realDelegates,
         proxiedAccounts,
         isMultisigPlan,
