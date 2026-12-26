@@ -36,7 +36,6 @@ vi.mock('../../proxy-chain', async (importOriginal) => ({
     assertNothingLost: async () => {},
     assertPureProxySetupCompatible: async () => {},
     assertPureCreationQuote: () => {},
-    buildAsMultiExtrinsic: chain.buildCall,
     estimateCreatePureProxyFee: async () => ({ pureCreationQuote: { callDataHex: '0x01' } }),
     parsePureCreatedEvent: () => ({ pure: OTHER, proxyType: 'Any', disambiguationIndex: 0 }),
     queryChainProxies: async () => [OWNER, TREASURY].map((delegate) => ({ delegate, proxyType: 'Any', delay: 0 })),

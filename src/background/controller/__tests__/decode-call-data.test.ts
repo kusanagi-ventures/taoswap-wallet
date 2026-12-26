@@ -52,9 +52,7 @@ vi.mock('../../rpc', () => ({
     closeConnection: vi.fn(),
 }));
 
-vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn(),
-}));
+vi.mock('../../signing', () => ({}));
 
 vi.mock('../../signing/engine-papi', () => ({
     signAndSendExtrinsic: vi.fn(),
@@ -64,7 +62,6 @@ vi.mock('../../proxy-chain', () => ({
     wrapCallForProxyOrAnnounce: vi.fn(),
     estimateProxyTransferFee: vi.fn(),
     buildProxyCallDataOrAnnounce: vi.fn(),
-    getAnnouncementDepositInfo: vi.fn(),
 }));
 
 vi.mock('../tx-ops', () => ({

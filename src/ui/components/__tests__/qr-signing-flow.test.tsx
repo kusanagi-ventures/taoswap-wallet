@@ -44,15 +44,6 @@ vi.mock('../../lib/vault-scan', () => ({
     openCameraAuth: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../shared/logger', () => ({
-    debug: vi.fn(),
-    error: vi.fn(),
-    errDetail: vi.fn((err: unknown) => err),
-    catchDebug: vi.fn((_t: string, _m: string, fallback?: (e: unknown) => void) => (e: unknown) => {
-        fallback?.(e);
-    }),
-}));
-
 vi.mock('../../../shared/vault-settings', () => ({
     isVaultV7Enabled: vi.fn().mockResolvedValue(false),
     setVaultV7Enabled: vi.fn().mockResolvedValue(undefined),

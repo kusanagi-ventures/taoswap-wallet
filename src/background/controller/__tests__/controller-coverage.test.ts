@@ -213,7 +213,6 @@ vi.mock('../../signing/engine-papi', () => ({
 }));
 
 vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: (...args: unknown[]) => signAndSendExtrinsicMock(...args),
     signPayloadUnified: (...args: unknown[]) => signPayloadUnifiedMock(...args),
     SoftwareSignerAdapter: class {
         constructor(

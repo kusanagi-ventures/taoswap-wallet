@@ -29,14 +29,6 @@ vi.mock('../../../../components/BottomSheet', () => ({
         ) : null,
 }));
 
-vi.mock('../../../../shared/logger', () => ({
-    debug: vi.fn(),
-    errDetail: vi.fn((e: unknown) => String(e)),
-    catchDebug: vi.fn((_ctx: string, _msg: string, cb?: (err: unknown) => void) => (err: unknown) => {
-        cb?.(err);
-    }),
-}));
-
 import { InnerCallsList } from '../InnerCallsList';
 import { useDecodeCallData } from '../../../../lib/useDecodeCallData';
 import type { DecodedCallInfo } from '../../../../../shared/messages';

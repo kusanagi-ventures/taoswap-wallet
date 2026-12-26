@@ -21,7 +21,6 @@ const sessionStore: Record<string, unknown> = {};
 
 const renameAccountInVaultMock = vi.fn();
 const addLedgerAccountToVaultMock = vi.fn();
-const addGeneratedAccountToVaultMock = vi.fn();
 const lockVaultWithSessionMock = vi.fn();
 const unlockVaultMock = vi.fn();
 
@@ -79,7 +78,6 @@ vi.mock('../../../domain/vault', async (importOriginal) => {
             vault: makePlainVault([makeAccount('acc_1', '5Imp')]),
         })),
         addImportedAccountToVault: vi.fn(async (vault: VaultPlaintext) => vault),
-        addGeneratedAccountToVault: (...args: unknown[]) => addGeneratedAccountToVaultMock(...args),
         addMultisigAccountToVault: vi.fn((vault: VaultPlaintext) => vault),
         deriveMultisigAddress: vi.fn(() => '5Multisig'),
         removeAccountFromVault: vi.fn((vault: VaultPlaintext) => ({ ...vault, accounts: [] })),
@@ -138,7 +136,6 @@ vi.mock('../../chain', () => ({
 }));
 
 vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn(async () => ({ txHash: '0x' })),
     signPayloadUnified: vi.fn(async () => '0xsig'),
     SoftwareSignerAdapter: class {
         readonly isHardware = false;
@@ -270,7 +267,6 @@ beforeEach(() => {
     for (const key of Object.keys(sessionStore)) delete sessionStore[key];
     renameAccountInVaultMock.mockReset();
     addLedgerAccountToVaultMock.mockReset();
-    addGeneratedAccountToVaultMock.mockReset();
     ledgerFetchAccountsMock.mockReset();
     vi.mocked(getChainHandle).mockReset();
     setProxyFilterCache(null);

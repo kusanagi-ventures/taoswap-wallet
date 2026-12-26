@@ -186,7 +186,6 @@ vi.mock('../../../components/ui', () => ({
     ),
     Identicon: () => <span data-testid="identicon" />,
     CopyButton: () => <button data-testid="copy-button">Copy</button>,
-    CheckIcon: () => <span data-testid="check-icon" />,
     Badge: ({ children }: { children: any }) => <span data-testid="badge">{children}</span>,
     Checkbox: ({ checked }: { checked: boolean }) => (
         <input data-testid="checkbox" type="checkbox" checked={checked} readOnly />

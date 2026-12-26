@@ -7,8 +7,6 @@ vi.mock('../../platform/storage', () => ({
     getLocalStorageValue: vi.fn(),
     setLocalStorageValue: vi.fn(),
     removeLocalStorageValue: vi.fn(),
-    clearLocalStorage: vi.fn(),
-    clearSessionStorage: vi.fn(),
     getSessionStorageValue: vi.fn(),
     setSessionStorageValue: vi.fn(),
 }));

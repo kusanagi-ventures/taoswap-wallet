@@ -75,7 +75,6 @@ vi.mock('../../signing/engine-papi', () => ({
     signAndSendExtrinsic: vi.fn().mockResolvedValue({ txHash: '0xabc' }),
 }));
 vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn(),
     QrSignerAdapter: vi.fn(),
 }));
 vi.mock('../tx-ops', () => ({

@@ -32,12 +32,6 @@ vi.mock('../ledger/signing', () => ({
         payloadToSign: new Uint8Array([1, 2, 3]),
         metadataProof: new Uint8Array([4, 5]),
     })),
-    enrichLedgerPayloadRequest: vi.fn(
-        async (_metadataRpc: unknown, _payload: unknown, request: Record<string, unknown>) => {
-            request.metadataBytesHex = '0x070809';
-            request.payloadToSignHex = '0x0909';
-        },
-    ),
 }));
 
 vi.mock('../ledger/service', () => ({

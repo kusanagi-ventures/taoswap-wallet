@@ -78,7 +78,6 @@ vi.mock('../../signing/engine-papi', () => ({
 }));
 
 vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn(),
     QrSignerAdapter: vi.fn(),
 }));
 

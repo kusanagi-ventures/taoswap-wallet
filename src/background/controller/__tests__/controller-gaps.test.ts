@@ -150,9 +150,6 @@ vi.mock('../../../platform/storage', () => ({
     setSessionStorageValues: vi.fn(async (values: Record<string, unknown>) => {
         Object.assign(sessionStore, values);
     }),
-    clearSessionStorage: vi.fn(async () => {
-        for (const key of Object.keys(sessionStore)) delete sessionStore[key];
-    }),
 }));
 
 vi.mock('../../../domain/vault', async (importOriginal) => {
@@ -312,7 +309,6 @@ vi.mock('../../proxy-chain', () => ({
 }));
 
 vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn(async () => ({ txHash: '0xabc' })),
     signPayloadUnified: vi.fn(async () => ({ signature: '0xsig', signedTransaction: '0xtx' })),
     SoftwareSignerAdapter: class {
         readonly isHardware = false;

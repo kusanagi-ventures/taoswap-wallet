@@ -138,7 +138,6 @@ vi.mock('../../../components/WizardSteps', () => ({ WizardSteps: () => null }));
 vi.mock('../stake/SubnetPicker', () => ({ SubnetPicker: () => null }));
 vi.mock('../stake/ValidatorPicker', () => ({ ValidatorPicker: () => null }));
 vi.mock('../stake/AmountInput', () => ({ AmountInput: () => null }));
-vi.mock('../stake/QuotePreview', () => ({ QuotePreview: () => null }));
 vi.mock('../stake/PositionPicker', () => ({ PositionPicker: () => null }));
 vi.mock('../../../components/SubnetIcon', () => ({ SubnetIcon: () => null }));
 vi.mock('../stake/AdvancedStakeOptions', () => ({ AdvancedStakeOptions: () => null }));

@@ -147,10 +147,7 @@ vi.mock('../../chain/transport', async (importOriginal) => {
     };
 });
 
-vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn(),
-    signAndSubmitEncrypted: vi.fn(),
-}));
+vi.mock('../../signing', () => ({}));
 
 vi.mock('../../signing/engine-papi', () => ({
     signAndSendExtrinsic: vi.fn(),

@@ -72,10 +72,6 @@ vi.mock('../../../lib/store', () => ({
     lockPerpetualPrefill: lockPerpetualPrefillSig,
 }));
 
-vi.mock('../../../domain/capabilities', () => ({
-    hasCapability: (account: VaultAccountPublicInfo) => account.signer.kind !== KIND.watch_only,
-}));
-
 vi.mock('../../../lib/useTxOperationStatus', () => ({ useTxOperationStatus: () => ({ status: txStatusSig.value }) }));
 vi.mock('../../../lib/useDeviceError', () => ({
     useDeviceError: () => ({

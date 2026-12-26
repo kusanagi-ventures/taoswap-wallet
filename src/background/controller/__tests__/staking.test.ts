@@ -149,7 +149,6 @@ vi.mock('../../mev-verify', () => ({
 }));
 
 vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn().mockResolvedValue({ txHash: '0xabc' }),
     QrSignerAdapter: vi.fn(),
 }));
 

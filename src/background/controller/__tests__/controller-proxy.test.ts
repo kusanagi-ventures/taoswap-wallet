@@ -33,7 +33,6 @@ const estimateProxyTransferFeeMock = vi.fn();
 const estimateAddPureProxyTypeFeeMock = vi.fn();
 const estimateRevokePureProxyTypesFeeMock = vi.fn();
 const estimateKillPureProxyFeeMock = vi.fn();
-const wrapCallForProxyMock = vi.fn();
 
 vi.mock('../../../platform/browser', () => ({
     webext: {
@@ -122,7 +121,6 @@ vi.mock('../../rpc', () => ({
 }));
 
 vi.mock('../../signing', () => ({
-    signAndSendExtrinsic: vi.fn(async () => ({ txHash: '0x' })),
     signPayloadUnified: vi.fn(async () => '0xsig'),
     SoftwareSignerAdapter: class {
         readonly isHardware = false;
@@ -180,7 +178,6 @@ vi.mock('../../proxy-chain', () => ({
     estimateAddPureProxyTypeFee: (...args: unknown[]) => estimateAddPureProxyTypeFeeMock(...args),
     estimateRevokePureProxyTypesFee: (...args: unknown[]) => estimateRevokePureProxyTypesFeeMock(...args),
     estimateKillPureProxyFee: (...args: unknown[]) => estimateKillPureProxyFeeMock(...args),
-    wrapCallForProxy: (...args: unknown[]) => wrapCallForProxyMock(...args),
 }));
 
 const DUMMY_ENCRYPTED_VAULT: EncryptedVault = {

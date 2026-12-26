@@ -130,8 +130,6 @@ vi.mock('../../../components/ui', () => ({
     Checkbox: ({ checked }: { checked: boolean }) => (
         <input data-testid="checkbox" type="checkbox" readOnly checked={checked} />
     ),
-    CheckIcon: () => <span data-testid="check-icon" />,
-    CrossIcon: () => <span data-testid="cross-icon" />,
     AccountListItem: ({ account, onClick }: { account: VaultAccountPublicInfo; onClick?: () => void }) => (
         <button type="button" data-testid={`account-item-${account.address}`} onClick={onClick}>
             {account.label}

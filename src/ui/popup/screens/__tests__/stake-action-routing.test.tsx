@@ -299,7 +299,6 @@ vi.mock('../stake/AmountInput', () => ({
         </div>
     ),
 }));
-vi.mock('../stake/QuotePreview', () => ({ QuotePreview: () => <div data-testid="quote-preview" /> }));
 vi.mock('../stake/PositionPicker', () => ({
     PositionPicker: ({
         availableTaoLabel,

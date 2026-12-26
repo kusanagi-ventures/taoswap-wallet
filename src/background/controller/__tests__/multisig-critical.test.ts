@@ -107,7 +107,6 @@ vi.mock('../../../platform/storage', () => ({
     getSessionStorageValue: vi.fn(async () => null),
     setSessionStorageValue: vi.fn(async () => undefined),
     setSessionStorageValues: vi.fn(async () => undefined),
-    clearSessionStorage: vi.fn(async () => undefined),
 }));
 
 // ── estimateInnerMaxWeight ─────────────────────────────────────────

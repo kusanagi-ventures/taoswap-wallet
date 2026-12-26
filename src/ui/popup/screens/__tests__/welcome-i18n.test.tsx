@@ -13,10 +13,6 @@ vi.mock('../../../../platform/browser', () => ({
         storage: { local: { get: vi.fn().mockResolvedValue({}) } },
     },
 }));
-vi.mock('../lib/onboardingFlow', () => ({
-    clearOnboarding: vi.fn(),
-    startOnboarding: vi.fn(),
-}));
 
 function welcomeText(key: string): string {
     return i18n.t(`welcome:${key}`);
