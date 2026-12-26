@@ -150,9 +150,12 @@ function readBy(chain: ChainHandle, callHex: string): Call | null {
     return { pallet: decoded.palletName, name: decoded.methodName, args: Object.fromEntries(args) };
 }
 
+/** The ends of a signature that the runtime takes: its digest or, in the mode without one, what is signed beside it. */
+const TAKEN = [`01${runtime.digest.slice(2)}`, `${signing.additional_signed.slice(2, -66)}00`];
+
 /** Makes sure that what is signed, if anything, is what was asked, or that the runtime refuses it. */
 function expectAsAsked(signed: Uint8Array | null, { as_asked }: Case): void {
-    if (!signed || !toHex(signed).endsWith(`01${runtime.digest.slice(2)}`)) return;
+    if (!signed || !TAKEN.some((end) => toHex(signed).endsWith(end))) return;
     expect(toHex(signed)).toBe(as_asked + signing.extra.slice(2) + signing.additional_signed.slice(2));
 }
 
