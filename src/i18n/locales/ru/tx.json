@@ -37,8 +37,6 @@
     "customExtrinsic.inBlock": "Экстринсик включён в блок.",
     "proxy.create.signing": "Подписание создания прокси.",
     "proxy.create.inBlock": "Прокси создан.",
-    "proxy.revoke.signing": "Подписание отзыва прокси.",
-    "proxy.revoke.inBlock": "Прокси отозван.",
     "proxy.revokeMultiple.signing": "Подписание отзыва {{count}} прокси.",
     "proxy.revokeMultiple.inBlock": "{{count}} прокси отозвано.",
     "proxy.pureCreate.signing": "Подписание создания чистого прокси.",

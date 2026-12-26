@@ -36,8 +36,6 @@
     "toggleBtn": "确认更改",
     "convictionLabel": "信念值",
     "lockedStakeLabel": "已锁定质押",
-    "dismiss": "关闭",
-    "ok": "确定",
     "wizardDetails": "详情",
     "wizardConfirm": "确认",
     "wizardDone": "完成",
@@ -68,6 +66,5 @@
     "lockedStake.retry": "重试",
     "lockedStake.decayHalfLifeDays": "~{{days}}天解锁50%",
     "lockedStake.networkError": "网络错误。网络可能暂时过载。请稍后再试。",
-    "passwordRequired": "需要密码。",
-    "processingFallback": "处理中…"
+    "passwordRequired": "需要密码。"
 }

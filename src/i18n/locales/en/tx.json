@@ -37,8 +37,6 @@
     "customExtrinsic.inBlock": "Extrinsic included in block.",
     "proxy.create.signing": "Signing proxy creation.",
     "proxy.create.inBlock": "Proxy created.",
-    "proxy.revoke.signing": "Signing proxy revocation.",
-    "proxy.revoke.inBlock": "Proxy revoked.",
     "proxy.revokeMultiple.signing": "Signing revocation of {{count}} proxy(ies).",
     "proxy.revokeMultiple.inBlock": "{{count}} proxy(ies) revoked.",
     "proxy.pureCreate.signing": "Signing Pure Proxy creation.",

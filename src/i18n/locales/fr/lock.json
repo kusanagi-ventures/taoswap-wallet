@@ -36,8 +36,6 @@
     "toggleBtn": "Confirmer",
     "convictionLabel": "Conviction",
     "lockedStakeLabel": "Stake verrouillé",
-    "dismiss": "Ignorer",
-    "ok": "OK",
     "wizardDetails": "Détails",
     "wizardConfirm": "Confirmer",
     "wizardDone": "Terminé",
@@ -68,6 +66,5 @@
     "lockedStake.retry": "Réessayer",
     "lockedStake.decayHalfLifeDays": "~{{days}}j pour 50 % de déverrouillage",
     "lockedStake.networkError": "Erreur réseau. Le réseau est peut-être temporairement surchargé. Veuillez réessayer.",
-    "passwordRequired": "Mot de passe requis.",
-    "processingFallback": "Traitement…"
+    "passwordRequired": "Mot de passe requis."
 }

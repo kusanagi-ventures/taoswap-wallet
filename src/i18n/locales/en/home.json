@@ -4,8 +4,6 @@
     "showBalances": "Show balances",
     "sendTao": "Send TAO to another address",
     "receiveTao": "Receive TAO to your wallet",
-    "buy": "Stake TAO",
-    "sell": "Unstake alpha",
     "locked": "Lock",
     "lockTooltip": "Lock alpha to boost conviction",
     "swap": "Swap tokens",

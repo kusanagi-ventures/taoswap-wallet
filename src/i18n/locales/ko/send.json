@@ -11,8 +11,6 @@
     "labelFrom": "발신",
     "labelTo": "수신",
     "labelSignedBy": "서명자",
-    "labelNetworkFeeController": "네트워크 수수료 (컨트롤러)",
-    "confirmPassword": "비밀번호로 확인",
     "passwordPlaceholder": "지갑 비밀번호 입력",
     "invalidAddress": "유효하지 않은 SS58 주소입니다.",
     "sameAddressWarning": "본인 주소로 보내면 자금이 이동하지 않습니다 (수수료만 부과됩니다).",

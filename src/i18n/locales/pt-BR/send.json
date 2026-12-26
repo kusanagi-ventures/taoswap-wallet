@@ -11,8 +11,6 @@
     "labelFrom": "De",
     "labelTo": "Para",
     "labelSignedBy": "Assinado",
-    "labelNetworkFeeController": "Taxa de rede (controlador)",
-    "confirmPassword": "Confirmar com senha",
     "passwordPlaceholder": "Digite a senha da carteira",
     "invalidAddress": "SS58 inválido.",
     "sameAddressWarning": "Enviar para o próprio endereço não tem efeito: os fundos ficam e a taxa é cobrada.",

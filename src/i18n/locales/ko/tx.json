@@ -37,8 +37,6 @@
     "customExtrinsic.inBlock": "엑스트린식이 블록에 포함되었습니다.",
     "proxy.create.signing": "프록시 생성에 서명 중.",
     "proxy.create.inBlock": "프록시가 생성되었습니다.",
-    "proxy.revoke.signing": "프록시 철회에 서명 중.",
-    "proxy.revoke.inBlock": "프록시가 철회되었습니다.",
     "proxy.revokeMultiple.signing": "{{count}}개 프록시 철회에 서명 중.",
     "proxy.revokeMultiple.inBlock": "{{count}}개 프록시가 철회되었습니다.",
     "proxy.pureCreate.signing": "Pure 프록시 생성에 서명 중.",

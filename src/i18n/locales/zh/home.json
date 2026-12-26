@@ -4,8 +4,6 @@
     "showBalances": "显示余额",
     "sendTao": "发送 TAO 到其他地址",
     "receiveTao": "接收 TAO 到钱包",
-    "buy": "质押 TAO",
-    "sell": "解除质押 alpha",
     "locked": "锁定",
     "lockTooltip": "锁定 alpha 以提升信念值",
     "swap": "交换代币",

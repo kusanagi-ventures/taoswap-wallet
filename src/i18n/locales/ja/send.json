@@ -11,8 +11,6 @@
     "labelFrom": "送信元",
     "labelTo": "宛先",
     "labelSignedBy": "署名者",
-    "labelNetworkFeeController": "ネットワーク手数料（コントローラー）",
-    "confirmPassword": "パスワードで確認",
     "passwordPlaceholder": "ウォレットのパスワードを入力",
     "invalidAddress": "無効なSS58アドレスです。",
     "sameAddressWarning": "自分のアドレスへの送金は実行されません（資金はそのまま、手数料のみ発生します）。",

@@ -11,8 +11,6 @@
     "labelFrom": "De",
     "labelTo": "À",
     "labelSignedBy": "Signé par",
-    "labelNetworkFeeController": "Frais réseau (contrôleur)",
-    "confirmPassword": "Valider le mot de passe",
     "passwordPlaceholder": "Mot de passe du portefeuille",
     "invalidAddress": "Adresse SS58 invalide.",
     "sameAddressWarning": "Envoyer à votre adresse est sans effet : les fonds restent et des frais s'appliquent.",

@@ -4,8 +4,6 @@
     "showBalances": "残高を表示",
     "sendTao": "別のアドレスにTAOを送金",
     "receiveTao": "ウォレットでTAOを受取",
-    "buy": "TAOをステーク",
-    "sell": "アルファをアンステーク",
     "locked": "ロック",
     "lockTooltip": "アルファをロックしてコンビクションを強化",
     "swap": "トークンを交換",

@@ -37,8 +37,6 @@
     "customExtrinsic.inBlock": "外部调用已包含在区块中。",
     "proxy.create.signing": "正在签署代理创建。",
     "proxy.create.inBlock": "代理已创建。",
-    "proxy.revoke.signing": "正在签署代理撤销。",
-    "proxy.revoke.inBlock": "代理已撤销。",
     "proxy.revokeMultiple.signing": "正在签署撤销 {{count}} 个代理。",
     "proxy.revokeMultiple.inBlock": "{{count}} 个代理已撤销。",
     "proxy.pureCreate.signing": "正在签署纯代理创建。",

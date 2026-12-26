@@ -11,8 +11,6 @@
     "labelFrom": "От",
     "labelTo": "Кому",
     "labelSignedBy": "Подписано",
-    "labelNetworkFeeController": "Комиссия (контроллер)",
-    "confirmPassword": "Подтвердить паролем",
     "passwordPlaceholder": "Введите пароль кошелька",
     "invalidAddress": "Неверный SS58-адрес.",
     "sameAddressWarning": "Отправка на свой адрес бесполезна: средства останутся, но комиссия спишется.",

@@ -36,8 +36,6 @@
     "toggleBtn": "Подтвердить",
     "convictionLabel": "Conviction",
     "lockedStakeLabel": "Стейк-лок",
-    "dismiss": "Закрыть",
-    "ok": "OK",
     "wizardDetails": "Детали",
     "wizardConfirm": "Готово",
     "wizardDone": "Готово",
@@ -68,6 +66,5 @@
     "lockedStake.retry": "Повторить",
     "lockedStake.decayHalfLifeDays": "~{{days}} дн. до 50% разблокировки",
     "lockedStake.networkError": "Ошибка сети. Сеть может быть временно перегружена. Попробуйте позже.",
-    "passwordRequired": "Требуется пароль.",
-    "processingFallback": "Обработка…"
+    "passwordRequired": "Требуется пароль."
 }

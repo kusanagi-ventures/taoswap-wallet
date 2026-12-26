@@ -4,8 +4,6 @@
     "showBalances": "Показать балансы",
     "sendTao": "Отправить TAO на другой адрес",
     "receiveTao": "Получить TAO на ваш кошелёк",
-    "buy": "Стейк TAO",
-    "sell": "Анстейк alpha",
     "locked": "Заблокировано",
     "lockTooltip": "Залочьте alpha для роста conviction",
     "swap": "Обменять токены",

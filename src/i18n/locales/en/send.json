@@ -11,8 +11,6 @@
     "labelFrom": "From",
     "labelTo": "To",
     "labelSignedBy": "Signed by",
-    "labelNetworkFeeController": "Network fee (controller)",
-    "confirmPassword": "Confirm with password",
     "passwordPlaceholder": "Enter your wallet password",
     "invalidAddress": "Invalid SS58 address.",
     "sameAddressWarning": "Sending to your own address is a no-op (funds stay in place, fee will be charged).",

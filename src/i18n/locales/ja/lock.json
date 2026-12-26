@@ -36,8 +36,6 @@
     "toggleBtn": "変更を確認",
     "convictionLabel": "コンビクション",
     "lockedStakeLabel": "ロック済みステーク",
-    "dismiss": "閉じる",
-    "ok": "OK",
     "wizardDetails": "詳細",
     "wizardConfirm": "確認",
     "wizardDone": "完了",
@@ -68,6 +66,5 @@
     "lockedStake.retry": "再試行",
     "lockedStake.decayHalfLifeDays": "~{{days}}日で50%アンロック",
     "lockedStake.networkError": "ネットワークエラー。ネットワークが一時的に過負荷になっている可能性があります。後でもう一度お試しください。",
-    "passwordRequired": "パスワードが必要です。",
-    "processingFallback": "処理中…"
+    "passwordRequired": "パスワードが必要です。"
 }

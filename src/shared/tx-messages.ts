@@ -100,7 +100,6 @@ export type TxMessageKind =
     | 'lock'
     | 'customExtrinsic'
     | 'proxyCreate'
-    | 'proxyRevoke'
     | 'proxyRevokeMultiple'
     | 'pureProxyCreate'
     | 'pureProxyDestroy'
@@ -185,14 +184,6 @@ export function buildTxMessages(kind: TxMessageKind, params?: BuildTxMessagesPar
                 signing: 'tx:proxy.create.signing',
                 inBlock: 'tx:proxy.create.inBlock',
                 done: 'tx:proxy.create.inBlock',
-            };
-
-        case 'proxyRevoke':
-            return {
-                ...base,
-                signing: 'tx:proxy.revoke.signing',
-                inBlock: 'tx:proxy.revoke.inBlock',
-                done: 'tx:proxy.revoke.inBlock',
             };
 
         case 'proxyRevokeMultiple': {

@@ -4,8 +4,6 @@
     "showBalances": "Mostrar saldos",
     "sendTao": "Enviar TAO para outro endereço",
     "receiveTao": "Receber TAO na sua carteira",
-    "buy": "Stake TAO",
-    "sell": "Unstake alpha",
     "locked": "Bloqueio",
     "lockTooltip": "Trave alpha para aumentar a conviction",
     "swap": "Trocar tokens",

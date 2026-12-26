@@ -11,8 +11,6 @@
     "labelFrom": "发送方",
     "labelTo": "至",
     "labelSignedBy": "签署者",
-    "labelNetworkFeeController": "网络手续费（控制者）",
-    "confirmPassword": "使用密码确认",
     "passwordPlaceholder": "输入您的钱包密码",
     "invalidAddress": "无效的 SS58 地址。",
     "sameAddressWarning": "发送到自己的地址是空操作（资金不会移动，但会收取手续费）。",

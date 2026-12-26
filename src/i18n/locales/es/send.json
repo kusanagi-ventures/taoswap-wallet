@@ -11,8 +11,6 @@
     "labelFrom": "Desde",
     "labelTo": "Hacia",
     "labelSignedBy": "Firmado",
-    "labelNetworkFeeController": "Comisión (controlador)",
-    "confirmPassword": "Confirmar contraseña",
     "passwordPlaceholder": "Contraseña de la billetera",
     "invalidAddress": "SS58 inválida.",
     "sameAddressWarning": "Enviar a tu propia dirección no tiene efecto: los fondos quedan y se cobra la comisión.",

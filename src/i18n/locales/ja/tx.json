@@ -37,8 +37,6 @@
     "customExtrinsic.inBlock": "エクストリンシックがブロックに含まれました。",
     "proxy.create.signing": "プロキシ作成に署名中。",
     "proxy.create.inBlock": "プロキシが作成されました。",
-    "proxy.revoke.signing": "プロキシ取消に署名中。",
-    "proxy.revoke.inBlock": "プロキシが取消されました。",
     "proxy.revokeMultiple.signing": "{{count}} 件のプロキシ取消に署名中。",
     "proxy.revokeMultiple.inBlock": "{{count}} 件のプロキシが取消されました。",
     "proxy.pureCreate.signing": "ピュアプロキシ作成に署名中。",

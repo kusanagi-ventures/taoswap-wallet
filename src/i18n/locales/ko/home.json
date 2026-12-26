@@ -4,8 +4,6 @@
     "showBalances": "잔액 표시",
     "sendTao": "다른 주소로 TAO 보내기",
     "receiveTao": "지갑으로 TAO 받기",
-    "buy": "TAO 스테이크",
-    "sell": "알파 언스테이크",
     "locked": "잠금",
     "lockTooltip": "알파를 잠가 확신도를 높이세요",
     "swap": "토큰 스왑",

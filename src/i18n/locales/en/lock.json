@@ -36,8 +36,6 @@
     "toggleBtn": "Confirm Change",
     "convictionLabel": "Conviction",
     "lockedStakeLabel": "Locked stake",
-    "dismiss": "Dismiss",
-    "ok": "OK",
     "wizardDetails": "Details",
     "wizardConfirm": "Confirm",
     "wizardDone": "Done",
@@ -68,6 +66,5 @@
     "lockedStake.retry": "Try again",
     "lockedStake.decayHalfLifeDays": "~{{days}}d to 50% unlock",
     "lockedStake.networkError": "Network error. The network may be temporarily overloaded. Please try again.",
-    "passwordRequired": "Password is required.",
-    "processingFallback": "Processing…"
+    "passwordRequired": "Password is required."
 }

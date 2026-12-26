@@ -36,8 +36,6 @@
     "toggleBtn": "Confirmar",
     "convictionLabel": "Convicção",
     "lockedStakeLabel": "Stake bloqueado",
-    "dismiss": "Fechar",
-    "ok": "OK",
     "wizardDetails": "Detalhes",
     "wizardConfirm": "Confirmar",
     "wizardDone": "Concluído",
@@ -68,6 +66,5 @@
     "lockedStake.retry": "Tentar novamente",
     "lockedStake.decayHalfLifeDays": "~{{days}}d para 50% de desbloqueio",
     "lockedStake.networkError": "Erro de rede. A rede pode estar temporariamente sobrecarregada. Tente novamente mais tarde.",
-    "passwordRequired": "Senha obrigatória.",
-    "processingFallback": "Processando…"
+    "passwordRequired": "Senha obrigatória."
 }
