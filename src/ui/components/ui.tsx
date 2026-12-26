@@ -335,8 +335,8 @@ export function buildBadgeBlocks(
         let suffix: string;
         let tooltipDetail: string;
         if (pureStatus === 'not_found') {
-            suffix = 'NOT FOUND';
-            tooltipDetail = 'Not found on this network';
+            suffix = i18n.t('accounts:proxy.status.notFound').toUpperCase();
+            tooltipDetail = i18n.t('accounts:proxy.status.notOnNetwork');
         } else if (pureRels.length > 0) {
             suffix = pureRels.length === 1 ? normalizeProxyTypeName(pureRels[0].proxyType) : String(pureRels.length);
             tooltipDetail = pureRels.map((r) => `${normalizeProxyTypeName(r.proxyType)} (${r.delay})`).join(', ');
@@ -1082,7 +1082,7 @@ export function SiteCard({ displayName, accountCount, onRevoke, onClick }: SiteC
 
 export function AddressValidationHint({
     valid,
-    invalidText = 'Invalid SS58 address.',
+    invalidText = i18n.t('send:invalidAddress'),
 }: {
     valid: boolean;
     invalidText?: string;
@@ -1092,7 +1092,7 @@ export function AddressValidationHint({
             {valid ? (
                 <>
                     <CheckIcon />
-                    <span class="u-color-success">Valid address</span>
+                    <span class="u-color-success">{i18n.t('common:validAddress')}</span>
                 </>
             ) : (
                 <>

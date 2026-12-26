@@ -20,11 +20,7 @@ import { truncateMiddle } from '../lib/format';
 import { DeviceErrorSheet } from './DeviceErrorSheet';
 import { useDeviceError } from '../lib/useDeviceError';
 import { humanizeCallDescription } from '../../shared/call-labels';
-import {
-    UNKNOWN_CALL_DESCRIPTION,
-    POST_EXECUTE_SYNC_DELAY_MS,
-    ANNOUNCEMENT_COUNTDOWN_MAX_RETRIES,
-} from '../../shared/constants';
+import { POST_EXECUTE_SYNC_DELAY_MS, ANNOUNCEMENT_COUNTDOWN_MAX_RETRIES } from '../../shared/constants';
 import { raoToTaoString } from '../../shared/utils';
 import { BUTTON_LABEL_SIGNING, BUTTON_LABEL_SIGN_LEDGER, BUTTON_LABEL_CONFIRM_VAULT } from '../../shared/tx-messages';
 import { FeeBreakdown } from './FeeBreakdown';
@@ -872,7 +868,8 @@ export function AnnouncementSection({
                                                 {i18n.t('common:announcement.announcementLabel')}
                                             </span>
                                             <Badge variant="info">
-                                                {humanizeCallDescription(ann.description) || UNKNOWN_CALL_DESCRIPTION}
+                                                {humanizeCallDescription(ann.description) ||
+                                                    i18n.t('common:unknownCall')}
                                             </Badge>
                                         </div>
                                     </div>

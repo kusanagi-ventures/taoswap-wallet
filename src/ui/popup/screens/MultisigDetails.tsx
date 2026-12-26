@@ -784,9 +784,9 @@ export function MultisigDetails() {
                                                 }
                                             >
                                                 {relationship.verified === true
-                                                    ? 'Verified'
+                                                    ? t('proxy.import.verifiedLabel')
                                                     : relationship.verified === false
-                                                      ? 'Not Found'
+                                                      ? t('proxy.status.notFound')
                                                       : ''}
                                             </Badge>
                                             <Badge variant="proxy">
@@ -906,9 +906,9 @@ export function MultisigDetails() {
                                                     }
                                                 >
                                                     {relationship.verified === true
-                                                        ? 'Verified'
+                                                        ? t('proxy.import.verifiedLabel')
                                                         : relationship.verified === false
-                                                          ? 'Not Found'
+                                                          ? t('proxy.status.notFound')
                                                           : ''}
                                                 </Badge>
                                                 <Badge variant="proxy">

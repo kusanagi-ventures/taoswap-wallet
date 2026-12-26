@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { hexToU8a } from '@polkadot/util';
 import QRCode from 'qrcode';
 import { createFrames } from '../../background/qr-signer/uos';
+import { i18n } from '../../i18n';
 import { catchDebug } from '../../shared/logger';
 
 const DEFAULT_FRAME_INTERVAL_MS = 500;
@@ -68,7 +69,7 @@ export function QrPayloadDisplay({
     if (frames.length === 0) {
         return (
             <div class="u-flex u-items-center u-justify-center u-color-3" style={{ width: QR_SIZE, height: QR_SIZE }}>
-                Generating QR...
+                {i18n.t('common:qr.generating')}
             </div>
         );
     }
@@ -86,7 +87,7 @@ export function QrPayloadDisplay({
             </div>
             {frames.length > 1 && (
                 <span class="u-text-xs u-color-3">
-                    Frame {frameIndex + 1} / {frames.length}
+                    {i18n.t('common:qr.frame', { index: frameIndex + 1, total: frames.length })}
                 </span>
             )}
         </div>

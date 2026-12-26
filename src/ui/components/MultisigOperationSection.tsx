@@ -13,7 +13,7 @@ import { hasCapability } from '../../domain/capabilities';
 import { filterActionableOps } from '../../shared/multisig-utils';
 import { getLinkedPureProxies, getLinkedRegularProxies, formatProxyBadge } from '../../domain/proxy';
 import { truncateMiddle } from '../lib/format';
-import { ROOT_SUBNET, UNKNOWN_CALL_DESCRIPTION, isPlausibleCallDataHex } from '../../shared/constants';
+import { ROOT_SUBNET, isPlausibleCallDataHex } from '../../shared/constants';
 import { raoToTaoString } from '../../shared/utils';
 import { formatCallLabel, humanizeCallDescription } from '../../shared/call-labels';
 import {
@@ -297,7 +297,7 @@ export const MULTISIG_OP_COPY = {
 function resolveCallLabel(op: PendingMultisigOp): string {
     if (op.callDataHex == null) return MULTISIG_OP_COPY.callDataUnavailable;
     const call = op.decodedProxyWrapper ? op.decodedProxyWrapper.innerCall : op.decodedCall;
-    if (!call) return UNKNOWN_CALL_DESCRIPTION;
+    if (!call) return i18n.t('common:unknownCall');
     const key = call.callName ? `${call.palletName}.${call.callName}` : call.palletName;
     return humanizeCallDescription(key);
 }
@@ -311,7 +311,7 @@ function resolveCallLabel(op: PendingMultisigOp): string {
 export function resolveInspectOperationLabel(op: PendingMultisigOp): string {
     if (op.callDataHex == null) return MULTISIG_OP_COPY.callDataUnavailable;
     const call = op.decodedProxyWrapper ? op.decodedProxyWrapper.innerCall : op.decodedCall;
-    if (!call) return UNKNOWN_CALL_DESCRIPTION;
+    if (!call) return i18n.t('common:unknownCall');
     return formatCallLabel(call.callName ? `${call.palletName}.${call.callName}` : call.palletName);
 }
 

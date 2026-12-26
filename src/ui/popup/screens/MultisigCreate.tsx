@@ -146,8 +146,8 @@ export function MultisigCreate() {
                                         </div>
                                         <TruncatedAddress address={address} class="account-address" />
                                     </div>
-                                    {isActive && <Badge variant="info">Active</Badge>}
-                                    {!isActive && own && <Badge variant="success">Yours</Badge>}
+                                    {isActive && <Badge variant="info">{t('multisig.activeSignatory')}</Badge>}
+                                    {!isActive && own && <Badge variant="success">{t('multisig.ownSignatory')}</Badge>}
                                 </div>
                             );
                         })}

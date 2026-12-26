@@ -1,6 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from 'preact/hooks';
 import type { PendingAnnouncement } from '../../shared/types';
-import { UNKNOWN_CALL_DESCRIPTION } from '../../shared/constants';
 import { humanizeCallDescription, formatCallLabel } from '../../shared/call-labels';
 import { raoToTaoString, truncateMiddle } from '../../shared/utils';
 import { formatCallArgs } from '../lib/format';
@@ -231,7 +230,7 @@ export function PendingAnnouncements({
                     <PendingCard
                         key={announcement.id}
                         type="announcement"
-                        callLabel={humanizeCallDescription(announcement.description) || UNKNOWN_CALL_DESCRIPTION}
+                        callLabel={humanizeCallDescription(announcement.description) || tc('unknownCall')}
                         summaryAddresses={summaryAddresses}
                         status={{
                             label: isInvalidated

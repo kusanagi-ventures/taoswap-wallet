@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest';
 import { i18n, initLanguage } from '../../../i18n';
-import { UNKNOWN_CALL_DESCRIPTION } from '../../../shared/constants';
 import { resolveInspectOperationLabel } from '../MultisigOperationSection';
 import type { PendingMultisigOp } from '../../../shared/types';
 
@@ -43,7 +42,7 @@ describe('resolveInspectOperationLabel', () => {
 
     it('falls back to the unknown-call description when a non-proxy op has no decoded call', () => {
         const op: PendingMultisigOp = { ...BASE_OP, decodedCall: null };
-        expect(resolveInspectOperationLabel(op)).toBe(UNKNOWN_CALL_DESCRIPTION);
+        expect(resolveInspectOperationLabel(op)).toBe(i18n.t('common:unknownCall'));
     });
 
     it('falls back to the unknown-call description when the proxy wrapper inner call could not be decoded', () => {
@@ -51,6 +50,6 @@ describe('resolveInspectOperationLabel', () => {
             ...BASE_OP,
             decodedProxyWrapper: { realAddress: '5Real', innerCall: null },
         };
-        expect(resolveInspectOperationLabel(op)).toBe(UNKNOWN_CALL_DESCRIPTION);
+        expect(resolveInspectOperationLabel(op)).toBe(i18n.t('common:unknownCall'));
     });
 });

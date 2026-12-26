@@ -84,7 +84,9 @@ export function LedgerChooseAccountRow({
                         ) : (
                             <>
                                 <div class="account-label truncate">{label}</div>
-                                {account.watchOnly && <Badge variant="warning">Watch Only</Badge>}
+                                {account.watchOnly && (
+                                    <Badge variant="warning">{i18n.t('accounts:add.watchOnlyShort')}</Badge>
+                                )}
                             </>
                         )}
                     </div>

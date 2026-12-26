@@ -2,6 +2,7 @@
  * Shared proxy relationship verification labels for Proxy Details and Pure Proxy Details.
  */
 import type { ProxyRelationship } from '../../../shared/types';
+import { i18n } from '../../../i18n';
 
 export type ProxyChainVerificationStatus = 'verified' | 'not_found' | 'checking';
 
@@ -18,12 +19,10 @@ export function getVerificationLabel(status: ProxyChainVerificationStatus): {
 } {
     switch (status) {
         case 'verified':
-            return { text: 'Verified', variant: 'success' };
+            return { text: i18n.t('accounts:proxy.import.verifiedLabel'), variant: 'success' };
         case 'not_found':
-            return { text: 'Not Found', variant: 'danger' };
+            return { text: i18n.t('accounts:proxy.status.notFound'), variant: 'danger' };
         case 'checking':
-            return { text: 'Checking\u2026', variant: 'default' };
-        default:
-            return { text: 'Error', variant: 'default' };
+            return { text: i18n.t('accounts:proxy.status.checking'), variant: 'default' };
     }
 }

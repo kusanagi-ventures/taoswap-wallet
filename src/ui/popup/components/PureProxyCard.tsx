@@ -203,11 +203,11 @@ export function PureProxyCard(props: PureProxyCardProps) {
                         }
                     >
                         {verifyState === 'verified'
-                            ? 'Verified'
+                            ? i18n.t('accounts:proxy.import.verifiedLabel')
                             : verifyState === 'not_owned'
-                              ? 'Not Owned'
+                              ? i18n.t('accounts:proxy.status.notOwned')
                               : verifyState === 'network_error'
-                                ? 'Stale'
+                                ? i18n.t('accounts:proxy.status.stale')
                                 : ''}
                     </Badge>
                     <Badge variant="proxy">{formatProxyBadge(relationship.proxyType, relationship.delay)}</Badge>

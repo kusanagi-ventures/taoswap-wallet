@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BrowserQRCodeReader } from '@zxing/browser';
+import { i18n } from '../../i18n';
 import { debug, errDetail } from '../../shared/logger';
 
 interface QrScannerProps {
@@ -64,7 +65,7 @@ export function QrScanner({ onScan, onError, width = 300, height = 300, active =
                 class="u-flex u-items-center u-justify-center u-color-danger u-text-sm u-p-4 u-text-center"
                 style={{ width, height }}
             >
-                Camera access denied or unavailable: {cameraError}
+                {i18n.t('common:qr.cameraUnavailable', { reason: cameraError })}
             </div>
         );
     }

@@ -1,5 +1,4 @@
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
-import { UNKNOWN_CALL_DESCRIPTION } from '../../../../shared/constants';
 import { formatStakingLimit } from '../../../lib/format';
 import { limitOrderNotes } from '../../../lib/limit-order';
 import { limitOrdersIn, sellsWholePosition, TAO_INPUT_METHODS } from '../../../../shared/call-labels';
@@ -343,7 +342,7 @@ function CallCard({
         );
     }
 
-    const callLabel = decodedCallLabel ?? UNKNOWN_CALL_DESCRIPTION;
+    const callLabel = decodedCallLabel ?? t('common:unknownCall');
     return (
         <div class="sign-card">
             <div class="u-flex u-items-center u-justify-between">
