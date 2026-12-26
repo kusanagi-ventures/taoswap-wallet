@@ -2,9 +2,10 @@
 
 ## 0.6.8
 
-- A transaction that places a limit order prints its terms before you approve it: what it waits for, the amount, the subnet, the validator, the limit price, the worst price it accepts, its expiry, its fee and who receives it, and who can execute it. A fee, or a sale of your whole position, has a warning of its own.
+- A transaction that places a limit order prints its terms before you approve it: what it waits for, the amount, the account that signs it, the subnet, the validator, the limit price, the worst price it accepts, its expiry, its fee and who receives it, and who can execute it. A fee, or a sale of your whole position, has a warning of its own.
 - Before you approve, every part of an argument prints on a line of its own, twelve at most, then how many the details hold: the children of a validator, the calls of a batch, the call that a proxy carries.
 - The popup shows your figures sooner, and a site's request its card, when the browser had put the wallet to sleep.
+- The tab that asks for your passkey shows what it waits for, and why a passkey was refused: it used to stay black.
 - A request that is already closed says so in your language, and so do the tab of a passkey, the checks of a proxy and of an address, and the QR codes.
 
 ## 0.6.7 (2026-12-26)
