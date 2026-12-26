@@ -2,11 +2,19 @@
 
 ## 0.6.8
 
+- The wallet opened again shows your last transaction as long as no window has told you how it ended: still running, done or failed. One whose outcome is not known can be checked from there.
+- An amount that you type to sell or to swap stays as you typed it, as it does for a purchase: while your positions are read, when you pick another validator, and once you empty the box.
+- The flip arrow of the staking form exchanges the two amounts only when it changes what you sell, and brings a purchase back as you set it when you press it twice.
+- Opened by Swap, the staking form takes an amount as soon as it knows what you hold.
 - A transaction that places a limit order prints its terms before you approve it: what it waits for, the amount, the account that signs it, the subnet, the validator, the limit price, the worst price it accepts, its expiry, its fee and who receives it, and who can execute it. A fee, or a sale of your whole position, has a warning of its own.
 - Before you approve, every part of an argument prints on a line of its own, twelve at most, then how many the details hold: the children of a validator, the calls of a batch, the call that a proxy carries.
 - The popup shows your figures sooner, and a site's request its card, when the browser had put the wallet to sleep.
 - The tab that asks for your passkey shows what it waits for, and why a passkey was refused: it used to stay black.
 - A request that is already closed says so in your language, and so do the tab of a passkey, the checks of a proxy and of an address, and the QR codes.
+- The review says when your order alone moves the price past the limit you typed, and whether the network will refuse it or make only part of it.
+- The announcement or the new Pure Proxy of an order that goes through after the wallet has locked is there once you unlock it.
+- A lock holds, whatever the wallet was writing when it fell: a change that it cuts short is found whole at the next unlock, or not made at all.
+- The unit of a limit price reads in its order with every subnet's symbol, those written from right to left included.
 
 ## 0.6.7 (2026-12-26)
 
