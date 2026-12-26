@@ -298,6 +298,18 @@ describe('getOrderValidatorName', () => {
         }
     });
 
+    it('shares its reads between the names asked for together, and forgets a read that failed', async () => {
+        const { getOrderValidatorName } = await import('../validator-data');
+        const both = () => Promise.all([ON_ROOT, HELD].map((hotkey) => getOrderValidatorName(hotkey, ACCOUNT, RPC)));
+        mockRuntimeCall.mockRejectedValueOnce(new Error('offline'));
+        await expect(both()).rejects.toThrow('unavailable');
+        for (const read of [mockRuntimeCall, fetchStakePositions]) read.mockClear();
+        expect(await both()).toEqual([ON_ROOT, HELD].map((hotkey) => `Named ${hotkey.slice(-3)}`));
+        expect(mockRuntimeCall).toHaveBeenCalledTimes(1);
+        expect(fetchStakePositions).toHaveBeenCalledTimes(1);
+        expect(mockChainHandle.batchGetStorage).toHaveBeenCalledTimes(2);
+    });
+
     it('knows a validator under another prefix, and names the root network alone when the stakes are unread', async () => {
         const alternate = encodeAddress(new Uint8Array(32).fill(1), 0);
         expect((await nameOf(alternate)).name).toBe(`Named ${HELD.slice(-3)}`);

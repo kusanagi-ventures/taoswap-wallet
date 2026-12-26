@@ -172,14 +172,27 @@ export async function getValidatorNames(hotkeys: string[], rpcEndpoint: string):
  * Empty for a validator beyond them.
  */
 export async function getOrderValidatorName(hotkey: string, account: string, rpcEndpoint: string): Promise<string> {
+    const key = `${rpcEndpoint} ${account}`;
+    let read = orderNameReads.get(key);
+    if (!read) {
+        read = readOrderNames(account, rpcEndpoint).finally(() => orderNameReads.delete(key));
+        orderNameReads.set(key, read);
+    }
+    const names = await read;
+    const asked = Object.keys(names).find((validator) => accountAddressesEqual(validator, hotkey));
+    return asked ? names[asked] : '';
+}
+
+/** The reads under way: the orders of a call are named together, and share them. */
+const orderNameReads = new Map<string, Promise<Record<string, string>>>();
+
+async function readOrderNames(account: string, rpcEndpoint: string): Promise<Record<string, string>> {
     const [{ hotkeys }, positions] = await Promise.all([
         fetchSubnetHotkeys(ROOT_SUBNET.netuid, rpcEndpoint),
         fetchStakePositions(account, rpcEndpoint),
     ]);
     const validators = [...new Set([...hotkeys, ...(positions ?? []).map((position) => position.hotkey)])];
-    const names = await getValidatorNames(validators, rpcEndpoint);
-    const asked = validators.find((validator) => accountAddressesEqual(validator, hotkey));
-    return asked ? names[asked] : '';
+    return getValidatorNames(validators, rpcEndpoint);
 }
 
 /**
