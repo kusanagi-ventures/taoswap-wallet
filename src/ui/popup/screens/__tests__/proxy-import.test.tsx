@@ -7,7 +7,7 @@ import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferen
 
 vi.mock('@polkadot/util-crypto', () => ({
     decodeAddress: () => new Uint8Array(32).fill(0x42),
-    encodeAddress: (_bytes: Uint8Array, _prefix?: number) => '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX',
+    encodeAddress: (_bytes: Uint8Array, _prefix?: number) => '5Fxune7f71ZbpP2FoY3mhYcmM596Erhv1gRue4nsPwkxMR4n',
 }));
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
@@ -18,10 +18,10 @@ import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES } from '../../../../shared/c
 import { initLanguage } from '../../../../i18n';
 
 /** Valid SS58 fixtures (see domain/__tests__/pure-proxy.test.ts for pure address). */
-const ADDR_DELEGATE = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
+const ADDR_DELEGATE = '5Fxune7f71ZbpP2FoY3mhYcmM596Erhv1gRue4nsPwkxMR4n';
 const ADDR_REAL = '5FxP1CGMfQdetov1bgdmBiSPEe58LvpGfevEFyC6r54pQLVu';
 /** Any valid-format SS58; normalize uses mocked decode/encode in tests. */
-const ADDR_PURE_INPUT = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
+const ADDR_PURE_INPUT = '5Fxune7f71ZbpP2FoY3mhYcmM596Erhv1gRue4nsPwkxMR4n';
 
 const { sendMessageMock, popMock, swapMock } = vi.hoisted(() => ({
     sendMessageMock: vi.fn(),
@@ -474,7 +474,7 @@ describe('ProxyImport', () => {
     });
 
     it('proxy mode: allows multisig account as real address (no error displayed)', async () => {
-        const ADDR_MS = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYUM3aUFhA';
+        const ADDR_MS = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
         const msAccount: VaultAccountPublicInfo = {
             id: 'ms1',
             label: 'Multisig',

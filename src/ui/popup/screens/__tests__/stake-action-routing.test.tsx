@@ -22,11 +22,11 @@ import { buildStakingExecutionModel } from '../../../../domain/staking-proxy-rou
 import { ADDR_DELEGATE, delegateAccount } from '../stake/__tests__/staking-action-proxy-fixtures';
 import { orderKey, type StakingConfirmQuote } from '../stake/stakeReducer';
 
-const ADDR_SOFTWARE = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
+const ADDR_SOFTWARE = '5Fxune7f71ZbpP2FoY3mhYcmM596Erhv1gRue4nsPwkxMR4n';
 const ADDR_MULTISIG = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
 const ADDR_PURE_PROXY = '5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd';
 const ADDR_WATCH_ONLY = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
-const ADDR_LEDGER = '5H7Cq9JyBDnzogVEGt1VGq5JLZKZnJ7EkTu1bRJsq8iZxfyz';
+const ADDR_LEDGER = '5CiPPseXPECbkjWCa6MnjNokrgYjMqmKndv2rSnekmSK2DjL';
 
 const SOFTWARE_ACCOUNT: VaultAccountPublicInfo = {
     id: 'acct_sw',

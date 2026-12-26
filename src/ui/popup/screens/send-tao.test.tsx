@@ -45,7 +45,7 @@ vi.mock('../../components/OperationDetailsSheet', () => ({
     OperationDetailsSheet: () => null,
 }));
 
-const SENDER_ADDRESS = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
+const SENDER_ADDRESS = '5Fxune7f71ZbpP2FoY3mhYcmM596Erhv1gRue4nsPwkxMR4n';
 const VALID_RECIPIENT = '5FxP1CGMfQdetov1bgdmBiSPEe58LvpGfevEFyC6r54pQLVu';
 const ADDR_PURE = '5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd';
 const ADDR_CONTROLLER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';

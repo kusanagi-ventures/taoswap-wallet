@@ -3,7 +3,7 @@ import { KIND, type ProxyRelationship, type VaultAccountPublicInfo } from '../..
 import type { StakingProxyRoute } from '../../../../../domain/staking-proxy-routes';
 import { formatProxyBadge } from '../../../../../domain/proxy';
 
-export const ADDR_SOFTWARE = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
+export const ADDR_SOFTWARE = '5Fxune7f71ZbpP2FoY3mhYcmM596Erhv1gRue4nsPwkxMR4n';
 export const ADDR_DELEGATE = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 
 export function softwareAccount(): VaultAccountPublicInfo {

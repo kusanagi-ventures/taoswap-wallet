@@ -17,6 +17,7 @@ import {
     formatPureProxyMetaForExport,
 } from '../utils';
 import { resolveSignerKind, KIND } from '../types';
+import addresses from './fixtures/ss58_derivation_vectors.json';
 
 describe('normalizeOrigin', () => {
     it('strips path and query from URL', () => {
@@ -172,8 +173,8 @@ describe('taoStringToRao', () => {
         expect(taoStringToRao('1.123456789')).toBe(1_123_456_789n);
     });
 
-    it('rejects trailing dot (incomplete input)', () => {
-        expect(() => taoStringToRao('5.')).toThrow(/invalid tao amount/i);
+    it('reads a trailing dot as nothing after it', () => {
+        expect(taoStringToRao('5.')).toBe(5_000_000_000n);
     });
 
     it('trims whitespace', () => {
@@ -227,37 +228,14 @@ describe('raoToTaoString', () => {
 });
 
 describe('isValidSS58Address', () => {
-    it('accepts valid Bittensor address (starts with 5)', () => {
-        expect(isValidSS58Address('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY')).toBe(true);
-        expect(isValidSS58Address('5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd')).toBe(true);
-    });
-
-    it('rejects Polkadot address (starts with 1)', () => {
-        expect(isValidSS58Address('1a1LcydS2MLsho97rnp7TnAuiPc7HjBGjm5xNRRfERqTi9')).toBe(false);
-    });
-
-    it('rejects too-short address', () => {
-        expect(isValidSS58Address('5GrwvaEF5zXb26Fz9rcQpDW')).toBe(false);
-    });
-
-    it('rejects too-long address', () => {
-        expect(isValidSS58Address('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQYx')).toBe(false);
-    });
-
-    it('rejects address with invalid base58 chars (0, O, I, l)', () => {
-        expect(isValidSS58Address('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcN0HGKutQY')).toBe(false);
-        expect(isValidSS58Address('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNOHGKutQY')).toBe(false);
-        expect(isValidSS58Address('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNIHGKutQY')).toBe(false);
-        expect(isValidSS58Address('5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNlHGKutQY')).toBe(false);
-    });
-
-    it('rejects empty string', () => {
-        expect(isValidSS58Address('')).toBe(false);
-    });
-
-    it('rejects hex address', () => {
-        expect(isValidSS58Address('0x' + 'aa'.repeat(32))).toBe(false);
-    });
+    it.each(addresses.vectors.map((vector) => [vector.note ?? vector.path, vector] as const))(
+        'takes an account of any path, and nothing that is none: %s',
+        (_name, { kind, address, input, note }) => {
+            if (kind === 'derivation') expect(isValidSS58Address(address!)).toBe(true);
+            // A field takes an address pasted with blanks around it.
+            else expect(isValidSS58Address(input!)).toBe(note === 'a leading space');
+        },
+    );
 
     it('trims whitespace before validating', () => {
         expect(isValidSS58Address('  5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY  ')).toBe(true);

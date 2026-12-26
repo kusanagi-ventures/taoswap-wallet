@@ -52,6 +52,7 @@ import type {
     VaultPlaintext,
 } from '../../shared/types';
 import { getCryptoType, KIND } from '../../shared/types';
+import addresses from '../../shared/__tests__/fixtures/ss58_derivation_vectors.json';
 
 if (!globalThis.crypto) {
     Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
@@ -183,6 +184,11 @@ describe('account creation', () => {
 describe('deriveAddressFromSecret', () => {
     it('returns correct address for known mnemonic', async () => {
         expect(await deriveAddressFromSecret(TEST_MNEMONIC)).toBe(KNOWN_ADDRESS);
+    });
+
+    it('derives the account every Taoswap client derives from a phrase', async () => {
+        for (const { mnemonic, path, address } of addresses.vectors)
+            if (mnemonic && path === '') expect(await deriveAddressFromSecret(mnemonic)).toBe(address);
     });
 
     it('rejects invalid mnemonic', async () => {

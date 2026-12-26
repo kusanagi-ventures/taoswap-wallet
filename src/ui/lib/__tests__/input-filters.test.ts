@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { taoStringToRao } from '../../../shared/utils';
 import { filterDecimalInput, filterSlippageInput, safeTaoStringToRao } from '../input-filters';
 import { TAO_DECIMALS } from '../../../shared/constants';
+import shared from './fixtures/amount_text_vectors.json';
 
 function makeEvent(value: string): { event: Event; input: HTMLInputElement } {
     const input = document.createElement('input');
@@ -180,6 +181,11 @@ describe('a figure typed with a comma or pasted with an exponent', () => {
         ['12a5', '125'],
     ])('reads the amount %j as %j', (value, read) => {
         expect(typed(value, (e, setter) => filterDecimalInput(e, setter, TAO_DECIMALS))).toBe(read);
+    });
+
+    it.each(shared.amounts)('reads $text as the rao every Taoswap client reads', ({ text, rao }) => {
+        const shown = typed(text, (e, setter) => filterDecimalInput(e, setter, TAO_DECIMALS));
+        expect(safeTaoStringToRao(shown).toString()).toBe(rao);
     });
 
     it.each([

@@ -1,5 +1,6 @@
 /** Small helpers: ids, time, origins, SS58, and TAO↔rao string math. */
 
+import { getSs58AddressInfo, type SS58String } from '@polkadot-api/substrate-bindings';
 import type { PureProxyMeta } from './types';
 import { debug, errDetail } from './logger';
 
@@ -54,9 +55,10 @@ export function isHexLike(value: string): boolean {
 
 const SS58_REGEX = /^5[1-9A-HJ-NP-Za-km-z]{47}$/;
 
-/** Loose SS58 check for Finney-length addresses (UI validation). */
+/** Whether `address` names an account under Bittensor's prefix, its checksum included. */
 export function isValidSS58Address(address: string): boolean {
-    return SS58_REGEX.test(address.trim());
+    const trimmed = address.trim();
+    return SS58_REGEX.test(trimmed) && getSs58AddressInfo(trimmed as SS58String).isValid;
 }
 
 /**
@@ -65,7 +67,7 @@ export function isValidSS58Address(address: string): boolean {
  */
 export function taoStringToRao(input: string): bigint {
     const trimmed = input.trim();
-    if (!trimmed || !/^\d+(\.\d{1,9})?$/.test(trimmed)) {
+    if (!trimmed || !/^(\d+\.?\d{0,9}|\.\d{1,9})$/.test(trimmed)) {
         throw new Error('Invalid TAO amount. Use a positive number with up to 9 decimal places.');
     }
     const [whole, frac = ''] = trimmed.split('.');

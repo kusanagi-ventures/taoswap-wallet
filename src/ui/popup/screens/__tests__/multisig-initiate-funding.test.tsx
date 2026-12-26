@@ -253,7 +253,7 @@ vi.mock('../../../components/icons', () => ({
 const SIGNATORY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const OTHER_SIGNATORY = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 const MULTISIG = fromBufferToBase58(42)(new Uint8Array(32).fill(9));
-const RECIPIENT = '5DAAnrj7VHTz5yQY9eEzQQjiXLWoepSeP5XjB9QfGqWxgTuh';
+const RECIPIENT = '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy';
 const PROXY = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
 
 interface FeePreview {

@@ -61,7 +61,7 @@ const MOCK_ACCOUNT = {
 const GENESIS = `0x${'16'.repeat(32)}`;
 const MOCK_DELEGATE = {
     id: 'mock-delegate',
-    address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+    address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
     label: 'Delegate',
     createdAt: '2024-01-01T00:00:00Z',
     signer: { kind: 'software' as const },
@@ -548,7 +548,7 @@ describe('useStakeSubmit', () => {
                 },
                 {
                     netuid: 1,
-                    hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+                    hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
                     alphaAmount: 10,
                     taoValue: 10,
                     alphaAmountRao: '10000000000',
@@ -592,7 +592,7 @@ describe('useStakeSubmit', () => {
                 },
                 {
                     netuid: 1,
-                    hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+                    hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
                     alphaAmount: 10,
                     taoValue: 10,
                     alphaAmountRao: '10000000000',
@@ -878,7 +878,7 @@ describe('useStakeSubmit', () => {
                     source: netuidSide(1),
                     dest: netuidSide(5),
                     allPositions: false,
-                    destHotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+                    destHotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
                     allowPartial: true,
                 }),
                 quote: makeQuote({ limitPriceRao: '999999' }),
@@ -889,7 +889,7 @@ describe('useStakeSubmit', () => {
             expect(sendMessageMock).toHaveBeenCalledWith(
                 'estimate_swap_stake_fee',
                 expect.objectContaining({
-                    destinationHotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspgNXZz4u1S49Y5G',
+                    destinationHotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
                     limitPrice: '999999',
                     allowPartial: true,
                 }),
