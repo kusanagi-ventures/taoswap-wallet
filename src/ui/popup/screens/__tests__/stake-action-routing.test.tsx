@@ -1531,6 +1531,17 @@ describe('a sale when the account that sells changes', () => {
         expect(current().state).toMatchObject({ ...kept, unstakeAll: false });
     });
 
+    it.each(typings)('keeps an amount %s typed again for an account picked since', async (_, typed, kept) => {
+        const { current, change, holds } = await mountSale(delegateAccount(), ADDR_DELEGATE, 5);
+        await vi.waitFor(() => expect(Number(current().state.amountStr)).toBe(5));
+        change(typed);
+        change({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT });
+        change(typed);
+        await holds(1000);
+        await act(async () => {});
+        expect(current().state).toMatchObject({ ...kept, unstakeAll: false });
+    });
+
     it('forgets a whole sale whose account changes in the very step that made it whole', async () => {
         const { current, change, holds, actFor } = await mountSale(delegateAccount(), ADDR_SOFTWARE, 5);
         actFor(0);

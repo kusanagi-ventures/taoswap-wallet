@@ -217,7 +217,7 @@ export function resolveValidatorSlots(args: {
         validatorDisplayName = nameFor(only.hotkey, args.validatorNames);
         // Keep preference sticky; consumers gate via isAllPositionsMode.
     } else if (sourceEligible.length > 1) {
-        // Every position is sold whole, which is not what was typed: its validator is picked.
+        // What was typed is for one position, whose validator is picked: every one of them would be sold whole.
         if (args.isAmountTyped) allPositions = false;
         const stillEligible = sourceEligible.some((p) => p.hotkey === hotkey);
         if (allPositions && hotkey) {

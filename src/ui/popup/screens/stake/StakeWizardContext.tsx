@@ -1034,11 +1034,14 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
             : undefined;
 
         const former = lastSale.current;
+        // Picking another account empties the boxes: what they hold was typed since.
+        const isEmptied = former?.state.senderAccount && former.state.senderAccount !== wizardState.senderAccount;
         const isFormerSale =
             (operation === 'unstake' || operation === 'swap') &&
             stakingAccountAddress !== null &&
             former !== undefined &&
             former.seller !== stakingAccountAddress &&
+            !isEmptied &&
             (wizardState.unstakeAll ||
                 (former.state.amountStr === wizardState.amountStr &&
                     former.state.outputAmountStr === wizardState.outputAmountStr));
