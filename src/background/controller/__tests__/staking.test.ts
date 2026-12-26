@@ -1092,21 +1092,26 @@ describe('startTransferStake', () => {
         );
     });
 
-    it('rejects a destination of another network, the staking account included', async () => {
-        const alternatePrefix = encodeAddress(decodeAddress(VALID_DESTINATION_COLDKEY), 43);
-
+    it.each([
+        ['the staking account', VALID_DESTINATION_COLDKEY, 'Destination coldkey must differ from the staking account.'],
+        [
+            'an address of another network',
+            encodeAddress(decodeAddress(VALID_DESTINATION_COLDKEY), 43),
+            'Invalid destination coldkey address format.',
+        ],
+    ])('rejects %s as destination', async (_name, destinationColdkey, refusal) => {
         await expect(
             startTransferStake(mockCtx, {
                 genesisHash: GENESIS,
                 fromAddress: VALID_DESTINATION_COLDKEY,
-                destinationColdkey: alternatePrefix,
+                destinationColdkey,
                 hotkey: VALID_HOTKEY,
                 originNetuid: 1,
                 destinationNetuid: 1,
                 amountRao: '1000000000',
                 password: 'pass',
             }),
-        ).rejects.toThrow('Invalid destination coldkey address format.');
+        ).rejects.toThrow(refusal);
     });
 });
 
