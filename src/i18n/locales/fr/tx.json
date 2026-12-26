@@ -18,7 +18,7 @@
     "error.orderDropped": "Le réseau a mis trop de temps à répondre. Rien n’a été envoyé : vous pouvez réessayer.",
     "error.orderChanged": "Le portefeuille a été verrouillé, ou ce que vous aviez vérifié a changé. Rien n’a été envoyé : vérifiez et réessayez.",
     "earlier.running": "Votre dernière transaction est toujours en cours",
-    "earlier.wait": "Vous l’avez lancée avant d’ouvrir cette fenêtre. Si vous la relancez, les deux passeront.",
+    "earlier.wait": "Si vous la relancez, les deux passeront.",
     "earlier.done": "Votre dernière transaction est passée",
     "earlier.failed": "Votre dernière transaction a échoué",
     "status.ready": "Accepté par le nœud.",

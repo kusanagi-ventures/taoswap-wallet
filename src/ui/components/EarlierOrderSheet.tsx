@@ -1,5 +1,5 @@
 /**
- * The transaction started before this window opened: it goes on without the window it was started in.
+ * The transaction started before this window opened or was unlocked: it goes on without the screen that asked for it.
  */
 import type { ComponentProps } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';

@@ -18,7 +18,7 @@
     "error.orderDropped": "The network took too long to answer. Nothing was sent: you can try again.",
     "error.orderChanged": "The wallet was locked, or what you reviewed has changed. Nothing was sent: review it and try again.",
     "earlier.running": "Your last transaction is still running",
-    "earlier.wait": "You started it before opening this window. If you start it again, both will go through.",
+    "earlier.wait": "If you start it again, both will go through.",
     "earlier.done": "Your last transaction went through",
     "earlier.failed": "Your last transaction failed",
     "status.ready": "Accepted by node.",

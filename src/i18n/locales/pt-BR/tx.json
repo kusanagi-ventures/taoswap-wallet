@@ -18,7 +18,7 @@
     "error.orderDropped": "A rede demorou demais para responder. Nada foi enviado: você pode tentar de novo.",
     "error.orderChanged": "A carteira foi bloqueada ou o que você revisou mudou. Nada foi enviado: revise e tente de novo.",
     "earlier.running": "Sua última transação ainda está em andamento",
-    "earlier.wait": "Você a iniciou antes de abrir esta janela. Se repetir, as duas serão executadas.",
+    "earlier.wait": "Se repetir, as duas serão executadas.",
     "earlier.done": "Sua última transação foi concluída",
     "earlier.failed": "Sua última transação falhou",
     "status.ready": "Aceito pelo nó.",
