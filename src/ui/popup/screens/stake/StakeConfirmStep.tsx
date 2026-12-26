@@ -221,6 +221,8 @@ export function StakeConfirmStep() {
         },
         state.allowPartial,
     );
+    if (derived.passesTypedLimit)
+        confirmWarningMessages.unshift(COPY.limitPassedWarning(confirmRoutePresentation.allowPartial));
 
     const confirmFeeContext =
         derived.stakingAccountAddress && derived.executionSignerAccount

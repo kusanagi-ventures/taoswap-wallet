@@ -92,6 +92,8 @@
     "warning.sameValidatorBlocked": "원본 검증인과 대상 검증인이 동일합니다. 다른 대상을 선택하세요.",
     "warning.dustSwapBlocked": "포지션이 최소 스테이킹 기준({{minTao}} TAO) 미만이며 스왑할 수 없습니다.",
     "warning.dustSellWarning": "이 포지션의 가치는 {{minTao}} TAO 미만이라 전량으로만 매도할 수 있습니다.",
+    "warning.limitPassed": "이 주문만으로도 가격이 지정가를 넘어서므로 네트워크가 거부합니다.",
+    "warning.limitPassedPartial": "이 주문만으로도 가격이 지정가를 넘어서므로 일부만 실행됩니다.",
     "multisig.proxyChoiceDescription": "이 Multisig 계정에는 Proxy 위임자도 있습니다. Proxy 위임자를 통해 스테이킹을 실행하거나 Multisig 스테이킹 작업을 생성할 수 있습니다.",
     "multisig.redirectDescriptionDirect": "Multisig에서 스테이킹하려면 Multisig 스테이킹 작업을 생성하세요.",
     "multisig.redirectDescriptionPureProxy": "이 Pure Proxy는 Multisig \"{{label}}\"에 의해 제어됩니다. 스테이킹하려면 Multisig 스테이킹 작업을 생성하세요.",

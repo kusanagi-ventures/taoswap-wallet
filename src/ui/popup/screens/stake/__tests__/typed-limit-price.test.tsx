@@ -33,6 +33,8 @@ const SAVINGS: VaultAccountPublicInfo = {
 };
 const VALIDATOR = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 let market: number;
+/** Where an order leaves the price, from the market it finds. */
+let move: number;
 
 const sent = (action: string) =>
     sendMessageMock.mock.calls.filter(([type]) => type === action).map(([, payload]) => payload);
@@ -64,6 +66,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+    move = 1;
     walletState.value = {
         ...walletState.value,
         hasVault: true,
@@ -105,7 +108,7 @@ beforeEach(() => {
                     taoAmountRao: '500000000',
                     alphaAmountRao: '500000000',
                     price: market,
-                    priceAfter: market,
+                    priceAfter: market * move,
                     feeRate: 33,
                     taoReserveRao: '1000000000000',
                     alphaReserveRao: '1000000000000',
@@ -143,6 +146,30 @@ describe('a limit price typed in the stake screen', () => {
         fireEvent.click(await button('Review order'));
         await waitFor(() => expect(sent('estimate_stake_fee').at(-1)).toMatchObject({ operation: side, limitPrice }));
     });
+
+    it.each([
+        ['stake', 1.02, '0.0251', false, 'the network will refuse it'],
+        ['stake', 1.02, '0.0251', true, 'only part of it will go through'],
+        ['unstake', 0.98, '0.0249', false, 'the network will refuse it'],
+        ['stake', 1.02, '0.0256', false, null],
+        ['unstake', 0.98, '0.0244', true, null],
+    ] as const)(
+        '%s that moves the price by a factor of %s, with a limit of %s, partial or not (%s): %j is said of it',
+        async (side, factor, typed, isPartial, said) => {
+            move = factor;
+            const { box, apply, sheet } = await openLimit(side, 0.025);
+            type(box, typed);
+            if (isPartial) fireEvent.click(within(sheet).getByRole('switch', { name: 'Allow Partial' }));
+            fireEvent.click(apply);
+            await waitFor(async () => expect((await button('Review order')).disabled).toBe(false));
+            fireEvent.click(await button('Review order'));
+            await button('Confirm & Send');
+            const sign = screen.queryByRole('button', { name: '1 warning' });
+            if (!said) return expect(sign).toBeNull();
+            fireEvent.click(sign!);
+            expect(await screen.findByText(new RegExp(`past your limit: ${said}`))).toBeDefined();
+        },
+    );
 
     it.each([
         ['stake', '0.02'],

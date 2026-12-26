@@ -92,6 +92,8 @@
     "warning.sameValidatorBlocked": "移動元と移動先のバリデーターが同じです。異なる移動先を選択してください。",
     "warning.dustSwapBlocked": "ポジションが最小ステーク閾値 ({{minTao}} TAO) を下回っており、交換できません。",
     "warning.dustSellWarning": "このポジションの価値は {{minTao}} TAO 未満のため、全量でのみ売却できます。",
+    "warning.limitPassed": "この注文だけで価格がリミット価格を越えるため、ネットワークに拒否されます。",
+    "warning.limitPassedPartial": "この注文だけで価格がリミット価格を越えるため、一部だけが実行されます。",
     "multisig.proxyChoiceDescription": "このMultisigアカウントにはProxyデリゲートもあります。Proxyデリゲートを通じてステーキングを実行するか、Multisigステーキングオペレーションを作成できます。",
     "multisig.redirectDescriptionDirect": "Multisigからステーキングするには、Multisigステーキングオペレーションを作成してください。",
     "multisig.redirectDescriptionPureProxy": "このPure ProxyはMultisig「{{label}}」によって管理されています。ステーキングするには、Multisigステーキングオペレーションを作成してください。",

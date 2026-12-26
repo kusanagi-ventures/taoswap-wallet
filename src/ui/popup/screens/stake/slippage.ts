@@ -185,6 +185,17 @@ export function slippageRefusal(
     return setting.accepted || (rao >= least && rao <= most) ? null : 'range';
 }
 
+/** Whether an order takes the price past the limit typed for it by itself. `leftRao` is where it leaves the price. */
+export function passesTypedLimit(
+    setting: SlippageSetting,
+    { available, direction }: LimitPriceDescriptor,
+    leftRao: string | null,
+): boolean {
+    if (!available || setting.mode !== 'price' || !Number(leftRao)) return false;
+    const [left, limit] = [BigInt(leftRao!), BigInt(typedPriceRao(setting.price))];
+    return direction === 'ceiling' ? left > limit : left < limit;
+}
+
 /** The tolerance that a quote counts: none for a typed limit, which is signed as it stands, nor for one that is refused. */
 export function quotedTolerance(setting: SlippageSetting, descriptor: LimitPriceDescriptor): number {
     return setting.mode === 'percent' && !slippageRefusal(setting, descriptor) ? setting.percent : 0;

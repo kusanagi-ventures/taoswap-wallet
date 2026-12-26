@@ -183,6 +183,8 @@ export const COPY = {
     get relaySignDesc() {
         return i18n.t('staking:confirm.relaySignDesc');
     },
+    limitPassedWarning: (isPartial: boolean) =>
+        i18n.t(isPartial ? 'staking:warning.limitPassedPartial' : 'staking:warning.limitPassed'),
     get transferLockedAlphaWarning() {
         return i18n.t('staking:warning.transferLockedAlpha');
     },

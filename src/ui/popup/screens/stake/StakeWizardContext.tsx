@@ -83,6 +83,7 @@ import { proxyRelationshipsFingerprint } from '../../../../domain/proxy';
 import { FINNEY_GENESIS_HASH, ROOT_SUBNET } from '../../../../shared/constants';
 import {
     getLimitPriceDescriptor,
+    passesTypedLimit,
     quotedTolerance,
     resolveSlippage,
     slippageRefusal,
@@ -203,6 +204,7 @@ export interface DerivedStakeValues {
     slippagePercent: number | null;
     limitPriceRaoOverride: string | null;
     slippageRefusal: SlippageRefusal | null;
+    passesTypedLimit: boolean;
     limitPriceDescriptor: LimitPriceDescriptor;
 }
 
@@ -939,6 +941,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         slippagePercent: effectiveSlippagePercent,
         limitPriceRaoOverride,
         slippageRefusal: refusedSlippage,
+        passesTypedLimit: passesTypedLimit(wizardState.slippage, limitPriceDescriptor, quote.limitPriceRao),
         limitPriceDescriptor,
     };
 

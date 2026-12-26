@@ -92,6 +92,8 @@
     "warning.sameValidatorBlocked": "Validateur source et destination identiques. Choisissez une autre destination.",
     "warning.dustSwapBlocked": "La position est sous le seuil minimum ({{minTao}} TAO) et non échangeable.",
     "warning.dustSellWarning": "Cette position vaut moins de {{minTao}} TAO : elle ne se vend qu'en entier.",
+    "warning.limitPassed": "Cet ordre fait passer à lui seul le prix au-delà de votre limite : le réseau le refusera.",
+    "warning.limitPassedPartial": "Cet ordre fait passer à lui seul le prix au-delà de votre limite : seule une partie sera exécutée.",
     "multisig.proxyChoiceDescription": "Ce compte multisig a aussi des délégués proxy. Vous pouvez exécuter le staking via un délégué proxy ou créer une opération de staking multisig.",
     "multisig.redirectDescriptionDirect": "Pour staker depuis un multisig, créez une opération multisig.",
     "multisig.redirectDescriptionPureProxy": "Ce Pure Proxy est contrôlé par le multisig « {{label}} ». Créez une opération de staking multisig.",

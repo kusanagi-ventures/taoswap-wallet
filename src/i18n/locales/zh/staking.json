@@ -92,6 +92,8 @@
     "warning.sameValidatorBlocked": "来源和目标验证者相同。请选择不同的目标。",
     "warning.dustSwapBlocked": "仓位低于最低质押阈值 ({{minTao}} TAO)，无法交换。",
     "warning.dustSellWarning": "此仓位价值低于 {{minTao}} TAO，只能全部卖出。",
+    "warning.limitPassed": "仅此订单就会使价格越过您的限价：网络将拒绝该订单。",
+    "warning.limitPassedPartial": "仅此订单就会使价格越过您的限价：只会成交一部分。",
     "multisig.proxyChoiceDescription": "此多签账户也有代理委托人。您可以通过代理委托人执行质押，或创建多签质押操作。",
     "multisig.redirectDescriptionDirect": "要从多签质押，请创建多签质押操作。",
     "multisig.redirectDescriptionPureProxy": "此Pure Proxy由多签「{{label}}」控制。要质押，请创建多签质押操作。",

@@ -16,6 +16,7 @@ import {
     rateToLimitPriceRao,
     limitPriceRaoToRate,
     limitPriceRange,
+    passesTypedLimit,
     priceSetting,
     resolveSlippage,
     slippageRefusal,
@@ -301,6 +302,31 @@ describe('slippageRefusal', () => {
         [NaN, 'range'],
     ] as const)('for a tolerance of %s%%: %s', (percent, refusal) => {
         expect(slippageRefusal({ mode: 'percent', percent }, marketAt(null))).toBe(refusal);
+    });
+});
+
+describe('passesTypedLimit', () => {
+    const typed: SlippageSetting = { mode: 'price', price: '0.0251', accepted: true };
+    const limit = (over: Partial<LimitPriceDescriptor> = {}): LimitPriceDescriptor => ({
+        available: true,
+        currentRate: 0.025,
+        direction: 'ceiling',
+        unitSymbol: 'τ',
+        unitLabel: 'τ/α',
+        ...over,
+    });
+
+    it.each<[string, SlippageSetting, LimitPriceDescriptor, string | null, boolean]>([
+        ['a purchase that ends above', typed, limit(), '25100001', true],
+        ['a purchase that ends on it', typed, limit(), '25100000', false],
+        ['a sale that ends below', typed, limit({ direction: 'floor' }), '25099999', true],
+        ['a sale that ends on it', typed, limit({ direction: 'floor' }), '25100000', false],
+        ['a tolerance', DEFAULT_SLIPPAGE_SETTING, limit(), '99900000', false],
+        ['an order without a limit', typed, limit({ available: false }), '99900000', false],
+        ['a price that is not known', typed, limit({ direction: 'floor' }), '0', false],
+        ['a price that is not read yet', typed, limit({ direction: 'floor' }), null, false],
+    ])('%s', (_, setting, descriptor, leftRao, passes) => {
+        expect(passesTypedLimit(setting, descriptor, leftRao)).toBe(passes);
     });
 });
 
