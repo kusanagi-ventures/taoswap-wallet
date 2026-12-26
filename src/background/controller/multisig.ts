@@ -784,7 +784,7 @@ export async function startMultisigOperation(
         kind: 'multisig_initiate',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: initMsgs.initial!,
     });
 
@@ -932,7 +932,7 @@ export async function approveMultisigOperation(
         kind: 'multisig_approve',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: approveMsgs.initial!,
     });
 
@@ -1012,7 +1012,7 @@ export async function cancelMultisigOperation(
         kind: 'multisig_cancel',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: cancelMsgs.initial!,
     });
 
@@ -2015,7 +2015,7 @@ export async function addPureProxyToExistingMultisig(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: buildTxMessages('twoStepSetup', { step: 1 }).initial!,
     });
 
@@ -2072,7 +2072,7 @@ export async function attachPureProxyToMultisig(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: buildTxMessages('attachProxy').initial!,
     });
 

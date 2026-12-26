@@ -30,6 +30,7 @@ export interface TxOperationInit {
     signerKind: TxSignerKind;
     requestId?: string;
     phase: TxOperationPhase;
+    askedAt?: number;
     deadlineAt?: number;
     message?: TranslatableString;
 }
@@ -57,6 +58,7 @@ export type TxOperationPatch = Partial<
         | 'signingTarget'
         | 'totalSteps'
         | 'stepsDone'
+        | 'isSeen'
     >
 >;
 

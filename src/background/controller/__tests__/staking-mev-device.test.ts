@@ -356,6 +356,8 @@ describe('retryWrapperSigning', () => {
         );
         expect(await retryWrapperSigning(ctx, 'failed')).toEqual({ ok: true });
         expect(ctx.getTxOperationStatus).toHaveBeenCalledExactlyOnceWith({ operationId: 'failed' });
+        const runsAgain = expect.objectContaining({ phase: 'signing', isSeen: false });
+        expect(ctx.updateTxOperation).toHaveBeenCalledWith('failed', runsAgain);
         const { signAndSubmitWrapperOnly } = await import('../../signing/engine-papi');
         const args = vi.mocked(signAndSubmitWrapperOnly).mock.calls[0];
         expect(args[4]).toBe(6);

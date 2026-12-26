@@ -112,6 +112,14 @@ describe('opening the popup', () => {
         await waitFor(() => expect(shown()).toBe('unlock'), { timeout: 3_000 });
     });
 
+    it('follows the order that runs since before', async () => {
+        const unseenOrder = { operationId: 'txop_earlier', askedAt: Date.now() - 1_000 };
+        sendMessageMock.mockResolvedValue({ ...makePopupState(), unseenOrder });
+        render(<App />);
+        const { operationId } = unseenOrder;
+        await waitFor(() => expect(sendMessageMock).toHaveBeenCalledWith('get_tx_operation_status', { operationId }));
+    });
+
     it('shows Welcome once the wallet says there is none', async () => {
         sendMessageMock.mockResolvedValue(makePopupState({ hasVault: false, isLocked: true }));
         const { container } = render(<App />);

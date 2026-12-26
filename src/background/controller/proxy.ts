@@ -363,7 +363,7 @@ export async function createProxyOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage() ?? 'Creating proxy on-chain.',
     });
     void runProxyChainExecution(
@@ -466,7 +466,7 @@ export async function batchRevokeProxiesOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy(ies) on-chain.`,
     });
     void runProxyChainExecution(
@@ -702,7 +702,7 @@ export async function createPureProxyOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage() ?? 'Creating Pure Proxy on-chain.',
     });
 
@@ -923,7 +923,7 @@ export async function killPureProxyOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage() ?? 'Destroying Pure Proxy on-chain.',
     });
     void runProxyChainExecution(
@@ -1146,7 +1146,7 @@ export async function revokePureProxyTypesOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy type(s) on Pure Proxy.`,
     });
     void runProxyChainExecution(
@@ -1235,7 +1235,7 @@ export async function addProxyTypeToPureProxy(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage() ?? `Adding ${proxyType} proxy type.`,
     });
     void runProxyChainExecution(

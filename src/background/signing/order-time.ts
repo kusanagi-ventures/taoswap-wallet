@@ -9,7 +9,8 @@ import type { SignerAdapter } from './types';
  * wallet is no longer the one of the press, the order is dropped, so that it does not add to the one asked again.
  */
 export class OrderTime {
-    private until = Date.now() + ORDER_TIME_MS;
+    private readonly askedAt = Date.now();
+    private until = this.askedAt + ORDER_TIME_MS;
     private readonly assertSameWallet: () => void;
 
     constructor(vault: OpenVault) {
@@ -24,9 +25,9 @@ export class OrderTime {
     }
 
     /** The record of the order opens: the popup follows it there from now on. */
-    opened(): number {
+    opened(): { askedAt: number; deadlineAt: number } {
         this.assertAwaited();
-        return this.restart();
+        return { askedAt: this.askedAt, deadlineAt: this.restart() };
     }
 
     /**

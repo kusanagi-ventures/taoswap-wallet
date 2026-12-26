@@ -98,6 +98,7 @@ import { useTranslation } from '../../i18n/useTranslation';
 import { OrbitSpinner } from '../components/ui';
 import { ProductTourHost } from '../tour/ProductTourHost';
 import { ReviewPromptHost } from '../components/ReviewPrompt';
+import { EarlierOrderSheet } from '../components/EarlierOrderSheet';
 
 function LoadingScreen() {
     const { t } = useTranslation('common');
@@ -312,6 +313,7 @@ export function App() {
                 <ScreenTransition>{ScreenComponent ? <ScreenComponent /> : <LoadingScreen />}</ScreenTransition>
             </div>
             <ReviewPromptHost enabled={state.hasVault && !state.isLocked && !state.devModeExpiredNotice} />
+            <EarlierOrderSheet />
             {showNav && <NavBar />}
             <ProductTourHost />
 

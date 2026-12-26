@@ -5,9 +5,14 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAddress } from '@polkadot/util-crypto';
-import { ORDER_TIME_MS, QR_SIGNING_TIMEOUT_MS } from '../../shared/constants';
+import { ORDER_TIME_MS, QR_SIGNING_TIMEOUT_MS, TX_INCLUSION_TIMEOUT_MS } from '../../shared/constants';
 import { allowOriginForAccountIds } from '../../domain/vault';
-import { ORDER_CHANGED_ERROR, ORDER_DROPPED_ERROR, REVIEW_CHANGED_ERROR } from '../../shared/tx-messages';
+import {
+    ORDER_CHANGED_ERROR,
+    ORDER_DROPPED_ERROR,
+    REVIEW_CHANGED_ERROR,
+    TX_STATUS_KEYS,
+} from '../../shared/tx-messages';
 import type { NetworkConfig } from '../../shared/types';
 import { network } from '../../test-helpers/played-network';
 import { LATENCY_MS, Line, networkIsBack, node, resetNode } from '../../test-helpers/played-node';
@@ -46,6 +51,8 @@ const password = 'Correct-horse-battery-9';
 const [HOTKEY, OTHER, HELD] = [7, 8, 9].map((byte) => encodeAddress(new Uint8Array(32).fill(byte), 42));
 const OTHER_ENDPOINT = 'wss://other.example';
 const OTHER_NETWORK = { ...network, genesisHash: `0x${'3f'.repeat(32)}`, rpcEndpoint: OTHER_ENDPOINT };
+const UNKNOWN_OUTCOME = 'accounts:messageAuthority.verificationUnknown';
+const { inBlock: IN_BLOCK } = TX_STATUS_KEYS;
 const seconds = (count: number) => vi.advanceTimersByTimeAsync(count * 1_000);
 
 // Played from the first line to the last: a wallet goes on reading after its test.
@@ -231,6 +238,84 @@ it.each<[string, () => Promise<unknown>]>([
     await seconds(6);
     expect(node.pool).toHaveLength(1);
     expect(record(operationId)?.phase).toBe('submitting');
+});
+
+describe('a window opened later', () => {
+    const given = (from = wallet) => from.getPopupState().unseenOrder;
+    const tell = (operationId: string, from = wallet) => from.getTxOperationStatus({ operationId });
+    /** The worker that starts over what the last one kept. */
+    async function nextWorker() {
+        const next = new WalletController();
+        await next.init();
+        return next;
+    }
+
+    it('is given the order that runs, until it is told how it ended', async () => {
+        node.isUp = false;
+        const pushed = vi.spyOn(wallet, 'broadcastState');
+        const order = { askedAt: Date.now(), operationId: (await buy()).operationId };
+        expect(pushed).toHaveBeenCalled();
+        await tell(order.operationId);
+        expect(given()).toEqual(order);
+        await seconds(ORDER_TIME_MS / 1_000 + 1);
+        expect(given()).toEqual(order);
+        expect(await tell(order.operationId)).toMatchObject({ phase: 'error', error: ORDER_DROPPED_ERROR });
+        expect([given(), given(await nextWorker())]).toEqual([undefined, undefined]);
+    });
+
+    it('is given the last of two orders, then the first', async () => {
+        node.isUp = false;
+        const first = await buy();
+        await seconds(1);
+        const last = await buy();
+        await seconds(ORDER_TIME_MS / 1_000 + 1);
+        for (const { operationId } of [last, first]) {
+            expect(given()?.operationId).toBe(operationId);
+            await tell(operationId);
+        }
+        expect(given()).toBeUndefined();
+    });
+
+    it('is given an order again as long as its outcome is unknown', async () => {
+        const { operationId } = await buy();
+        await seconds(TX_INCLUSION_TIMEOUT_MS / 1_000 + 6);
+        expect(await tell(operationId)).toMatchObject({ phase: 'error', dispatchOutcome: 'unknown' });
+        expect(given()?.operationId).toBe(operationId);
+    });
+
+    it('is not given an order that waits for a phone, whose code went with its window', async () => {
+        const asked = buy(HELD);
+        await seconds(1);
+        const { operationId } = await asked;
+        expect(given()).toBeUndefined();
+        await wallet.submitQrSignature({ requestId: operationId, signature: `0x01${'11'.repeat(64)}` });
+        await seconds(1);
+        expect(given()?.operationId).toBe(operationId);
+    });
+
+    it('is not given what a site asked for', async () => {
+        await wallet.ensureRequestTxOperation('request', 'software');
+        expect(given()).toBeUndefined();
+    });
+
+    it.each<[string, () => void, object]>([
+        ['was not sent', () => (node.isUp = false), { phase: 'error', error: ORDER_DROPPED_ERROR }],
+        ['may have been sent', () => {}, { phase: 'error', error: UNKNOWN_OUTCOME, dispatchOutcome: 'unknown' }],
+    ])('is told that an order whose worker stopped %s', async (_, first, end) => {
+        first();
+        const { operationId } = await buy();
+        await seconds(1);
+        const next = await nextWorker();
+        expect(given(next)?.operationId).toBe(operationId);
+        expect(await tell(operationId, next)).toMatchObject(end);
+    });
+
+    it('is told that an order whose worker stopped once it was in a block went through', async () => {
+        const { operationId } = await buy();
+        await seconds(1);
+        await wallet.updateTxOperation(operationId, { phase: 'in_block', dispatchOutcome: 'success' });
+        expect(await tell(operationId, await nextWorker())).toMatchObject({ phase: 'done', message: IN_BLOCK });
+    });
 });
 
 it('an order pressed while the open wallet is unlocked again is sent', async () => {

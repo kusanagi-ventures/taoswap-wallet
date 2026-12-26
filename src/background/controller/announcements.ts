@@ -578,7 +578,7 @@ export async function executeAnnouncement(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage(executeMsgs.initialDevice) ?? executeMsgs.initial!,
     });
 
@@ -891,7 +891,7 @@ export async function cancelAnnouncement(
         kind: 'transfer',
         signerKind,
         phase: cancelBehavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: cancelBehavior.initialMessage(cancelMsgs.initialDevice) ?? cancelMsgs.initial!,
     });
 
@@ -958,7 +958,7 @@ export async function rejectAnnouncement(
         kind: 'transfer',
         signerKind: adapter.signerKind,
         phase: rejectBehavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: rejectBehavior.initialMessage(rejectMsgs.initialDevice) ?? rejectMsgs.initial!,
     });
 

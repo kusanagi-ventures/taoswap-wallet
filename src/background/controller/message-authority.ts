@@ -106,7 +106,7 @@ export async function submitMessageAuthority(
         kind: 'transfer',
         signerKind: 'software',
         phase: 'signing',
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: messages.initial,
     });
     void (async () => {

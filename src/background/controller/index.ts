@@ -439,6 +439,7 @@ export class WalletController {
             await this.resolveMinStakeForCurrentNetwork();
             await txOps.cleanupApprovalRequests(this, Date.now(), true);
             await txOps.cleanupTxOperations(this, Date.now(), true);
+            await txOps.endFormerOrders(this);
 
             await removeLocalStorageValue(SESSION_KEYS.approvalRequests);
 
@@ -663,6 +664,7 @@ export class WalletController {
     async createTxOperation(params: TxOperationInit): Promise<TxOperationStatus> {
         const op = await txOps.createTxOperation(this, params);
         this._consumePendingQrAdapter(op.operationId);
+        this.broadcastState();
         return op;
     }
     async updateTxOperation(operationId: string, patch: TxOperationPatch): Promise<TxOperationStatus | null> {
@@ -685,7 +687,9 @@ export class WalletController {
         return txOps.getTxOperationByRequestId(this, requestId);
     }
     async getTxOperationStatus(payload: GetTxOperationStatusPayload): Promise<TxOperationStatus | null> {
-        return txOps.getTxOperationStatus(this, payload);
+        const operation = await txOps.getTxOperationStatus(this, payload);
+        if (operation) await txOps.markSeen(this, operation);
+        return operation;
     }
 
     // --- Auth ---
@@ -785,6 +789,7 @@ export class WalletController {
             pendingVerified: state ? this.pendingVerified : false,
             pendingMultisigOps: state ? this.verifiedMultisigOps : {},
             currentBlock: state ? this.currentBlock : null,
+            unseenOrder: txOps.lastUnseenOrder(this.txOperations),
         };
     }
 

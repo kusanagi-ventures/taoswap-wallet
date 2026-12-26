@@ -23,9 +23,16 @@ import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import type { TxLifecycleEvent } from '../signing';
 import type { TranslatableString } from '../../shared/translatable';
 import type { TxProgressMessages } from '../../shared/tx-messages';
-import { DAPP_NOTIFY_MESSAGES, NOTHING_SENT, SIGN_REQUEST_MESSAGES } from '../../shared/tx-messages';
+import {
+    DAPP_NOTIFY_MESSAGES,
+    NOTHING_SENT,
+    SIGN_REQUEST_MESSAGES,
+    SILENT_NETWORK_ERROR,
+    TX_STATUS_KEYS,
+} from '../../shared/tx-messages';
 import type {
     ApprovalRequestRecord,
+    PopupState,
     TxOperationPhase,
     TxOperationStatus,
     TxSignerKind,
@@ -182,6 +189,7 @@ function buildTxOperation(params: TxOperationInit): TxOperationStatus {
         signerKind: params.signerKind,
         requestId: params.requestId,
         phase: params.phase,
+        askedAt: params.askedAt,
         deadlineAt: params.deadlineAt,
         message: params.message,
         createdAt: now,
@@ -254,6 +262,41 @@ export async function updateTxOperation(
         rebuildTxOperationIndex(ctx);
         return next;
     });
+}
+
+/**
+ * The last transaction asked for in the wallet itself that no window was told the end of. One to be signed by phone waits
+ * for the window that shows its code, and ends with it.
+ */
+export function lastUnseenOrder(operations: TxOperationMap): PopupState['unseenOrder'] {
+    const [last] = Object.values(operations)
+        .flatMap(({ operationId, askedAt, isSeen, signerKind, txHash }) =>
+            askedAt && !isSeen && (txHash || signerKind !== KIND.qr_signer) ? [{ operationId, askedAt }] : [],
+        )
+        .sort((a, b) => b.askedAt - a.askedAt);
+    return last;
+}
+
+/** A window is told how an order ended, which an unknown outcome does not say. */
+export async function markSeen(ctx: TxOpsControllerContext, operation: TxOperationStatus): Promise<void> {
+    const { operationId, askedAt, isSeen, phase, dispatchOutcome } = operation;
+    if (!askedAt || isSeen || !isTerminalTxOperationPhase(phase) || dispatchOutcome === 'unknown') return;
+    await updateTxOperation(ctx, operationId, { isSeen: true });
+}
+
+/** Ends the orders that a former worker left open: they go no further, and one that may have been sent says so. */
+export async function endFormerOrders(ctx: TxOpsControllerContext): Promise<void> {
+    for (const { operationId, askedAt, phase, dispatchOutcome } of Object.values(ctx.txOperations)) {
+        if (!askedAt || isTerminalTxOperationPhase(phase)) continue;
+        const error =
+            dispatchOutcome === 'unknown' ? 'accounts:messageAuthority.verificationUnknown' : SILENT_NETWORK_ERROR;
+        await updateTxOperation(ctx, operationId, {
+            deadlineAt: undefined,
+            ...(dispatchOutcome === 'success'
+                ? { phase: 'done', message: TX_STATUS_KEYS.inBlock }
+                : { phase: 'error', error }),
+        });
+    }
 }
 
 function consumeNotifyRateLimit(ctx: TxOpsControllerContext, origin: string): void {

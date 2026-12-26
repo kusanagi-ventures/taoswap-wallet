@@ -178,6 +178,8 @@ The clock also holds the order to the wallet of the press, whatever signs it (`h
 
 The record of a dropped order says why it ended, and that nothing was sent when nothing was (`NOTHING_SENT`, `src/shared/tx-messages.ts`). `expectOwnClock` (`src/test-helpers/order-clock.ts`) tests that an order holds its clock and its wallet.
 
+An order goes on without the window it was asked in. The state of the wallet gives the last one that no window was told the end of, with the time it was asked at (`unseenOrder`), and a window opened after that time follows it (`EarlierOrderSheet`), so that nobody asks again for what is on its way. An order whose outcome is unknown stays there as long as its record. One that waits for a phone is left out, since its code went with its window. A worker that starts ends the orders that the last one left open (`endFormerOrders`).
+
 A transaction is handed only to a line that has just answered. If the node then leaves it unanswered, or its socket drops first, it ends with an open outcome and closes the transport, since the socket library sends every unanswered request again once it reconnects.
 
 Ledger signing also applies `RPC_TIMEOUT_MS` to the device-signing operation.

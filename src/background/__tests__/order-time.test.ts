@@ -452,9 +452,10 @@ describe('OrderTime', () => {
     });
 
     it('ends by the clock, and starts again when the record opens or when a person acts', () => {
+        const askedAt = Date.now();
         const time = orderTime();
         vi.setSystemTime(Date.now() + ORDER_TIME_MS);
-        expect(time.opened()).toBe(Date.now() + ORDER_TIME_MS);
+        expect(time.opened()).toEqual({ askedAt, deadlineAt: Date.now() + ORDER_TIME_MS });
         vi.setSystemTime(Date.now() + ORDER_TIME_MS);
         expect(() => time.assertAwaited()).not.toThrow();
         vi.setSystemTime(Date.now() + 1);

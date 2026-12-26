@@ -8,8 +8,8 @@ export const orderTime = () => new OrderTime({ unlockedState: null, signingSessi
 
 /**
  * Presses an order over a played context and engine. No record opens when its checks last longer than it is awaited, nor when
- * the wallet is locked and unlocked, or moves to another network, under them. Then the engine is handed the clock of its
- * record, not a later one, which holds to the wallet of the press.
+ * the wallet is locked and unlocked, or moves to another network, under them. Then the record keeps the time of the press,
+ * and the engine is handed the clock of its record, not a later one, which holds to the wallet of the press.
  */
 export async function expectOwnClock(ctx: object, engine: Mock, press: () => Promise<unknown>): Promise<void> {
     const { verifyAuthForTransaction: authenticate, createTxOperation: open } = ctx as Record<string, Mock>;
@@ -41,9 +41,12 @@ export async function expectOwnClock(ctx: object, engine: Mock, press: () => Pro
             return played(init);
         });
         engine.mockRejectedValueOnce(new Error('not sent'));
+        authenticate.mockImplementationOnce(async () => passes(1_000));
+        const pressedAt = Date.now();
         await press();
         await vi.waitFor(() => expect(engine).toHaveBeenCalled());
-        const { deadlineAt } = open.mock.lastCall![0];
+        const { askedAt, deadlineAt } = open.mock.lastCall![0];
+        expect(askedAt).toBe(pressedAt);
         const { time } = engine.mock.lastCall!.find((argument) => argument?.time) as { time: OrderTime };
         vi.setSystemTime(deadlineAt);
         expect(() => time.assertAwaited()).not.toThrow();

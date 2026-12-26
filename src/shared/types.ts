@@ -644,6 +644,10 @@ export interface TxOperationStatus {
     signingTarget?: 'main' | 'relay';
     totalSteps?: number;
     stepsDone?: number;
+    /** When a person asked for it, in a window that was open then. */
+    askedAt?: number;
+    /** A window was told how it ended. */
+    isSeen?: boolean;
 }
 
 export function isTerminalTxOperationPhase(phase: TxOperationPhase): boolean {
@@ -731,6 +735,8 @@ export interface PopupState {
     pendingMultisigOps?: Record<string, PendingMultisigOp[]>;
     /** Finalized block height from the last reconcile (countdown reference). */
     currentBlock?: number | null;
+    /** The last transaction asked for in the wallet itself, until a window is told how it ended. */
+    unseenOrder?: { operationId: string; askedAt: number };
 }
 
 /** Cached balance + price summary for home UI. */

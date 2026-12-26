@@ -546,7 +546,7 @@ async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoP
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
     });
 
@@ -1055,7 +1055,7 @@ export async function submitCustomExtrinsic(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage(customMsgs.initialDevice) ?? customMsgs.initial!,
     });
 

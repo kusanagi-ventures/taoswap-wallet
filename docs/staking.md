@@ -180,7 +180,7 @@ Signing depends on the account type.
 
 Software accounts may ask for a password or passkey. Ledger and Polkadot Vault accounts ask you to confirm on the device. Proxy and pure proxy staking still needs a real signer. Multisig staking needs enough member approvals before it is complete.
 
-Keep the wallet open until the result screen appears.
+Keep the wallet open until the result screen appears. If you close it before, open it again: it shows your last transaction until you have seen how it ended.
 
 For Polkadot Vault, scan the transaction QR on the offline device, approve it there, then select **Scan signed QR** in the wallet. For Ledger, keep the Polkadot app open and verify the request on the hardware screen.
 

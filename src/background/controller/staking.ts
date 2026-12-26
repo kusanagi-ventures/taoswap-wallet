@@ -829,7 +829,7 @@ async function prepareStakingExecution(
         kind: 'stake',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
     });
     const pendingAnnouncements: AnnounceMetadata[] = [];
@@ -1597,6 +1597,7 @@ export async function retryWrapperSigning(
         phase: 'signing',
         message: buildTxMessages('staking').signingWrapper!,
         error: undefined,
+        isSeen: false,
     });
 
     try {

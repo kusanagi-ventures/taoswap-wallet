@@ -142,7 +142,8 @@ These extension-only actions do not add page RPC methods:
   actual account and finalized state, compares terms, and returns only an operation ID.
   Changed terms require a new quote and confirmation. It cannot approve a raw request.
 - `get_tx_operation_status` accepts optional `refresh: true` for bounded, coalesced,
-  verification-only recovery using the saved context. Ordinary polling remains a read.
+  verification-only recovery using the saved context. Ordinary polling remains a read,
+  which marks an order as seen once it answers how the order ended (`isSeen`).
 
 `TxOperationStatus` additively exposes `dispatchOutcome` (`success`, `failure`, `unknown`)
 and `verificationContext` (`genesisHash`, `rpcEndpoint`). Optional `submissionWindow`

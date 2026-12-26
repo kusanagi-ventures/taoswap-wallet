@@ -14,9 +14,10 @@ import { walletState } from '../lib/store';
 interface TxProgressInlineProps {
     txOperation: TxOperationStatus | null;
     onVerified?: (operation: TxOperationStatus) => void;
+    isBlocking?: boolean;
 }
 
-export function TxProgressInline({ txOperation, onVerified }: TxProgressInlineProps) {
+export function TxProgressInline({ txOperation, onVerified, isBlocking = true }: TxProgressInlineProps) {
     const showCountdown = walletState.value.showTxCountdown;
     const deadlineAt = txOperation?.deadlineAt;
 
@@ -44,7 +45,7 @@ export function TxProgressInline({ txOperation, onVerified }: TxProgressInlinePr
 
     return (
         <>
-            <div class="tx-progress-blocker" aria-hidden="true" />
+            {isBlocking && <div class="tx-progress-blocker" aria-hidden="true" />}
             <div
                 class="tx-progress-content u-flex-col u-gap-1"
                 role="group"

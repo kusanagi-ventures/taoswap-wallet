@@ -171,7 +171,7 @@ export async function submitRecipientRegistration(
         kind: 'transfer',
         signerKind: adapter.signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: time.opened(),
+        ...time.opened(),
         message: behavior.initialMessage(messages.initialDevice) ?? messages.initial,
     });
     if (adapter.signerKind === 'qr_signer') ctx.registerQrSigningSession?.(operation.operationId, adapter);
