@@ -39,6 +39,7 @@ import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavi
 import { CALL_ARGS } from '../../shared/call-labels';
 import { partsOf, serializeArgValue } from '../call-args';
 import { callsRunBy } from '../chain-utils';
+import { limitOrderTerms } from '../limit-orders';
 import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce, queryChainProxies } from '../proxy-chain';
 import type { AnnounceMetadata } from '../proxy-chain';
 import {
@@ -812,11 +813,13 @@ function rawDecodedToDecodedCallInfo(raw: RawDecodedCall): DecodedCallInfo {
         const parts = holdsCalls ? undefined : partsOf(raw, name, value);
         return { name: stringCamelCase(name), value: serializeArgValue(value), ...(parts ? { parts } : {}) };
     });
+    const limitOrder = limitOrderTerms(raw);
     return {
         section: stringCamelCase(palletName),
         method: stringCamelCase(methodName),
         args,
         ...(innerCalls.length > 0 ? { innerCalls: innerCalls.map(rawDecodedToDecodedCallInfo) } : {}),
+        ...(limitOrder ? { limitOrder } : {}),
     };
 }
 

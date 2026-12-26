@@ -557,6 +557,14 @@ export interface LockedSale {
     isWhole: boolean;
 }
 
+/** What the chain says of a limit order, for whoever is asked to sign it. */
+export interface LimitOrderFacts {
+    subnetName?: string;
+    validatorName?: string;
+    /** Whether its sale leaves next to nothing of the position. */
+    sellsWholePosition: boolean;
+}
+
 /** Persisted pending approval shown in UI and approval window. */
 export interface ApprovalRequestRecord {
     id: string;
@@ -587,6 +595,8 @@ export interface ApprovalRequestRecord {
     destroyedHoldings?: PureProxyHoldings[];
     /** What its partial sales leave for the chain to sell too; absent until read. */
     sweptRests?: SweptRest[];
+    /** What the chain says of its limit orders, as `limitOrdersIn` lists them; absent until read. */
+    orderFacts?: LimitOrderFacts[];
 }
 
 /** Background-tracked tx operation category. */

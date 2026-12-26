@@ -256,7 +256,7 @@ describe('SignRequest for a transaction', () => {
     const other = { section: 'system', method: 'remark', args: [{ name: 'remark', value: '0x00' }] };
     const batch = { section: 'utility', method: 'batchAll', args: [], innerCalls: [other, order] };
 
-    const open = (call: { section: string; method: string }) => {
+    const open = (call: { section: string; method: string }, more: Partial<ApprovalRequestRecord> = {}) => {
         sendMessageMock.mockReset();
         sendMessageMock.mockImplementation((action: string) => {
             if (action === 'decode_call_data') return Promise.resolve(call);
@@ -266,9 +266,9 @@ describe('SignRequest for a transaction', () => {
         const request = makeSignPayloadRequest('software');
         request.decodedCall = { palletName: call.section, callName: call.method };
         request.description = { transfer: null, staking: null, lending: [], mevShield: false, batchLabel: null };
-        render(
+        const window = (told: Partial<ApprovalRequestRecord>) => (
             <SignRequest
-                request={request}
+                request={{ ...request, ...told }}
                 accounts={[]}
                 proxyRelationships={[]}
                 autoLockMinutes={15}
@@ -278,12 +278,42 @@ describe('SignRequest for a transaction', () => {
                 genesisHash="0xabcd"
                 rpcEndpoint="wss://test"
                 onDone={onDoneMock}
-            />,
+            />
         );
+        const { rerender } = render(window(more));
+        return (told: Partial<ApprovalRequestRecord>) => rerender(window(told));
     };
     const approvals = () => sendMessageMock.mock.calls.filter(([action]) => action === 'approve_request');
 
     afterEach(() => cleanup());
+
+    it('that places a limit order: says what the chain told of it, and that its position is unread until then', async () => {
+        const limitOrder = {
+            type: 'TakeProfit' as const,
+            signer: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+            netuid: 118,
+            hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
+            amount: { rao: '1000000000' },
+            limitPriceRao: '2875800',
+            worstPriceRao: null,
+            expiresAt: '1799759373865',
+            feePpb: 0,
+            feeRecipient: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+            relayers: null,
+            allowsPartialFills: false,
+            feedsLinkedOrder: false,
+        };
+        const carried = { section: 'proxy', method: 'proxy', args: [], innerCalls: [other, { ...order, limitOrder }] };
+        const poll = open(carried);
+        const unread = 'Your position on SN118 could not be read: this order may sell all of it.';
+        expect(await screen.findByText(unread)).toBeTruthy();
+
+        poll({ orderFacts: [{ subnetName: 'HODL', validatorName: 'Kusanagi', sellsWholePosition: true }] });
+        const whole = 'This order can sell all, or nearly all, of your position on SN118 HODL.';
+        expect(await screen.findByText(whole)).toBeTruthy();
+        expect(screen.queryByText(unread)).toBeNull();
+        for (const name of ['SN118 HODL', 'Kusanagi']) expect(screen.getByText(name)).toBeTruthy();
+    });
 
     it.each([
         ['itself', order],

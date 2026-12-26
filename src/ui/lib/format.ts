@@ -1,7 +1,7 @@
 /**
  * Popup client utilities: format.
  */
-import type { DecodedCallArg, DecodedCallInfo } from '../../shared/messages';
+import type { DecodedCallArg, DecodedCallInfo, LimitOrder } from '../../shared/messages';
 
 import { formatExtrinsicIndexDecimal, isImmortalEra, raoToTaoString, truncateMiddle } from '../../shared/utils';
 import {
@@ -17,10 +17,11 @@ import {
     TAO_INPUT_METHODS,
 } from '../../shared/call-labels';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from '../../shared/lending';
-import { RAO_PER_TAO, ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
+import { ROOT_SUBNET, SUBTENSOR_MODULE_PALLET, TAO_SUPPLY_RAO } from '../../shared/constants';
 import type { DecodedStakingInfo, LockedSale, PureProxyHoldings, SweptRest } from '../../shared/types';
 import { debug, errDetail } from '../../shared/logger';
 import { i18n } from '../../i18n/index';
+import { formatLimitOrder } from './limit-order';
 
 export { formatExtrinsicIndexDecimal, truncateMiddle };
 
@@ -238,10 +239,8 @@ export interface CallContext {
     section: string;
     method: string;
     innerCalls?: readonly unknown[];
+    limitOrder?: LimitOrder;
 }
-
-/** No buy-back can cost every TAO there will be: a caller without a limit sends the largest integer. */
-const TAO_SUPPLY_RAO = 21_000_000n * BigInt(RAO_PER_TAO);
 
 /** The amounts that one lending call uses otherwise than the others: a long closed at a loss buys nothing back. */
 const LENDING_LABELS_BY_CALL: Readonly<Record<string, string>> = {
@@ -338,6 +337,10 @@ export function formatCallArgs(
     for (const arg of args) {
         // The calls it holds are listed on their own once decoded, and an option it leaves out says nothing of them.
         if (listsNestedCalls && (CALL_ARGS.includes(arg.name) || arg.value === '')) continue;
+        if (callContext?.limitOrder && arg.name === 'order') {
+            result.push(...formatLimitOrder(callContext.limitOrder));
+            continue;
+        }
         const lendingAmount = lendingAmountName(callContext?.section, arg.name);
         if (callContext && lendingAmount && /^\d+$/.test(arg.value)) {
             const shown = formatLendingAmount(callContext.method, lendingAmount, BigInt(arg.value));

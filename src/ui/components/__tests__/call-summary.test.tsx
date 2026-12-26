@@ -84,6 +84,40 @@ describe('CallSummary', () => {
         expect(container.querySelector('.arg-lines button')).toBeNull();
     });
 
+    it('gives each address of an order to copy', () => {
+        const [validator, paid, first, second] = [
+            '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
+            '5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy',
+            '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw',
+            '5DZmXqC4kvbHyRbcHYPu3fhkWqpjQZ2BCLgVsAjG6dfYsFqp',
+        ];
+        const order = (relayers: string[] | null): DecodedCallInfo => ({
+            section: 'limitOrders',
+            method: 'authorizeOrder',
+            args: [{ name: 'order', value: 'Authorized(…)' }],
+            limitOrder: {
+                type: 'StopLoss',
+                signer: paid,
+                netuid: 1,
+                hotkey: validator,
+                amount: { rao: '1' },
+                limitPriceRao: '1',
+                worstPriceRao: null,
+                expiresAt: '1',
+                feePpb: 1,
+                feeRecipient: paid,
+                relayers,
+                allowsPartialFills: false,
+                feedsLinkedOrder: false,
+            },
+        });
+        const { container, rerender } = render(<CallSummary call={order([first, second])} />);
+        expect(copyButtons(container)).toEqual(['Copy Validator', 'Copy Fee goes to', 'Copy Who can execute it']);
+        expect(container.querySelector('.identicon')).toBeNull();
+        rerender(<CallSummary call={order(null)} />);
+        expect(copyButtons(container)).toEqual(['Copy Validator', 'Copy Fee goes to']);
+    });
+
     it.each(['default', 'data-summary'] as const)(
         'says how many parts an excerpt leaves out, and leads to them: %s',
         (as) => {

@@ -16,7 +16,7 @@ import { APPROVAL_KIND, isDeviceSigner, isLedger, KIND } from '../../../shared/t
 import { APPROVAL_KIND_LABEL } from '../../../shared/constants';
 import { canPlaceLimitOrder } from '../../../shared/codec';
 import { hexToDecimal, raoToTaoString } from '../../../shared/utils';
-import { formatCallLabel, placesLimitOrder } from '../../../shared/call-labels';
+import { formatCallLabel, placesLimitOrder, withOrderFacts } from '../../../shared/call-labels';
 import { findAccountByAddress } from '../../../shared/identity';
 import { sendMessage } from '../../lib/api';
 import { debug, errDetail } from '../../../shared/logger';
@@ -98,10 +98,16 @@ export function SignRequest({
     const [showDetailsSheet, setShowDetailsSheet] = useState(false);
     const listed = !isRaw && listsCalls(description, request.decodedCall);
     const isUnread = !isRaw && request.callDecodeStatus !== 'ok';
-    const calls = useDecodeCallData(
+    const decoded = useDecodeCallData(
         !isUnread && (listed || showDetailsSheet) ? methodHex || null : null,
         t('sign.innerCallsError'),
     );
+    const { orderFacts } = request;
+    const data = useMemo(
+        () => (decoded.data && orderFacts ? withOrderFacts(decoded.data, orderFacts) : decoded.data),
+        [decoded.data, orderFacts],
+    );
+    const calls = { ...decoded, data };
     // A request told by its calls alone is approved once they are on screen, never before.
     const callsUnread = listed && !calls.data;
     const [orderConfirmed, setOrderConfirmed] = useState(false);

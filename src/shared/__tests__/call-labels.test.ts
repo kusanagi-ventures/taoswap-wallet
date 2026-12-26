@@ -8,10 +8,12 @@ import {
     summarizeCall,
     collectPreviewCalls,
     classifyStakingCall,
+    limitOrdersIn,
     placesLimitOrder,
+    withOrderFacts,
 } from '../call-labels';
 import { isPlausibleCallDataHex } from '../constants';
-import type { DecodedCallInfo } from '../messages';
+import type { DecodedCallInfo, LimitOrder } from '../messages';
 
 describe('classifyStakingCall', () => {
     it.each([
@@ -144,6 +146,38 @@ describe('placesLimitOrder', () => {
         ])
             expect(placesLimitOrder(other)).toBe(false);
         expect(placesLimitOrder({ section: 'balances', method: 'transferAll', args: [] })).toBe(false);
+    });
+});
+
+describe('withOrderFacts', () => {
+    it('gives each order its own facts, however they are carried, and leaves the rest of the call', () => {
+        const order = (netuid: number, ...innerCalls: DecodedCallInfo[]): DecodedCallInfo => ({
+            section: 'limitOrders',
+            method: 'authorizeOrder',
+            args: [{ name: 'order', value: String(netuid) }],
+            limitOrder: { netuid } as LimitOrder,
+            ...(innerCalls.length > 0 ? { innerCalls } : {}),
+        });
+        const payment = { section: 'balances', method: 'transferAll', args: [] };
+        const root = {
+            section: 'utility',
+            method: 'batchAll',
+            args: [],
+            innerCalls: [payment, { ...payment, innerCalls: [order(1, order(2)), order(3)] }, order(4)],
+        };
+        const facts = limitOrdersIn(root).map(({ netuid }) => ({
+            subnetName: `Subnet ${netuid}`,
+            sellsWholePosition: netuid === 3,
+        }));
+        expect(facts).toHaveLength(4);
+        const told = withOrderFacts(root, facts);
+        expect(limitOrdersIn(told)).toEqual(facts.map((fact, i) => ({ netuid: i + 1, ...fact })));
+        const bare = (call: DecodedCallInfo): DecodedCallInfo => ({
+            ...call,
+            ...(call.limitOrder ? { limitOrder: { netuid: call.limitOrder.netuid } as LimitOrder } : {}),
+            ...(call.innerCalls ? { innerCalls: call.innerCalls.map(bare) } : {}),
+        });
+        expect(bare(told)).toEqual(root);
     });
 });
 

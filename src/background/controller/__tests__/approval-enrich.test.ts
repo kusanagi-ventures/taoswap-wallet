@@ -10,6 +10,7 @@ import {
 } from '../../../shared/constants';
 import { enrichSignPayloadApprovalRecord, getRequest, pruneBlockedPlanTracking } from '../approval';
 import type { ApprovalControllerContext } from '../approval';
+import type { LimitOrder } from '../../../shared/messages';
 import { ANY_PROXY_TYPE } from '../../../shared/proxy-filter';
 
 const mockChain = {
@@ -69,6 +70,8 @@ vi.mock('../../swept-rest', () => ({
     readLockedSales: vi.fn(async () => []),
 }));
 
+vi.mock('../../limit-orders', () => ({ readOrderFacts: vi.fn(async () => []) }));
+
 vi.mock('../../../shared/logger', () => ({
     debug: vi.fn(),
     errDetail: vi.fn((e: unknown) => String(e)),
@@ -79,6 +82,7 @@ import { getChainHandle, invalidateChainHandle } from '../../chain';
 import { buildTransactionDescription } from '../../chain-utils';
 import { computeMetadataHash } from '../../../domain/metadata-hash';
 import { preflightLockedProxyRelationships, preflightUnlockedProxyRelationships } from '../../approval-preflight';
+import { readOrderFacts } from '../../limit-orders';
 import { readLockedSales, readSweptRests } from '../../swept-rest';
 
 const ADDR_SIGNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
@@ -492,6 +496,34 @@ describe('what the review of a sale warns of', () => {
         }
         const asked = [ctx.lastNetwork!.rpcEndpoint, ADDR_SIGNER, call];
         expect(vi.mocked(read).mock.calls).toEqual([asked, asked]);
+    });
+
+    it('is what the chain says of its limit orders, however deep, asked again only while it says nothing', async () => {
+        const [first, second] = [{ netuid: 1 }, { netuid: 2 }] as unknown as LimitOrder[];
+        const order = (limitOrder: LimitOrder) => ({
+            section: 'limitOrders',
+            method: 'authorizeOrder',
+            args: [],
+            limitOrder,
+        });
+        const batch = { section: 'utility', method: 'batchAll', args: [], innerCalls: [order(second)] };
+        vi.mocked(decodeCallInfo).mockReturnValue({
+            status: 'ok',
+            info: { section: 'proxy', method: 'proxy', args: [], innerCalls: [order(first), batch] },
+        });
+        const facts = [{ sellsWholePosition: true }, { sellsWholePosition: false }];
+        vi.mocked(readOrderFacts).mockRejectedValueOnce(new Error('RPC unavailable')).mockResolvedValue(facts);
+        const ctx = makeCtx(true);
+        const record = makeSignPayloadRecord();
+
+        await enrichSignPayloadApprovalRecord(ctx, record);
+        expect(record.orderFacts).toBeUndefined();
+        expect(await enrichSignPayloadApprovalRecord(ctx, record)).toBe(true);
+        expect(record.orderFacts).toEqual(facts);
+        expect(await enrichSignPayloadApprovalRecord(ctx, record)).toBe(false);
+
+        const asked = [ctx.lastNetwork!.rpcEndpoint, [first, second]];
+        expect(vi.mocked(readOrderFacts).mock.calls).toEqual([asked, asked]);
     });
 });
 

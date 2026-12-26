@@ -20,6 +20,7 @@ import type {
     StakingPreferences,
     PortfolioSummary,
     StakePositionsResult,
+    LimitOrderFacts,
     SweptRest,
     TxOperationStatus,
     WalletBackupEnvelope,
@@ -997,12 +998,37 @@ export interface DecodedCallArg {
     parts?: string[];
 }
 
+/** The terms of a limit order that a call authorizes, in the scales of its pallet: rao, TAO per Alpha in rao, and parts per billion. */
+export interface LimitOrderTerms {
+    type: 'LimitBuy' | 'TakeProfit' | 'StopLoss';
+    signer: string;
+    netuid: number;
+    hotkey: string;
+    /** TAO for a purchase, Alpha for a sale, or a share of what another order brings. */
+    amount: { rao: string } | { ofOrder: string; ppb: number };
+    limitPriceRao: string;
+    /** Null when it is filled at any price. */
+    worstPriceRao: string | null;
+    /** In milliseconds since 1970. */
+    expiresAt: string;
+    feePpb: number;
+    feeRecipient: string;
+    /** Who may execute it, null for anyone. */
+    relayers: string[] | null;
+    allowsPartialFills: boolean;
+    feedsLinkedOrder: boolean;
+}
+
+/** Its facts are absent until the chain is asked. */
+export type LimitOrder = LimitOrderTerms & Partial<LimitOrderFacts>;
+
 /** DecodedCallInfo (shared message typing). */
 export interface DecodedCallInfo {
     section: string;
     method: string;
     args: DecodedCallArg[];
     innerCalls?: DecodedCallInfo[];
+    limitOrder?: LimitOrder;
 }
 
 /** Success response for `estimate_custom_extrinsic_fee`. */

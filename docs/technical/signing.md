@@ -212,8 +212,8 @@ without deriving a key or producing a real signature. Such a proof carries a mor
 the wallet's own transactions do, since its check weighs in the fee. For a rotating account
 it carries generation 0 in the first transaction, to which the runtime adds a registration,
 and 1 in all the later ones (`quotedGeneration`). The node prices an order (stake,
-swap, short, long or fund share, alone or carried by a batch, a proxy or a multisig of
-one) on its twin (`src/background/chain/fee-twin.ts`): the same calls in as many bytes,
+swap, short, long, fund share or limit order, alone or carried by a batch, a proxy or a
+multisig of one) on its twin (`src/background/chain/fee-twin.ts`): the same calls in as many bytes,
 without its accounts, subnets, amounts or limits. A fund's hotkey stays, since its declared
 weight reads it, and so does any other call of the batch. An order the runtime adds needs
 its entry in `ORDERS`. Same-signer MEV uses outer

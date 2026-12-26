@@ -1,7 +1,8 @@
 import { raoToTaoString } from './utils';
 import { MAX_U64, ROOT_SUBNET, SUBTENSOR_MODULE_PALLET } from './constants';
 import { LENDING_AMOUNTS, LENDING_SECTION, type LendingAmountName } from './lending';
-import type { DecodedCallInfo } from './messages';
+import type { DecodedCallInfo, LimitOrder } from './messages';
+import type { LimitOrderFacts } from './types';
 
 export const CALL_LABELS: Record<string, string> = {
     'balances.transfer': 'Transfer TAO',
@@ -323,4 +324,20 @@ export function collectPreviewCalls(root: DecodedCallInfo): CallPreview[] {
 /** Whether a call approves a limit order for the chain, itself or by a call it carries. */
 export function placesLimitOrder({ section, method, innerCalls }: DecodedCallInfo): boolean {
     return (section === 'limitOrders' && method === 'authorizeOrder') || Boolean(innerCalls?.some(placesLimitOrder));
+}
+
+/** The limit orders that a call authorizes, itself or by the calls it carries, as far as their terms are known. */
+export function limitOrdersIn({ limitOrder, innerCalls = [] }: DecodedCallInfo): LimitOrder[] {
+    return [...(limitOrder ? [limitOrder] : []), ...innerCalls.flatMap(limitOrdersIn)];
+}
+
+/** The same call, each of its limit orders with its facts, given as `limitOrdersIn` lists them. */
+export function withOrderFacts(root: DecodedCallInfo, facts: readonly LimitOrderFacts[]): DecodedCallInfo {
+    const left = [...facts];
+    const told = (call: DecodedCallInfo): DecodedCallInfo => ({
+        ...call,
+        ...(call.limitOrder ? { limitOrder: { ...call.limitOrder, ...left.shift() } } : {}),
+        ...(call.innerCalls ? { innerCalls: call.innerCalls.map(told) } : {}),
+    });
+    return told(root);
 }

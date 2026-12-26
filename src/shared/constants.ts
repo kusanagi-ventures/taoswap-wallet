@@ -40,6 +40,8 @@ export const CRYPTO_TYPE_OPTIONS: readonly { value: AccountType; label: string }
 
 export const BITTENSOR_SS58_PREFIX = 42;
 export const RAO_PER_TAO = 1_000_000_000;
+/** Every TAO there will be: no price nor cost reaches it, and a caller without a limit sends more. */
+export const TAO_SUPPLY_RAO = 21_000_000n * BigInt(RAO_PER_TAO);
 
 /** A pool's fee rate is a share of this. */
 export const POOL_FEE_SCALE = 65_535n;

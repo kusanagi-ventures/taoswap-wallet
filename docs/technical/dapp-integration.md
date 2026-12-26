@@ -88,7 +88,7 @@ const result = await extension.signer.signRaw({
 
 Limits such as `MAX_SIGN_RAW_BYTES` are enforced in `src/shared/constants.ts`.
 
-A message of exactly 32 bytes has the form of a signed limit order: the approval says so, and the user ticks a box before **Approve** (`canPlaceLimitOrder` in `src/shared/codec.ts`). Give any other message, such as a login, another length. A transaction that carries `limitOrders.authorizeOrder` asks for the same tick.
+A message of exactly 32 bytes has the form of a signed limit order: the approval says so, and the user ticks a box before **Approve** (`canPlaceLimitOrder` in `src/shared/codec.ts`). Give any other message, such as a login, another length. A transaction that carries `limitOrders.authorizeOrder` asks for the same tick, and prints the terms of the order (`src/background/limit-orders.ts`): sign an order that way to have its owner read them. An order of a version or with a field that the wallet does not know prints as the parts of its argument (`src/background/call-args.ts`).
 
 ### signer.signPayload(request)
 

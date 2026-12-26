@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { DecodedCallInfo } from '../../../../../shared/messages';
+import type { DecodedCallInfo, LimitOrder } from '../../../../../shared/messages';
 import { KIND, type TransactionDescription, type VaultAccountPublicInfo } from '../../../../../shared/types';
 import { setupI18nForTests } from '../../../../../i18n/test-setup';
 import { TransactionCard } from '../TransactionCard';
@@ -520,6 +520,43 @@ describe('TransactionCard batch', () => {
         const { container } = draw({ ...first, batchLabel: null }, calls(transfer('1000000')));
         expect(container.querySelector('.nested-call')).toBeNull();
     });
+
+    it.each([false, true])(
+        'raises what each order asks beyond a trade, whatever carries it (last step: %s)',
+        (compact) => {
+            const order = (more: Partial<LimitOrder>): DecodedCallInfo => ({
+                section: 'limitOrders',
+                method: 'authorizeOrder',
+                args: [{ name: 'order', value: 'Authorized(…)' }],
+                limitOrder: {
+                    type: 'TakeProfit',
+                    signer: SIGNER_ADDRESS,
+                    netuid: 118,
+                    hotkey: HOTKEY_ADDRESS,
+                    amount: { rao: '1' },
+                    limitPriceRao: '1',
+                    worstPriceRao: '1',
+                    expiresAt: '1799759373865',
+                    feePpb: 0,
+                    feeRecipient: DESTINATION_HOTKEY_ADDRESS,
+                    relayers: null,
+                    allowsPartialFills: false,
+                    feedsLinkedOrder: false,
+                    sellsWholePosition: false,
+                    ...more,
+                },
+            });
+            const { container } = draw(
+                batch,
+                calls(order({}), { ...calls(order({ feePpb: 3_000_000 })) }, order({ sellsWholePosition: true })),
+                { compact },
+            );
+            expect([...container.querySelectorAll('.inline-warning')].map((line) => line.textContent)).toEqual([
+                `0.3% of the TAO traded goes to ${DESTINATION_HOTKEY_ADDRESS}.`,
+                'This order can sell all, or nearly all, of your position on SN118.',
+            ]);
+        },
+    );
 });
 
 describe('TransactionCard raw message', () => {

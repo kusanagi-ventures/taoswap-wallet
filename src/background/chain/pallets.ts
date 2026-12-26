@@ -18,6 +18,7 @@ export const PALLETS = {
     Multisig: 'Multisig',
     MevShield: 'MevShield',
     Lending: 'Lending',
+    LimitOrders: 'LimitOrders',
     Swap: 'Swap',
     System: 'System',
 } as const;
@@ -74,6 +75,9 @@ export const CALLS = {
     },
     MevShield: {
         submit_encrypted: 'submit_encrypted',
+    },
+    LimitOrders: {
+        authorize_order: 'authorize_order',
     },
 } as const;
 

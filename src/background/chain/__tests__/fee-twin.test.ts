@@ -44,6 +44,57 @@ const VALUES: Record<string, unknown> = {
     destination_netuid: 51,
     allow_partial: true,
     legs: [[64, 51, AMOUNT, AMOUNT]],
+    order: {
+        type: 'Authorized',
+        value: {
+            nonce: AMOUNT,
+            terms: {
+                type: 'V2',
+                value: {
+                    signer: SENDER,
+                    hotkey: HOTKEY,
+                    netuid: 64,
+                    order_type: { type: 'StopLoss', value: undefined },
+                    amount: { type: 'Fixed', value: AMOUNT },
+                    limit_price: AMOUNT,
+                    expiry: AMOUNT,
+                    fee_rate: 3_000_000,
+                    fee_recipient: COLDKEY,
+                    relayer: [RELAY, COLDKEY],
+                    max_slippage: 5_000_000,
+                    chain_id: 964n,
+                    partial_fills_enabled: true,
+                    has_linked_order: true,
+                },
+            },
+        },
+    },
+};
+/** The same order, told by nothing but its form. */
+const BLANK_ORDER = {
+    type: 'Authorized',
+    value: {
+        nonce: 1n,
+        terms: {
+            type: 'V2',
+            value: {
+                signer: NOBODY,
+                hotkey: NOBODY,
+                netuid: 1,
+                order_type: { type: 'StopLoss', value: undefined },
+                amount: { type: 'Fixed', value: 1n },
+                limit_price: 1n,
+                expiry: 1n,
+                fee_rate: 1,
+                fee_recipient: NOBODY,
+                relayer: [NOBODY, NOBODY],
+                max_slippage: 1,
+                chain_id: 1n,
+                partial_fills_enabled: false,
+                has_linked_order: false,
+            },
+        },
+    },
 };
 
 /** The calls of a pallet in the recorded runtime, with the names of their arguments. */
@@ -107,6 +158,7 @@ describe('feeTwin', () => {
             for (const [arg, value] of Object.entries(twin.args)) {
                 if (arg === 'hotkey' && ofAFund) expect(value).toBe(HOTKEY);
                 else if (arg === 'legs') expect(value).toEqual([[1, 1, 1n, 1n]]);
+                else if (arg === 'order') expect(value).toEqual(BLANK_ORDER);
                 else if (arg.endsWith('netuid')) expect(value).toBe(1);
                 else expect([NOBODY, 1n, false]).toContainEqual(value);
             }
@@ -118,7 +170,7 @@ describe('feeTwin', () => {
         expect(listed.filter((name) => !names.includes(name))).toEqual([]);
     });
 
-    it('knows every call that bounds a price, and every stake, short and long the signing screen explains', () => {
+    it('knows every call that bounds a price, and every order that the signing screen explains', () => {
         const bounded = recorded.filter(
             ({ name, args }) =>
                 !name.includes('.set_') && args.some((arg) => /^(limit|limit_price|(min|max)_\w+_(in|out))$/.test(arg)),
@@ -132,7 +184,8 @@ describe('feeTwin', () => {
         ].flatMap((methods) => [...methods]);
         const camel = (name: string) => stringCamelCase(name.split('.').pop()!);
         const orders = listed.map(camel);
-        const known = [...bounded.map(({ name }) => camel(name)), ...staking, ...Object.keys(LENDING_CALLS)];
+        const explained = [...staking, ...Object.keys(LENDING_CALLS), 'authorizeOrder'];
+        const known = [...bounded.map(({ name }) => camel(name)), ...explained];
         expect(bounded.length).toBeGreaterThan(12);
         expect(known.filter((name) => !orders.includes(name))).toEqual([]);
     });

@@ -51,6 +51,7 @@ export const ORDERS: Readonly<Record<string, Readonly<Record<string, { keeps?: s
         close_buy_long: {},
         close_buy_long_v2: {},
     },
+    [PALLETS.LimitOrders]: { [CALLS.LimitOrders.authorize_order]: {} },
 };
 
 /** The calls that dispatch another one at once, beside the proxies: they weigh by its weight and its length alone. */

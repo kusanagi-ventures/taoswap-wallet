@@ -83,6 +83,7 @@ import {
 import { cacheMultisigCallData } from './multisig';
 import { closeApprovalWindow, focusApprovalWindow, openApprovalWindow } from '../../platform/windows';
 import { setSessionStorageValue } from '../../platform/storage';
+import { limitOrdersIn } from '../../shared/call-labels';
 import { createId } from '../../shared/utils';
 import { debug, errDetail } from '../../shared/logger';
 import type { GetRequestPayload, ReopenRequestPayload, ResolveRequestPayload } from '../../shared/messages';
@@ -110,6 +111,7 @@ import {
 } from '../../shared/proxy-filter';
 import { getProxyFilterData } from '../proxy-filter';
 import { isVaultV7Enabled } from '../../shared/vault-settings';
+import { readOrderFacts } from '../limit-orders';
 import { readLockedSales, readSweptRests } from '../swept-rest';
 
 type ApprovalMap = Record<string, ApprovalRequestRecord>;
@@ -492,6 +494,16 @@ export async function enrichSignPayloadApprovalRecord(
                 enriched = true;
             } catch (err) {
                 debug('[approval]', 'read what a lock holds of a sale failed', errDetail(err));
+            }
+        }
+
+        if (record.orderFacts === undefined) {
+            try {
+                const { info } = decodeCallInfo(chain, methodHex);
+                record.orderFacts = await readOrderFacts(ctx.lastNetwork.rpcEndpoint, info ? limitOrdersIn(info) : []);
+                enriched = true;
+            } catch (err) {
+                debug('[approval]', 'read what the chain says of a limit order failed', errDetail(err));
             }
         }
     } catch (err) {

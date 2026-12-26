@@ -1,7 +1,8 @@
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
 import { UNKNOWN_CALL_DESCRIPTION } from '../../../../shared/constants';
 import { formatStakingLimit } from '../../../lib/format';
-import { sellsWholePosition, TAO_INPUT_METHODS } from '../../../../shared/call-labels';
+import { limitOrderNotes } from '../../../lib/limit-order';
+import { limitOrdersIn, sellsWholePosition, TAO_INPUT_METHODS } from '../../../../shared/call-labels';
 import { Badge, Checkbox, Tooltip } from '../../../components/ui';
 import { HelpCircleIcon, ChevronRightIcon, WarningTriangleIcon } from '../../../components/icons';
 import { useTranslation } from '../../../../i18n/useTranslation';
@@ -111,6 +112,7 @@ export function listsCalls(
 export function TransactionCard(props: TransactionCardProps) {
     const { description, signingAddress, accounts, calls, compact, decodedCall, onShowDetails, limitOrder } = props;
     const { lending, batchLabel } = description;
+    const orderNotes = calls?.data ? limitOrdersIn(calls.data).flatMap(limitOrderNotes) : [];
 
     if (lending.length === 1 && !batchLabel) {
         const callLabel = callLabelOf(decodedCall);
@@ -142,6 +144,7 @@ export function TransactionCard(props: TransactionCardProps) {
             {calls && listsCalls(description, decodedCall) && (
                 <InnerCallsList calls={calls} accounts={accounts} onShowDetails={onShowDetails} />
             )}
+            <WarningCallout messages={orderNotes} />
             {limitOrder && <LimitOrderCallout {...limitOrder} />}
         </>
     );
