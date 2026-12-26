@@ -61,6 +61,8 @@
     "callExplorer.showJson": "显示 JSON",
     "callExplorer.showDetails": "显示详情",
     "callExplorer.partialDecodeWarning": "内部调用无法解码",
+    "callExplorer.moreParts_one": "另有 {{count}} 行，见详情",
+    "callExplorer.moreParts_other": "另有 {{count}} 行，见详情",
     "callExplorer.decoding": "正在解码…",
     "callExplorer.errorDecode": "无法解码此调用数据。",
     "operationDetails.title": "操作详情",

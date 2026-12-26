@@ -15,7 +15,7 @@ import {
     FEE_PAID_EVENT,
     SYSTEM_EVENT_SECTION,
 } from '../../shared/constants';
-import { serializeArgValue } from './extrinsic';
+import { serializeArgValue } from '../call-args';
 import { toBytes, toBigIntSafeObject } from '../../shared/codec';
 import { resolvePapiModuleError } from '../chain/errors';
 import type {

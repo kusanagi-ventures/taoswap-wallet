@@ -61,6 +61,8 @@
     "callExplorer.showJson": "JSON 보기",
     "callExplorer.showDetails": "세부사항 보기",
     "callExplorer.partialDecodeWarning": "내부 호출을 디코딩할 수 없습니다",
+    "callExplorer.moreParts_one": "외 {{count}}줄은 상세 정보에 있습니다",
+    "callExplorer.moreParts_other": "외 {{count}}줄은 상세 정보에 있습니다",
     "callExplorer.decoding": "디코딩 중…",
     "callExplorer.errorDecode": "이 콜 데이터를 디코딩할 수 없습니다.",
     "operationDetails.title": "작업 세부정보",

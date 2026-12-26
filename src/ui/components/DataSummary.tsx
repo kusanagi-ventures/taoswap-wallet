@@ -2,7 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 
 export type DataSummaryValueRole = 'text' | 'amount' | 'address';
 export type DataSummaryTone = 'success' | 'caution' | 'warning' | 'danger';
-export type DataSummaryRowVariant = 'default' | 'header' | 'total' | 'note';
+export type DataSummaryRowVariant = 'default' | 'header' | 'total' | 'note' | 'lines';
 
 interface DataSummaryProps extends JSX.HTMLAttributes<HTMLDivElement> {
     children: ComponentChildren;

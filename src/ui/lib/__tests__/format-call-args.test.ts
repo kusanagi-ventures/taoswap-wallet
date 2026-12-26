@@ -218,6 +218,20 @@ describe('formatCallArgs', () => {
         expect(row).toMatchObject({ kind: 'plain', rawValue: value, value: 'xxxxxxxxxx...xxxxxxxx' });
     });
 
+    it('gives each part of an argument that would be cut, and nothing more of one that is whole', () => {
+        const children = [
+            '50%: 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
+            '1%: 5DAAnrj7VHTznn2AWBemMuyBwZWs6F',
+        ];
+        const [cut, whole] = formatCallArgs([
+            { name: 'children', value: children.join(', '), parts: children },
+            { name: 'subnets', value: '1, 2, 3', parts: ['1, 2, 3'] },
+        ]);
+        expect(cut.lines).toEqual(children);
+        expect(whole).toMatchObject({ value: '1, 2, 3' });
+        expect(whole.lines).toBeUndefined();
+    });
+
     it('leaves a nested call to its own row once it is decoded, and shows it when it is not', () => {
         const args = [
             { name: 'real', value: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY' },

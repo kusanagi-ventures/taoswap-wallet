@@ -472,8 +472,11 @@ describe('TransactionCard batch', () => {
             transfer('9000000000', DESTINATION_HOTKEY_ADDRESS, 'transferAllowDeath'),
         );
         const { container } = draw(batch, payments, { compact });
-        const rows = [...container.querySelectorAll('.inner-calls-preview-row')].map((row) => row.textContent);
-        expect(rows).toEqual(['Transfer TAO0.001 TAO5DZmXqC4...6dfYsFqp', 'Transfer TAO9 TAO5FHwAwGu...2AvabuPV']);
+        const rows = [...container.querySelectorAll('.nested-call')].map((row) => row.textContent);
+        expect(rows).toEqual([
+            'Transfer TAORecipientValidator AAmount0.001 TAO',
+            'Transfer TAORecipientValidator BAmount9 TAO',
+        ]);
         expect(container.textContent).not.toContain('You send');
     });
 
@@ -515,7 +518,7 @@ describe('TransactionCard batch', () => {
 
     it('lists nothing beside the card of a lone call', () => {
         const { container } = draw({ ...first, batchLabel: null }, calls(transfer('1000000')));
-        expect(container.querySelector('.inner-calls-preview-row')).toBeNull();
+        expect(container.querySelector('.nested-call')).toBeNull();
     });
 });
 

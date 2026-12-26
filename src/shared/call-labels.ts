@@ -304,12 +304,14 @@ export function summarizeCall(call: DecodedCallInfo): CallPreview {
     return { label, detail, party };
 }
 
-/** The calls nested in `root`, depth first. */
-export function collectPreviewCalls(root: DecodedCallInfo, limit = 3): CallPreview[] {
+const PREVIEW_CALLS = 3;
+
+/** The first calls nested in `root`, depth first. */
+export function collectPreviewCalls(root: DecodedCallInfo): CallPreview[] {
     const results: CallPreview[] = [];
     function walk(calls: DecodedCallInfo[]) {
         for (const call of calls) {
-            if (results.length >= limit) return;
+            if (results.length >= PREVIEW_CALLS) return;
             results.push(summarizeCall(call));
             if (call.innerCalls) walk(call.innerCalls);
         }

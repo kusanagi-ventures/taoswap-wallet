@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/preact';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/preact';
 import { initLanguage } from '../../../i18n';
 import type { DecodedCallInfo } from '../../../shared/messages';
 import { CallSummary } from '../CallSummary';
@@ -43,6 +43,67 @@ describe('CallSummary', () => {
         expect(rows[0]).toMatch(/^Main: /);
         expect(rows[1]).toMatch(/^Fallback: /);
     });
+
+    const child = (i: number) => `${i}%: 5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty`;
+    const withChildren = (count: number): DecodedCallInfo => {
+        const parts = Array.from({ length: count }, (_, i) => child(i + 1));
+        return {
+            section: 'subtensorModule',
+            method: 'setChildren',
+            args: [{ name: 'children', value: parts.join(', '), parts }],
+        };
+    };
+    const linesIn = (container: Element) =>
+        [...container.querySelectorAll('.arg-lines > span')].map((l) => l.textContent);
+
+    it.each(['default', 'data-summary'] as const)(
+        'prints every part of an argument, whole and on its line: %s',
+        (as) => {
+            const { container } = render(<CallSummary call={withChildren(40)} presentation={as} />);
+            expect(linesIn(container)).toEqual(Array.from({ length: 40 }, (_, i) => child(i + 1)));
+            expect(container.querySelector('.arg-lines button')).toBeNull();
+        },
+    );
+
+    const copyButtons = (container: Element) =>
+        [...container.querySelectorAll('button[aria-label^="Copy"]')].map((b) => b.getAttribute('aria-label'));
+
+    it.each(['default', 'data-summary'] as const)('keeps the whole of an argument to copy: %s', (as) => {
+        const { container } = render(
+            <CallSummary call={withChildren(3)} presentation={as} excerpt={{ lines: 1, onShowAll: vi.fn() }} />,
+        );
+        expect(copyButtons(container)).toEqual(['Copy Children']);
+    });
+
+    it('cuts nothing of an order whose terms the wallet does not know', () => {
+        const parts = Array.from({ length: 19 }, (_, i) => `terms.field_${i}: ${i}`);
+        const args = [{ name: 'order', value: parts.join(', '), parts }];
+        const order: DecodedCallInfo = { section: 'limitOrders', method: 'authorizeOrder', args };
+        const { container } = render(<CallSummary call={order} excerpt={{ lines: 12, onShowAll: vi.fn() }} />);
+        expect(linesIn(container)).toEqual(parts);
+        expect(container.querySelector('.arg-lines button')).toBeNull();
+    });
+
+    it.each(['default', 'data-summary'] as const)(
+        'says how many parts an excerpt leaves out, and leads to them: %s',
+        (as) => {
+            const onShowAll = vi.fn();
+            const excerpt = { lines: 12, onShowAll };
+            const { container, rerender } = render(
+                <CallSummary call={withChildren(40)} presentation={as} excerpt={excerpt} />,
+            );
+            expect(linesIn(container)).toEqual(Array.from({ length: 12 }, (_, i) => child(i + 1)));
+            const rest = container.querySelector('.arg-lines button')!;
+            expect(rest.textContent).toBe('28 more lines, in the details');
+            fireEvent.click(rest);
+            expect(onShowAll).toHaveBeenCalledTimes(1);
+            rerender(<CallSummary call={withChildren(13)} presentation={as} excerpt={excerpt} />);
+            expect(container.querySelector('.arg-lines button')?.textContent).toBe('1 more line, in the details');
+            rerender(<CallSummary call={withChildren(12)} presentation={as} excerpt={excerpt} />);
+            expect(linesIn(container)).toHaveLength(12);
+            expect(container.querySelector('.arg-lines button')).toBeNull();
+        },
+    );
 
     it('keeps default arg label styling outside detail sheets', () => {
         const call: DecodedCallInfo = {

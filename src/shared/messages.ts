@@ -993,6 +993,8 @@ export interface ExtendDevModePayload {
 export interface DecodedCallArg {
     name: string;
     value: string;
+    /** Each part of a value made of several, whole. */
+    parts?: string[];
 }
 
 /** DecodedCallInfo (shared message typing). */

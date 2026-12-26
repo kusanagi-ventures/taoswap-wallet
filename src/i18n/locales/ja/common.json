@@ -61,6 +61,8 @@
     "callExplorer.showJson": "JSONを表示",
     "callExplorer.showDetails": "詳細を表示",
     "callExplorer.partialDecodeWarning": "内部コールをデコードできませんでした",
+    "callExplorer.moreParts_one": "ほか{{count}}行は詳細にあります",
+    "callExplorer.moreParts_other": "ほか{{count}}行は詳細にあります",
     "callExplorer.decoding": "デコード中…",
     "callExplorer.errorDecode": "このコールデータをデコードできません。",
     "operationDetails.title": "操作の詳細",

@@ -53,25 +53,6 @@ vi.mock('@polkadot/util', async (importOriginal) => {
     };
 });
 
-vi.mock('../extrinsic', () => ({
-    serializeArgValue: vi.fn((v: unknown): string => {
-        if (v == null) return '';
-        if (typeof v !== 'object') return String(v);
-        const obj = v as Record<string, unknown>;
-        if ('type' in obj && typeof obj.type === 'string') {
-            if (obj.value == null) return obj.type;
-            if (typeof obj.value !== 'object') return String(obj.value);
-            const inner = Object.entries(obj.value as Record<string, unknown>)
-                .map(([k, val]) => `${k}: ${String(val)}`)
-                .join(', ');
-            return `${obj.type}(${inner})`;
-        }
-        return Object.entries(obj)
-            .map(([k, val]) => `${k}: ${String(val)}`)
-            .join(', ');
-    }),
-}));
-
 vi.mock('../../../shared/codec', () => ({
     toBytes: vi.fn((raw: unknown) => {
         if (raw instanceof Uint8Array) return raw;

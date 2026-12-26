@@ -139,7 +139,9 @@ export function TransactionCard(props: TransactionCardProps) {
                     compact={compact}
                 />
             ))}
-            {calls && listsCalls(description, decodedCall) && <InnerCallsList calls={calls} accounts={accounts} />}
+            {calls && listsCalls(description, decodedCall) && (
+                <InnerCallsList calls={calls} accounts={accounts} onShowDetails={onShowDetails} />
+            )}
             {limitOrder && <LimitOrderCallout {...limitOrder} />}
         </>
     );

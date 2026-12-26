@@ -61,6 +61,8 @@
     "callExplorer.showJson": "Mostrar JSON",
     "callExplorer.showDetails": "Mostrar Detalhes",
     "callExplorer.partialDecodeWarning": "Chamadas internas não decodificadas",
+    "callExplorer.moreParts_one": "Mais {{count}} linha, nos detalhes",
+    "callExplorer.moreParts_other": "Mais {{count}} linhas, nos detalhes",
     "callExplorer.decoding": "Decod…",
     "callExplorer.errorDecode": "Não foi possível decodificar.",
     "operationDetails.title": "Detalhes da operação",

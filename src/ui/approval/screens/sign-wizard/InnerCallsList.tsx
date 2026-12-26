@@ -2,15 +2,24 @@ import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import { hasOwnArgs } from '../../../lib/format';
 import { CallSummary } from '../../../components/CallSummary';
 import { DataSummary } from '../../../components/DataSummary';
-import { InnerCallsSheet } from '../../../components/InnerCallsSheet';
+import { EXCERPT_LINES, InnerCallsSheet } from '../../../components/InnerCallsSheet';
 import { Button } from '../../../components/ui';
 import { useTranslation } from '../../../../i18n/useTranslation';
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
 
 /** Every call a signature covers and the arguments beside them: none is left for the signer to look for. */
-export function InnerCallsList({ calls, accounts }: { calls: DecodeResult; accounts: VaultAccountPublicInfo[] }) {
+export function InnerCallsList({
+    calls,
+    accounts,
+    onShowDetails,
+}: {
+    calls: DecodeResult;
+    accounts: VaultAccountPublicInfo[];
+    onShowDetails?: () => void;
+}) {
     const { t } = useTranslation('approval');
     const { data, loading, error, retry } = calls;
+    const excerpt = onShowDetails && { lines: EXCERPT_LINES, onShowAll: onShowDetails };
 
     const innerCalls = data?.innerCalls ?? [];
 
@@ -34,7 +43,7 @@ export function InnerCallsList({ calls, accounts }: { calls: DecodeResult; accou
     if (innerCalls.length === 0)
         return (
             <div class="sign-card">
-                <CallSummary call={data} accounts={accounts} hideHeaderBadge />
+                <CallSummary call={data} accounts={accounts} hideHeaderBadge excerpt={excerpt} />
             </div>
         );
 
@@ -42,10 +51,16 @@ export function InnerCallsList({ calls, accounts }: { calls: DecodeResult; accou
         <div class="sign-card">
             {hasOwnArgs(data) && (
                 <DataSummary>
-                    <CallSummary call={data} accounts={accounts} hideHeaderBadge presentation="data-summary" />
+                    <CallSummary
+                        call={data}
+                        accounts={accounts}
+                        hideHeaderBadge
+                        presentation="data-summary"
+                        excerpt={excerpt}
+                    />
                 </DataSummary>
             )}
-            <InnerCallsSheet root={data} count={innerCalls.length} previewLimit={Infinity} />
+            <InnerCallsSheet root={data} count={innerCalls.length} accounts={accounts} isComplete />
         </div>
     );
 }

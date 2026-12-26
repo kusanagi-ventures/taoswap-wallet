@@ -4073,6 +4073,14 @@ button.stake-form-account-picker {
     color: var(--text-3);
 }
 
+.data-summary__row--lines {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+}
+.data-summary__row--lines .data-summary__value {
+    white-space: normal;
+}
+
 /* ── Fee Summary ── */
 
 .fee-summary--action-only {
@@ -5319,6 +5327,18 @@ button.stake-form-account-picker {
     white-space: nowrap;
 }
 
+.nested-call {
+    padding: var(--sp-2) var(--sp-3);
+}
+.nested-call + .nested-call {
+    border-top: 1px solid var(--separator);
+}
+.nested-call__label {
+    color: var(--text-1);
+    font-size: var(--fs-sm);
+    font-weight: var(--role-medium-weight);
+}
+
 /* ── Call Summary ── */
 
 .call-summary .badge {
@@ -5364,6 +5384,37 @@ button.stake-form-account-picker {
 }
 .call-summary__arg-value--amount {
     color: var(--success);
+}
+.call-summary__arg--lines {
+    align-items: baseline;
+}
+.call-summary__arg--lines .call-summary__arg-value {
+    white-space: normal;
+}
+/* The parts of an argument, each whole on a line of its own. */
+.arg-lines {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--sp-1);
+    min-width: 0;
+    line-height: var(--lh-normal);
+    overflow-wrap: anywhere;
+}
+.arg-lines--text {
+    font-family: var(--role-body-face);
+}
+/* The button that copies a whole list stands at its top, beside none of its parts. */
+.arg-lines--list + * {
+    align-self: flex-start;
+}
+.arg-lines__rest {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    text-align: right;
+    cursor: pointer;
 }
 .call-summary__count {
     font-size: var(--fs-xs);

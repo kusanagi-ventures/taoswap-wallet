@@ -1,7 +1,7 @@
 /**
  * Popup client utilities: format.
  */
-import type { DecodedCallInfo } from '../../shared/messages';
+import type { DecodedCallArg, DecodedCallInfo } from '../../shared/messages';
 
 import { formatExtrinsicIndexDecimal, isImmortalEra, raoToTaoString, truncateMiddle } from '../../shared/utils';
 import {
@@ -218,6 +218,11 @@ export function innerCallRole({ section, method, innerCalls }: CallContext, inde
     return humanizeArgName(['main', 'fallback'][index]);
 }
 
+/** Every call nested in `root`, depth first, each with the branch it is of an `if_else`. */
+export function nestedCalls(root: DecodedCallInfo): { call: DecodedCallInfo; role: string | null }[] {
+    return (root.innerCalls ?? []).flatMap((call, i) => [{ call, role: innerCallRole(root, i) }, ...nestedCalls(call)]);
+}
+
 export const ARG_TRUNCATE = { head: 10, tail: 8 } as const;
 
 export interface FormattedArg {
@@ -225,6 +230,8 @@ export interface FormattedArg {
     value: string;
     rawValue: string;
     kind: 'address' | 'amount' | 'plain';
+    /** Every part of it, whole, for a place that prints them one a line. */
+    lines?: string[];
 }
 
 export interface CallContext {
@@ -322,7 +329,7 @@ function stakingExtreme({ section, method }: CallContext, name: string, value: s
 }
 
 export function formatCallArgs(
-    args: ReadonlyArray<{ name: string; value: string }>,
+    args: readonly DecodedCallArg[],
     accounts?: ReadonlyArray<{ address: string; label: string }>,
     callContext?: CallContext,
 ): FormattedArg[] {
@@ -385,12 +392,9 @@ export function formatCallArgs(
                 });
             }
         } else {
-            result.push({
-                label,
-                value: truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail),
-                rawValue: arg.value,
-                kind: 'plain',
-            });
+            const value = truncateMiddle(arg.value, ARG_TRUNCATE.head, ARG_TRUNCATE.tail);
+            const lines = arg.parts && value !== arg.value ? { lines: arg.parts } : {};
+            result.push({ label, value, rawValue: arg.value, kind: 'plain', ...lines });
         }
     }
     return result;

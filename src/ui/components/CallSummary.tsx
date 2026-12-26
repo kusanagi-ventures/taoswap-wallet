@@ -1,6 +1,11 @@
 import type { DecodedCallInfo } from '../../shared/messages';
-import { formatCallTechnicalLabel, summarizeCall, BATCH_METHOD_NAMES } from '../../shared/call-labels';
-import { formatCallArgs, innerCallRole } from '../lib/format';
+import {
+    formatCallTechnicalLabel,
+    placesLimitOrder,
+    summarizeCall,
+    BATCH_METHOD_NAMES,
+} from '../../shared/call-labels';
+import { formatCallArgs, innerCallRole, type FormattedArg } from '../lib/format';
 import { Badge, CopyButton, Identicon } from './ui';
 import { ChevronRightIcon } from './icons';
 import { useTranslation } from '../../i18n/useTranslation';
@@ -12,6 +17,35 @@ function looksLikeSS58(value: string): boolean {
     return value.length >= 46 && value.startsWith('5');
 }
 
+/** Of a long argument, the lines that a card prints and where the others are. */
+export interface ArgExcerpt {
+    lines: number;
+    onShowAll: () => void;
+}
+
+/** An address or a hash, after the name or the share it comes with: it reads in the fixed face, and may break anywhere. */
+const IDENTIFIER = /^(\S+ )?(5\w{45,}|0x\w{64,})$/;
+
+function ArgLines({ kind, lines = [], excerpt }: Pick<FormattedArg, 'kind' | 'lines'> & { excerpt?: ArgExcerpt }) {
+    const { t } = useTranslation('common');
+    const shown = excerpt ? lines.slice(0, excerpt.lines) : lines;
+    const isList = lines.length > 2;
+    return (
+        <span class={`arg-lines${kind === 'amount' ? '' : ' arg-lines--text'}${isList ? ' arg-lines--list' : ''}`}>
+            {shown.map((line, i) => (
+                <span key={i} class={IDENTIFIER.test(line) ? 'u-role-address u-break-all' : undefined}>
+                    {line}
+                </span>
+            ))}
+            {excerpt && shown.length < lines.length && (
+                <button type="button" class="arg-lines__rest link-subtle" onClick={excerpt.onShowAll}>
+                    {t('callExplorer.moreParts', { count: lines.length - shown.length })}
+                </button>
+            )}
+        </span>
+    );
+}
+
 interface CallSummaryProps {
     call: DecodedCallInfo;
     accounts?: ReadonlyArray<{ address: string; label: string }>;
@@ -20,6 +54,8 @@ interface CallSummaryProps {
     hideHeaderBadge?: boolean;
     /** Render decoded arguments as flat DataSummaryRow siblings. The caller owns the DataSummary container. */
     presentation?: 'default' | 'data-summary';
+    /** Without it, every line of every argument is printed. */
+    excerpt?: ArgExcerpt;
 }
 
 export function CallSummary({
@@ -28,16 +64,21 @@ export function CallSummary({
     onSelectInnerCall,
     hideHeaderBadge,
     presentation = 'default',
+    excerpt,
 }: CallSummaryProps) {
     const { t } = useTranslation('common');
     const label = formatCallTechnicalLabel(call.section, call.method);
     const formattedArgs = formatCallArgs(call.args, accounts, call);
     const innerCalls = call.innerCalls ?? EMPTY_INNER_CALLS;
     const isBatch = call.section === 'utility' && BATCH_METHOD_NAMES.has(call.method);
+    // An order whose terms the wallet does not know prints as its parts, and any of them may matter.
+    const cut = placesLimitOrder(call) ? undefined : excerpt;
     const renderArgValue = (arg: (typeof formattedArgs)[number]) => (
         <>
-            {arg.kind === 'address' && looksLikeSS58(arg.rawValue) && <Identicon address={arg.rawValue} size={16} />}
-            {arg.value}
+            {arg.kind === 'address' && !arg.lines && looksLikeSS58(arg.rawValue) && (
+                <Identicon address={arg.rawValue} size={16} />
+            )}
+            {arg.lines ? <ArgLines {...arg} excerpt={cut} /> : arg.value}
             {(arg.kind === 'address' || (arg.kind === 'plain' && arg.value !== arg.rawValue)) && (
                 <CopyButton text={arg.rawValue} ariaLabel={t('common:copyAria', { label: arg.label })} size="sm" />
             )}
@@ -52,6 +93,7 @@ export function CallSummary({
                     <DataSummaryRow
                         key={arg.label}
                         label={arg.label}
+                        variant={arg.lines ? 'lines' : 'default'}
                         value={
                             <span class="u-inline-flex u-items-center u-justify-end u-gap-1 u-min-w-0">
                                 {renderArgValue(arg)}
@@ -80,7 +122,7 @@ export function CallSummary({
             {formattedArgs.length > 0 && (
                 <div class="call-summary__args">
                     {formattedArgs.map((arg) => (
-                        <div key={arg.label} class="call-summary__arg">
+                        <div key={arg.label} class={`call-summary__arg${arg.lines ? ' call-summary__arg--lines' : ''}`}>
                             <span class="call-summary__arg-label">{arg.label}</span>
                             <span
                                 class={`call-summary__arg-value${

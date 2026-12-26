@@ -30,12 +30,14 @@ import { isMultisig as isMultisigHelper, isWatchOnly as isWatchOnlyHelper, KIND 
 import type { SignerAdapter } from '../signing';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
 import { OrderTime } from '../signing/order-time';
-import { getChainHandle, type ChainHandle, CallDecodeError } from '../chain';
+import { getChainHandle, type ChainHandle, type RawDecodedCall, CallDecodeError } from '../chain';
 import { PALLETS, CALLS } from '../chain/pallets';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { buildProgressCallback } from './tx-ops';
 import { APPROVAL_ERROR_MESSAGES, buildTxMessages, TRANSFER_ANNOUNCED_MESSAGE } from '../../shared/tx-messages';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
+import { CALL_ARGS } from '../../shared/call-labels';
+import { partsOf, serializeArgValue } from '../call-args';
 import { callsRunBy } from '../chain-utils';
 import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce, queryChainProxies } from '../proxy-chain';
 import type { AnnounceMetadata } from '../proxy-chain';
@@ -802,74 +804,20 @@ export async function announcedGrant(
     return shortest(held.filter((r) => r.delay > 0)) ?? held[0];
 }
 
-/**
- * Hex string for a PAPI byte-object ({0: b, 1: b, ...}), or undefined when
- * the object is not one. Values must be integer bytes (0–255); non-byte values
- * (NaN, floats, objects) are rejected so Vec<T> items are never mis-encoded.
- */
-function byteObjectToHex(obj: Record<string, unknown>): string | undefined {
-    const keys = Object.keys(obj);
-    if (keys.length === 0 || !keys.every((k) => /^\d+$/.test(k))) return undefined;
-    const values = keys.sort((a, b) => Number(a) - Number(b)).map((k) => Number(obj[k]));
-    if (!values.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) return undefined;
-    return toHex(new Uint8Array(values));
-}
-
-/**
- * Convert a PAPI-decoded argument value to a human-readable string.
- * Never calls JSON.stringify, so the result never contains embedded double-quote
- * characters that would cause `\"` escaping when the parent object is serialized.
- */
-export function serializeArgValue(value: unknown): string {
-    if (value == null) return '';
-    if (typeof value === 'bigint') return value.toString();
-    if (value instanceof Uint8Array) return toHex(value);
-    if (typeof value !== 'object') return String(value);
-
-    if (Array.isArray(value)) {
-        return (value as unknown[]).map((item) => serializeArgValue(item)).join(', ');
-    }
-
-    const obj = value as Record<string, unknown>;
-
-    if ('type' in obj && typeof obj.type === 'string') {
-        if (obj.value === undefined || obj.value === null) return obj.type;
-        if (typeof obj.value !== 'object') return String(obj.value);
-        return `${obj.type}(${serializeArgValue(obj.value)})`;
-    }
-
-    const bytesHex = byteObjectToHex(obj);
-    if (bytesHex !== undefined) return bytesHex;
-
-    return Object.entries(obj)
-        .map(([k, v]) => `${k}: ${serializeArgValue(v)}`)
-        .join(', ');
-}
-
-function rawDecodedToDecodedCallInfo(raw: {
-    palletName: string;
-    methodName: string;
-    args: Record<string, unknown>;
-    innerCalls?: Array<{
-        palletName: string;
-        methodName: string;
-        args: Record<string, unknown>;
-        innerCalls?: unknown[];
-    }>;
-}): DecodedCallInfo {
-    const args = Object.entries(raw.args).map(([name, value]) => ({
-        name: stringCamelCase(name),
-        value: serializeArgValue(value),
-    }));
-    const result: DecodedCallInfo = {
-        section: stringCamelCase(raw.palletName),
-        method: stringCamelCase(raw.methodName),
+function rawDecodedToDecodedCallInfo(raw: RawDecodedCall): DecodedCallInfo {
+    const { palletName, methodName, innerCalls = [] } = raw;
+    const args = Object.entries(raw.args).map(([name, value]) => {
+        // The calls that it holds are read apart.
+        const holdsCalls = innerCalls.length > 0 && CALL_ARGS.includes(stringCamelCase(name));
+        const parts = holdsCalls ? undefined : partsOf(raw, name, value);
+        return { name: stringCamelCase(name), value: serializeArgValue(value), ...(parts ? { parts } : {}) };
+    });
+    return {
+        section: stringCamelCase(palletName),
+        method: stringCamelCase(methodName),
         args,
+        ...(innerCalls.length > 0 ? { innerCalls: innerCalls.map(rawDecodedToDecodedCallInfo) } : {}),
     };
-    if (raw.innerCalls && raw.innerCalls.length > 0) {
-        result.innerCalls = raw.innerCalls.map((ic) => rawDecodedToDecodedCallInfo(ic as typeof raw));
-    }
-    return result;
 }
 
 /** SSOT: resolves an announcement's human label + decoded args from call bytes. Never throws. */
@@ -880,7 +828,8 @@ export function decodeAnnouncementDescription(
     const result = decodeCallInfo(chain, callDataHex);
     const decoded = result.status === 'ok' ? result.info : undefined;
     if (!decoded) return { description: '' };
-    return { description: `${decoded.section}.${decoded.method}`, decodedArgs: decoded.args };
+    const decodedArgs = decoded.args.map(({ name, value }) => ({ name, value }));
+    return { description: `${decoded.section}.${decoded.method}`, decodedArgs };
 }
 
 /** Decodes extrinsic call bytes for the dev extrinsic screen. */

@@ -8,7 +8,7 @@ import { CRYPTO_PROFILES, loadCryptoSdk } from '../../../platform/subtensor-cryp
 import metadata from '../../../platform/subtensor-crypto/__fixtures__/metadata.json';
 import transactions from '../../../platform/subtensor-crypto/__fixtures__/native-transactions.json';
 import type { ChainHandle, InclusionEvent, RawDecodedCall } from '../../chain';
-vi.mock('../extrinsic', () => ({ serializeArgValue: (value: unknown) => String(value) }));
+vi.mock('../../call-args', () => ({ serializeArgValue: (value: unknown) => String(value) }));
 beforeAll(async () => {
     vi.stubGlobal(
         'fetch',

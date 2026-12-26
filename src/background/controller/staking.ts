@@ -97,7 +97,8 @@ import {
     type BatchEntry,
 } from './staking-tx';
 import type { AnnounceMetadata } from '../proxy-chain';
-import { persistAnnouncementFromApproval, prepareAnnouncementReserve, serializeArgValue } from './extrinsic';
+import { persistAnnouncementFromApproval, prepareAnnouncementReserve } from './extrinsic';
+import { serializeArgValue } from '../call-args';
 
 export async function getStakingExecutionModel(
     ctx: ControllerContext,

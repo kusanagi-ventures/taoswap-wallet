@@ -120,14 +120,52 @@ describe('InnerCallsList', () => {
         const { container } = render(<Read />);
 
         await waitFor(() => screen.getByText('900 TAO'));
-        const rows = [...container.querySelectorAll('.inner-calls-preview-row')].map((row) => row.textContent);
+        const rows = [...container.querySelectorAll('.nested-call')].map((row) => row.textContent);
         expect(rows).toEqual([
-            'Transfer TAO0.001 TAO5FHneW46...jJM694ty',
-            'Transfer TAO0.002 TAO5FHneW46...jJM694ty',
-            'Transfer TAO0.003 TAO5FHneW46...jJM694ty',
+            'Transfer TAORecipient5FHneW46...jJM694tyAmount0.001 TAO',
+            'Transfer TAORecipient5FHneW46...jJM694tyAmount0.002 TAO',
+            'Transfer TAORecipient5FHneW46...jJM694tyAmount0.003 TAO',
             'evm.withdraw',
-            'Transfer TAO900 TAO5FHneW46...jJM694ty',
+            'Transfer TAORecipient5FHneW46...jJM694tyAmount900 TAO',
         ]);
+    });
+
+    it('gives every argument of a call that others carry, however deep', async () => {
+        const children = Array.from(
+            { length: 14 },
+            (_, i) => `${i + 1}%: 5DAAnrj7VHTznn2AWBemMuyBwZWs6FNFjdyVXUeYum3PTXFy`,
+        );
+        const setChildren = {
+            section: 'subtensorModule',
+            method: 'setChildren',
+            args: [
+                { name: 'hotkey', value: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' },
+                { name: 'netuid', value: '7' },
+                { name: 'children', value: children.join(', '), parts: children },
+            ],
+        };
+        sendMessageMock.mockResolvedValue({
+            section: 'proxy',
+            method: 'proxy',
+            args: [{ name: 'real', value: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' }],
+            innerCalls: [
+                { section: 'utility', method: 'ifElse', args: [], innerCalls: [setChildren, MOCK_INNER_CALLS[0]] },
+            ],
+        });
+        const { container } = render(<Read />);
+        await waitFor(() => screen.getByText('2 more lines, in the details'));
+        const nested = [...container.querySelectorAll('.nested-call')];
+        expect(nested.map((call) => call.querySelector('.nested-call__label')?.textContent)).toEqual([
+            'Either of two calls',
+            'Main: subtensorModule.setChildren',
+            'Fallback: Transfer TAO',
+        ]);
+        expect([...nested[1].querySelectorAll('.arg-lines > span')].map((line) => line.textContent)).toEqual(
+            children.slice(0, 12),
+        );
+        fireEvent.click(screen.getByText('2 more lines, in the details'));
+        const sheet = screen.getByTestId('bottom-sheet');
+        expect([...sheet.querySelectorAll('.arg-lines > span')].map((line) => line.textContent)).toEqual(children);
     });
 
     it('opens bottom sheet on hint card click', async () => {
@@ -171,9 +209,11 @@ describe('InnerCallsList', () => {
         });
         const { container } = render(<Read />);
         await waitFor(() => screen.getByText('This call contains nested extrinsics'));
-        const own = [...container.querySelectorAll('.data-summary__row')].map((row) => row.textContent);
+        const own = [...container.querySelectorAll('.data-summary__row')]
+            .filter((row) => !row.closest('.nested-call'))
+            .map((row) => row.textContent);
         expect(own).toEqual([expect.stringMatching(/^Deposit1000000/), 'Target addressnobody']);
-        expect(container.querySelectorAll('.inner-calls-preview-row')).toHaveLength(1);
+        expect(container.querySelectorAll('.nested-call')).toHaveLength(1);
     });
 
     it('gives the arguments of a call that holds no other', async () => {
