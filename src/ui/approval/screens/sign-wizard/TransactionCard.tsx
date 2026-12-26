@@ -7,9 +7,9 @@ import { HelpCircleIcon, ChevronRightIcon, WarningTriangleIcon } from '../../../
 import { useTranslation } from '../../../../i18n/useTranslation';
 import { WarningCallout } from '../../../components/WarningCallout';
 import type { LimitOrderConfirmation, TransactionDescription } from './types';
-import { AccountInfoCard } from './AccountInfoCard';
 import { InnerCallsList } from './InnerCallsList';
 import { LendingCard } from './LendingCard';
+import { PartyRow } from './PartyRow';
 import { u8aToHex } from '@polkadot/util';
 import type { DecodeResult } from '../../../lib/useDecodeCallData';
 import { hidesCharacters, messageBytes, messageText } from '../../../../shared/codec';
@@ -166,18 +166,14 @@ function CallCard({
     const { transfer, staking, mevShield, batchLabel, realAddress } = description;
     const decodedCallLabel = callLabelOf(decodedCall);
     /** Whose funds the call moves, and who signs for them when a proxy does. */
-    const from = (first?: boolean) =>
-        [
-            { label: t('sign.from'), address: realAddress ?? signingAddress },
-            ...(realAddress ? [{ label: t('sign.roleLabelSigningAs'), address: signingAddress }] : []),
-        ].map(({ label, address }, index) => (
-            <div key={label} class={`sign-card-row${first && index === 0 ? ' sign-card-row--first' : ''}`}>
-                <span class="sign-row-label">{label}</span>
-                <div class="sign-party-value">
-                    <AccountInfoCard address={address} accounts={accounts} showCopy />
-                </div>
-            </div>
-        ));
+    const from = () => (
+        <>
+            <PartyRow label={t('sign.from')} address={realAddress ?? signingAddress} accounts={accounts} />
+            {realAddress && (
+                <PartyRow label={t('sign.roleLabelSigningAs')} address={signingAddress} accounts={accounts} />
+            )}
+        </>
+    );
 
     if (transfer) {
         if (!compact) {
@@ -191,15 +187,8 @@ function CallCard({
                         </span>
                     </div>
                     <div class="sign-card">
-                        <div class="sign-party-rows">
-                            {from(true)}
-                            <div class="sign-card-row">
-                                <span class="sign-row-label">{t('sign.to')}</span>
-                                <div class="sign-party-value">
-                                    <AccountInfoCard address={transfer.recipientAddress} accounts={accounts} showCopy />
-                                </div>
-                            </div>
-                        </div>
+                        {from()}
+                        <PartyRow label={t('sign.to')} address={transfer.recipientAddress} accounts={accounts} />
                         {decodedCallLabel && <CallLabelRow label={decodedCallLabel} onShowDetails={onShowDetails} />}
                     </div>
                 </>
@@ -237,23 +226,19 @@ function CallCard({
                     <span class="sign-call-amount">{amountUnit ? `${amount} ${amountUnit}` : amount}</span>
                 </div>
                 {!compact && from()}
-                <div class="sign-card-row">
-                    <span class="sign-row-label">{t('sign.txRowHotkey')}</span>
-                    <Badge variant="accent">
-                        {t('sign.subnetPrefix')}
-                        {staking.netuid}
-                    </Badge>
-                    <AccountInfoCard address={staking.hotkeyAddress} accounts={accounts} showCopy />
-                </div>
+                <PartyRow
+                    label={t('sign.txRowHotkey')}
+                    netuid={staking.netuid}
+                    address={staking.hotkeyAddress}
+                    accounts={accounts}
+                />
                 {staking.destinationHotkeyAddress && staking.destinationNetuid !== undefined && (
-                    <div class="sign-card-row">
-                        <span class="sign-row-label">{t('sign.to')}</span>
-                        <Badge variant="accent">
-                            {t('sign.subnetPrefix')}
-                            {staking.destinationNetuid}
-                        </Badge>
-                        <AccountInfoCard address={staking.destinationHotkeyAddress} accounts={accounts} showCopy />
-                    </div>
+                    <PartyRow
+                        label={t('sign.to')}
+                        netuid={staking.destinationNetuid}
+                        address={staking.destinationHotkeyAddress}
+                        accounts={accounts}
+                    />
                 )}
                 {!staking.destinationHotkeyAddress && staking.destinationNetuid !== undefined && (
                     <div class="sign-card-row-text">
@@ -265,10 +250,11 @@ function CallCard({
                     </div>
                 )}
                 {staking.destinationColdkeyAddress && (
-                    <div class="sign-card-row">
-                        <span class="sign-row-label">{t('sign.toColdkey')}</span>
-                        <AccountInfoCard address={staking.destinationColdkeyAddress} accounts={accounts} showCopy />
-                    </div>
+                    <PartyRow
+                        label={t('sign.toColdkey')}
+                        address={staking.destinationColdkeyAddress}
+                        accounts={accounts}
+                    />
                 )}
                 {staking.limitPriceRao !== undefined && (
                     <div class="sign-card-row-text u-flex u-items-center u-justify-between">

@@ -5,7 +5,7 @@ import { formatLendingAmount } from '../../../lib/format';
 import { Badge } from '../../../components/ui';
 import { WarningCallout } from '../../../components/WarningCallout';
 import { useTranslation } from '../../../../i18n/useTranslation';
-import { AccountInfoCard } from './AccountInfoCard';
+import { PartyRow } from './PartyRow';
 
 const CALL_LABEL_KEYS: Record<LendingCallName, string> = {
     openShort: 'sign.lendingOpenShort',
@@ -80,12 +80,7 @@ export function LendingCard({
                 ))}
                 {parties.map(
                     ({ label, address }) =>
-                        address && (
-                            <div key={label} class="sign-card-row">
-                                <span class="sign-row-label">{label}</span>
-                                <AccountInfoCard address={address} accounts={accounts} showCopy />
-                            </div>
-                        ),
+                        address && <PartyRow key={label} label={label} address={address} accounts={accounts} />,
                 )}
                 {children}
             </div>

@@ -215,6 +215,59 @@ describe('TransactionCard through a proxy', () => {
     });
 });
 
+describe('TransactionCard party rows', () => {
+    const NONE: TransactionDescription = { ...stakingDescription(), staking: null };
+    const destination = { destinationNetuid: 19, destinationHotkeyAddress: DESTINATION_HOTKEY_ADDRESS };
+    it.each<[string, TransactionDescription, string[]]>([
+        [
+            'a payment',
+            { ...NONE, transfer: { recipientAddress: HOTKEY_ADDRESS, amountTao: '1', amountRao: '1000000000' } },
+            ['From Signer', 'To Validator A'],
+        ],
+        [
+            'a swap',
+            stakingDescription({ callName: 'swapStakeLimit', ...destination }),
+            ['From Signer', 'HotkeySN18 Validator A', 'ToSN19 Validator B'],
+        ],
+        [
+            'a stake given away',
+            stakingDescription({ callName: 'transferStake', destinationColdkeyAddress: DESTINATION_HOTKEY_ADDRESS }),
+            ['From Signer', 'HotkeySN18 Validator A', 'To coldkey Validator B'],
+        ],
+        [
+            'a short',
+            {
+                ...NONE,
+                lending: [
+                    { callName: 'openShortWithRootStake', netuid: 66, amounts: [], hotkeyAddress: HOTKEY_ADDRESS },
+                ],
+            },
+            ['From Signer', 'Hotkey Validator A'],
+        ],
+    ])('ends each row of %s with the account, its copy button first', (_, description, shown) => {
+        const { container } = render(
+            <TransactionCard
+                description={description}
+                signingAddress={SIGNER_ADDRESS}
+                accounts={accounts}
+                isRaw={false}
+            />,
+        );
+        const rows = [...container.querySelectorAll('.sign-card-row')].map((row) => {
+            const [value, ...role] = [...row.children].reverse();
+            expect(value.className).toBe('sign-party-value');
+            expect(value.firstElementChild?.getAttribute('aria-label')).toBe('Copy address');
+            expect(value.querySelectorAll('.copy-btn')).toHaveLength(1);
+            const name = value.querySelector('.account-info-card__label')?.textContent;
+            return `${role
+                .reverse()
+                .map((part) => part.textContent)
+                .join('')} ${name}`;
+        });
+        expect(rows).toEqual(shown);
+    });
+});
+
 describe('TransactionCard transfer details', () => {
     it('renders amount, sender, recipient, and decoded call as separate review cards', () => {
         const description: TransactionDescription = {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MAX_CHARS } from '../../components/TruncatedAddress';
 
 const globalCss = readFileSync(resolve(process.cwd(), 'src/ui/styles/global.css'), 'utf8');
 const tokensCss = readFileSync(resolve(process.cwd(), 'src/ui/styles/tokens.css'), 'utf8');
@@ -92,6 +93,16 @@ describe('approval surface styles', () => {
 
     it('keeps amount review cards separated from following detail cards', () => {
         expect(globalCss).toMatch(/\.sign-amount-card \+ \.sign-card\s*{[^}]*margin-top:\s*var\(--sp-2\);/s);
+    });
+
+    it('ends a party row with its account, whose address keeps a width of its own', () => {
+        const value = ruleBody(/\n\.sign-party-value\s*{([^}]*)}/s);
+        expect(value).toContain('margin-left: auto;');
+        expect(value).toContain('text-align: right;');
+        expect(ruleBody(/\.sign-party-value \.account-info-card__text\s*{([^}]*)}/s)).toContain('flex: 0 1 auto;');
+        const address = ruleBody(/\.sign-party-value \.account-info-card__address\s*{([^}]*)}/s);
+        expect(address).toContain(`width: calc(${MAX_CHARS}ch + 1px);`);
+        expect(address).toContain('max-width: 100%;');
     });
 
     it('stacks approval origin badges vertically against the right edge', () => {

@@ -20,7 +20,7 @@ const FALLBACK_TAIL = 6;
  * to their full width; this keeps a compact, consistent form (≈ head 7 / tail 7
  * incl. ellipsis), close to the fallback's 8/6.
  */
-const MAX_CHARS = FALLBACK_HEAD + FALLBACK_TAIL + ELLIPSIS.length;
+export const MAX_CHARS = FALLBACK_HEAD + FALLBACK_TAIL + ELLIPSIS.length;
 /** Representative monospace glyph used to derive per-character width. */
 const MEASURE_SAMPLE_CHAR = '0';
 
