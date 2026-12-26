@@ -446,12 +446,12 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
             amountStr = '';
             outputAmountStr = '';
             lastEditedField = 'input';
-            isAmountTyped = false;
+            // Typed for other sides, it is not replaced by the whole of these.
+            isAmountTyped = isAmountTyped && !input.isFormerSale;
             unstakeAll = false;
         }
         if (afterLoad) buyMaxAutofilled = false;
-        // An amount typed to sell does not turn into the maximum of a purchase.
-        if ((afterLoad || afterSender) && state.isAmountTyped) buyMaxAutofilled = true;
+        if ((afterLoad || afterSender) && isAmountTyped) buyMaxAutofilled = true;
     }
 
     // 2) Recommended gate — compare against prior SSOT in `state`, never pre-mutate it.

@@ -187,8 +187,19 @@ describe('typed while the positions of the account that sells are read', () => {
         expect(pays().value).toBe('7');
     });
 
-    it('an amount does not become the maximum of a purchase, for an account without this subnet', async () => {
-        held[SPARE.address] = [];
+    it.each<[string, Held[], RegExp]>([
+        ['the maximum of a purchase', [], /Available TAO/],
+        ['the whole of a position elsewhere', [[64, FIRST, 30]], /SN64/],
+        [
+            'every position elsewhere',
+            [
+                [64, FIRST, 30],
+                [64, SECOND, 40],
+            ],
+            /SN64/,
+        ],
+    ])('an amount does not become %s, for an account without this subnet', async (_, elsewhere, token) => {
+        held[SPARE.address] = elsewhere;
         await openRead('unstake');
         isSlow = true;
         await press(/Savings/);
@@ -196,7 +207,11 @@ describe('typed while the positions of the account that sells are read', () => {
         await settles();
         type(pays(), '7');
         await answer();
-        await waitFor(() => expect(sent('estimate_stake_fee').at(-1)).toMatchObject({ operation: 'stake' }));
+        const card = () => within(pays().closest('.card') as HTMLElement);
+        await waitFor(() => expect(card().getByRole('button', { name: token })).toBeDefined());
+        await waitFor(() => expect(pays().disabled).toBe(false));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Enter amount' })).toBeDefined());
+        if (!elsewhere.length) await waitFor(() => expect(sent('estimate_stake_fee')).not.toHaveLength(0));
         await act(async () => {});
         expect(pays().value).toBe('');
     });
