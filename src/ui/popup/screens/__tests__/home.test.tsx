@@ -56,7 +56,6 @@ const activeAccountSig = signal<VaultAccountPublicInfo | null>(null);
 const portfolioSig = signal<PortfolioSummary | null>(null);
 const portfolioLoadingSig = signal(false);
 const networkHealthSig = signal<string>('ok');
-const isCustomNetworkSig = signal<boolean>(false);
 const showBalancesSig = signal<boolean>(true);
 const selectedAddressSig = signal<string | null>(null);
 const selectedProxyDetailIdSig = signal<string | null>(null);
@@ -89,7 +88,6 @@ vi.mock('../../../lib/store', () => ({
     selectedProxyDetailId: selectedProxyDetailIdSig,
     selectAccount: (...args: unknown[]) => selectAccountMock(...args),
     networkHealth: networkHealthSig,
-    isCustomNetwork: isCustomNetworkSig,
     showBalances: showBalancesSig,
     toggleShowBalances: vi.fn(),
     requestPortfolioRefresh: (...args: unknown[]) => requestPortfolioRefreshMock(...args),
@@ -174,7 +172,6 @@ function setupState() {
     };
     activeAccountSig.value = ACCOUNT;
     networkHealthSig.value = 'ok';
-    isCustomNetworkSig.value = false;
     showBalancesSig.value = true;
     showThemeShortcutSig.value = false;
     showViewModeShortcutSig.value = false;

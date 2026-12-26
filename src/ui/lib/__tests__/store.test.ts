@@ -14,7 +14,6 @@ import {
     updateState,
     updatePortfolio,
     networkHealth,
-    isCustomNetwork,
     pendingBadgeCount,
     pendingTabVisible,
     showPendingTab,
@@ -228,22 +227,6 @@ describe('networkHealth', () => {
     it('returns connected when only a part could not be read', () => {
         updatePortfolio(mockPortfolio({ available: 5, staked: null }));
         expect(networkHealth.value).toBe('connected');
-    });
-});
-
-describe('isCustomNetwork', () => {
-    beforeEach(resetStore);
-
-    it('returns false for default Latent network', () => {
-        expect(isCustomNetwork.value).toBe(false);
-    });
-
-    it('returns true for custom endpoint', () => {
-        updateState({
-            ...walletState.value,
-            network: { name: 'Custom', rpcEndpoint: 'ws://127.0.0.1:9944', genesisHash: '', chainId: '' },
-        });
-        expect(isCustomNetwork.value).toBe(true);
     });
 });
 

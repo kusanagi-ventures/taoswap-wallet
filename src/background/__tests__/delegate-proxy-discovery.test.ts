@@ -29,7 +29,6 @@ vi.mock('@polkadot/util-crypto', async (importOriginal) => {
 
 vi.mock('../proxy-filter', () => ({
     getProxyFilterData: vi.fn(async () => undefined),
-    getProxyTypeName: vi.fn((index: number) => (index === 8 ? 'Staking' : 'Any')),
 }));
 
 vi.mock('../proxy-chain', () => ({

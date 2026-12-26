@@ -139,10 +139,6 @@ export function removeProxyRelationship(vault: VaultPlaintext, relationshipId: s
     );
 }
 
-export function getRelationshipsForAddress(relationships: ProxyRelationship[], address: string): ProxyRelationship[] {
-    return relationships.filter((r) => r.delegateAddress === address);
-}
-
 export function getAllProxyRelationships(relationships: ProxyRelationship[]): ProxyRelationship[] {
     return relationships;
 }

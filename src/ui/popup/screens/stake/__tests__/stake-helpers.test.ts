@@ -9,7 +9,6 @@ import {
     isDustPosition,
     getEligibleStakePositionsForNetuid,
     getEligiblePositionCountForNetuid,
-    getEligibleStakeForNetuid,
     buildBatchEntries,
 } from '../stakeHelpers';
 import { KIND, type StakePositionEntry, type VaultAccountPublicInfo } from '../../../../../shared/types';
@@ -188,13 +187,11 @@ describe('eligible stake position helpers', () => {
         const mixed = [DUST_POS, NORMAL_POS, ZERO_TAO_POS];
         expect(getEligibleStakePositionsForNetuid(mixed, 1, MIN_STAKE_RAO)).toEqual([NORMAL_POS]);
         expect(getEligiblePositionCountForNetuid(mixed, 1, MIN_STAKE_RAO)).toBe(1);
-        expect(getEligibleStakeForNetuid(mixed, 1, MIN_STAKE_RAO)).toBe(100);
     });
 
     it('excludes the destination hotkey for same-subnet moveStake batches', () => {
         expect(getEligibleStakePositionsForNetuid(POSITIONS, 1, MIN_STAKE_RAO, '5Hk1')).toEqual([POSITIONS[1]]);
         expect(getEligiblePositionCountForNetuid(POSITIONS, 1, MIN_STAKE_RAO, '5Hk1')).toBe(1);
-        expect(getEligibleStakeForNetuid(POSITIONS, 1, MIN_STAKE_RAO, '5Hk1')).toBe(200);
     });
 
     it('matches buildBatchEntries output', () => {
@@ -211,14 +208,12 @@ describe('eligible stake position helpers', () => {
         const positions = [DUST_POS, ZERO_TAO_POS];
         expect(getEligibleStakePositionsForNetuid(positions, 1, MIN_STAKE_RAO)).toEqual([]);
         expect(getEligiblePositionCountForNetuid(positions, 1, MIN_STAKE_RAO)).toBe(0);
-        expect(getEligibleStakeForNetuid(positions, 1, MIN_STAKE_RAO)).toBe(0);
         expect(buildBatchEntries(positions, 1, MIN_STAKE_RAO)).toEqual([]);
     });
 
     it('includes all matching positions when minStakeRao is null', () => {
         const mixed = [DUST_POS, NORMAL_POS];
         expect(getEligibleStakePositionsForNetuid(mixed, 1, null)).toEqual(mixed);
-        expect(getEligibleStakeForNetuid(mixed, 1, null)).toBe(100.00003);
     });
 
     it('includes positions with null taoValue when alphaAmountRao is above threshold', () => {
@@ -230,7 +225,6 @@ describe('eligible stake position helpers', () => {
             alphaAmountRao: '10000000000',
         };
         expect(getEligibleStakePositionsForNetuid([pos], 1, MIN_STAKE_RAO)).toEqual([pos]);
-        expect(getEligibleStakeForNetuid([pos], 1, MIN_STAKE_RAO)).toBe(10);
     });
 });
 

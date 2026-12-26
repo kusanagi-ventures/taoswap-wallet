@@ -47,9 +47,6 @@ export function taoswapTxUrl(txHash: string): string {
 export function taoswapBlockUrl(blockNumber: number | string): string {
     return `${TAOSWAP_BASE_URL}/blocks/${blockNumber}`;
 }
-
-/** Match patterns to reuse a single taoswap.org extrinsic/block tab across hashes/numbers. */
-export const TAOSWAP_TX_MATCH_PATTERNS: readonly string[] = [`${TAOSWAP_BASE_URL}/extrinsics/*`];
 export const TAOSWAP_BLOCK_MATCH_PATTERNS: readonly string[] = [`${TAOSWAP_BASE_URL}/blocks/*`];
 
 // --- Polkadot.js Apps (fallback block explorer for non-Finney chains) ---

@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIRST_LAUNCH_TOUR, PENDING_TOUR, SETTINGS_TOUR } from '../tourRegistry';
 import { productTourReplayRequest, requestProductTourReplay } from '../tourReplay';
 import { productTourPendingStorageKey, productTourStorageKey } from '../tourStorage';
-import { TOUR_INTRO_REVEAL_MS } from '../tourTiming';
 import { useProductTour } from '../useProductTour';
 
 beforeEach(() => {
@@ -29,7 +28,7 @@ describe('useProductTour', () => {
         expect(result.current.introTitleKey).toBe('firstLaunch.intro.title');
 
         act(() => {
-            vi.advanceTimersByTime(TOUR_INTRO_REVEAL_MS);
+            vi.advanceTimersByTime(60_000);
         });
 
         expect(result.current.isIntro).toBe(true);

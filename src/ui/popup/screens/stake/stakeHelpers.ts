@@ -98,18 +98,6 @@ export function getEligiblePositionCountForNetuid(
     return getEligibleStakePositionsForNetuid(positions, netuid, minStakeRao, excludeHotkey).length;
 }
 
-export function getEligibleStakeForNetuid(
-    positions: StakePositionEntry[],
-    netuid: number | null,
-    minStakeRao: string | null,
-    excludeHotkey?: string,
-): number {
-    return getEligibleStakePositionsForNetuid(positions, netuid, minStakeRao, excludeHotkey).reduce(
-        (sum, p) => sum + p.alphaAmount,
-        0,
-    );
-}
-
 /** Build batch entries for multi-validator unstake/swap. Excludes dust positions. */
 export function buildBatchEntries(
     positions: StakePositionEntry[],

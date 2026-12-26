@@ -835,15 +835,6 @@ export function removeAllDevAccountsFromVault(vault: VaultPlaintext): VaultPlain
     });
 }
 
-export function allowOriginForAllAccounts(vault: VaultPlaintext, origin: string, appName?: string): VaultPlaintext {
-    return allowOriginForAccountIds(
-        vault,
-        origin,
-        vault.accounts.map((account) => account.id),
-        appName,
-    );
-}
-
 export function allowOriginForAccountIds(
     vault: VaultPlaintext,
     origin: string,

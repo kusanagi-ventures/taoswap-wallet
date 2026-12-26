@@ -15,12 +15,6 @@ export interface StakingProxyFor {
     delay: number;
 }
 
-export interface StakingProxyAnnouncedFor {
-    delegateAddress: string;
-    realAddress: string;
-    proxyType: string;
-}
-
 export interface StakingAnnouncementCallData {
     callData: Uint8Array;
     callHash: string;
@@ -245,19 +239,6 @@ export function buildProxyAnnouncementCallData(
         callHash: hash,
         callDataHex: callDataHex(innerCallData),
     };
-}
-
-export function buildProxyAnnouncedCallData(
-    chain: ChainHandle,
-    innerCallData: Uint8Array,
-    proxyFor: StakingProxyAnnouncedFor,
-): Uint8Array {
-    return chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy_announced, [
-        proxyFor.delegateAddress,
-        proxyFor.realAddress,
-        proxyFor.proxyType,
-        innerCallData,
-    ]);
 }
 
 export function shouldUseMoveStakeForSwap(

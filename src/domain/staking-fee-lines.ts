@@ -112,10 +112,6 @@ export function computeFeeReserveAllocation(ctx: StakingFeeContext): Record<stri
     return allocation;
 }
 
-export function computeUserChargedFeeRao(ctx: StakingFeeContext): bigint {
-    return Object.values(computeFeeReserveAllocation(ctx)).reduce((sum, v) => sum + v, 0n);
-}
-
 function showMevShieldLine(ctx: StakingFeeContext): boolean {
     const wrapperFee = parseFeeRao(ctx.wrapperFeeRao);
     if (!ctx.mevShield || wrapperFee == null || wrapperFee <= 0n) return false;

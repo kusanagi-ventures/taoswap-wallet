@@ -6,9 +6,6 @@ import {
     calculateMultisigDeposit,
     getOtherSignatories,
     getPendingMultisigOps,
-    verifyMultisigOnChain,
-    isDepositor,
-    isFinalApproval,
     hasSufficientMultisigFunding,
     buildApproveAsMultiExtrinsic,
     buildAsMultiExtrinsic,
@@ -80,16 +77,6 @@ describe('multisig-service helpers', () => {
         expect(result).toHaveLength(2);
         expect(result).toContain(alice);
         expect(result).toContain(bob);
-    });
-
-    it('detects final approval threshold transition', () => {
-        expect(isFinalApproval([alice], 2)).toBe(true);
-        expect(isFinalApproval([], 2)).toBe(false);
-    });
-
-    it('matches depositor address correctly', () => {
-        expect(isDepositor(alice, alice)).toBe(true);
-        expect(isDepositor(alice, bob)).toBe(false);
     });
 
     it('calculates deposit formula', () => {
@@ -324,32 +311,5 @@ describe('getPendingMultisigOps', () => {
 
         const ops = await getPendingMultisigOps('wss://test:443', '5TestAddr');
         expect(ops).toEqual([]);
-    });
-});
-
-describe('verifyMultisigOnChain', () => {
-    beforeEach(() => {
-        fetchBalancesMock.mockReset();
-    });
-
-    it('returns exists=true when balance > 0', async () => {
-        fetchBalancesMock.mockResolvedValueOnce({ '5TestAddr': 1_000_000n });
-        const result = await verifyMultisigOnChain('wss://test', '5TestAddr');
-        expect(result.exists).toBe(true);
-        expect(result.freeBalance).toBe(1_000_000n);
-    });
-
-    it('returns exists=false when balance is null', async () => {
-        fetchBalancesMock.mockResolvedValueOnce({ '5TestAddr': null });
-        const result = await verifyMultisigOnChain('wss://test', '5TestAddr');
-        expect(result.exists).toBe(false);
-        expect(result.freeBalance).toBe(0n);
-    });
-
-    it('returns exists=false when balance is zero', async () => {
-        fetchBalancesMock.mockResolvedValueOnce({ '5TestAddr': 0n });
-        const result = await verifyMultisigOnChain('wss://test', '5TestAddr');
-        expect(result.exists).toBe(false);
-        expect(result.freeBalance).toBe(0n);
     });
 });

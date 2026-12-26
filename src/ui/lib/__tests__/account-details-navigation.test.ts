@@ -24,7 +24,6 @@ vi.mock('../../../i18n', () => ({
 import {
     hasAccountDetails,
     navigateToAccountDetails,
-    getAccountDetailsScreen,
     getAccountDetailsIconKind,
     getAvailableAccountDetailOptions,
     navigateToDetailOption,
@@ -132,39 +131,6 @@ describe('hasAccountDetails', () => {
         const account = makeAccount(KIND.software, '5Delegate');
         const rels = [makeProxyRel('5OtherReal', '5Delegate')];
         expect(hasAccountDetails(account, { proxyRelationships: rels })).toBe(false);
-    });
-});
-
-describe('getAccountDetailsScreen', () => {
-    it('returns multisig-details for multisig', () => {
-        const account = makeAccount(KIND.multisig);
-        expect(getAccountDetailsScreen(account, { proxyRelationships: NO_PROXY_RELS })).toBe('multisig-details');
-    });
-
-    it('returns pure-proxy-details for pure proxy', () => {
-        const account = makeAccount(KIND.pure_proxy);
-        expect(getAccountDetailsScreen(account, { proxyRelationships: NO_PROXY_RELS })).toBe('pure-proxy-details');
-    });
-
-    it('returns proxy-details for accounts with proxy rels', () => {
-        const account = makeAccount(KIND.software, '5Real');
-        const rels = [makeProxyRel('5Real')];
-        expect(getAccountDetailsScreen(account, { proxyRelationships: rels })).toBe('proxy-details');
-    });
-
-    it('returns ledger-details for ledger', () => {
-        const account = makeAccount(KIND.ledger);
-        expect(getAccountDetailsScreen(account, { proxyRelationships: NO_PROXY_RELS })).toBe('ledger-details');
-    });
-
-    it('returns vault-details for qr_signer', () => {
-        const account = makeAccount(KIND.qr_signer);
-        expect(getAccountDetailsScreen(account, { proxyRelationships: NO_PROXY_RELS })).toBe('vault-details');
-    });
-
-    it('returns null for software without proxy', () => {
-        const account = makeAccount(KIND.software);
-        expect(getAccountDetailsScreen(account, { proxyRelationships: NO_PROXY_RELS })).toBeNull();
     });
 });
 

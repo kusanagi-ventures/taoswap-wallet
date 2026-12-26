@@ -13,7 +13,6 @@ import {
     formatTaoAbbreviated,
     formatTaoPriceCompact,
     truncateMiddle,
-    timeAgo,
 } from '../format';
 
 describe('formatAmount', () => {
@@ -220,19 +219,5 @@ describe('formatSignedPercentChange', () => {
         expect(formatSignedPercentChange(0)).toBe('0.00%');
         expect(formatSignedPercentChange(-0)).toBe('0.00%');
         expect(formatSignedPercentChange(Number.NaN)).toBe('0.00%');
-    });
-});
-
-describe('timeAgo', () => {
-    it('returns "just now" for recent timestamp', () => {
-        expect(timeAgo(Date.now())).toBe('just now');
-    });
-
-    it('returns minutes for >60s', () => {
-        expect(timeAgo(Date.now() - 120_000)).toBe('2m ago');
-    });
-
-    it('returns hours for >60m', () => {
-        expect(timeAgo(Date.now() - 7_200_000)).toBe('2h ago');
     });
 });

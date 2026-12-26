@@ -11,7 +11,6 @@ import {
     removeAccountFromVault,
     removeDevAccountFromVault,
     allowOriginForAccountIds,
-    allowOriginForAllAccounts,
     canOriginAccessAddress,
     getAllowedAccountIdsForOrigin,
     revokeOrigin,
@@ -91,7 +90,7 @@ describe('removeAccountFromVault', () => {
 
     it('cascades: keeps origin with remaining accounts after removal', () => {
         let vault = twoAccountVault();
-        vault = allowOriginForAllAccounts(vault, 'https://app.example');
+        vault = allowOriginForAccountIds(vault, 'https://app.example', ['acct_a', 'acct_b']);
         const result = removeAccountFromVault(vault, '5Alice');
         expect(result.permissions['https://app.example']).toBeDefined();
         expect(result.permissions['https://app.example'].accountIds).toEqual(['acct_b']);
@@ -195,7 +194,7 @@ describe('canOriginAccessAddress', () => {
 
     it('returns false for unknown address', () => {
         let vault = twoAccountVault();
-        vault = allowOriginForAllAccounts(vault, 'https://x');
+        vault = allowOriginForAccountIds(vault, 'https://x', ['acct_a', 'acct_b']);
         expect(canOriginAccessAddress(vault, 'https://x', '5Unknown')).toBe(false);
     });
 
@@ -252,7 +251,7 @@ describe('revokeOrigin', () => {
 
     it('removes permission on revoke', () => {
         let vault = twoAccountVault();
-        vault = allowOriginForAllAccounts(vault, 'https://x');
+        vault = allowOriginForAccountIds(vault, 'https://x', ['acct_a', 'acct_b']);
         const result = revokeOrigin(vault, 'https://x');
         expect(result.permissions['https://x']).toBeUndefined();
         expect(getAllowedAccountIdsForOrigin(result, 'https://x')).toEqual([]);

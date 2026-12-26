@@ -2,7 +2,6 @@
  * Service worker module: multisig service.
  */
 import { trackCallStart, trackCallEnd } from './chain/transport';
-import { fetchBalances } from './balance';
 import { hexToBytes, multisigEntriesPrefix, extractCallHashFromKey } from './chain-utils';
 import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE, CONSTANTS } from './chain';
 import { debug, errDetail } from '../shared/logger';
@@ -80,14 +79,6 @@ export function getOtherSignatories(allSignatories: string[], callerAddress: str
             }
             return 0;
         });
-}
-
-export function isFinalApproval(currentApprovals: string[], threshold: number): boolean {
-    return currentApprovals.length + 1 >= threshold;
-}
-
-export function isDepositor(depositorAddress: string, callerAddress: string): boolean {
-    return depositorAddress === callerAddress;
 }
 
 export interface MultisigFundingInput {
@@ -229,21 +220,6 @@ export async function estimateMultisigFee(
         const { payload } = await chain.getSignerPayload(callData, signatoryAddress);
         const fee = await chain.getFeeEstimate(authorizationProfile ? { ...payload, authorizationProfile } : payload);
         return { partialFeeRao: fee.toString() };
-    } finally {
-        trackCallEnd();
-    }
-}
-
-export async function verifyMultisigOnChain(
-    rpcEndpoint: string,
-    address: string,
-): Promise<{ exists: boolean; freeBalance: bigint }> {
-    trackCallStart();
-    try {
-        const balances = await fetchBalances([address], rpcEndpoint);
-        const balance = balances[address];
-        const freeBalance = balance ?? 0n;
-        return { exists: freeBalance > 0n, freeBalance };
     } finally {
         trackCallEnd();
     }

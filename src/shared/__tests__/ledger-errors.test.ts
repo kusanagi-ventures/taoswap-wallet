@@ -16,10 +16,8 @@ import {
     toLedgerUserError,
     getLedgerErrorCode,
     getLedgerErrorOpId,
-    isLedgerErrorCode,
     LedgerError,
     LEDGER_ERROR,
-    LEDGER_ERROR_CODES,
     LEDGER_ERROR_ENGLISH,
     ledgerErrorTitle,
     type LedgerErrorCode,
@@ -45,16 +43,11 @@ describe('LEDGER_ERROR (SSOT)', () => {
         const fromObject = [...Object.values(LEDGER_ERROR)].sort();
         expect(fromObject).toEqual([...LEGACY_LEDGER_ERROR_CODES_SORTED]);
     });
-
-    it('LEDGER_ERROR_CODES iterates the same set', () => {
-        const fromArray = [...LEDGER_ERROR_CODES].sort();
-        expect(fromArray).toEqual([...LEGACY_LEDGER_ERROR_CODES_SORTED]);
-    });
 });
 
 describe('LEDGER_ERROR_ENGLISH', () => {
     it('has a non-empty entry for every LEDGER_ERROR code', () => {
-        for (const code of LEDGER_ERROR_CODES) {
+        for (const code of Object.values(LEDGER_ERROR)) {
             expect(LEDGER_ERROR_ENGLISH[code]).toBeDefined();
             expect(LEDGER_ERROR_ENGLISH[code].length).toBeGreaterThan(0);
         }
@@ -405,20 +398,6 @@ describe('getLedgerErrorOpId', () => {
 
     it('trims whitespace', () => {
         expect(getLedgerErrorOpId({ opId: '  op_trimmed  ' })).toBe('op_trimmed');
-    });
-});
-
-describe('isLedgerErrorCode', () => {
-    it('returns true for every valid code', () => {
-        for (const code of LEDGER_ERROR_CODES) {
-            expect(isLedgerErrorCode(code)).toBe(true);
-        }
-    });
-
-    it('returns false for invalid values', () => {
-        expect(isLedgerErrorCode('INVALID')).toBe(false);
-        expect(isLedgerErrorCode(42)).toBe(false);
-        expect(isLedgerErrorCode(null)).toBe(false);
     });
 });
 

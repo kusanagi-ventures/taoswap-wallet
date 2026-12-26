@@ -147,15 +147,3 @@ export function stakingRouteSupportsAllowPartial(route: StakingRoute): boolean {
 export function effectiveAllowPartial(route: StakingRoute, allowPartial: boolean): boolean {
     return stakingRouteSupportsAllowPartial(route) ? allowPartial : false;
 }
-
-export function stakingRouteSupportsFeeCompensation(route: StakingRoute, context: StakingRouteContext = {}): boolean {
-    return getStakingRouteCapabilities(route, context).supportsFeeCompensation;
-}
-
-export function stakingRouteSupportsPersonalRelay(route: StakingRoute, context: StakingRouteContext = {}): boolean {
-    return getStakingRouteCapabilities(route, context).supportsPersonalRelay;
-}
-
-export function stakingRouteSupportsExternalRelay(route: StakingRoute, context: StakingRouteContext = {}): boolean {
-    return getStakingRouteCapabilities(route, context).supportsExternalRelay;
-}

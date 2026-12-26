@@ -14,7 +14,6 @@ vi.mock('../../shared/constants', async (importOriginal) => ({
 import {
     buildStakingFeeLineDescriptors,
     computeFeeReserveAllocation,
-    computeUserChargedFeeRao,
     evaluateStakeBuyFunding,
     resolveInnerNetworkFeePayerAddress,
     type StakingFeeContext,
@@ -210,16 +209,6 @@ describe('computeFeeReserveAllocation', () => {
         );
         expect(alloc[TESTNET]).toBe(150000n);
         expect(alloc[RELAY]).toBeUndefined();
-    });
-});
-
-describe('computeUserChargedFeeRao', () => {
-    it('sums allocation values', () => {
-        expect(
-            computeUserChargedFeeRao(
-                baseCtx({ mevShield: true, relayEnabled: false, innerFeeRao: '100000', wrapperFeeRao: '50000' }),
-            ),
-        ).toBe(150000n);
     });
 });
 

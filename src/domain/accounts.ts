@@ -351,48 +351,6 @@ export async function signPayloadWithKey(
     return u8aToHex(u8aConcat(scheme.multiSignaturePrefix, signature));
 }
 
-export async function signRawWithAccount(account: VaultAccount, request: SignRawRequest): Promise<string> {
-    if (account.signer.kind !== KIND.software) throw new Error('Can only sign with software accounts.');
-    await ensureCryptoReady();
-
-    if (account.address !== request.address) {
-        throw new Error('signRaw address mismatch.');
-    }
-
-    const ct = getCryptoType(account);
-    if (isCryptoProfile(ct) || typeof account.signer.mnemonic !== 'string')
-        throw Object.assign(new Error('Versioned accounts require a prepared signing context.'), {
-            i18nKey: 'common:operationFailed',
-        });
-    const scheme = getCryptoScheme(ct);
-    const pair = derivePairFromSecret(account.signer.mnemonic, ct);
-
-    try {
-        const signature = scheme.sign(signableMessageBytes(request.data), {
-            publicKey: pair.publicKey,
-            secretKey: pair.secretKey,
-        });
-
-        return u8aToHex(signature);
-    } finally {
-        pair.secretKey.fill(0);
-    }
-}
-
-export async function signPayloadWithAccount(
-    account: VaultAccount,
-    payload: SignPayloadRequest,
-    network: NetworkConfig,
-): Promise<string> {
-    const key = buildSigningKey(account);
-    try {
-        return await signPayloadWithKey(key, payload, network);
-    } finally {
-        key.secretKey.fill(0);
-        key.publicKey.fill(0);
-    }
-}
-
 function hardJunctionChainCode(junction: string): Uint8Array {
     const raw = compactAddLength(stringToU8a(junction));
     if (raw.length > 32) {

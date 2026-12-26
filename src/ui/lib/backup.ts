@@ -4,27 +4,10 @@ import { VAULT_PLAINTEXT_VERSION } from '../../shared/constants';
  */
 import { validateEncryptedVault } from '../../shared/guards';
 import { debug, errDetail } from '../../shared/logger';
-import type { EncryptedVault, WalletBackupEnvelope } from '../../shared/types';
+import type { WalletBackupEnvelope } from '../../shared/types';
 
 export const WALLET_BACKUP_FORMAT = 'taoapp-wallet-backup';
 export const WALLET_BACKUP_VERSION = 1;
-
-export function createWalletBackupEnvelope(
-    vault: EncryptedVault,
-    accountCount: number,
-    createdAt = new Date().toISOString(),
-    hint?: string,
-): WalletBackupEnvelope {
-    const envelope: WalletBackupEnvelope = {
-        format: WALLET_BACKUP_FORMAT,
-        version: WALLET_BACKUP_VERSION,
-        createdAt,
-        accountCount: Math.max(0, Math.floor(accountCount)),
-        vault,
-    };
-    if (hint?.trim()) envelope.hint = hint.trim();
-    return envelope;
-}
 
 export function makeWalletBackupFilename(createdAt: Date | string = new Date()): string {
     const date = createdAt instanceof Date ? createdAt : new Date(createdAt);

@@ -1,5 +1,4 @@
 import {
-    SUBNET_PRICES_CURRENT_TTL_MS,
     PRICE_CACHE_KEYS,
     FINNEY_GENESIS_HASH,
     ARCHIVE_ENDPOINTS,
@@ -16,11 +15,6 @@ import { PRICE_SCALE_FACTOR } from './chain-utils';
 import { getChainHandle, type ChainHandle, RUNTIME_APIS, RUNTIME_API_METHODS } from './chain';
 import { withArchiveConnection } from './archive-rpc';
 
-interface CurrentPriceCache {
-    fetchedAt: number;
-    prices: Record<string, number>;
-}
-
 /** Every subnet's price at one block of the past. */
 export interface PriceBase {
     blockNumber: number;
@@ -29,32 +23,6 @@ export interface PriceBase {
 
 interface HistoricalPriceCache extends PriceBase {
     fetchedAt: number;
-}
-
-export async function getCachedCurrentPrices(
-    genesisHash: string,
-): Promise<{ prices: Record<string, number>; stale: boolean } | null> {
-    try {
-        const key = PRICE_CACHE_KEYS.current(genesisHash);
-        const stored = await chrome.storage.local.get(key);
-        const entry = stored[key] as CurrentPriceCache | undefined;
-        if (!entry) return null;
-        const stale = Date.now() - entry.fetchedAt > SUBNET_PRICES_CURRENT_TTL_MS;
-        return { prices: entry.prices, stale };
-    } catch (err) {
-        debug('[subnet-price-history]', 'getCachedCurrentPrices failed', errDetail(err));
-        return null;
-    }
-}
-
-export async function saveCurrentPrices(genesisHash: string, prices: Record<string, number>): Promise<void> {
-    try {
-        const key = PRICE_CACHE_KEYS.current(genesisHash);
-        const entry: CurrentPriceCache = { fetchedAt: Date.now(), prices };
-        await chrome.storage.local.set({ [key]: entry });
-    } catch (err) {
-        debug('[subnet-price-history]', 'saveCurrentPrices failed', errDetail(err));
-    }
 }
 
 /** The saved base of a period, null once its age would pass for another period's: twice its time to live. */

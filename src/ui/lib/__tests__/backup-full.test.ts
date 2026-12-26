@@ -3,13 +3,12 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
-    createWalletBackupEnvelope,
     downloadWalletBackup,
     makeWalletBackupFilename,
     parseWalletBackupJson,
     validateWalletBackupEnvelope,
 } from '../backup';
-import type { EncryptedVault } from '../../../shared/types';
+import type { EncryptedVault, WalletBackupEnvelope } from '../../../shared/types';
 
 const ENCRYPTED_VAULT: EncryptedVault = {
     version: 1,
@@ -25,6 +24,14 @@ const ENCRYPTED_VAULT: EncryptedVault = {
         iv: 'aXY=',
     },
     ciphertext: 'Y2lwaGVydGV4dA==',
+};
+
+const ENVELOPE: WalletBackupEnvelope = {
+    format: 'taoapp-wallet-backup',
+    version: 1,
+    createdAt: '2026-03-03T12:00:00.000Z',
+    accountCount: 1,
+    vault: ENCRYPTED_VAULT,
 };
 
 describe('wallet backup helpers', () => {
@@ -43,15 +50,6 @@ describe('wallet backup helpers', () => {
         } as any;
     });
 
-    it('creates a valid wallet backup envelope', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 3, '2026-03-03T12:00:00.000Z');
-        expect(envelope.format).toBe('taoapp-wallet-backup');
-        expect(envelope.version).toBe(1);
-        expect(envelope.createdAt).toBe('2026-03-03T12:00:00.000Z');
-        expect(envelope.accountCount).toBe(3);
-        expect(envelope.vault).toEqual(ENCRYPTED_VAULT);
-    });
-
     it('builds wallet backup filename from date', () => {
         expect(makeWalletBackupFilename(new Date('2026-03-03T12:00:00.000Z'))).toBe(
             'taoswap-wallet-backup-2026-03-03.tawb',
@@ -59,9 +57,8 @@ describe('wallet backup helpers', () => {
     });
 
     it('validates envelope and parses JSON', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 1, '2026-03-03T12:00:00.000Z');
-        expect(validateWalletBackupEnvelope(envelope)).toEqual(envelope);
-        expect(parseWalletBackupJson(JSON.stringify(envelope))).toEqual(envelope);
+        expect(validateWalletBackupEnvelope(ENVELOPE)).toEqual(ENVELOPE);
+        expect(parseWalletBackupJson(JSON.stringify(ENVELOPE))).toEqual(ENVELOPE);
     });
 
     it('rejects invalid backup data', () => {
@@ -69,47 +66,31 @@ describe('wallet backup helpers', () => {
     });
 
     it('downloads wallet backup as JSON file', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 2, '2026-03-03T12:00:00.000Z');
-        downloadWalletBackup(envelope);
+        downloadWalletBackup(ENVELOPE);
 
         const href = anchor.href as string;
         expect(href).toMatch(/^data:application\/octet-stream;charset=utf-8,/);
         const decoded = decodeURIComponent(href.replace('data:application/octet-stream;charset=utf-8,', ''));
-        expect(JSON.parse(decoded)).toEqual(envelope);
+        expect(JSON.parse(decoded)).toEqual(ENVELOPE);
         expect(anchor.download).toBe('taoswap-wallet-backup-2026-03-03.tawb');
         expect(appendChild).toHaveBeenCalledWith(anchor);
         expect(removeChild).toHaveBeenCalledWith(anchor);
     });
 
     it('downloads wallet backup with custom filename', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 1, '2026-03-03T12:00:00.000Z');
-        downloadWalletBackup(envelope, 'my-custom-backup');
+        downloadWalletBackup(ENVELOPE, 'my-custom-backup');
 
         expect(anchor.download).toBe('my-custom-backup.tawb');
     });
 
     it('falls back to default filename when custom is empty', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 1, '2026-03-03T12:00:00.000Z');
-        downloadWalletBackup(envelope, '   ');
+        downloadWalletBackup(ENVELOPE, '   ');
 
         expect(anchor.download).toBe('taoswap-wallet-backup-2026-03-03.tawb');
     });
 
-    it('creates envelope with hint', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 2, '2026-03-03T12:00:00.000Z', 'My hint');
-        expect(envelope.hint).toBe('My hint');
-    });
-
-    it('omits hint when empty or whitespace', () => {
-        const e1 = createWalletBackupEnvelope(ENCRYPTED_VAULT, 1, '2026-03-03T12:00:00.000Z', '');
-        expect(e1.hint).toBeUndefined();
-
-        const e2 = createWalletBackupEnvelope(ENCRYPTED_VAULT, 1, '2026-03-03T12:00:00.000Z', '   ');
-        expect(e2.hint).toBeUndefined();
-    });
-
     it('validates envelope with hint and round-trips through JSON', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 1, '2026-03-03T12:00:00.000Z', 'test hint');
+        const envelope = { ...ENVELOPE, hint: 'test hint' };
         const validated = validateWalletBackupEnvelope(envelope);
         expect(validated.hint).toBe('test hint');
 
@@ -118,8 +99,7 @@ describe('wallet backup helpers', () => {
     });
 
     it('validates envelope without hint (backward compat)', () => {
-        const envelope = createWalletBackupEnvelope(ENCRYPTED_VAULT, 1, '2026-03-03T12:00:00.000Z');
-        const validated = validateWalletBackupEnvelope(envelope);
+        const validated = validateWalletBackupEnvelope(ENVELOPE);
         expect(validated.hint).toBeUndefined();
     });
 });

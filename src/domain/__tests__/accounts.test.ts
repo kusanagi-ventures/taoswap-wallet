@@ -36,9 +36,7 @@ import {
     createImportedAccount,
     deriveAddressFromSecret,
     exportedSecret,
-    signPayloadWithAccount,
     signPayloadWithKey,
-    signRawWithAccount,
     signRawWithKey,
     toPublicAccountInfo,
     toPublicAccounts,
@@ -235,8 +233,9 @@ describe('a 64-byte sr25519 secret', () => {
         expect(await deriveAddressFromSecret(scalar + NONCE)).toBe(ALICE);
         const account = await createImportedAccount(scalar + NONCE);
         expect(account.address).toBe(ALICE);
-        const signature = await signRawWithAccount(account, { address: ALICE, data: '0x01', type: 'bytes' });
-        expect(sr25519Verify(u8aWrapBytes('0x01'), signature, buildSigningKey(account).publicKey)).toBe(true);
+        const key = buildSigningKey(account);
+        const signature = await signRawWithKey(key, { address: ALICE, data: '0x01', type: 'bytes' });
+        expect(sr25519Verify(u8aWrapBytes('0x01'), signature, key.publicKey)).toBe(true);
     });
 
     it('is told apart in both formats, but for a scalar that is a multiple of eight', async () => {
@@ -402,16 +401,6 @@ describe('signRawWithKey', () => {
         key = buildSigningKey(account);
     });
 
-    it('produces same signature as signRawWithAccount', async () => {
-        const account = await createImportedAccount(TEST_MNEMONIC, 'Signer');
-        const request = { address: KNOWN_ADDRESS, data: '0x68656c6c6f', type: 'bytes' as const };
-        const sig1 = await signRawWithAccount(account, request);
-        const sig2 = await signRawWithKey(key, request);
-        // sr25519 is non-deterministic, but both should be valid hex signatures
-        expect(sig1).toMatch(/^0x[0-9a-f]{128}$/);
-        expect(sig2).toMatch(/^0x[0-9a-f]{128}$/);
-    });
-
     it('rejects address mismatch', async () => {
         await expect(signRawWithKey(key, { address: '5WrongAddr', data: '0x00', type: 'bytes' })).rejects.toThrow(
             'address mismatch',
@@ -491,114 +480,16 @@ describe('signPayloadWithKey', () => {
         expect(getPjsTxHelper).toHaveBeenCalled();
     });
 
+    it('hashes payload over 256 bytes before signing', async () => {
+        const longMethod = '0x' + 'ab'.repeat(300);
+        const sig = await signPayloadWithKey(key, makeKeyPayload({ method: longMethod }), TEST_NETWORK);
+        expect(sig).toMatch(/^0x01[0-9a-f]{128}$/);
+    });
+
     it('throws when metadataRpc is missing', async () => {
         await expect(signPayloadWithKey(key, makeKeyPayload({ metadataRpc: undefined }), TEST_NETWORK)).rejects.toThrow(
             'metadataRpc is required',
         );
-    });
-});
-
-describe('signRawWithAccount', () => {
-    let account: VaultAccount;
-
-    beforeAll(async () => {
-        account = await createImportedAccount(TEST_MNEMONIC, 'Signer');
-    });
-
-    it('produces a 64-byte hex signature', async () => {
-        const sig = await signRawWithAccount(account, {
-            address: account.address,
-            data: '0x68656c6c6f',
-            type: 'bytes',
-        });
-        expect(sig).toMatch(/^0x[0-9a-f]{128}$/);
-    });
-
-    it('rejects address mismatch', async () => {
-        await expect(
-            signRawWithAccount(account, {
-                address: '5WrongAddr',
-                data: '0x00',
-                type: 'bytes',
-            }),
-        ).rejects.toThrow('address mismatch');
-    });
-
-    it('wraps payload with <Bytes> for type === bytes', async () => {
-        const data = '0x68656c6c6f';
-        const sig = await signRawWithAccount(account, {
-            address: account.address,
-            data,
-            type: 'bytes',
-        });
-        expect(sig).toMatch(/^0x[0-9a-f]{128}$/);
-    });
-
-    it('wraps payload with <Bytes> for type === payload too (wrap is unconditional)', async () => {
-        const data = '0x68656c6c6f';
-        const sig = await signRawWithAccount(account, {
-            address: account.address,
-            data,
-            type: 'payload',
-        });
-        expect(sig).toMatch(/^0x[0-9a-f]{128}$/);
-    });
-});
-
-describe('signPayloadWithAccount', () => {
-    let account: VaultAccount;
-
-    beforeAll(async () => {
-        account = await createImportedAccount(TEST_MNEMONIC, 'Signer');
-    });
-
-    function makePayload(overrides: Record<string, unknown> = {}) {
-        return {
-            address: account?.address ?? KNOWN_ADDRESS,
-            blockHash: '0x' + 'ab'.repeat(32),
-            blockNumber: '1',
-            era: '0x0000',
-            genesisHash: FINNEY_GENESIS,
-            method: '0x0501',
-            nonce: '0',
-            specVersion: '1',
-            tip: '0',
-            transactionVersion: '1',
-            version: 4,
-            metadataRpc: '0x' + '00'.repeat(20),
-            ...overrides,
-        };
-    }
-
-    it('produces a valid signature for short payload with sr25519 prefix', async () => {
-        const sig = await signPayloadWithAccount(account, makePayload(), TEST_NETWORK);
-        expect(sig).toMatch(/^0x01[0-9a-f]{128}$/);
-    });
-
-    it('sr25519 signatures vary per invocation', async () => {
-        const payload = makePayload();
-        const sig1 = await signPayloadWithAccount(account, payload, TEST_NETWORK);
-        const sig2 = await signPayloadWithAccount(account, payload, TEST_NETWORK);
-        expect(sig1).toMatch(/^0x/);
-        expect(sig2).toMatch(/^0x/);
-    });
-
-    it('rejects genesis hash mismatch', async () => {
-        const badNetwork: NetworkConfig = { ...TEST_NETWORK, genesisHash: '0x' + '11'.repeat(32) };
-        await expect(signPayloadWithAccount(account, makePayload(), badNetwork)).rejects.toThrow('Network mismatch');
-    });
-
-    it('hashes payload over 256 bytes before signing', async () => {
-        const longMethod = '0x' + 'ab'.repeat(300);
-        const sig = await signPayloadWithAccount(account, makePayload({ method: longMethod }), TEST_NETWORK);
-        expect(sig).toMatch(/^0x01[0-9a-f]{128}$/);
-    });
-
-    it('encodes payload via PAPI tx-utils', async () => {
-        const { getPjsTxHelper } = await import('@polkadot-api/tx-utils');
-        const sig = await signPayloadWithAccount(account, makePayload({ tip: 1.5 }), TEST_NETWORK);
-        expect(sig).toMatch(/^0x01[0-9a-f]{128}$/);
-        expect(getPjsTxHelper).toHaveBeenCalled();
     });
 });
 
@@ -712,15 +603,6 @@ describe('ed25519 signing', () => {
         };
         const sig = await signPayloadWithKey(edKey, payload, TEST_NETWORK);
         expect(sig).toMatch(/^0x00[0-9a-f]{128}$/);
-    });
-
-    it('signRawWithAccount produces valid ed25519 signature', async () => {
-        const sig = await signRawWithAccount(edAccount, {
-            address: edAccount.address,
-            data: '0x68656c6c6f',
-            type: 'bytes',
-        });
-        expect(sig).toMatch(/^0x[0-9a-f]{128}$/);
     });
 
     it('ed25519 signatures are deterministic', async () => {

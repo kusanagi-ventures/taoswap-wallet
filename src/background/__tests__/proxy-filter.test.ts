@@ -4,7 +4,6 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import {
     canProxyPerform,
-    getProxyTypeName,
     getProxyTypeIndex,
     getProxyFilterData,
     _setCache,
@@ -189,27 +188,6 @@ describe('parseProxyFilterCall condition (B2)', () => {
                 filters: [{ proxyType: 'SmallTransfer', mode: 'Allow', calls: [parsed] }],
             }),
         ).not.toThrow();
-    });
-});
-
-// ── getProxyTypeName ──
-
-describe('getProxyTypeName', () => {
-    it('returns name from cache', () => {
-        _setCache({ specVersion: 100, types: BITTENSOR_TYPES, filters: [] });
-        expect(getProxyTypeName(0)).toBe('Any');
-        expect(getProxyTypeName(8)).toBe('Staking');
-        expect(getProxyTypeName(4)).toBe('Senate');
-    });
-
-    it('returns Unknown(N) when cache is empty', () => {
-        expect(getProxyTypeName(0)).toBe('Unknown(0)');
-        expect(getProxyTypeName(99)).toBe('Unknown(99)');
-    });
-
-    it('returns Unknown(N) for index not in cache', () => {
-        _setCache({ specVersion: 100, types: BITTENSOR_TYPES, filters: [] });
-        expect(getProxyTypeName(99)).toBe('Unknown(99)');
     });
 });
 
@@ -709,13 +687,13 @@ describe('getProxyFilterData', () => {
         expect(chain.runtimeCall).not.toHaveBeenCalled();
     });
 
-    it('populates in-memory cache for getProxyTypeName/getProxyTypeIndex', async () => {
+    it('populates in-memory cache for getProxyTypeIndex', async () => {
         const chain = makeChain({ proxyTypes: ['Any', 'Owner', 'Staking'] });
         await getProxyFilterData(chain, 'wss://test.node');
 
-        expect(getProxyTypeName(0)).toBe('Any');
-        expect(getProxyTypeName(2)).toBe('Staking');
+        expect(getProxyTypeIndex('Any')).toBe(0);
         expect(getProxyTypeIndex('Owner')).toBe(1);
+        expect(getProxyTypeIndex('Staking')).toBe(2);
     });
 
     it('getProxyTypes fallback: deprecated is false and filters stay empty', async () => {
@@ -789,7 +767,7 @@ describe('getProxyFilterData', () => {
 
         expect(data.filters).toEqual([]);
         expect(getProxyTypeIndex('SudoUncheckedSetCode')).toBe(14);
-        expect(getProxyTypeName(11)).toBe('SmallTransfer');
+        expect(getProxyTypeIndex('SmallTransfer')).toBe(11);
     });
 
     it.each([

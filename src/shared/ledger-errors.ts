@@ -23,9 +23,6 @@ export type LedgerErrorCode = (typeof LEDGER_ERROR)[keyof typeof LEDGER_ERROR];
 
 const LEDGER_VALID_CODES: ReadonlySet<string> = new Set(Object.values(LEDGER_ERROR));
 
-/** All known codes (for iteration / tests). Order follows `LEDGER_ERROR` definition. */
-export const LEDGER_ERROR_CODES: readonly LedgerErrorCode[] = Object.values(LEDGER_ERROR);
-
 /** English-only fallback messages for background context where i18n is unavailable. */
 export const LEDGER_ERROR_ENGLISH: Record<LedgerErrorCode, string> = {
     LEDGER_DEVICE_BUSY: 'Ledger is busy with another request. Wait a second and try again.',
@@ -136,11 +133,6 @@ function normalizeCode(value: unknown): LedgerErrorCode | null {
 
 function readErrorLike(error: unknown): ErrorLike | null {
     return error && typeof error === 'object' ? (error as ErrorLike) : null;
-}
-
-/** Type guard: value is a known `LEDGER_ERROR` wire code. */
-export function isLedgerErrorCode(value: unknown): value is LedgerErrorCode {
-    return normalizeCode(value) !== null;
 }
 
 /** Reads a stable code from an error object if present. */

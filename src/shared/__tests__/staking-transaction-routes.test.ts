@@ -5,10 +5,7 @@ import {
     getStakingRouteCapabilities,
     routeCanMovePrice,
     stakingRouteSupportsAllowPartial,
-    stakingRouteSupportsExternalRelay,
-    stakingRouteSupportsFeeCompensation,
     stakingRouteSupportsLimitPrice,
-    stakingRouteSupportsPersonalRelay,
 } from '../staking-transaction-routes';
 
 describe('staking transaction route capabilities', () => {
@@ -63,17 +60,21 @@ describe('staking transaction route capabilities', () => {
     it('disables proxy fee compensation, external relay, and personal relay', () => {
         const route = { operation: 'stake' as const, selectedNetuid: 1 };
 
-        expect(stakingRouteSupportsFeeCompensation(route, { viaProxy: true })).toBe(false);
-        expect(stakingRouteSupportsExternalRelay(route, { viaProxy: true })).toBe(false);
-        expect(stakingRouteSupportsPersonalRelay(route, { viaProxy: true })).toBe(false);
+        expect(getStakingRouteCapabilities(route, { viaProxy: true })).toMatchObject({
+            supportsFeeCompensation: false,
+            supportsExternalRelay: false,
+            supportsPersonalRelay: false,
+        });
     });
 
     it('keeps direct staking relay and fee compensation behavior available', () => {
         const route = { operation: 'stake' as const, selectedNetuid: 1 };
 
-        expect(stakingRouteSupportsFeeCompensation(route, { viaProxy: false })).toBe(true);
-        expect(stakingRouteSupportsExternalRelay(route, { viaProxy: false })).toBe(true);
-        expect(stakingRouteSupportsPersonalRelay(route, { viaProxy: false })).toBe(true);
+        expect(getStakingRouteCapabilities(route, { viaProxy: false })).toMatchObject({
+            supportsFeeCompensation: true,
+            supportsExternalRelay: true,
+            supportsPersonalRelay: true,
+        });
     });
 
     it('disables MEV and relay on root stake', () => {

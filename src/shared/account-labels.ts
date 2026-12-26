@@ -29,7 +29,3 @@ export function softwareAccountLabel(index: number): string {
 export function vaultAccountLabel(index: number): string {
     return `Vault Account ${index}`;
 }
-
-export function ledgerAccountLabel(index: number): string {
-    return `Ledger ${index}`;
-}

@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { FINNEY_GENESIS_HASH } from '../constants';
 import {
     TAOSWAP_BASE_URL,
-    TAOSWAP_TX_MATCH_PATTERNS,
     TAOSWAP_BLOCK_MATCH_PATTERNS,
     POLKADOT_JS_APPS_MATCH_PATTERNS,
     urlMatchPatternsWithQuery,
@@ -120,10 +119,6 @@ describe('polkadotJsBlockUrl', () => {
 });
 
 describe('explorer match patterns', () => {
-    it('reuse a single taoswap.org extrinsic tab across hashes', () => {
-        expect(TAOSWAP_TX_MATCH_PATTERNS).toEqual([`${TAOSWAP_BASE_URL}/extrinsics/*`]);
-    });
-
     it('reuse a single taoswap.org block tab across block numbers', () => {
         expect(TAOSWAP_BLOCK_MATCH_PATTERNS).toEqual([`${TAOSWAP_BASE_URL}/blocks/*`]);
     });

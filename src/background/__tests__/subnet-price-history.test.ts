@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SUBNET_PRICES_CURRENT_TTL_MS, PRICE_CACHE_KEYS } from '../../shared/constants';
+import { PRICE_CACHE_KEYS } from '../../shared/constants';
 import { SUBNET_PRICE_PERIOD_TTL_MS } from '../../shared/subnet-discover';
 
 const mockStorage: Record<string, unknown> = {};
@@ -43,8 +43,6 @@ vi.mock('../../shared/logger', () => ({
 }));
 
 import {
-    getCachedCurrentPrices,
-    saveCurrentPrices,
     getCachedHistoricalPrices,
     getHistoricalPricesByPeriodWithCache,
     saveHistoricalPrices,
@@ -57,43 +55,6 @@ beforeEach(() => {
     chainRequestMock.mockReset();
     chainRuntimeCallMock.mockReset();
     chainDecodeRuntimeCallResultMock.mockReset();
-});
-
-describe('getCachedCurrentPrices', () => {
-    it('returns null when no cache exists', async () => {
-        const result = await getCachedCurrentPrices(GENESIS);
-        expect(result).toBeNull();
-    });
-
-    it('returns prices with stale=false within TTL', async () => {
-        const key = PRICE_CACHE_KEYS.current(GENESIS);
-        mockStorage[key] = { fetchedAt: Date.now() - 1000, prices: { '1': 0.5 } };
-
-        const result = await getCachedCurrentPrices(GENESIS);
-        expect(result).not.toBeNull();
-        expect(result!.stale).toBe(false);
-        expect(result!.prices['1']).toBe(0.5);
-    });
-
-    it('returns stale=true when TTL expired', async () => {
-        const key = PRICE_CACHE_KEYS.current(GENESIS);
-        mockStorage[key] = { fetchedAt: Date.now() - SUBNET_PRICES_CURRENT_TTL_MS - 1, prices: { '1': 0.3 } };
-
-        const result = await getCachedCurrentPrices(GENESIS);
-        expect(result).not.toBeNull();
-        expect(result!.stale).toBe(true);
-    });
-});
-
-describe('saveCurrentPrices', () => {
-    it('saves prices to chrome.storage.local', async () => {
-        await saveCurrentPrices(GENESIS, { '1': 0.7, '2': 1.1 });
-
-        const key = PRICE_CACHE_KEYS.current(GENESIS);
-        const stored = mockStorage[key] as { fetchedAt: number; prices: Record<string, number> };
-        expect(stored.prices).toEqual({ '1': 0.7, '2': 1.1 });
-        expect(stored.fetchedAt).toBeGreaterThan(0);
-    });
 });
 
 describe('getCachedHistoricalPrices', () => {

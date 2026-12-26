@@ -9,7 +9,6 @@ import { getNetworkData } from '../vault';
 import {
     addProxyRelationship,
     removeProxyRelationship,
-    getRelationshipsForAddress,
     getAllProxyRelationships,
     assertWalletManagedPureProxyType,
     WALLET_MANAGED_PURE_PROXY_TYPE,
@@ -230,21 +229,6 @@ describe('removeProxyRelationship', () => {
     it('throws for nonexistent ID', () => {
         const vault = baseVault();
         expect(() => removeProxyRelationship(vault, 'proxy_nonexistent')).toThrow('not found');
-    });
-});
-
-describe('getRelationshipsForAddress', () => {
-    it('returns only matching relationships', () => {
-        let vault = baseVault();
-        vault = addProxy(vault, { realAddress: ADDR_REAL, proxyType: 'Staking', delay: 0 });
-        const defs = getRelationshipsForAddress(getNetworkData(vault).proxyRelationships, ADDR_DELEGATE);
-        expect(defs).toHaveLength(1);
-        expect(defs[0].proxyType).toBe('Staking');
-    });
-
-    it('returns empty for unrelated account', () => {
-        const vault = baseVault();
-        expect(getRelationshipsForAddress(getNetworkData(vault).proxyRelationships, '5Other')).toHaveLength(0);
     });
 });
 

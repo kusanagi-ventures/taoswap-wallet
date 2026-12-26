@@ -47,19 +47,6 @@ export function navigateToAccountDetails(account: VaultAccountPublicInfo, ctx: A
     }
 }
 
-/** Returns the target ScreenName (useful for tests / programmatic access). */
-export function getAccountDetailsScreen(
-    account: VaultAccountPublicInfo,
-    ctx: AccountDetailsContext,
-): ScreenName | null {
-    if (isMultisig(account)) return 'multisig-details';
-    if (isPureProxy(account)) return 'pure-proxy-details';
-    if (isLedger(account)) return 'ledger-details';
-    if (isQrSigner(account)) return 'vault-details';
-    if (hasProxyRelationships(account, ctx.proxyRelationships)) return 'proxy-details';
-    return null;
-}
-
 function hasProxyRelationships(account: VaultAccountPublicInfo, rels: ProxyRelationship[]): boolean {
     return rels.some((r) => r.kind === KIND.proxy && r.realAddress === account.address);
 }

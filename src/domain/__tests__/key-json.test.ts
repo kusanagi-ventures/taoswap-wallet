@@ -14,7 +14,7 @@ import { CRYPTO_TYPE } from '../../shared/types';
 import { debug } from '../../shared/logger';
 import { decodeKeyJson, KEY_JSON_MAX_FILE_BYTES, KeyJsonImportError } from '../key-json';
 import { addKeyJsonAccountToVault } from '../vault';
-import { buildSigningKey, signRawWithAccount } from '../accounts';
+import { buildSigningKey, signRawWithKey } from '../accounts';
 import { signableMessageBytes } from '../../shared/codec';
 import { makeVault } from '../../test-helpers/vault-fixtures';
 import { KEY_JSON_FIXTURES } from './fixtures/key-json-fixtures';
@@ -83,7 +83,7 @@ describe('decodeKeyJson', () => {
         const account = imported.vault.accounts[0];
         const key = buildSigningKey(account);
         const request = { address: account.address, data: FROZEN_SIGNING_MESSAGE, type: 'bytes' as const };
-        const signature = await signRawWithAccount(account, request);
+        const signature = await signRawWithKey(key, request);
         const message = signableMessageBytes(FROZEN_SIGNING_MESSAGE);
         const signatureBytes = hexToU8a(signature);
         const expectedPublicKey = hexToU8a(source.expected.publicKey);

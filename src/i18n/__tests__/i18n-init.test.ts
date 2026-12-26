@@ -169,12 +169,3 @@ describe('setLanguage', () => {
         expect(i18n.language).toBe('ru');
     });
 });
-
-describe('getLanguage', () => {
-    it('returns current language', async () => {
-        const { initLanguage, getLanguage } = await import('../index');
-        await initLanguage();
-
-        expect(getLanguage()).toBe('en');
-    });
-});

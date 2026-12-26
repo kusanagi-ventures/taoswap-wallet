@@ -610,7 +610,6 @@ export const SUBNET_PRICES_CURRENT_TTL_MS = 15 * 60 * 1000;
 
 /** Storage key prefixes for subnet price caches (per genesisHash). */
 export const PRICE_CACHE_KEYS = {
-    current: (genesisHash: string) => `subnet_prices_current_${genesisHash}`,
     historical: (genesisHash: string, period: SubnetPricePeriod) =>
         `subnet_prices_historical_v2_${genesisHash}_${period}`,
 } as const;

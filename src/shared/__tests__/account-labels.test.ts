@@ -4,7 +4,6 @@
 import { describe, expect, it } from 'vitest';
 import { KIND } from '../types';
 import {
-    ledgerAccountLabel,
     nextSoftwareAccountIndex,
     nextVaultAccountIndex,
     softwareAccountLabel,
@@ -29,13 +28,6 @@ describe('vaultAccountLabel', () => {
     it('formats indexed vault labels', () => {
         expect(vaultAccountLabel(1)).toBe('Vault Account 1');
         expect(vaultAccountLabel(2)).toBe('Vault Account 2');
-    });
-});
-
-describe('ledgerAccountLabel', () => {
-    it('formats indexed ledger labels', () => {
-        expect(ledgerAccountLabel(0)).toBe('Ledger 0');
-        expect(ledgerAccountLabel(2)).toBe('Ledger 2');
     });
 });
 

@@ -456,12 +456,6 @@ const BITTENSOR_FALLBACK_PROXY_TYPES: CachedProxyFilterData['types'] = [
     { name: 'Staking', index: 8, deprecated: false },
 ];
 
-/** Returns the proxy type name for a given SCALE variant index, or `Unknown(N)` if cache is empty. */
-export function getProxyTypeName(index: number): string {
-    const entry = cache?.data.types.find((t) => t.index === index);
-    return entry?.name ?? `Unknown(${index})`;
-}
-
 /** Returns the SCALE variant index for a proxy type name. Throws if not found (fail-fast). */
 export function getProxyTypeIndex(name: string): number {
     if (!cache) throw new Error(`Proxy filter cache not populated — cannot resolve "${name}"`);

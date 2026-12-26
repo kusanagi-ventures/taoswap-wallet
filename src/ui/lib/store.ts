@@ -10,7 +10,6 @@ import {
     DEFAULT_NETWORK,
     DEFAULT_AUTO_LOCK_MINUTES,
     DEFAULT_FIAT_CURRENCY,
-    getNetworkPreset,
 } from '../../shared/constants';
 import { accountTotalTao } from '../../shared/account-total';
 import { keepLastFigures } from './last-figures';
@@ -300,10 +299,6 @@ export const networkHealth = computed<NetworkHealthStatus>(() => {
     if (!p) return 'loading';
     if (p.error) return 'error';
     return 'connected';
-});
-
-export const isCustomNetwork = computed<boolean>(() => {
-    return getNetworkPreset(walletState.value.network.rpcEndpoint) === null;
 });
 
 async function fetchPortfolioSummary(address: string): Promise<PortfolioSummary> {

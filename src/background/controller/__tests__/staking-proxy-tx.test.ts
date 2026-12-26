@@ -4,7 +4,6 @@ import {
     buildProxyStakeCallData,
     buildProxyBatchStakeCallData,
     buildProxyAnnouncementCallData,
-    buildProxyAnnouncedCallData,
 } from '../staking-tx';
 import { PALLETS, CALLS } from '../../chain/pallets';
 
@@ -95,23 +94,6 @@ describe('staking proxy callData builders', () => {
         expect(chain.buildCall).toHaveBeenCalledWith(PALLETS.Proxy, CALLS.Proxy.announce, [
             '5Real',
             announced.callHash,
-        ]);
-    });
-
-    it('builds proxy.proxyAnnounced with delegate, real, proxy type and inner callData', () => {
-        const chain = makeChain();
-        const inner = new Uint8Array([5, 1]);
-        buildProxyAnnouncedCallData(chain, inner, {
-            delegateAddress: '5Delegate',
-            realAddress: '5Real',
-            proxyType: 'Staking',
-        });
-
-        expect(chain.buildCall).toHaveBeenCalledWith(PALLETS.Proxy, CALLS.Proxy.proxy_announced, [
-            '5Delegate',
-            '5Real',
-            'Staking',
-            inner,
         ]);
     });
 });

@@ -370,7 +370,3 @@ export function setLanguage(code: string): void {
         debug('[i18n]', 'persist language failed', errDetail(err));
     });
 }
-
-export function getLanguage(): string {
-    return i18n.language ?? DEFAULT_LANGUAGE;
-}
