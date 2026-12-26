@@ -27,7 +27,7 @@ vi.mock('../chain', async (original) => ({
 }));
 
 import { computeMetadataHash } from '../../domain/metadata-hash';
-import { createLedgerSigningPayload } from '../ledger';
+import { createLedgerSigningPayload } from '../ledger/signing';
 import { QrSignerAdapter } from '../qr-signer/adapter';
 import { signSubtensorPayload } from './subtensor';
 

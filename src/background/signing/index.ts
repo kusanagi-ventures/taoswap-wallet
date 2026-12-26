@@ -18,5 +18,4 @@ export async function signPayloadUnified(
     return adapter.signPayload(request, network);
 }
 
-export { decodeDispatchResult, verifyDispatchOutcome } from './dispatch';
-export type { DispatchOutcome } from './dispatch';
+export { verifyDispatchOutcome } from './dispatch';

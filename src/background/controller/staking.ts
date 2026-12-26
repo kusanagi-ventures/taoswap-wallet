@@ -78,15 +78,12 @@ import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../shared/tx-messages';
 import { verifyInnerTx } from './mev-utils';
 import { verifyInnerTransaction } from '../mev-verify';
 import {
-    buildBatchMoveStakeCallData,
     buildBatchMoveStakeCalls,
     buildBatchSwapStakeCalls,
     buildBatchUnstakeCalls,
     buildProxyBatchStakeCallData,
     buildProxyAnnouncementCallData,
     buildProxyStakeCallData,
-    buildBatchSwapStakeCallData,
-    buildBatchUnstakeCallData,
     buildMoveStakeCallData,
     buildTransferStakeCallData,
     buildStakeCallData,
@@ -94,7 +91,6 @@ import {
     buildUnstakeCallData,
     shouldUseMoveStakeForSwap,
     shouldUseMoveStakeForSwapBatch,
-    SWAP_SAME_SUBNET_SAME_HOTKEY_ERROR,
     buildLockStakeBatchCallData,
     buildMoveLockCallData,
     buildSetPerpetualLockCallData,
@@ -102,16 +98,6 @@ import {
 } from './staking-tx';
 import type { AnnounceMetadata } from '../proxy-chain';
 import { persistAnnouncementFromApproval, prepareAnnouncementReserve, serializeArgValue } from './extrinsic';
-
-export {
-    buildBatchMoveStakeCallData,
-    buildBatchSwapStakeCallData,
-    buildBatchUnstakeCallData,
-    shouldUseMoveStakeForSwap,
-    shouldUseMoveStakeForSwapBatch,
-    SWAP_SAME_SUBNET_SAME_HOTKEY_ERROR,
-};
-export type { BatchEntry };
 
 export async function getStakingExecutionModel(
     ctx: ControllerContext,

@@ -2,7 +2,6 @@
  * Test helper: initializes i18next with bundled EN resources (no backend plugin).
  * Call in beforeAll/beforeEach of tests that render i18n-aware components.
  */
-import i18next from 'i18next';
 import common from './locales/en/common.json';
 import welcome from './locales/en/welcome.json';
 import approval from './locales/en/approval.json';
@@ -69,9 +68,4 @@ export async function setupI18nForTests(): Promise<void> {
     });
 
     initialized = true;
-}
-
-export function resetI18nForTests(): void {
-    initialized = false;
-    i18next.createInstance();
 }

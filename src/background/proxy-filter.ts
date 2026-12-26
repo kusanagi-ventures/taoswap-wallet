@@ -10,25 +10,15 @@ import type { ChainHandle } from './chain';
 import { parseMetadataHex } from './chain/metadata';
 import { PALLETS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from './chain/pallets';
 export {
-    ANY_PROXY_TYPE,
-    assertApprovalProxyForAllowed,
     canProxyPerform,
     createProxyCapabilityChecker,
     EMPTY_PROXY_FILTERS,
     evaluateProxyCallCapability,
-    evaluateProxyCondition,
-    hasProxyPermissionData,
     proxyCallContext,
     PROXY_CALL_CAPABILITY,
-    PROXY_CONDITION_KIND,
-    PROXY_CONDITION_RUNTIME_KEY,
-    PROXY_FILTER_MODE_KEY,
     type CachedProxyFilterData,
     type ProxyFilterCall,
-    type ProxyFilterCallContext,
-    type ProxyFilterCondition,
     type ProxyFilterInfo,
-    type ProxyFilterMode as FilterMode,
 } from '../shared/proxy-filter';
 import type {
     CachedProxyFilterData,
