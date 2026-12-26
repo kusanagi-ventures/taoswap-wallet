@@ -9,6 +9,7 @@ import { KIND, type VaultPlaintext } from '../../shared/types';
 import { BITTENSOR_SS58_PREFIX } from '../../shared/constants';
 import { addMultisigAccountToVault, deriveMultisigAddress, deriveSafeMultisigAddress } from '../vault';
 import { buildSigningKey, toPublicAccountInfo } from '../accounts';
+import shared from './fixtures/multisig_vectors.json';
 
 if (!globalThis.crypto) {
     Object.defineProperty(globalThis, 'crypto', {
@@ -78,6 +79,15 @@ describe('multisig vault helpers', () => {
     it('derives address compatible with util-crypto', () => {
         const expected = encodeAddress(createKeyMulti(signatories, 2), BITTENSOR_SS58_PREFIX);
         expect(deriveMultisigAddress(signatories, 2)).toBe(expected);
+    });
+
+    it.each(shared.multisigs)('derives the account every Taoswap client derives: $legacy', (multisig) => {
+        const { signatories, threshold, legacy, safe } = multisig;
+        for (const set of [signatories, [...signatories].reverse()])
+            expect([deriveMultisigAddress(set, threshold), deriveSafeMultisigAddress(set, threshold)]).toEqual([
+                legacy,
+                safe,
+            ]);
     });
 
     it('buildSigningKey rejects multisig account', () => {

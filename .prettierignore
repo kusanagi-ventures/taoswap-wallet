@@ -11,6 +11,7 @@ crypto/target/
 
 src/background/__fixtures__/lending_total_vectors.json
 src/background/__fixtures__/swap_logic_vectors.json
+src/domain/__tests__/fixtures/multisig_vectors.json
 src/shared/__tests__/fixtures/chain_name_vectors.json
 src/shared/__tests__/fixtures/ss58_derivation_vectors.json
 src/ui/lib/__tests__/fixtures/amount_text_vectors.json
