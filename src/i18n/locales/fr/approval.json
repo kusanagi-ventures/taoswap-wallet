@@ -1,5 +1,4 @@
 {
-    "expired": "Cette demande a expiré",
     "errorLoadTitle": "Échec du chargement",
     "retry": "Réessayer",
     "loadingRequest": "Chargement...",
@@ -7,6 +6,10 @@
     "watchOnly": "Observation",
     "networkMismatchBody": "{{origin}} demande une transaction sur un autre réseau. Votre wallet est sur {{network}}.",
     "networkMismatchHint": "Ouvrez l'extension, changez de réseau, puis réessayez.",
+    "terminal.expired": "Expirée",
+    "terminal.approved": "Approuvée",
+    "terminal.rejected": "Rejetée",
+    "terminal.error": "Échouée",
     "terminal.requestExpired": "Demande expirée",
     "terminal.requestExpiredMessage": "Retournez à la dApp et créez une nouvelle demande.",
     "terminal.alreadyApproved": "Déjà approuvée",

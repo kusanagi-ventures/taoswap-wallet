@@ -1,5 +1,4 @@
 {
-    "expired": "이 요청이 만료되었습니다",
     "errorLoadTitle": "요청을 불러올 수 없습니다",
     "retry": "재시도",
     "loadingRequest": "요청 불러오는 중",
@@ -7,6 +6,10 @@
     "watchOnly": "읽기 전용",
     "networkMismatchBody": "{{origin}}이(가) 다른 네트워크에서 트랜잭션을 요청하고 있습니다. 지갑은 현재 {{network}}(으)로 설정되어 있습니다.",
     "networkMismatchHint": "지갑 확장 프로그램을 열고 네트워크를 일치하도록 전환한 후 다시 시도하세요.",
+    "terminal.expired": "만료됨",
+    "terminal.approved": "승인됨",
+    "terminal.rejected": "거부됨",
+    "terminal.error": "실패",
     "connect.title": "사이트에 연결",
     "connect.description": "공유된 주소와 잔액을 볼 수 있습니다. 별도의 승인 없이는 자금을 이동할 수 없습니다.",
     "connect.wantsToConnect": "연결하려고 합니다",

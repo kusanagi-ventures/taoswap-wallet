@@ -1,5 +1,4 @@
 {
-    "expired": "此请求已过期",
     "errorLoadTitle": "无法加载请求",
     "retry": "重试",
     "loadingRequest": "正在加载请求",
@@ -7,6 +6,10 @@
     "watchOnly": "只读",
     "networkMismatchBody": "{{origin}} 正在请求在不同网络上进行交易。您的钱包当前设置为 {{network}}。",
     "networkMismatchHint": "打开钱包扩展并切换网络以匹配，然后重试。",
+    "terminal.expired": "已过期",
+    "terminal.approved": "已批准",
+    "terminal.rejected": "已拒绝",
+    "terminal.error": "失败",
     "terminal.requestExpired": "请求已过期",
     "terminal.requestExpiredMessage": "返回 dApp 并创建新请求。",
     "terminal.alreadyApproved": "已批准",

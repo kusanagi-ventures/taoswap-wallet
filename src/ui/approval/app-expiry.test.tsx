@@ -13,6 +13,8 @@ import {
     type ApprovalRequestStatus,
     type PopupState,
 } from '../../shared/types';
+import { i18n } from '../../i18n';
+import frApproval from '../../i18n/locales/fr/approval.json';
 import { setupI18nForTests } from '../../i18n/test-setup';
 import { APPROVAL_ERROR_MESSAGES } from '../../shared/tx-messages';
 import { APPROVAL_PROXY_PLAN_POLL_MIN_MS, APPROVAL_PROXY_PLAN_POLL_MS, MS_PER_SECOND } from '../../shared/constants';
@@ -124,6 +126,23 @@ describe('ApprovalApp expiry vs terminal status precedence', () => {
 
         expect(await screen.findByText('Request failed')).toBeTruthy();
         expect(screen.queryByText('Request expired')).toBeNull();
+    });
+
+    it.each([
+        ['approved', 'Approuvée'],
+        ['rejected', 'Rejetée'],
+        ['error', 'Échouée'],
+        ['pending', 'Expirée'],
+    ] as const)('names the state of a closed request in the language of the wallet: %s', async (status, shown) => {
+        i18n.addResourceBundle('fr', 'approval', frApproval);
+        await i18n.changeLanguage('fr');
+        try {
+            primeMessages(buildRequest(status, Date.now() - 10_000));
+            render(<ApprovalApp />);
+            expect(await screen.findByText(shown)).toBeTruthy();
+        } finally {
+            await i18n.changeLanguage('en');
+        }
     });
 
     it('maps the internal regular-proxy classifier to the generic terminal message', async () => {

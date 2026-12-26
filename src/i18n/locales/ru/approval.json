@@ -1,5 +1,4 @@
 {
-    "expired": "Срок этого запроса истёк",
     "errorLoadTitle": "Ошибка загрузки запроса",
     "retry": "Снова",
     "loadingRequest": "Загрузка запроса",
@@ -7,6 +6,10 @@
     "watchOnly": "Наблюдение",
     "networkMismatchBody": "{{origin}} запрашивает транзакцию в другой сети. Ваш кошелёк сейчас подключён к {{network}}.",
     "networkMismatchHint": "Откройте расширение кошелька и переключите сеть, затем попробуйте снова.",
+    "terminal.expired": "Истёк",
+    "terminal.approved": "Одобрен",
+    "terminal.rejected": "Отклонён",
+    "terminal.error": "Ошибка",
     "terminal.requestExpired": "Срок запроса истёк",
     "terminal.requestExpiredMessage": "Вернитесь в dApp и создайте новый запрос.",
     "terminal.alreadyApproved": "Уже одобрено",

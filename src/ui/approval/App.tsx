@@ -59,7 +59,7 @@ function TerminalApproval({
         <div class="app-shell">
             <div class="approval-shell-content">
                 <RequestOrigin origin={request.origin} networkName={networkName}>
-                    <span class={`badge badge--${content.tone}`}>{state}</span>
+                    <span class={`badge badge--${content.tone}`}>{t(`terminal.${state}`)}</span>
                 </RequestOrigin>
                 <div class="approval-state">
                     <div class={`post-sign-icon approval-state__icon approval-state__icon--${content.tone}`}>

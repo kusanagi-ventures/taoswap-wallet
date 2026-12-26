@@ -1,5 +1,4 @@
 {
-    "expired": "Esta solicitud ha expirado",
     "errorLoadTitle": "Error al cargar",
     "retry": "Reintentar",
     "loadingRequest": "Cargando...",
@@ -7,6 +6,10 @@
     "watchOnly": "Solo vista",
     "networkMismatchBody": "{{origin}} solicita una transacción en otra red. Tu billetera está en {{network}}.",
     "networkMismatchHint": "Abre la extensión, cambia tu red y vuelve a intentarlo.",
+    "terminal.expired": "Expirada",
+    "terminal.approved": "Aprobada",
+    "terminal.rejected": "Rechazada",
+    "terminal.error": "Fallida",
     "terminal.requestExpired": "Solicitud expirada",
     "terminal.requestExpiredMessage": "Vuelve a la dApp y crea una nueva solicitud.",
     "terminal.alreadyApproved": "Ya aprobada",

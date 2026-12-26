@@ -1,5 +1,4 @@
 {
-    "expired": "このリクエストは期限切れです",
     "errorLoadTitle": "リクエストを読み込めません",
     "retry": "再試行",
     "loadingRequest": "リクエストを読み込み中",
@@ -7,6 +6,10 @@
     "watchOnly": "読み取り専用",
     "networkMismatchBody": "{{origin}} は異なるネットワークでのトランザクションをリクエストしています。ウォレットは現在 {{network}} に設定されています。",
     "networkMismatchHint": "ウォレット拡張機能を開いてネットワークを切り替えてから再試行してください。",
+    "terminal.expired": "期限切れ",
+    "terminal.approved": "承認済み",
+    "terminal.rejected": "拒否済み",
+    "terminal.error": "失敗",
     "terminal.requestExpired": "リクエスト期限切れ",
     "terminal.requestExpiredMessage": "dAppに戻って新しいリクエストを作成してください。",
     "terminal.alreadyApproved": "承認済み",

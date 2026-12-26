@@ -1,5 +1,4 @@
 {
-    "expired": "This request has expired",
     "errorLoadTitle": "Unable to load request",
     "retry": "Retry",
     "loadingRequest": "Loading request",
@@ -7,6 +6,10 @@
     "watchOnly": "Watch-only",
     "networkMismatchBody": "{{origin}} is requesting a transaction on a different network. Your wallet is currently set to {{network}}.",
     "networkMismatchHint": "Open the wallet extension and switch your network to match, then try again.",
+    "terminal.expired": "Expired",
+    "terminal.approved": "Approved",
+    "terminal.rejected": "Rejected",
+    "terminal.error": "Failed",
     "terminal.requestExpired": "Request expired",
     "terminal.requestExpiredMessage": "Return to the dApp and create a new request.",
     "terminal.alreadyApproved": "Already approved",
