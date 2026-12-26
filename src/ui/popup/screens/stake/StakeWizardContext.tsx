@@ -81,6 +81,7 @@ import { isEffectiveMevShield } from '../../../../domain/mev-policy';
 import { evaluateStakeBuyFunding } from '../../../../domain/staking-fee-lines';
 import { proxyRelationshipsFingerprint } from '../../../../domain/proxy';
 import { FINNEY_GENESIS_HASH, ROOT_SUBNET } from '../../../../shared/constants';
+import { stakingRouteSupportsLimitPrice } from '../../../../shared/staking-transaction-routes';
 import {
     getLimitPriceDescriptor,
     passesTypedLimit,
@@ -435,9 +436,18 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         [data.positions, data.positionsLoaded, operation, selectedNetuid, ws.minStakeRao, swapExcludeHotkey],
     );
     const eligibleAllPositionsCount = eligibleSourcePositions.length;
+    const hasAllPositions = isAllPositionsMode(operation, wizardState.allPositions, eligibleAllPositionsCount);
+    // A proxy with a delay announces each position by itself: they are sold one at a time, each with its own limit.
+    const sellsOneByOne =
+        (selectedExecutionRoute?.delay ?? 0) > 0 &&
+        stakingRouteSupportsLimitPrice({ operation, selectedNetuid, destinationNetuid: destNetuid });
+    useEffect(() => {
+        if (sellsOneByOne && hasAllPositions && wizardState.stage === 'form')
+            dispatch({ type: 'SET_ALL_POSITIONS', enabled: false });
+    }, [sellsOneByOne, hasAllPositions, wizardState.stage]);
     const allPositionsMode = wizardState.confirmQuote
         ? Boolean(wizardState.confirmQuote.batchEntries)
-        : isAllPositionsMode(operation, wizardState.allPositions, eligibleAllPositionsCount);
+        : hasAllPositions && !sellsOneByOne;
     const effectiveStakingRoute = useMemo(
         () => ({ ...stakingRouteBase, allPositions: allPositionsMode }),
         [allPositionsMode, stakingRouteBase],
@@ -601,12 +611,6 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         eligibleAllPositionsCount === 1 && (operation === 'unstake' || operation === 'swap' || operation === 'transfer')
             ? eligibleSourcePositions[0]
             : null;
-    // A proxy with a delay announces each position by itself: they are sold one at a time, each with its own limit.
-    const sellsOneByOne = (selectedExecutionRoute?.delay ?? 0) > 0 && limitPriceDescriptor.available;
-    useEffect(() => {
-        if (sellsOneByOne && allPositionsMode && wizardState.stage === 'form')
-            dispatch({ type: 'SET_ALL_POSITIONS', enabled: false });
-    }, [sellsOneByOne, allPositionsMode, wizardState.stage]);
     const showUseAllPositionsToggle =
         (operation === 'unstake' || operation === 'swap') && eligibleAllPositionsCount > 1 && !sellsOneByOne;
     // Dust sells when it is picked, so a sale shows it beside the others.

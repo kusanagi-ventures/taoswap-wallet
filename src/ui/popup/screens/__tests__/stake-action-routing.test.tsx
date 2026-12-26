@@ -1573,8 +1573,11 @@ describe('two positions of a subnet, through a proxy', () => {
     ] as const)('%s leaves with both of them, or with the one picked', async (_, intent, delay, netuid, isWhole) => {
         const { StakeWizardProvider, useStakeWizard } = await import('../stake/StakeWizardContext');
         let ctx!: ReturnType<typeof useStakeWizard>;
+        const shown: string[] = [];
         function Probe() {
             ctx = useStakeWizard();
+            const { proxyDelay, allPositionsMode } = ctx.derived;
+            shown.push(`${allPositionsMode ? 'both' : 'one'} after ${proxyDelay} blocks`);
             return null;
         }
         const held = (hotkey: string, alpha: number) => ({
@@ -1608,6 +1611,7 @@ describe('two positions of a subnet, through a proxy', () => {
         await vi.waitFor(() => expect(ctx.data.positionsLoaded).toBe(true));
         await act(async () => {});
         expect(ctx.derived).toMatchObject({ allPositionsMode: isWhole, showUseAllPositionsToggle: isWhole });
+        expect(shown.includes(`both after ${delay} blocks`)).toBe(isWhole);
         expect(Number(ctx.state.amountStr)).toBe(isWhole ? 12 : 0);
         if (isWhole) return;
         expect(ctx.derived.showSourcePositionPicker).toBe(true);
