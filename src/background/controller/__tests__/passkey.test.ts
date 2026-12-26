@@ -46,6 +46,7 @@ function makeContext(overrides?: {
         requireInitialized: vi.fn(),
         vault: {
             requireUnlockedState: vi.fn().mockReturnValue({} as VaultUnlockedState),
+            unlockedState: {} as VaultUnlockedState,
             unlockSession: oldSession,
             unlockWithPasswordAndLockout: vi.fn().mockResolvedValue({
                 vault: {},

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { cryptoWaitReady } from '@polkadot/util-crypto';
 import { VaultManager } from '../vault-manager';
 import { PermissionCoordinator } from '../permissions/coordinator';
@@ -15,6 +15,7 @@ import { STORAGE_KEYS } from '../../shared/constants';
 import type { EncryptedVault, PopupState, VaultPlaintext } from '../../shared/types';
 import { deriveProfileAddress } from '../../platform/subtensor-crypto/recovery';
 import {
+    changePassword,
     exportBackup,
     exportAccountTransfer,
     exportMnemonic,
@@ -22,7 +23,7 @@ import {
     restoreBackup,
     type WalletControllerContext,
 } from '../controller/wallet';
-import { unlockPasskey } from '../controller/passkey';
+import { enablePasskey, unlockPasskey } from '../controller/passkey';
 
 const { local, session, onWrite } = vi.hoisted(() => ({
     local: new Map<string, unknown>(),
@@ -302,6 +303,63 @@ describe('versioned vault commit and export compatibility', () => {
         persist.mockRestore();
         h.expectClosed();
         expect(await h.sitesOnceOpen()).toEqual([origin]);
+    });
+
+    it('is still locked at the next start when it locks while its session is written', async () => {
+        const h = await connected();
+        const exportKey = crypto.subtle.exportKey.bind(crypto.subtle);
+        const exported = vi.spyOn(crypto.subtle, 'exportKey') as Mock;
+        exported.mockImplementationOnce(async (format: 'raw', key: CryptoKey) => {
+            const bytes = await exportKey(format, key);
+            await h.manager.clearUnlockSession();
+            return bytes;
+        });
+        await h.manager.touchActivity();
+        exported.mockRestore();
+        h.expectClosed();
+        const next = new VaultManager();
+        await next.initFromStorage();
+        expect(next.isLocked).toBe(true);
+    });
+
+    it.each<[string, (ctx: WalletControllerContext) => Promise<unknown>]>([
+        [
+            'its password changes',
+            (ctx) => changePassword(ctx, { currentPassword: password, newPassword: 'Another-1!' }),
+        ],
+        [
+            'its key is made stronger',
+            async ({ vault }) => {
+                Object.assign(vault.unlockSession!, { iterations: 1 });
+                await vault.upgradeIterationsAfterPermissionReconciliation(password);
+            },
+        ],
+    ])('holds no key when it locks while %s', async (_, act) => {
+        const h = await connected();
+        const persist = h.manager.persistEncryptedVaultCandidate.bind(h.manager);
+        const persisted = vi.spyOn(h.manager, 'persistEncryptedVaultCandidate');
+        persisted.mockImplementationOnce(async (candidate) => {
+            await persist(candidate);
+            await h.manager.clearUnlockSession();
+        });
+        await act(h.ctx);
+        expect(persisted).toHaveBeenCalledOnce();
+        h.expectClosed();
+    });
+
+    it('enables no passkey when it locks while the password is checked', async () => {
+        const h = await connected();
+        const check = h.manager.unlockWithPasswordAndLockout.bind(h.manager);
+        vi.spyOn(h.manager, 'unlockWithPasswordAndLockout').mockImplementationOnce(async (typed) => {
+            const checked = await check(typed);
+            await h.manager.clearUnlockSession();
+            return checked;
+        });
+        const passkey = { prfOutput: btoa('p'.repeat(32)), prfSalt: 'c2FsdA==', credentialId: 'key' };
+        const enabled = enablePasskey(h.ctx, { ...passkey, password, authenticatorType: 'platform' });
+        await expect(enabled).rejects.toThrow('Wallet is locked.');
+        h.expectClosed();
+        expect(h.manager.passkeyEnabled).toBe(false);
     });
 
     it('stays locked when it locks while an interrupted permission change is resumed', async () => {

@@ -475,7 +475,7 @@ export async function changePassword(
         const upgraded = await upgradeSessionIterations(newPassword, vault, encrypted);
         await ctx.vault.persistEncryptedVaultCandidate(upgraded.encryptedVault);
         ctx.vault.encryptedVault = upgraded.encryptedVault;
-        ctx.vault.unlockSession = upgraded.session;
+        if (ctx.vault.unlockedState) ctx.vault.unlockSession = upgraded.session;
         ctx.vault.signingSessionRevision++;
         try {
             await ctx.vault.persistUnlockSession();

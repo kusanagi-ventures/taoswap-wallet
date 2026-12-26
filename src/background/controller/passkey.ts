@@ -28,7 +28,7 @@ export async function enablePasskey(ctx: PasskeyControllerContext, payload: Enab
     if (payload.password) {
         const password = assertString(payload.password, 'Password');
         const unlocked = await ctx.vault.unlockWithPasswordAndLockout(password);
-        ctx.vault.unlockSession = unlocked.session;
+        if (ctx.vault.unlockedState) ctx.vault.unlockSession = unlocked.session;
     }
 
     const session = ctx.vault.requireUnlockSession();

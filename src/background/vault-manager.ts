@@ -900,6 +900,8 @@ export class VaultManager {
 
         const autoLockMinutes = this.unlockedState.settings.autoLockMinutes || DEFAULT_AUTO_LOCK_MINUTES;
         const serialized = await serializeUnlockSession(this.unlockSession);
+        // A lock that fell meanwhile has cleared what this would write back.
+        if (!this.unlockedState) return;
         const persisted: PersistedUnlockSession = {
             ...serialized,
             expiresAt: Date.now() + autoLockMinutes * 60_000,
@@ -1156,7 +1158,7 @@ export class VaultManager {
             const upgraded = await upgradeSessionIterations(password, vault, encrypted);
             await this.persistEncryptedVaultCandidate(upgraded.encryptedVault);
             this.encryptedVault = upgraded.encryptedVault;
-            this.unlockSession = upgraded.session;
+            if (this.unlockedState) this.unlockSession = upgraded.session;
         });
     }
 
