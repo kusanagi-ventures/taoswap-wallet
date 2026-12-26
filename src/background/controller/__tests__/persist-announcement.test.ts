@@ -6,11 +6,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const addPendingAnnouncementMock = vi.fn((...args: unknown[]) => args[0]);
 
-const mockClient = {
-    request: vi.fn(),
-};
-
 const mockChainHandle = {
+    request: vi.fn(),
     decodeCall: vi.fn(),
     decodeCallRecursive: vi.fn(),
     endpoint: 'wss://test',
@@ -18,10 +15,6 @@ const mockChainHandle = {
 
 vi.mock('../../chain', () => ({
     getChainHandle: vi.fn(() => Promise.resolve(mockChainHandle)),
-}));
-
-vi.mock('../../chain/transport', () => ({
-    getClient: vi.fn(() => Promise.resolve(mockClient)),
 }));
 
 vi.mock('../../rpc', () => ({
@@ -86,13 +79,13 @@ function makeCtx() {
 
 describe('persistAnnouncementAfterSend', () => {
     beforeEach(() => {
-        mockClient.request.mockReset();
+        mockChainHandle.request.mockReset();
         mockChainHandle.decodeCallRecursive.mockReset();
         addPendingAnnouncementMock.mockClear();
     });
 
     it('records confirmedOnChain with decoded description when the chain read succeeds', async () => {
-        mockClient.request.mockResolvedValue({ number: '0x1f4' });
+        mockChainHandle.request.mockResolvedValue({ number: '0x1f4' });
         mockChainHandle.decodeCallRecursive.mockReturnValue({
             palletName: 'Balances',
             methodName: 'transfer_keep_alive',

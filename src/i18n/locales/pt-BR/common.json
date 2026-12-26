@@ -365,5 +365,6 @@
     "reviewPrompt.close": "Fechar convite para avaliar",
     "reviewPrompt.star": "Abrir avaliações na Chrome Web Store — estrela {{number}}",
     "reviewPrompt.neverAgain": "Não mostrar novamente",
+    "silentNetwork": "A rede demorou demais para responder.",
     "contradictoryNode": "As respostas deste nó se contradizem. Escolha outro em Ajustes."
 }

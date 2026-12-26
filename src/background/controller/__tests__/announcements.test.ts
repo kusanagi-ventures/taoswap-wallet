@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { expectOwnClock } from '../../../test-helpers/order-clock';
 
 vi.mock('../../../platform/browser', () => ({
     webext: {
@@ -477,6 +478,28 @@ describe('executeAnnouncement — executorAddress', () => {
         expect(ctx.createAdapterFromUnlockedState).toHaveBeenCalledWith(expect.anything(), '5Delegate');
     });
 
+    it('is awaited no longer than another order', async () => {
+        const { executeAnnouncement } = await import('../announcements');
+        const { signAndSendExtrinsic } = await import('../../signing/engine-papi');
+        const network = { rpcEndpoint: 'wss://test', name: 'Test', genesisHash: `0x${'00'.repeat(32)}` };
+        const state = {
+            accounts: [makeAccount(), makeAccount({ address: '5Delegate' })],
+            pendingAnnouncements: [makeExecutableAnnouncement()],
+            proxyRelationships: [],
+            settings: { network },
+        };
+        const ctx = {
+            requireInitialized: vi.fn(),
+            vault: { requireUnlockedState: () => state },
+            verifyAuthForTransaction: vi.fn(),
+            createAdapterFromUnlockedState: () => ({ signerKind: 'software' }),
+            createTxOperation: vi.fn(async () => ({ operationId: 'op_1' })),
+            updateTxOperation: vi.fn(),
+        } as any;
+        const order = { accountAddress: '5TestAddr', announcementId: 'ann_1', password: 'pass' };
+        await expectOwnClock(ctx, vi.mocked(signAndSendExtrinsic), () => executeAnnouncement(ctx, order));
+    });
+
     it('signs nothing when the announced call would destroy a pure proxy still holding something', async () => {
         const { executeAnnouncement } = await import('../announcements');
         const ann = makeExecutableAnnouncement();
@@ -892,6 +915,7 @@ describe('cancelAnnouncement — direct delegate', () => {
             expect.anything(),
             expect.anything(),
             expect.any(Function),
+            { time: expect.anything() },
         );
         await vi.waitFor(() => expect(patchAndPersistVault).toHaveBeenCalledTimes(1));
         expect(verifyInnerTransaction).toHaveBeenCalledWith(mockChainHandle, '0xblock', '0xtx');
@@ -1204,6 +1228,7 @@ describe('rejectAnnouncement — direct real account', () => {
             expect.anything(),
             expect.anything(),
             expect.any(Function),
+            { time: expect.anything() },
         );
         await vi.waitFor(() => expect(patchAndPersistVault).toHaveBeenCalledTimes(1));
         expect(verifyInnerTransaction).toHaveBeenCalledWith(mockChainHandle, '0xblock', '0xtx');
@@ -3376,7 +3401,6 @@ describe('announcement upgrade invalidation', () => {
                 reject: { signerAddress: '5Real' },
             });
             expect(mockChainHandle.getMetadataAtBlock).toHaveBeenCalledWith('0xfinalized');
-            expect(mockChainHandle.request).toHaveBeenCalledWith('state_getRuntimeVersion', ['0xfinalized']);
             expect(mockChainHandle.getStorage).toHaveBeenCalledWith(
                 'Proxy',
                 'AnnouncementValidFrom',
@@ -3386,7 +3410,7 @@ describe('announcement upgrade invalidation', () => {
         },
     );
 
-    it('reads the boundary once for every delegate, and downloads no metadata while the runtime is the same', async () => {
+    it('reads the boundary once for every delegate', async () => {
         const { refreshAnnouncements } = await import('../announcements');
         const { ctx, state } = setup(151, 150);
         state.proxyRelationships = ['5One', '5Two', '5Three'].map((delegateAddress) => ({
@@ -3396,10 +3420,6 @@ describe('announcement upgrade invalidation', () => {
             proxyType: 'Transfer',
             delay: 7_200,
         })) as never;
-        mockChainHandle.request.mockImplementation(async (method: string) =>
-            method === 'state_getRuntimeVersion' ? { specVersion: 602 } : '0xfinalized',
-        );
-        mockChainHandle.getMetadataAtBlock.mockClear();
         mockChainHandle.getStorage.mockClear();
 
         await refreshAnnouncements(ctx, { accountAddress: '5Real' });
@@ -3407,7 +3427,6 @@ describe('announcement upgrade invalidation', () => {
         const reads = mockChainHandle.getStorage.mock.calls.map(([, entry]) => entry);
         expect(reads.filter((entry) => entry === 'Announcements')).toHaveLength(4);
         expect(reads.filter((entry) => entry === 'AnnouncementValidFrom')).toHaveLength(1);
-        expect(mockChainHandle.getMetadataAtBlock).not.toHaveBeenCalled();
     });
 
     it.each(['150', -1, NaN, {}, null])(

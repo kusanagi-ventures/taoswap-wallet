@@ -15,6 +15,7 @@
     "error.relaySigningTimeout": "Assinatura do relay expirou. Tente de novo.",
     "error.relaySigningCancelled": "Relay cancelado.",
     "error.wrapperRetrySessionExpired": "Sessão de assinatura expirada. Tente novamente desde o início.",
+    "error.orderDropped": "A rede demorou demais para responder. Nada foi enviado: você pode tentar de novo.",
     "status.ready": "Aceito pelo nó.",
     "status.broadcast": "Transmitindo para a rede.",
     "status.inBlockUnverified": "Incluído no bloco. Confirmando...",

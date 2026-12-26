@@ -4,13 +4,20 @@
  * Public API: getChainHandle(endpoint) -> Promise<ChainHandle>
  */
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
-import { withTimeout } from '../utils';
+import { answered, withTimeout } from '../utils';
 import { DEFAULT_BLOCK_TIME_SECONDS, RPC_TIMEOUT_MS } from '../../shared/constants';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import type { MultiSignatureType } from '../../shared/codec';
 import { debug, errDetail } from '../../shared/logger';
 import { CONTRADICTORY_NODE_ERROR } from '../../shared/tx-messages';
-import { createDisposableClient, getClient, ensureTransportAlive } from './transport';
+import {
+    createDisposableClient,
+    ensureTransportAlive,
+    getAnsweringClient,
+    getClient,
+    trackCallEnd,
+    trackCallStart,
+} from './transport';
 import { fetchAndParseMetadata, parseMetadataHex, type ParsedMetadata } from './metadata';
 import {
     buildCall as buildCallImpl,
@@ -98,6 +105,7 @@ export function isRefusedNode(endpoint: string): boolean {
  * Obtain a cached ChainHandle for the given endpoint.
  * The handle is pre-initialized with parsed metadata and a DynamicBuilder.
  * Cached per endpoint with TTL matching the transport layer, or until its runtime is upgraded.
+ * Whoever waits for it waits no longer than for any answer: a slow line goes on bringing the metadata for the next one.
  */
 export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
     if (cachedHandle && cachedHandle.endpoint === endpoint) {
@@ -111,10 +119,11 @@ export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
         cachedHandle = null;
     }
 
-    if (creatingPromise && creatingEndpoint === endpoint) return creatingPromise;
+    if (creatingPromise && creatingEndpoint === endpoint) return answered(creatingPromise, 'RPC connection');
 
     creatingEndpoint = endpoint;
     creatingPromise = (async () => {
+        trackCallStart();
         try {
             const client = await getClient(endpoint);
             const { parsed, chainInfo } = await fetchAndParseMetadata(client, endpoint);
@@ -130,6 +139,7 @@ export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
             if (err instanceof Error && err.message === CONTRADICTORY_NODE_ERROR) refusedEndpoint = endpoint;
             throw err;
         } finally {
+            trackCallEnd();
             if (creatingEndpoint === endpoint) {
                 creatingPromise = null;
                 creatingEndpoint = '';
@@ -137,7 +147,7 @@ export async function getChainHandle(endpoint: string): Promise<ChainHandle> {
         }
     })();
 
-    return creatingPromise;
+    return answered(creatingPromise, 'RPC connection');
 }
 
 /** Discard the cached ChainHandle so the next getChainHandle() creates a fresh one. */
@@ -157,8 +167,9 @@ function createChainHandle(
     endpoint: string,
     parsed: ParsedMetadata,
     info: ChainInfo,
-    connection: () => Promise<SubstrateClient> = () => getClient(endpoint),
+    pinned?: SubstrateClient,
 ): ChainHandle {
+    const connection = async () => pinned ?? getAnsweringClient(endpoint);
     return {
         endpoint,
         genesisHash: info.genesisHash,
@@ -266,14 +277,20 @@ function createChainHandle(
         async submitAndWatch(
             signedTxBytes: Uint8Array,
             onStatusUpdate?: (kind: string, value?: string) => void,
+            onSending?: () => void,
         ): Promise<InclusionResult> {
-            const client = await connection();
             const hex = toHex(signedTxBytes);
-            const result: SubmitAndWatchResult = await submitAndWatchImpl(client, hex, undefined, onStatusUpdate);
-            return {
-                ...result,
-                events: [],
-            };
+            trackCallStart();
+            try {
+                // What is handed over between two sockets leaves with the next one, whenever that is.
+                await ensureTransportAlive(endpoint);
+                const client = await connection();
+                onSending?.();
+                const result: SubmitAndWatchResult = await submitAndWatchImpl(client, hex, undefined, onStatusUpdate);
+                return { ...result, events: [] };
+            } finally {
+                trackCallEnd();
+            }
         },
 
         async subscribe(
@@ -363,7 +380,12 @@ function createChainHandle(
 
         async getMetadataAtBlock(blockHash: string): Promise<string> {
             const client = await connection();
-            return client.request(RPC_METHODS.state_getMetadata, [blockHash]) as Promise<string>;
+            // A pinned handle holds the metadata of its block beside the version of the head.
+            const runtime = pinned
+                ? undefined
+                : await client.request<{ specVersion: number }>(RPC_METHODS.state_getRuntimeVersion, [blockHash]);
+            if (runtime?.specVersion === info.specVersion) return parsed.rawHex;
+            return client.request<string>(RPC_METHODS.state_getMetadata, [blockHash]);
         },
 
         hasRuntimeApi(api: string): boolean {
@@ -458,7 +480,7 @@ export async function withPinnedChainHandle<T>(
                   )) as string,
               )
             : parsed;
-        const handle = createChainHandle(endpoint, metadata, chainInfo, async () => client);
+        const handle = createChainHandle(endpoint, metadata, chainInfo, client);
         return await withTimeout(
             read({
                 ...handle,
@@ -466,7 +488,7 @@ export async function withPinnedChainHandle<T>(
                     const at = parseMetadataHex(
                         (await client.request(RPC_METHODS.state_getMetadata, [hash])) as string,
                     );
-                    return createChainHandle(endpoint, at, chainInfo, async () => client).getBlockEvents(hash);
+                    return createChainHandle(endpoint, at, chainInfo, client).getBlockEvents(hash);
                 },
             }),
             RPC_TIMEOUT_MS,

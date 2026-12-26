@@ -8,6 +8,7 @@ import { BITTENSOR_SS58_PREFIX } from '../../../shared/constants';
 import { initChainUtilsFromMetadata } from '../../chain-utils';
 import type { ControllerContext } from '../context';
 import type { SignAndSendOptions } from '../../signing/engine-papi';
+import { expectOwnClock } from '../../../test-helpers/order-clock';
 
 if (!globalThis.crypto) {
     Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
@@ -53,11 +54,6 @@ vi.mock('../../proxy-chain', async (importOriginal) => {
 vi.mock('../../proxy-filter', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return { ...actual, getProxyFilterData: getProxyFilterDataMock };
-});
-
-vi.mock('../../chain/transport', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return { ...actual, getClient: vi.fn(async () => ({ request: vi.fn(async () => ({ number: '0x64' })) })) };
 });
 
 vi.mock('../../../platform/storage', () => ({
@@ -474,7 +470,7 @@ describe('multisig funding pre-sign enforcement', () => {
         });
 
         await vi.waitFor(() => expect(signAndSendExtrinsicMock).toHaveBeenCalled());
-        expect(signAndSendExtrinsicMock.mock.calls.at(-1)![6]).toBeUndefined();
+        expect(signAndSendExtrinsicMock.mock.calls.at(-1)![6]).toEqual({ time: expect.anything() });
     });
 
     it('rejects final execution call data that does not match the operation hash before signing', async () => {
@@ -575,6 +571,23 @@ describe('multisig funding pre-sign enforcement', () => {
         });
     });
 
+    it('awaits a final approval no longer than another order', async () => {
+        const { approveMultisigOperation } = await import('../multisig');
+        getChainHandleMock.mockResolvedValue(makeChain({ free: 15n, reserved: 0n, frozen: 0n }));
+        const { ctx } = makeContext('software');
+        await expectOwnClock(ctx, signAndSendExtrinsicMock, () =>
+            approveMultisigOperation(ctx, {
+                multisigAddress: MULTISIG,
+                signatoryAddress: SIGNATORY,
+                callHash: FINAL_CALL_HASH,
+                timepoint: { height: 7, index: 2 },
+                isFinalApproval: true,
+                innerCallHex: FINAL_CALL_HEX,
+                password: 'StrongPass123!',
+            }),
+        );
+    });
+
     it('blocks final execution when free balance cannot cover the fee', async () => {
         const { approveMultisigOperation } = await import('../multisig');
         const chain = makeChain({ free: 14n, reserved: 0n, frozen: 0n });
@@ -631,6 +644,7 @@ describe('multisig funding pre-sign enforcement', () => {
             expect(updateTxOperation).toHaveBeenCalledWith('operation-1', expect.objectContaining({ phase: 'done' })),
         );
         expect(signAndSendExtrinsicMock.mock.calls.at(-1)![6]).toEqual({
+            time: expect.anything(),
             preSignCheck: expect.any(Function),
             preSubmitCheck: expect.any(Function),
         });

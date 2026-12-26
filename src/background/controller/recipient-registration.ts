@@ -10,7 +10,7 @@ import type {
     StartSendTaoResult,
 } from '../../shared/messages';
 import { debug, errDetail } from '../../shared/logger';
-import { buildTxMessages } from '../../shared/tx-messages';
+import { buildTxMessages, SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
 import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import { withPinnedChainHandle } from '../chain';
 import {
@@ -22,6 +22,7 @@ import { verifyInnerTransaction } from '../mev-verify';
 import { PALLETS, CALLS, STORAGE, CONSTANTS } from '../chain/pallets';
 import { readCryptoAuthority } from '../signing/authority';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
+import { OrderTime } from '../signing/order-time';
 import { buildProgressCallback } from './tx-ops';
 import { withFeeAuthorization, type ControllerContext } from './context';
 
@@ -154,6 +155,7 @@ export async function submitRecipientRegistration(
     ctx: ControllerContext,
     payload: SubmitRecipientRegistrationPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const expected = payload.quote;
     if (!expected?.sponsorAddress || !expected.callDataHex || expected.status !== 'registration_required')
@@ -177,7 +179,7 @@ export async function submitRecipientRegistration(
         kind: 'transfer',
         signerKind: adapter.signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: behavior.initialMessage(messages.initialDevice) ?? messages.initial,
     });
     if (adapter.signerKind === 'qr_signer') ctx.registerQrSigningSession?.(operation.operationId, adapter);
@@ -202,6 +204,7 @@ export async function submitRecipientRegistration(
                     await progress(event);
                 },
                 {
+                    time,
                     preSignCheck: async ({ payload: signingPayload }) => {
                         await recheck();
                         if (amount(signingPayload.nonce).toString() !== quote.nonce)
@@ -238,7 +241,10 @@ export async function submitRecipientRegistration(
                 phase: 'error',
                 ...(verifyingRegistration ? { dispatchOutcome: 'unknown' as const } : {}),
                 deadlineAt: undefined,
-                error: 'accounts:recipientRegistration.error',
+                error:
+                    (error as { i18nKey?: string }).i18nKey === SILENT_NETWORK_ERROR
+                        ? SILENT_NETWORK_ERROR
+                        : 'accounts:recipientRegistration.error',
             });
         }
     })();

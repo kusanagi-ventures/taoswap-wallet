@@ -7,7 +7,7 @@ import { startStake, retryWrapperSigning } from '../staking';
 const VALID_HOTKEY = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
 import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../../shared/tx-messages';
 import { RPC_METHODS } from '../../chain/consts';
-import { INNER_ERA_PERIOD } from '../../../shared/constants';
+import { INNER_ERA_PERIOD, ORDER_TIME_MS } from '../../../shared/constants';
 
 const { mockChainHandle } = vi.hoisted(() => {
     const ch: any = {
@@ -415,6 +415,27 @@ describe('retryWrapperSigning', () => {
 
         await expect(retryWrapperSigning(ctx, 'op-stale-era')).rejects.toThrow(WRAPPER_RETRY_SESSION_EXPIRED);
         expect(ctx.clearWrapperRetryData).toHaveBeenCalledWith('op-stale-era');
+    });
+
+    it('gives the engine the time of the press, however long its checks last', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            const ctx = makeMockCtx();
+            const pressedAt = Date.now();
+            ctx.getWrapperRetryData.mockReturnValue({ ...validRetryData, innerSignedAt: pressedAt });
+            mockChainHandle.getNonce.mockImplementationOnce(async () => {
+                vi.setSystemTime(pressedAt + ORDER_TIME_MS);
+                return 5;
+            });
+            await retryWrapperSigning(ctx, 'slow');
+            const { signAndSubmitWrapperOnly } = await import('../../signing/engine-papi');
+            const { time } = vi.mocked(signAndSubmitWrapperOnly).mock.lastCall![6];
+            expect(() => time.assertAwaited()).not.toThrow();
+            vi.setSystemTime(pressedAt + ORDER_TIME_MS + 1);
+            expect(() => time.assertAwaited()).toThrow();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('calls signAndSubmitWrapperOnly with expected args after validation (ledger)', async () => {

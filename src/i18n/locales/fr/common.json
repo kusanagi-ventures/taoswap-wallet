@@ -365,5 +365,6 @@
     "reviewPrompt.close": "Fermer l’invitation à laisser un avis",
     "reviewPrompt.star": "Ouvrir les avis du Chrome Web Store — étoile {{number}}",
     "reviewPrompt.neverAgain": "Ne plus afficher",
+    "silentNetwork": "Le réseau a mis trop de temps à répondre.",
     "contradictoryNode": "Les réponses de ce nœud se contredisent. Choisissez-en un autre dans les Paramètres."
 }

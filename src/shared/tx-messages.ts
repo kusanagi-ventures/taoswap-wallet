@@ -32,6 +32,11 @@ export const MULTISIG_FUNDING_ERROR_MESSAGES = {
     insufficientFeeAndDeposit: 'tx:multisigFunding.insufficientFeeAndDeposit',
 } as const;
 
+/** The network let an order wait too long: it was dropped before anything was sent. */
+export const ORDER_DROPPED_ERROR = 'tx:error.orderDropped';
+/** The network let a request wait too long. */
+export const SILENT_NETWORK_ERROR = 'common:silentNetwork';
+
 /** The node described its runtime in a way that cannot be true, so nothing is read or signed with it. */
 export const CONTRADICTORY_NODE_ERROR = 'common:contradictoryNode';
 

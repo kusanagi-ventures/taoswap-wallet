@@ -29,6 +29,7 @@ import type {
 import { isMultisig as isMultisigHelper, isWatchOnly as isWatchOnlyHelper, KIND } from '../../shared/types';
 import type { SignerAdapter } from '../signing';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
+import { OrderTime } from '../signing/order-time';
 import { getChainHandle, type ChainHandle, CallDecodeError } from '../chain';
 import { PALLETS, CALLS } from '../chain/pallets';
 import { toLedgerUserError } from '../../shared/ledger-errors';
@@ -62,10 +63,10 @@ import { debug, errDetail } from '../../shared/logger';
 import { RPC_METHODS } from '../chain/consts';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { blake2b } from '@noble/hashes/blake2b';
-import { getClient } from '../chain/transport';
 
 export interface SendTaoExecution {
     operationId: string;
+    time: OrderTime;
     quote: PreparedTransferQuote;
     recheck: () => Promise<void>;
     fromAddress: string;
@@ -508,6 +509,7 @@ export async function estimateFee(ctx: ControllerContext, payload: EstimateFeePa
 }
 
 async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoPayload): Promise<SendTaoExecution> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -539,13 +541,14 @@ async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoP
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
     });
 
     if (adapter.signerKind === 'qr_signer') ctx.registerQrSigningSession?.(operation.operationId, adapter);
     return {
         operationId: operation.operationId,
+        time,
         quote,
         recheck,
         fromAddress,
@@ -560,7 +563,7 @@ async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoP
 }
 
 async function runSendTaoExecution(ctx: ControllerContext, execution: SendTaoExecution): Promise<void> {
-    const { operationId, fromAddress, adapter, network } = execution;
+    const { operationId, time, fromAddress, adapter, network } = execution;
     let capturedAnnounceMetadata: AnnounceMetadata | undefined;
 
     try {
@@ -589,6 +592,7 @@ async function runSendTaoExecution(ctx: ControllerContext, execution: SendTaoExe
                 await progress(event);
             },
             {
+                time,
                 preSignCheck: async ({ payload: signingPayload }) => {
                     await recheck();
                     if (
@@ -645,8 +649,7 @@ export async function persistAnnouncementAfterSend(
     let confirmedOnChain = false;
     try {
         const chain = await getChainHandle(rpcEndpoint);
-        const client = await getClient(rpcEndpoint);
-        const header = (await client.request(RPC_METHODS.chain_getHeader, [])) as { number: string } | null;
+        const header = (await chain.request(RPC_METHODS.chain_getHeader, [])) as { number: string } | null;
         announcedAtBlock = header?.number ? parseInt(header.number, 16) : 0;
         confirmedOnChain = true;
         ({ description, decodedArgs } = decodeAnnouncementDescription(chain, meta.callDataHex));
@@ -1019,13 +1022,14 @@ async function runCustomExtrinsicExecution(
     ctx: ControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         fromAddress: string;
         callDataHex: string;
         adapter: SignerAdapter;
         network: NetworkConfig;
     },
 ): Promise<void> {
-    const { fromAddress, callDataHex, adapter, network } = params;
+    const { time, fromAddress, callDataHex, adapter, network } = params;
     try {
         const callBytes = fromHex(callDataHex.startsWith('0x') ? callDataHex.slice(2) : callDataHex);
 
@@ -1036,6 +1040,7 @@ async function runCustomExtrinsicExecution(
             adapter,
             network,
             buildProgressCallback(ctx, operationId, buildTxMessages('customExtrinsic')),
+            { time },
         );
 
         await ctx.vault.touchActivity();
@@ -1070,6 +1075,7 @@ export async function submitCustomExtrinsic(
     ctx: ControllerContext,
     payload: SubmitCustomExtrinsicPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = requireDeveloperMode(ctx);
 
@@ -1095,11 +1101,12 @@ export async function submitCustomExtrinsic(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: behavior.initialMessage(customMsgs.initialDevice) ?? customMsgs.initial!,
     });
 
     void runCustomExtrinsicExecution(ctx, operation.operationId, {
+        time,
         fromAddress,
         callDataHex,
         adapter,

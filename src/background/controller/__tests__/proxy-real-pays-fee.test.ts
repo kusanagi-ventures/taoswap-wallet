@@ -178,6 +178,8 @@ describe('createPureProxyOnChain real-pays-fee opt-in', () => {
             new TextEncoder().encode('proxy'),
             expect.anything(),
             expect.anything(),
+            undefined,
+            { time: expect.anything() },
         );
     });
 });

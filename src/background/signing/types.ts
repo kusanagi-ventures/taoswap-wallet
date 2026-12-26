@@ -34,6 +34,8 @@ export interface TxLifecycleEvent {
     dispatchOutcome?: 'success' | 'failure' | 'unknown';
     innerTxHash?: string;
     verificationContext?: { genesisHash: string; rpcEndpoint: string };
+    /** Until when a device may be held for the signature that is asked. */
+    deadlineAt?: number;
 }
 
 export interface TxSubmitStatus {

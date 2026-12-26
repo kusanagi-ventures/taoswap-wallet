@@ -112,6 +112,10 @@ export const TX_OPERATION_PENDING_TTL_MS = 15 * 60 * 1000;
 export const TX_OPERATION_RESOLVED_TTL_MS = 5 * 60 * 1000;
 export const TX_INCLUSION_TIMEOUT_MS = 2 * 60 * 1000;
 export const RPC_TIMEOUT_MS = 30_000;
+/** How long the popup waits for the answer to a message. */
+export const POPUP_ANSWER_TIMEOUT_MS = RPC_TIMEOUT_MS * 3;
+/** How long an order may take to be sent once a person has asked for it: less than the popup waits. */
+export const ORDER_TIME_MS = RPC_TIMEOUT_MS * 2;
 export const WS_CONNECT_TIMEOUT_MS = 10_000;
 export const LATENCY_MEASURE_TIMEOUT_MS = 12_000;
 export const LATENCY_THRESHOLD_GOOD_MS = 200;

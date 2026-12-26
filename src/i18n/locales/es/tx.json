@@ -15,6 +15,7 @@
     "error.relaySigningTimeout": "El relay agotó el tiempo de firma. Reintenta.",
     "error.relaySigningCancelled": "Firma del relay cancelada.",
     "error.wrapperRetrySessionExpired": "La sesión de firma expiró. Reintenta desde el inicio.",
+    "error.orderDropped": "La red tardó demasiado en responder. No se ha enviado nada: puedes volver a intentarlo.",
     "status.ready": "Aceptado por el nodo.",
     "status.broadcast": "Difundiendo en la red.",
     "status.inBlockUnverified": "Incluido en el bloque. Confirmando...",

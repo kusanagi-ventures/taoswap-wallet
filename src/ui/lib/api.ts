@@ -5,16 +5,10 @@ import { i18n } from '../../i18n';
 import { resolveTranslation } from '../../i18n/resolve-translation';
 import { webext } from '../../platform/browser';
 import type { ApiResponse, PopupAction, PopupActionResultMap } from '../../shared/messages';
-import { RPC_TIMEOUT_MS } from '../../shared/constants';
+import { POPUP_ANSWER_TIMEOUT_MS } from '../../shared/constants';
 import { walletState } from './store';
 
 const NOT_RESPONDING_ERROR = 'Extension is not responding. Please reload the extension.';
-
-/**
- * Worst-case background handler executes 2 sequential RPC calls (each bounded
- * by RPC_TIMEOUT_MS) plus vault I/O overhead (~1× RPC_TIMEOUT_MS).
- */
-const SEND_MESSAGE_TIMEOUT_MS = RPC_TIMEOUT_MS * 3;
 
 function sendRuntimeMessage(message: unknown): Promise<unknown> {
     return new Promise((resolve, reject) => {
@@ -24,7 +18,7 @@ function sendRuntimeMessage(message: unknown): Promise<unknown> {
                 settled = true;
                 reject(new Error(NOT_RESPONDING_ERROR));
             }
-        }, SEND_MESSAGE_TIMEOUT_MS);
+        }, POPUP_ANSWER_TIMEOUT_MS);
 
         webext.runtime.sendMessage(message, (response: unknown) => {
             if (settled) return;

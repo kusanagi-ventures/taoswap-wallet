@@ -7,6 +7,9 @@ import {
     startUnstake,
     startSwapStake,
     startTransferStake,
+    startLockStake,
+    startMoveLock,
+    startSetPerpetualLock,
     getAlphaPrices,
 } from '../staking';
 import { getProxyFilterData } from '../../proxy-filter';
@@ -22,7 +25,8 @@ import { verifyInnerTransaction } from '../../mev-verify';
 import { persistAnnouncementFromApproval } from '../extrinsic';
 import { debug, errDetail } from '../../../shared/logger';
 import { toLedgerUserError } from '../../../shared/ledger-errors';
-import { RPC_TIMEOUT_MS, SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
+import { SUBTENSOR_MODULE_PALLET } from '../../../shared/constants';
+import { expectOwnClock } from '../../../test-helpers/order-clock';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
 
 const GENESIS = `0x${'16'.repeat(32)}`;
@@ -1106,7 +1110,7 @@ describe('startTransferStake', () => {
     });
 });
 
-describe('an order that the network is slow to check', () => {
+describe('how long an order is awaited', () => {
     const order = {
         genesisHash: GENESIS,
         fromAddress: '5Test',
@@ -1119,37 +1123,23 @@ describe('an order that the network is slow to check', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.useFakeTimers();
         mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
         mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
             storage === 'TransferToggle' ? true : undefined,
         );
     });
-    afterEach(() => void vi.useRealTimers());
 
     it.each([
-        ['a sale', fetchStakePositions, () => startUnstake(mockCtx, { ...order, netuid: 1 })],
-        [
-            'a swap',
-            fetchStakePositions,
-            () => startSwapStake(mockCtx, { ...order, originNetuid: 1, destinationNetuid: 2 }),
-        ],
-        ['a stake sent elsewhere', fetchStakePositions, () => startTransferStake(mockCtx, { ...order, ...route })],
-        [
-            'a stake sent through a proxy',
-            getProxyFilterData,
-            () => startTransferStake(mockCtx, { ...order, ...throughProxy }),
-        ],
-    ])('is dropped, not signed once the answer comes: %s', async (_, read: (...args: any[]) => any, ask) => {
-        const said = await read();
-        let answer = () => {};
-        vi.mocked(read).mockReturnValueOnce(new Promise((resolve) => (answer = () => resolve(said))));
-        const refused = expect(ask()).rejects.toThrow('Unable to verify stake availability. Try again.');
-        await vi.advanceTimersByTimeAsync(RPC_TIMEOUT_MS);
-        answer();
-        await refused;
-        await vi.runAllTimersAsync();
-        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
+        ['a purchase', () => startStake(mockCtx, { ...order, netuid: 1 })],
+        ['a sale', () => startUnstake(mockCtx, { ...order, netuid: 1 })],
+        ['a swap', () => startSwapStake(mockCtx, { ...order, originNetuid: 1, destinationNetuid: 2 })],
+        ['a stake sent elsewhere', () => startTransferStake(mockCtx, { ...order, ...route })],
+        ['a stake sent through a proxy', () => startTransferStake(mockCtx, { ...order, ...throughProxy })],
+        ['a lock', () => startLockStake(mockCtx, { ...order, netuid: 1 })],
+        ['a lock moved', () => startMoveLock(mockCtx, { ...order, netuid: 1, destinationHotkey: VALID_HOTKEY })],
+        ['a lock kept for good', () => startSetPerpetualLock(mockCtx, { ...order, netuid: 1, enabled: true })],
+    ])('holds for %s', async (_, press) => {
+        await expectOwnClock(mockCtx, vi.mocked(signAndSendExtrinsic), press);
     });
 });
 

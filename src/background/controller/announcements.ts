@@ -32,6 +32,7 @@ import { withTimeout } from '../utils';
 import { keptCall, makesCallHash } from '../call-hash';
 import { assertNothingLost, pureProxiesDestroyedBy, queryChainProxies } from '../proxy-chain';
 import { prepareEncryptedFeeQuote, signAndSendExtrinsic, signAndSubmitEncrypted } from '../signing/engine-papi';
+import { OrderTime } from '../signing/order-time';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { enrichChainError } from '../chain-utils';
 import { buildTxMessages, LEDGER_SIGNING_PROMPT } from '../../shared/tx-messages';
@@ -172,15 +173,9 @@ export function announcementTargets(
     return [...targets.values()];
 }
 
-/** The metadata in force at a block: this handle's while the runtime is the same, since a download weighs 2 MB. */
-async function readMetadataHexAt(chain: ChainHandle, blockHash: string): Promise<string> {
-    const runtime = (await chain.request(RPC_METHODS.state_getRuntimeVersion, [blockHash])) as { specVersion: number };
-    return runtime?.specVersion === chain.specVersion ? chain.getMetadataHex() : chain.getMetadataAtBlock(blockHash);
-}
-
 /** A missing metadata entry identifies old runtimes; a failed read never does. */
 async function readAnnouncementValidFrom(chain: ChainHandle, blockHash: string): Promise<number | null> {
-    const metadata = parseMetadataHex(await readMetadataHexAt(chain, blockHash));
+    const metadata = parseMetadataHex(await chain.getMetadataAtBlock(blockHash));
     const proxy = metadata.unified.pallets.find((pallet) => pallet.name === PALLETS.Proxy);
     if (!proxy?.storage) throw new Error('Proxy metadata is unavailable.');
     if (!proxy.storage.items.some((entry) => entry.name === STORAGE.Proxy.AnnouncementValidFrom)) return null;
@@ -534,6 +529,7 @@ export async function executeAnnouncement(
     ctx: ControllerContext,
     payload: ExecuteAnnouncementPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
     const accountAddress = assertString(payload.accountAddress, 'Account address');
@@ -582,11 +578,12 @@ export async function executeAnnouncement(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: behavior.initialMessage(executeMsgs.initialDevice) ?? executeMsgs.initial!,
     });
 
     void runExecuteAnnouncement(ctx, operation.operationId, {
+        time,
         transferQuote,
         rpcEndpoint: state.settings.network.rpcEndpoint,
         signerAddress,
@@ -646,6 +643,7 @@ async function runExecuteAnnouncement(
     ctx: ControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         rpcEndpoint: string;
         signerAddress: string;
         accountAddress: string;
@@ -723,6 +721,7 @@ async function runExecuteAnnouncement(
                 params.adapter,
                 params.network,
                 {
+                    time: params.time,
                     onBeforeWrapperSign: isQrSigner
                         ? () => ctx.registerQrSigningSession?.(operationId, params.adapter)
                         : undefined,
@@ -759,7 +758,7 @@ async function runExecuteAnnouncement(
                 params.adapter,
                 params.network,
                 guardedProgress,
-                { preSignCheck: recheck },
+                { time: params.time, preSignCheck: recheck },
             );
             txHash = result.txHash;
             blockHash = result.blockHash;
@@ -842,6 +841,7 @@ export async function cancelAnnouncement(
     ctx: ControllerContext,
     payload: CancelAnnouncementPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
     const accountAddress = assertString(payload.accountAddress, 'Account address');
@@ -890,11 +890,12 @@ export async function cancelAnnouncement(
         kind: 'transfer',
         signerKind,
         phase: cancelBehavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: cancelBehavior.initialMessage(cancelMsgs.initialDevice) ?? cancelMsgs.initial!,
     });
 
     void runDirectAnnouncementCancellation(ctx, operation.operationId, {
+        time,
         action: 'withdraw',
         rpcEndpoint: state.settings.network.rpcEndpoint,
         signerAddress,
@@ -912,6 +913,7 @@ export async function rejectAnnouncement(
     ctx: ControllerContext,
     payload: RejectAnnouncementPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
     const accountAddress = assertString(payload.accountAddress, 'Account address');
@@ -955,11 +957,12 @@ export async function rejectAnnouncement(
         kind: 'transfer',
         signerKind: adapter.signerKind,
         phase: rejectBehavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: rejectBehavior.initialMessage(rejectMsgs.initialDevice) ?? rejectMsgs.initial!,
     });
 
     void runDirectAnnouncementCancellation(ctx, operation.operationId, {
+        time,
         action: 'reject',
         rpcEndpoint: state.settings.network.rpcEndpoint,
         signerAddress,
@@ -977,6 +980,7 @@ async function runDirectAnnouncementCancellation(
     ctx: ControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         action: 'withdraw' | 'reject';
         rpcEndpoint: string;
         signerAddress: string;
@@ -1012,6 +1016,7 @@ async function runDirectAnnouncementCancellation(
                 operationId,
                 params.adapter.signerKind === 'ledger' ? { ...cancelMsgs, signing: LEDGER_SIGNING_PROMPT } : cancelMsgs,
             ),
+            { time: params.time },
         );
 
         if (!result.blockHash) {
@@ -1095,6 +1100,7 @@ export async function cancelAnnouncementMultisig(
     ctx: ControllerContext,
     payload: CancelAnnouncementMultisigPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
     const multisigAddress = assertString(payload.multisigAddress, 'Multisig address');
@@ -1130,6 +1136,7 @@ export async function cancelAnnouncementMultisig(
             passkeyPrfOutput: payload.passkeyPrfOutput,
         },
         announcementId,
+        time,
     );
 }
 

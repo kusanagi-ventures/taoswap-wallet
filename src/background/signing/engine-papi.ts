@@ -14,7 +14,6 @@ import { debug, errDetail } from '../../shared/logger';
 import { parseMultiSignature } from '../../shared/codec';
 import type { NetworkConfig, SignPayloadRequest } from '../../shared/types';
 import {
-    RPC_TIMEOUT_MS,
     TX_INCLUSION_TIMEOUT_MS,
     CHAIN_ERROR_PREFIX,
     INNER_ERA_PERIOD,
@@ -24,13 +23,14 @@ import {
 import { isDeviceSigner } from '../../shared/types';
 import { DEFAULT_ERA_PERIOD, MEV_INNER_NONCE_OFFSET } from '../chain/consts';
 import { PALLETS, CALLS } from '../chain/pallets';
-import { withTimeout } from '../utils';
+import { answered, withTimeout } from '../utils';
 import { fetchMevShieldPublicKey, encryptForMevShield } from '../mev-shield';
 import { submitViaRelay, type RelaySubmissionResult } from '../relay-client';
 import { resolveMevWrapperPaymentAddress } from '../../domain/relay-policy';
 import type { SignerAdapter, TxLifecycleEvent } from './types';
 import { verifyDispatchOutcome } from './dispatch';
 import { assertInnerExecutable } from './inner-order';
+import type { OrderTime } from './order-time';
 import { TransactionRefusedError } from '../chain/submit';
 import type { SignPayloadResult } from './types';
 import { blake2b } from '@noble/hashes/blake2b';
@@ -43,6 +43,7 @@ export interface SignAndSendPreSignContext {
 }
 
 export interface SignAndSendOptions {
+    time: OrderTime;
     signingQueueHeld?: true;
     preSignCheck?: (context: SignAndSendPreSignContext) => Promise<void>;
     preSubmitCheck?: (context: SignAndSendPreSignContext & { signedTxBytes: Uint8Array }) => Promise<void>;
@@ -75,6 +76,28 @@ function payloadToSignRequest(
         withSignedTransaction: true,
         metadataRpc,
     };
+}
+
+const isDevice = ({ signerKind: kind }: SignerAdapter) => isDeviceSigner({ signer: { kind } });
+
+/** The phase of a signature about to be asked, with the time that a device gives for it. */
+const asking = (phase: 'signing' | 'signing_inner', adapter: SignerAdapter): TxLifecycleEvent => ({
+    phase,
+    ...(isDevice(adapter) ? { deadlineAt: Date.now() + adapter.signingTimeoutMs } : {}),
+});
+
+/** A signature, asked for only while its order is awaited. Who holds a device takes their time: the order has its own again after. */
+async function signedInTime(
+    adapter: SignerAdapter,
+    time: OrderTime,
+    label: string,
+    sign: () => Promise<SignPayloadResult>,
+): Promise<SignPayloadResult> {
+    time.assertAwaited();
+    if (!isDevice(adapter)) return answered(sign(), label, adapter.signingTimeoutMs);
+    const result = await withTimeout(sign(), adapter.signingTimeoutMs, label);
+    time.restart();
+    return result;
 }
 
 async function assembleResult(chain: ChainHandle, payload: SignerPayloadJSON, result: SignPayloadResult) {
@@ -112,11 +135,12 @@ function notifyProgress(
         .catch((error) => debug('[engine-papi]', 'progress persistence failed', errDetail(error)));
 }
 
-/** Sends what was signed once its last checks hold, and follows it to its final block. The record leaves the outcome open
- *  from before the send: a check that stops it, or the refusal of the node, closes it. */
+/** Sends what was signed once its last checks hold and while it is awaited, and follows it to its final block. The record
+ *  leaves the outcome open from before the send: a check that stops it, or the refusal of the node, closes it. */
 async function sendAndFollow(
     chain: ChainHandle,
     { signedTxBytes, txHash }: { signedTxBytes: Uint8Array; txHash: string },
+    time: OrderTime,
     label: string,
     onPhaseChange: ((event: TxLifecycleEvent) => void | Promise<void>) | undefined,
     lastChecks: () => Promise<void>,
@@ -124,15 +148,15 @@ async function sendAndFollow(
     let sent = false;
     try {
         await lastChecks();
-        sent = true;
-        return await withTimeout(
-            chain.submitAndWatch(signedTxBytes, (kind) => {
-                if (kind === 'ready' || kind === 'broadcast') notifyProgress(onPhaseChange, { phase: kind, txHash });
-                else if (kind === 'inBlock') notifyProgress(onPhaseChange, { phase: 'in_block_unverified', txHash });
-            }),
-            TX_INCLUSION_TIMEOUT_MS,
-            label,
-        );
+        const onStatus = (kind: string) => {
+            if (kind === 'ready' || kind === 'broadcast') notifyProgress(onPhaseChange, { phase: kind, txHash });
+            else if (kind === 'inBlock') notifyProgress(onPhaseChange, { phase: 'in_block_unverified', txHash });
+        };
+        const onSending = () => {
+            time.assertAwaited();
+            sent = true;
+        };
+        return await answered(chain.submitAndWatch(signedTxBytes, onStatus, onSending), label, TX_INCLUSION_TIMEOUT_MS);
     } catch (error) {
         if (!sent || error instanceof TransactionRefusedError)
             await onPhaseChange?.({ phase: 'refused', txHash, dispatchOutcome: 'failure' });
@@ -193,10 +217,10 @@ export async function signAndSendExtrinsic(
     callData: Uint8Array,
     adapter: SignerAdapter,
     network: NetworkConfig,
-    onPhaseChange?: (event: TxLifecycleEvent) => void | Promise<void>,
-    options?: SignAndSendOptions,
+    onPhaseChange: ((event: TxLifecycleEvent) => void | Promise<void>) | undefined,
+    options: SignAndSendOptions,
 ): Promise<{ txHash: string; blockNumber?: string; blockHash?: string; events?: InclusionEvent[] }> {
-    if (adapter.authorizationProfile && adapter.runExclusiveSigning && !options?.signingQueueHeld) {
+    if (adapter.authorizationProfile && adapter.runExclusiveSigning && !options.signingQueueHeld) {
         return adapter.runExclusiveSigning(network, (scoped) =>
             signAndSendExtrinsic(rpcEndpoint, fromAddress, callData, scoped, network, onPhaseChange, {
                 ...options,
@@ -207,7 +231,7 @@ export async function signAndSendExtrinsic(
     trackCallStart();
 
     try {
-        const chain = await withTimeout(getChainHandle(rpcEndpoint), RPC_TIMEOUT_MS, 'RPC connection');
+        const chain = await getChainHandle(rpcEndpoint);
         const metadataRpc = chain.getMetadataHex();
 
         const { payload } = await chain.getSignerPayload(callData, fromAddress);
@@ -218,18 +242,16 @@ export async function signAndSendExtrinsic(
             request.metadataBytesHex = metadataRpc;
         }
 
-        await options?.preSignCheck?.({ chain, payload, request });
+        await options.preSignCheck?.({ chain, payload, request });
 
-        await onPhaseChange?.({ phase: 'signing' });
-        const result = await withTimeout(
+        await onPhaseChange?.(asking('signing', adapter));
+        const result = await signedInTime(adapter, options.time, 'Transaction signing', () =>
             adapter.signPayload(request, network),
-            adapter.signingTimeoutMs,
-            'Transaction signing',
         );
 
         const assembled = await assembleResult(chain, payload, result);
 
-        await options?.preSubmitCheck?.({ chain, payload, request, signedTxBytes: assembled.signedTxBytes });
+        await options.preSubmitCheck?.({ chain, payload, request, signedTxBytes: assembled.signedTxBytes });
         await adapter.recheck?.();
         await onPhaseChange?.({
             phase: 'submitting',
@@ -239,9 +261,16 @@ export async function signAndSendExtrinsic(
             submissionWindow: submissionWindow(payload.blockNumber, DEFAULT_ERA_PERIOD),
         });
 
-        const inclusion = await sendAndFollow(chain, assembled, 'Transaction inclusion', onPhaseChange, async () => {
-            await adapter.recheck?.();
-        });
+        const inclusion = await sendAndFollow(
+            chain,
+            assembled,
+            options.time,
+            'Transaction inclusion',
+            onPhaseChange,
+            async () => {
+                await adapter.recheck?.();
+            },
+        );
 
         const events = await verifyInclusion(chain, callData, inclusion, assembled.txHash, onPhaseChange);
 
@@ -261,10 +290,10 @@ export async function signExtrinsicOnly(
     callData: Uint8Array,
     adapter: SignerAdapter,
     network: NetworkConfig,
-    opts?: { era?: number; nonce?: number; signingQueueHeld?: true },
+    opts: { time: OrderTime; era?: number; nonce?: number; signingQueueHeld?: true },
     onPhaseChange?: (event: TxLifecycleEvent) => void | Promise<void>,
 ): Promise<{ signedBytes: Uint8Array; txHash: string; blockNumber: string }> {
-    if (adapter.authorizationProfile && adapter.runExclusiveSigning && !opts?.signingQueueHeld) {
+    if (adapter.authorizationProfile && adapter.runExclusiveSigning && !opts.signingQueueHeld) {
         return adapter.runExclusiveSigning(network, (scoped) =>
             signExtrinsicOnly(
                 rpcEndpoint,
@@ -280,12 +309,12 @@ export async function signExtrinsicOnly(
     trackCallStart();
 
     try {
-        const chain = await withTimeout(getChainHandle(rpcEndpoint), RPC_TIMEOUT_MS, 'RPC connection');
+        const chain = await getChainHandle(rpcEndpoint);
         const metadataRpc = chain.getMetadataHex();
 
         const { payload } = await chain.getSignerPayload(callData, fromAddress, {
-            era: opts?.era ?? INNER_ERA_PERIOD,
-            nonce: opts?.nonce,
+            era: opts.era ?? INNER_ERA_PERIOD,
+            nonce: opts.nonce,
         });
         if (adapter.authorizationProfile) payload.authorizationProfile = adapter.authorizationProfile;
         const request = payloadToSignRequest(payload, metadataRpc, network);
@@ -294,11 +323,9 @@ export async function signExtrinsicOnly(
             request.metadataBytesHex = metadataRpc;
         }
 
-        await onPhaseChange?.({ phase: 'signing' });
-        const result = await withTimeout(
+        await onPhaseChange?.(asking('signing', adapter));
+        const result = await signedInTime(adapter, opts.time, 'Transaction signing', () =>
             adapter.signPayload(request, network),
-            adapter.signingTimeoutMs,
-            'Transaction signing',
         );
 
         const assembled = await assembleResult(chain, payload, result);
@@ -318,19 +345,29 @@ export async function signEncryptAndSubmitViaRelay(
     callData: Uint8Array,
     adapter: SignerAdapter,
     network: NetworkConfig,
+    time: OrderTime,
     onPhaseChange?: (event: TxLifecycleEvent) => void | Promise<void>,
     signingQueueHeld = false,
 ): Promise<{ innerTxHash: string; relayResult: RelaySubmissionResult }> {
     if (adapter.authorizationProfile && adapter.runExclusiveSigning && !signingQueueHeld) {
         return adapter.runExclusiveSigning(network, (scoped) =>
-            signEncryptAndSubmitViaRelay(rpcEndpoint, fromAddress, callData, scoped, network, onPhaseChange, true),
+            signEncryptAndSubmitViaRelay(
+                rpcEndpoint,
+                fromAddress,
+                callData,
+                scoped,
+                network,
+                time,
+                onPhaseChange,
+                true,
+            ),
         );
     }
     const {
         signedBytes,
         txHash: innerTxHash,
         blockNumber,
-    } = await signExtrinsicOnly(rpcEndpoint, fromAddress, callData, adapter, network, undefined, onPhaseChange);
+    } = await signExtrinsicOnly(rpcEndpoint, fromAddress, callData, adapter, network, { time }, onPhaseChange);
 
     await onPhaseChange?.({ phase: 'encrypting', innerTxHash });
     const pkBytes = await fetchMevShieldPublicKey(rpcEndpoint);
@@ -338,6 +375,7 @@ export async function signEncryptAndSubmitViaRelay(
     const ciphertextHex = toHex(ciphertext);
 
     await adapter.recheck?.();
+    time.assertAwaited();
     await onPhaseChange?.({
         phase: 'submitting_encrypted',
         txHash: innerTxHash,
@@ -428,6 +466,7 @@ export async function signAndSubmitEncrypted(
     adapter: SignerAdapter,
     network: NetworkConfig,
     options: {
+        time: OrderTime;
         relayAdapter?: SignerAdapter;
         relayAddress?: string;
         signingQueueHeld?: true;
@@ -495,7 +534,7 @@ export async function signAndSubmitEncrypted(
     trackCallStart();
 
     try {
-        const chain = await withTimeout(getChainHandle(rpcEndpoint), RPC_TIMEOUT_MS, 'RPC connection');
+        const chain = await getChainHandle(rpcEndpoint);
         const metadataRpc = chain.getMetadataHex();
 
         const currNonce = await chain.getNonce(fromAddress);
@@ -531,11 +570,9 @@ export async function signAndSubmitEncrypted(
             innerRequest.metadataBytesHex = metadataRpc;
         }
 
-        await onPhaseChange?.({ phase: 'signing_inner' });
-        const innerResult = await withTimeout(
+        await onPhaseChange?.(asking('signing_inner', adapter));
+        const innerResult = await signedInTime(adapter, options.time, 'Inner transaction signing', () =>
             adapter.signPayload(innerRequest, network, hasRelay ? 0n : BigInt(MEV_INNER_NONCE_OFFSET)),
-            adapter.signingTimeoutMs,
-            'Inner transaction signing',
         );
 
         const innerAssembled = await assembleResult(chain, innerPayload, innerResult);
@@ -568,12 +605,10 @@ export async function signAndSubmitEncrypted(
             await options.onBeforeWrapperSign();
         }
         await onPhaseChange?.({ phase: 'signing_wrapper' });
-        if (options.waitForRelayReady) await options.waitForRelayReady;
+        await personReady(options);
 
         await chain.ensureAlive();
-        const takesTime = [adapter, wrapperSignerAdapter].some(({ signerKind: kind }) =>
-            isDeviceSigner({ signer: { kind } }),
-        );
+        const takesTime = [adapter, wrapperSignerAdapter].some(isDevice);
         if (takesTime) await assertInnerExecutable(chain, innerPayload);
 
         const wrapperCallData = chain.buildCall(PALLETS.MevShield, CALLS.MevShield.submit_encrypted, {
@@ -590,10 +625,11 @@ export async function signAndSubmitEncrypted(
             wrapperRequest.metadataBytesHex = metadataRpc;
         }
 
-        const wrapperResult = await withTimeout(
-            wrapperSignerAdapter.signPayload(wrapperRequest, network),
-            wrapperSignerAdapter.signingTimeoutMs,
+        const wrapperResult = await signedInTime(
+            wrapperSignerAdapter,
+            options.time,
             'Wrapper transaction signing',
+            () => wrapperSignerAdapter.signPayload(wrapperRequest, network),
         );
 
         const wrapperAssembled = await assembleResult(chain, wrapperPayload, wrapperResult);
@@ -611,6 +647,7 @@ export async function signAndSubmitEncrypted(
         const inclusion = await sendAndFollow(
             chain,
             wrapperAssembled,
+            options.time,
             'MEV wrapper inclusion',
             onPhaseChange,
             async () => {
@@ -633,6 +670,13 @@ export async function signAndSubmitEncrypted(
     }
 }
 
+/** Waits for the person to say that the relay's device is at hand, which starts the time of the order again. */
+async function personReady({ time, waitForRelayReady }: { time: OrderTime; waitForRelayReady?: Promise<void> }) {
+    if (!waitForRelayReady) return;
+    await waitForRelayReady;
+    time.restart();
+}
+
 function fromHexToU8a(hex: string): Uint8Array {
     const h = hex.startsWith('0x') ? hex.slice(2) : hex;
     const bytes = new Uint8Array(h.length / 2);
@@ -653,6 +697,7 @@ export async function signAndSubmitWrapperOnly(
     wrapperNonce: number | undefined,
     network: NetworkConfig,
     options: {
+        time: OrderTime;
         waitForRelayReady?: Promise<void>;
         onBeforeWrapperSign?: () => void | Promise<void>;
         preSubmitCheck?: () => Promise<void>;
@@ -683,9 +728,9 @@ export async function signAndSubmitWrapperOnly(
         await options.onBeforeWrapperSign();
     }
     await onPhaseChange?.({ phase: 'signing_wrapper' });
-    if (options.waitForRelayReady) await options.waitForRelayReady;
+    await personReady(options);
 
-    const chain = await withTimeout(getChainHandle(rpcEndpoint), RPC_TIMEOUT_MS, 'RPC connection');
+    const chain = await getChainHandle(rpcEndpoint);
     await chain.ensureAlive();
     const metadataRpc = chain.getMetadataHex();
 
@@ -703,10 +748,8 @@ export async function signAndSubmitWrapperOnly(
         wrapperRequest.metadataBytesHex = metadataRpc;
     }
 
-    const wrapperResult = await withTimeout(
+    const wrapperResult = await signedInTime(wrapperSignerAdapter, options.time, 'Wrapper transaction signing', () =>
         wrapperSignerAdapter.signPayload(wrapperRequest, network),
-        wrapperSignerAdapter.signingTimeoutMs,
-        'Wrapper transaction signing',
     );
 
     const wrapperAssembled = await assembleResult(chain, wrapperPayload, wrapperResult);
@@ -720,10 +763,17 @@ export async function signAndSubmitWrapperOnly(
         verificationContext: { genesisHash: network.genesisHash, rpcEndpoint },
     });
 
-    const inclusion = await sendAndFollow(chain, wrapperAssembled, 'MEV wrapper inclusion', onPhaseChange, async () => {
-        await wrapperSignerAdapter.recheck?.();
-        await options.preSubmitCheck?.();
-    });
+    const inclusion = await sendAndFollow(
+        chain,
+        wrapperAssembled,
+        options.time,
+        'MEV wrapper inclusion',
+        onPhaseChange,
+        async () => {
+            await wrapperSignerAdapter.recheck?.();
+            await options.preSubmitCheck?.();
+        },
+    );
 
     const events = await verifyInclusion(chain, wrapperCallData, inclusion, wrapperAssembled.txHash, onPhaseChange);
 

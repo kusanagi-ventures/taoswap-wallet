@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blake2AsHex, encodeAddress, decodeAddress } from '@polkadot/util-crypto';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
@@ -25,7 +25,8 @@ import { buildFeeEstimateExtrinsic, getFeeEstimate } from '../chain/fee-estimate
 import { feeTwin } from '../chain/fee-twin';
 import type { ChainHandle, SignerPayloadJSON } from '../chain/types';
 import type { NetworkConfig, VaultAccount } from '../../shared/types';
-import { SOFTWARE_SIGNING_TIMEOUT_MS } from '../../shared/constants';
+import { ORDER_TIME_MS, SOFTWARE_SIGNING_TIMEOUT_MS } from '../../shared/constants';
+import { SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
 import { estimateStakeFee, estimateSwapStakeFee, estimateTransferStakeFee } from '../controller/staking';
 import { estimateProxyFee } from '../controller/proxy';
 import { deriveDevKeyPair, signPayloadWithKey } from '../../domain/accounts';
@@ -58,6 +59,7 @@ import {
     signEncryptAndSubmitViaRelay,
     signExtrinsicOnly,
 } from './engine-papi';
+import { OrderTime } from './order-time';
 
 const mocks = vi.hoisted(() => ({
     chain: undefined as unknown as ChainHandle,
@@ -198,7 +200,8 @@ function harness(innerAddress: string, outerAddress = innerAddress, nonce = 7) {
         assembleSignedExtrinsic: vi.fn((...args: Parameters<ChainHandle['assembleSignedExtrinsic']>) =>
             assembleSignedExtrinsic(parsed, ...args),
         ),
-        submitAndWatch: vi.fn(async (bytes: Uint8Array) => {
+        submitAndWatch: vi.fn(async (bytes: Uint8Array, _onStatus: unknown, onSending: () => void) => {
+            onSending();
             signed.push(bytes);
             return { blockHash: 'included', blockNumber: '11', extrinsicIndex: 0 };
         }),
@@ -250,6 +253,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                           call,
                           owner.adapter,
                           network,
+                          new OrderTime(),
                           progress,
                       )
                     : route === 'wrapperRetry'
@@ -260,7 +264,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             owner.account.address,
                             7,
                             network,
-                            {},
+                            { time: new OrderTime() },
                             progress,
                         )
                       : signAndSubmitEncrypted(
@@ -269,7 +273,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             call,
                             owner.adapter,
                             network,
-                            {},
+                            { time: new OrderTime() },
                             progress,
                         );
             await vi.waitFor(() => expect(release).toBeTypeOf('function'));
@@ -306,11 +310,80 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             signPayload,
         };
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
-        const sending = signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, device, network, {});
+        const sending = signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, device, network, {
+            time: new OrderTime(),
+        });
         if (sent) await sending;
         else await expect(sending).rejects.toThrow('tx:error.wrapperRetrySessionExpired');
         expect(signPayload).toHaveBeenCalledTimes(signatures);
         expect(chain.submitAndWatch).toHaveBeenCalledTimes(sent);
+    });
+
+    describe('the time of an order', () => {
+        const passes = (ms = ORDER_TIME_MS + 1) => void vi.setSystemTime(Date.now() + ms);
+        beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+        afterEach(() => void vi.useRealTimers());
+
+        async function send(
+            route: 'onchain' | 'relay' | 'wrapperRetry',
+            options: object,
+            onPhase?: (p: string) => void,
+        ) {
+            const owner = await signer('sr25519-hashed');
+            const { chain, signed } = harness(owner.account.address);
+            const { rpcEndpoint } = network;
+            const { address } = owner.account;
+            const time = new OrderTime();
+            const progress = async ({ phase }: import('./types').TxLifecycleEvent) => onPhase?.(phase);
+            const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+            const sending =
+                route === 'relay'
+                    ? signEncryptAndSubmitViaRelay(rpcEndpoint, address, call, owner.adapter, network, time, progress)
+                    : route === 'wrapperRetry'
+                      ? signAndSubmitWrapperOnly(
+                            rpcEndpoint,
+                            '0x0102',
+                            owner.adapter,
+                            address,
+                            7,
+                            network,
+                            { time, ...options },
+                            progress,
+                        )
+                      : signAndSubmitEncrypted(
+                            rpcEndpoint,
+                            address,
+                            call,
+                            owner.adapter,
+                            network,
+                            { time, ...options },
+                            progress,
+                        );
+            const isLate = await sending.then(
+                () => false,
+                (error) => error.i18nKey === 'common:silentNetwork',
+            );
+            const isSent = signed.length + mocks.relay.mock.calls.length > 0;
+            return [isLate, owner.contexts.length, isSent];
+        }
+
+        it.each([
+            ['onchain', 'signing_inner', 0],
+            ['onchain', 'signing_wrapper', 1],
+            ['onchain', 'submitting_encrypted', 2],
+            ['relay', 'signing', 0],
+            ['relay', 'encrypting', 1],
+            ['wrapperRetry', 'signing_wrapper', 0],
+            ['wrapperRetry', 'submitting_encrypted', 1],
+        ] as const)('%s, past as it reaches %s: %i signature(s) and nothing sent', async (route, last, signatures) => {
+            expect(await send(route, {}, (phase) => phase === last && passes())).toEqual([true, signatures, false]);
+        });
+
+        it.each(['onchain', 'wrapperRetry'] as const)('%s, starts again once the relay is at hand', async (route) => {
+            const waitForRelayReady = { then: (ready: () => void) => (passes(290_000), ready()) };
+            const signatures = route === 'onchain' ? 2 : 1;
+            expect(await send(route, { waitForRelayReady })).toEqual([false, signatures, true]);
+        });
     });
 
     it('reads the head once more after the last checks of the account, then sends nothing and says so', async () => {
@@ -341,7 +414,15 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         const progress = vi.fn(async (_event: import('./types').TxLifecycleEvent) => {});
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
         await expect(
-            signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, device, network, {}, progress),
+            signAndSubmitEncrypted(
+                network.rpcEndpoint,
+                owner.account.address,
+                call,
+                device,
+                network,
+                { time: new OrderTime() },
+                progress,
+            ),
         ).rejects.toThrow('tx:error.wrapperRetrySessionExpired');
         expect(chain.submitAndWatch).not.toHaveBeenCalled();
         expect(progress.mock.lastCall![0].dispatchOutcome).toBe('failure');
@@ -353,6 +434,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         const ready = vi.fn();
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([4, 5]) });
         await signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, owner.adapter, network, {
+            time: new OrderTime(),
             onCiphertextReady: ready,
         });
         const inner = decrypt(fromHex(ready.mock.calls[0][0]));
@@ -379,6 +461,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         const ready = vi.fn();
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([9]) });
         await signAndSubmitEncrypted(network.rpcEndpoint, inner.account.address, call, inner.adapter, network, {
+            time: new OrderTime(),
             relayAdapter: outer.adapter,
             relayAddress: outer.account.address,
             feeBatchAddress: outer.account.address,
@@ -424,6 +507,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         await started;
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
         const waiting = signExtrinsicOnly(network.rpcEndpoint, owner.account.address, call, alternate, network, {
+            time: new OrderTime(),
             nonce: 7,
         });
         await Promise.resolve();
@@ -458,16 +542,12 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([2]) });
             vi.useFakeTimers();
             try {
-                const pending = signExtrinsicOnly(
-                    network.rpcEndpoint,
-                    owner.account.address,
-                    call,
-                    timed,
-                    network,
-                ).catch((error) => error);
+                const pending = signExtrinsicOnly(network.rpcEndpoint, owner.account.address, call, timed, network, {
+                    time: new OrderTime(),
+                }).catch((error) => error);
                 await vi.waitFor(() => expect(boundary === 'resolver' ? resolve : guarded.recheck).toHaveBeenCalled());
                 await vi.advanceTimersByTimeAsync(SOFTWARE_SIGNING_TIMEOUT_MS + 1);
-                expect(await pending).toBeInstanceOf(Error);
+                expect(await pending).toMatchObject({ i18nKey: SILENT_NETWORK_ERROR });
                 // The old RPC is still unresolved, but the next request owns the same queue.
                 const next = await signExtrinsicOnly(
                     network.rpcEndpoint,
@@ -475,6 +555,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                     call,
                     owner.adapter,
                     network,
+                    { time: new OrderTime() },
                 );
                 expect(next.signedBytes.length).toBeGreaterThan(64);
                 release();
@@ -487,17 +568,51 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             }
         },
     );
+    it.each([
+        ['its authority', 0],
+        ['the check before it', 1],
+        ['the check after it', 2],
+        ['the last check before the sending', 3],
+    ])('blames the network, not the account, for a signature when %s is left unanswered', async (_, answered) => {
+        const owner = await signer('ed25519-hashed');
+        const context = await owner.resolve(network, 'raw', 0n);
+        let asked = 0;
+        const ask = () => (asked++ < answered ? Promise.resolve() : new Promise<void>(() => {}));
+        const adapter = new SoftwareSignerAdapter(owner.account, undefined, undefined, async () => {
+            await ask();
+            return { ...context, recheck: ask };
+        });
+        vi.useFakeTimers();
+        try {
+            const message = { id: 1, address: owner.account.address, data: '0x00', type: 'bytes' } as const;
+            const signed = adapter.signRaw(message, network).then(() => adapter.recheck());
+            const ended = signed.catch((error) => error);
+            await vi.waitFor(() => expect(asked).toBe(answered + 1));
+            await vi.advanceTimersByTimeAsync(SOFTWARE_SIGNING_TIMEOUT_MS);
+            expect(await ended).toMatchObject({ i18nKey: SILENT_NETWORK_ERROR });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
     it('a lost sign-only reply does not reserve a generation or cancel the existing proof', async () => {
         const owner = await signer('ed25519-hashed');
         const { chain } = harness(owner.account.address);
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([1]) });
-        const first = await signExtrinsicOnly(network.rpcEndpoint, owner.account.address, call, owner.adapter, network);
+        const first = await signExtrinsicOnly(
+            network.rpcEndpoint,
+            owner.account.address,
+            call,
+            owner.adapter,
+            network,
+            { time: new OrderTime() },
+        );
         const retried = await signExtrinsicOnly(
             network.rpcEndpoint,
             owner.account.address,
             call,
             owner.adapter,
             network,
+            { time: new OrderTime() },
         );
         expect(retried.signedBytes).toEqual(first.signedBytes);
         expect(owner.contexts).toEqual([
@@ -513,10 +628,12 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
         await Promise.all([
             signAndSubmitEncrypted(network.rpcEndpoint, a.account.address, call, a.adapter, network, {
+                time: new OrderTime(),
                 relayAdapter: b.adapter,
                 relayAddress: b.account.address,
             }),
             signAndSubmitEncrypted(network.rpcEndpoint, b.account.address, call, b.adapter, network, {
+                time: new OrderTime(),
                 relayAdapter: a.adapter,
                 relayAddress: a.account.address,
             }),
@@ -665,6 +782,7 @@ describe('controller MEV previews against final signed bytes', () => {
                 owner.adapter,
                 network,
                 {
+                    time: new OrderTime(),
                     relayAdapter: separate ? relay.adapter : undefined,
                     relayAddress: separate ? relay.account.address : undefined,
                     feeBatchAddress: separate ? relay.account.address : undefined,
@@ -736,7 +854,7 @@ describe('pure management canonical controller fees', () => {
                     fromHex(quote.payload.method),
                     owner.adapter,
                     network,
-                    { era: 64 },
+                    { time: new OrderTime(), era: 64 },
                 );
                 expect(result.estimatedFeeRao).toBe(String(await feeOf(final.signedBytes)));
                 const legacyBytes = await buildFeeEstimateExtrinsic(parsed, {
@@ -783,7 +901,10 @@ describe('the registration a rotating account pays in its first transaction', ()
                 ...payload,
                 authorizationProfile: profile,
             } as SignerPayloadJSON);
-            await expectCostOf((await signExtrinsicOnly(...send, { era: 64 })).signedBytes, alone);
+            await expectCostOf(
+                (await signExtrinsicOnly(...send, { time: new OrderTime(), era: 64 })).signedBytes,
+                alone,
+            );
 
             for (const outer of [undefined, relay]) {
                 const relayAddress = outer?.account.address;
@@ -794,6 +915,7 @@ describe('the registration a rotating account pays in its first transaction', ()
                 });
                 const ready = vi.fn();
                 await signAndSubmitEncrypted(...send, {
+                    time: new OrderTime(),
                     relayAddress,
                     relayAdapter: outer?.adapter,
                     onCiphertextReady: ready,
@@ -846,6 +968,7 @@ describe('external relay preview', () => {
             chain.flattenBatch(call, payment, true),
             owner.adapter,
             network,
+            new OrderTime(),
         );
         const inner = decrypt(fromHex(mocks.relay.mock.calls[0][1]));
         expect(result.estimatedFeeRao).toBe(String(await feeOf(inner)));
@@ -934,6 +1057,7 @@ describe('proxy staking fee preview', () => {
             owner.adapter,
             network,
             {
+                time: new OrderTime(),
                 relayAddress: relay.account.address,
                 relayAdapter: relay.adapter,
                 onCiphertextReady: ready,

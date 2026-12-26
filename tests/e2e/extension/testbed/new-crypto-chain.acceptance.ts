@@ -16,6 +16,7 @@ import { readCryptoAuthority, prepareCryptoContext } from '../../../../src/backg
 import { SoftwareSignerAdapter } from '../../../../src/background/signing/software';
 import { DevSignerAdapter } from '../../../../src/background/signing/dev';
 import { signAndSendExtrinsic, signAndSubmitEncrypted } from '../../../../src/background/signing/engine-papi';
+import { OrderTime } from '../../../../src/background/signing/order-time';
 import {
     buildRecipientRegistrationCall,
     readRecipientRegistration,
@@ -81,9 +82,11 @@ async function balance(address: string) {
 }
 async function send(label: string, signer: string, call: Uint8Array, signing: SignerAdapter) {
     const phases: unknown[] = [];
-    const result = await signAndSendExtrinsic(endpoint!, signer, call, signing, network, async (phase) => {
+    const progress = async (phase: unknown) => {
         phases.push(phase);
-    });
+    };
+    const time = new OrderTime();
+    const result = await signAndSendExtrinsic(endpoint!, signer, call, signing, network, progress, { time });
     expect(result.blockHash).toBeTruthy();
     await harness.waitForFinalizedBlockHash(result.blockHash!);
     const verified = await verifyInnerTransaction(chain, result.blockHash!, result.txHash, true);
@@ -374,6 +377,8 @@ describe('pinned runtime canonical crypto acceptance', () => {
                 buildProxyCallDataOrAnnounce(chain, impossible, pure, 'Any', 0).tx,
                 adapter(rotating),
                 network,
+                undefined,
+                { time: new OrderTime() },
             ),
         ).rejects.toMatchObject({ dispatchOutcome: 'failure' });
         expect((await balance(bob)).data.free).toBe(before.data.free);
@@ -450,7 +455,10 @@ describe('pinned runtime canonical crypto acceptance', () => {
                 chain.buildCall('Balances', 'transfer_allow_death', { dest: bob, value: 1_000_000n }),
                 adapter(inner),
                 network,
-                separate ? { relayAdapter: adapter(wrapper), relayAddress: wrapper.address } : {},
+                {
+                    time: new OrderTime(),
+                    ...(separate ? { relayAdapter: adapter(wrapper), relayAddress: wrapper.address } : {}),
+                },
                 async (phase) => {
                     if (phase.phase === 'submitting_encrypted') {
                         record({
@@ -686,6 +694,8 @@ describe('pinned runtime canonical crypto acceptance', () => {
             chain.buildCall('Proxy', 'proxy_announced', { delegate, real, force_proxy_type: 'Any', call }),
             new DevSignerAdapter('eve'),
             network,
+            undefined,
+            { time: new OrderTime() },
         );
         await expect(failedExecution).rejects.toThrow('Unannounced');
         const failure = await failedExecution.catch((error: unknown) => error);

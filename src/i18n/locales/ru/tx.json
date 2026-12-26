@@ -15,6 +15,7 @@
     "error.relaySigningTimeout": "Время подписи relay истекло. Попробуйте снова.",
     "error.relaySigningCancelled": "Подпись relay отменена.",
     "error.wrapperRetrySessionExpired": "Сессия подписания истекла. Пожалуйста, повторите сначала.",
+    "error.orderDropped": "Сеть слишком долго не отвечала. Ничего не отправлено, можно попробовать снова.",
     "status.ready": "Принято узлом.",
     "status.broadcast": "Рассылка по сети.",
     "status.inBlockUnverified": "Включено в блок. Подтверждение...",

@@ -168,6 +168,13 @@ Shared signing and RPC timeouts live in `src/shared/constants.ts`:
 - `LEDGER_APPROVAL_TIMEOUT_MS` - Ledger user confirmation budget (120 seconds)
 - `QR_SIGNING_TIMEOUT_MS` - Vault QR signing budget (5 minutes / 300 seconds)
 - `TX_INCLUSION_TIMEOUT_MS` - inclusion wait for wallet-submitted extrinsics (120 seconds)
+- `RPC_TIMEOUT_MS` - answer of the network to one request (30 seconds)
+- `ORDER_TIME_MS` - what an order asked in the popup has to be signed and sent (60 seconds)
+- `POPUP_ANSWER_TIMEOUT_MS` - wait of the popup for the answer to a message (90 seconds)
+
+Neither a signature nor a sending can be taken back, so an order that is no longer awaited is dropped rather than sent behind the one asked again. Its clock (`OrderTime`, `src/background/signing/order-time.ts`) starts on the first line of the function that takes the order and goes with it to the engine, which reads it right before each signature and each sending. The clock starts again when the record of the order opens, after a signature on a device, and once the relay's device is at hand: the time of a person is not the network's. The record then says why the order ended, and that nothing was sent when nothing was (`ORDER_DROPPED_ERROR`). `expectOwnClock` (`src/test-helpers/order-clock.ts`) tests that an order holds its clock.
+
+A transaction is handed only to a line that has just answered. If the node then leaves it unanswered, or its socket drops first, it ends with an open outcome and closes the transport, since the socket library sends every unanswered request again once it reconnects.
 
 Ledger signing also applies `RPC_TIMEOUT_MS` to the device-signing operation.
 

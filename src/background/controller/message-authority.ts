@@ -14,6 +14,7 @@ import { PALLETS, CALLS } from '../chain/pallets';
 import { getChainHandle } from '../chain';
 import { readCryptoAuthority } from '../signing/authority';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
+import { OrderTime } from '../signing/order-time';
 import { buildProgressCallback } from './tx-ops';
 import { buildTxMessages } from '../../shared/tx-messages';
 import { withFeeAuthorization, type ControllerContext } from './context';
@@ -81,6 +82,7 @@ export async function submitMessageAuthority(
     ctx: ControllerContext,
     payload: SubmitMessageAuthorityPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     const expected = payload.quote;
@@ -112,6 +114,7 @@ export async function submitMessageAuthority(
         kind: 'transfer',
         signerKind: 'software',
         phase: 'signing',
+        deadlineAt: time.opened(),
         message: messages.initial,
     });
     void (async () => {
@@ -124,6 +127,7 @@ export async function submitMessageAuthority(
                 network,
                 buildProgressCallback(ctx, operation.operationId, messages),
                 {
+                    time,
                     preSignCheck: async () => {
                         const current = await prepareMessageAuthority(ctx, {
                             address: quote.address,

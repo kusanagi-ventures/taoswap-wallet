@@ -15,6 +15,7 @@
     "error.relaySigningTimeout": "Relay signing timed out. Please try again.",
     "error.relaySigningCancelled": "Relay signing cancelled.",
     "error.wrapperRetrySessionExpired": "Signing session expired. Please retry from the beginning.",
+    "error.orderDropped": "The network took too long to answer. Nothing was sent: you can try again.",
     "status.ready": "Accepted by node.",
     "status.broadcast": "Broadcasting to network.",
     "status.inBlockUnverified": "Included in block. Confirming...",

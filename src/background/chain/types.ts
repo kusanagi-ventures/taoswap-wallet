@@ -161,10 +161,11 @@ export interface ChainHandle {
     /** Fire-and-forget extrinsic submission. Async. */
     submitExtrinsic(signedTxHex: string): Promise<string>;
 
-    /** Submit and watch for inclusion (InBlock). Async. */
+    /** Submit and watch for inclusion (InBlock). `onSending` runs right before the line takes it, and stops it by throwing. */
     submitAndWatch(
         signedTxBytes: Uint8Array,
         onStatusUpdate?: (kind: string, value?: string) => void,
+        onSending?: () => void,
     ): Promise<InclusionResult>;
 
     /** Generic WS subscription. Returns unsubscribe function. */
@@ -231,7 +232,7 @@ export interface ChainHandle {
     /** Generic one-shot JSON-RPC call. Async. */
     request(method: string, params: unknown[]): Promise<unknown>;
 
-    /** Fetch raw metadata hex at a specific block hash. Async. */
+    /** The metadata in force at a block: this handle's while the runtime is the same, since a download weighs 1 MB. */
     getMetadataAtBlock(blockHash: string): Promise<string>;
 
     /** Disconnect the underlying WS transport. */

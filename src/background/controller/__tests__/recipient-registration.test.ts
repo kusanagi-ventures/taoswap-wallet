@@ -16,6 +16,7 @@ import {
 } from '../../../platform/subtensor-crypto';
 import { gunzipSync } from 'node:zlib';
 import type { ControllerContext } from '../context';
+import { expectOwnClock } from '../../../test-helpers/order-clock';
 const metadataHex = toHex(
     gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-487.scale.gz', import.meta.url))),
 );
@@ -291,6 +292,10 @@ describe('explicit recipient registration', () => {
             await expect(prepare()).rejects.toThrow('session changed');
         },
     );
+    it('is awaited no longer than another order', async () => {
+        const quote = await prepare();
+        await expectOwnClock(ctx, mocks.submit, () => submitRecipientRegistration(ctx, { quote }));
+    });
     it('authenticates, selects the explicit sponsor and persists finalized success', async () => {
         const quote = await prepare();
         await expect(submitRecipientRegistration(ctx, { quote, password: 'password' })).resolves.toEqual({

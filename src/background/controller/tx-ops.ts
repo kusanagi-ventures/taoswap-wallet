@@ -23,7 +23,12 @@ import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import type { TxLifecycleEvent } from '../signing';
 import type { TranslatableString } from '../../shared/translatable';
 import type { TxProgressMessages } from '../../shared/tx-messages';
-import { DAPP_NOTIFY_MESSAGES, SIGN_REQUEST_MESSAGES } from '../../shared/tx-messages';
+import {
+    DAPP_NOTIFY_MESSAGES,
+    ORDER_DROPPED_ERROR,
+    SIGN_REQUEST_MESSAGES,
+    SILENT_NETWORK_ERROR,
+} from '../../shared/tx-messages';
 import type {
     ApprovalRequestRecord,
     TxOperationPhase,
@@ -217,6 +222,12 @@ export async function createTxOperation(
     );
 }
 
+/** What ended an operation, by what its record knows: one that the network left waiting before it was sent has sent nothing. */
+function endedBy({ txHash, dispatchOutcome, blockHash }: TxOperationStatus, error: string): string {
+    const isSent = blockHash || (txHash && dispatchOutcome !== 'failure');
+    return error === SILENT_NETWORK_ERROR && !isSent ? ORDER_DROPPED_ERROR : error;
+}
+
 /** Patches phase, hash, or errors on a tx operation. */
 export async function updateTxOperation(
     ctx: TxOpsControllerContext,
@@ -230,6 +241,7 @@ export async function updateTxOperation(
         const next: TxOperationStatus = {
             ...existing,
             ...patch,
+            ...(patch.error ? { error: endedBy(existing, patch.error) } : {}),
             // In a block, or sent and not heard of since: neither has failed.
             ...(patch.finalizationStatus === 'failed' &&
             existing.dispatchOutcome &&
@@ -610,6 +622,7 @@ export function buildProgressCallback(
                 phase: 'signing',
                 message: msgs.signing,
                 signingTarget: 'main',
+                ...(event.deadlineAt ? { deadlineAt: event.deadlineAt } : {}),
                 ...stepPatch(event.phase),
             });
             return;
@@ -643,6 +656,7 @@ export function buildProgressCallback(
                 phase: 'signing',
                 message: msgs.signingInner,
                 signingTarget: 'main',
+                ...(event.deadlineAt ? { deadlineAt: event.deadlineAt } : {}),
                 ...stepPatch(event.phase),
             });
             return;

@@ -102,16 +102,6 @@ vi.mock('../chain', async (importOriginal) => {
     };
 });
 
-vi.mock('../chain/transport', async (importOriginal) => {
-    const mod = await importOriginal<typeof import('../chain/transport')>();
-    return {
-        ...mod,
-        getClient: vi.fn(async () => {
-            throw new Error('offline in test');
-        }),
-    };
-});
-
 vi.mock('../signing/engine-papi', () => ({
     signAndSendExtrinsic: vi.fn(),
 }));

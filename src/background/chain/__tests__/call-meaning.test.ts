@@ -7,8 +7,8 @@ import { toHex } from '@polkadot-api/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const node = vi.hoisted(() => ({ metadataHex: '', specVersion: 602 }));
-vi.mock('../transport', () => ({
-    getClient: async () => ({
+vi.mock('../transport', () => {
+    const client = {
         request: async (method: string) => {
             switch (method) {
                 case 'state_getMetadata':
@@ -25,10 +25,16 @@ vi.mock('../transport', () => ({
                     return `0x${'16'.repeat(32)}`;
             }
         },
-    }),
-    ensureTransportAlive: vi.fn(),
-    createDisposableClient: vi.fn(),
-}));
+    };
+    return {
+        getClient: async () => client,
+        getAnsweringClient: async () => client,
+        ensureTransportAlive: vi.fn(),
+        createDisposableClient: vi.fn(),
+        trackCallStart: vi.fn(),
+        trackCallEnd: vi.fn(),
+    };
+});
 const session = vi.hoisted(() => ({}) as Record<string, unknown>);
 vi.mock('../../../platform/storage', () => ({
     getLocalStorageValue: async () => null,

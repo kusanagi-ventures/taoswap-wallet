@@ -115,6 +115,7 @@ import { debug, errDetail } from '../../shared/logger';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { blake2b } from '@noble/hashes/blake2b';
 import { signAndSendExtrinsic, type SignAndSendPreSignContext } from '../signing/engine-papi';
+import { OrderTime } from '../signing/order-time';
 import { fetchBalances } from '../balance';
 import { toBase64, fromBase64 } from '../../shared/base64';
 import { getLocalStorageValue, setLocalStorageValue, removeLocalStorageValue } from '../../platform/storage';
@@ -150,6 +151,7 @@ import type { VerifyMultisigPureProxyResult } from '../../shared/messages';
 import type { TransferPureProxyOwnershipPayload, MultisigOperationParams } from '../../shared/messages';
 
 export interface MultisigExecutionParams {
+    time: OrderTime;
     transferQuote?: PreparedTransferQuote;
     recheckCall?: () => Promise<void>;
     multisigAddress: string;
@@ -679,6 +681,7 @@ export async function startMultisigOperation(
     ctx: ControllerContext,
     payload: StartMultisigOperationPayload,
     announcementIdToRemove?: string,
+    time = new OrderTime(),
 ): Promise<StartSendTaoResult> {
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
@@ -782,11 +785,12 @@ export async function startMultisigOperation(
         kind: 'multisig_initiate',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: initMsgs.initial!,
     });
 
     void runMultisigExecution(ctx, operation.operationId, {
+        time,
         transferQuote,
         recheckCall,
         innerCallHex: transferQuote?.innerCallHex,
@@ -840,6 +844,7 @@ export async function approveMultisigOperation(
     ctx: ControllerContext,
     payload: ApproveMultisigOperationPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -936,12 +941,13 @@ export async function approveMultisigOperation(
         kind: 'multisig_approve',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: approveMsgs.initial!,
     });
 
     if (finalCallHex !== null) {
         void runMultisigExecution(ctx, operation.operationId, {
+            time,
             multisigAddress,
             rpcEndpoint: state.settings.network.rpcEndpoint,
             signatoryAddress,
@@ -959,6 +965,7 @@ export async function approveMultisigOperation(
         });
     } else {
         void runMultisigApproveOnly(ctx, operation.operationId, {
+            time,
             rpcEndpoint: state.settings.network.rpcEndpoint,
             signatoryAddress,
             threshold: multisigAccount.signer.kind === KIND.multisig ? multisigAccount.signer.threshold : 1,
@@ -978,6 +985,7 @@ export async function cancelMultisigOperation(
     ctx: ControllerContext,
     payload: CancelMultisigOperationPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -1013,11 +1021,12 @@ export async function cancelMultisigOperation(
         kind: 'multisig_cancel',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: cancelMsgs.initial!,
     });
 
     void runMultisigCancel(ctx, operation.operationId, {
+        time,
         rpcEndpoint: state.settings.network.rpcEndpoint,
         multisigAddress,
         signatoryAddress,
@@ -1037,6 +1046,7 @@ export async function transferPureProxyOwnership(
     ctx: ControllerContext,
     payload: TransferPureProxyOwnershipPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     const state = ctx.vault.requireUnlockedState();
     const pureAddress = assertString(payload.pureProxyAddress, 'Pure Proxy address');
     const multisigAddress = assertString(payload.multisigAddress, 'Multisig address');
@@ -1045,7 +1055,7 @@ export async function transferPureProxyOwnership(
 
     const delegates = await queryChainProxies(state.settings.network.rpcEndpoint, pureAddress);
 
-    return startMultisigOperation(ctx, {
+    const transfer: StartMultisigOperationPayload = {
         multisigAddress,
         signatoryAddress,
         operationType: 'transfer_pure_proxy_ownership',
@@ -1058,7 +1068,8 @@ export async function transferPureProxyOwnership(
         viaPureProxy: pureAddress,
         password: payload.password,
         passkeyPrfOutput: payload.passkeyPrfOutput,
-    });
+    };
+    return startMultisigOperation(ctx, transfer, undefined, time);
 }
 
 export function buildInnerCallHex(
@@ -1387,21 +1398,22 @@ async function runMultisigExecution(
                 if (event.phase === 'submitting') await params.recheckCall?.();
                 await progress(event);
             },
-            params.recheckCall
-                ? {
-                      ...signingOptions,
-                      preSignCheck: async (context) => {
-                          await params.recheckCall!();
-                          if (
-                              params.transferQuote &&
-                              (BigInt(context.payload.nonce).toString() !== params.transferQuote.nonce ||
-                                  context.payload.method !== params.transferQuote.callDataHex)
-                          )
-                              throw new Error('accounts:messageAuthority.changed');
-                          await signingOptions?.preSignCheck(context);
-                      },
-                  }
-                : signingOptions,
+            {
+                time: params.time,
+                ...signingOptions,
+                ...(params.recheckCall && {
+                    preSignCheck: async (context: SignAndSendPreSignContext) => {
+                        await params.recheckCall!();
+                        if (
+                            params.transferQuote &&
+                            (BigInt(context.payload.nonce).toString() !== params.transferQuote.nonce ||
+                                context.payload.method !== params.transferQuote.callDataHex)
+                        )
+                            throw new Error('accounts:messageAuthority.changed');
+                        await signingOptions?.preSignCheck(context);
+                    },
+                }),
+            },
         );
 
         const isDispatched = isFinalApproval || params.threshold === 1;
@@ -1860,6 +1872,7 @@ async function runMultisigApproveOnly(
     ctx: ControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         rpcEndpoint: string;
         signatoryAddress: string;
         threshold: number;
@@ -1888,6 +1901,7 @@ async function runMultisigApproveOnly(
             params.network,
             buildProgressCallback(ctx, operationId, buildTxMessages('multisigApprove')),
             {
+                time: params.time,
                 preSignCheck: buildMultisigFundingPreSignCheck(params.signatoryAddress, () => 0n),
             },
         );
@@ -1924,6 +1938,7 @@ async function runMultisigCancel(
     ctx: ControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         rpcEndpoint: string;
         multisigAddress: string;
         signatoryAddress: string;
@@ -1951,6 +1966,7 @@ async function runMultisigCancel(
             params.adapter,
             params.network,
             buildProgressCallback(ctx, operationId, buildTxMessages('multisigCancel')),
+            { time: params.time },
         );
         await ctx.updateTxOperation(operationId, {
             phase: 'done',
@@ -1982,6 +1998,7 @@ export async function createMultisigWithPureProxy(
     ctx: ControllerContext,
     payload: CreateMultisigWithPureProxyPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -2011,11 +2028,12 @@ export async function createMultisigWithPureProxy(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: buildTxMessages('twoStepSetup', { step: 1 }).initial!,
     });
 
     void runTwoStepPureProxySetup(ctx, operation.operationId, {
+        time,
         controllerAddress,
         multisigAddress,
         proxyType: payload.proxyType,
@@ -2034,6 +2052,7 @@ export async function addPureProxyToExistingMultisig(
     ctx: ControllerContext,
     payload: AddPureProxyToMultisigPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -2059,11 +2078,12 @@ export async function addPureProxyToExistingMultisig(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: buildTxMessages('twoStepSetup', { step: 1 }).initial!,
     });
 
     void runTwoStepPureProxySetup(ctx, operation.operationId, {
+        time,
         controllerAddress,
         multisigAddress,
         proxyType: payload.proxyType,
@@ -2082,6 +2102,7 @@ export async function attachPureProxyToMultisig(
     ctx: ControllerContext,
     payload: AttachPureProxyToMultisigPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -2114,11 +2135,12 @@ export async function attachPureProxyToMultisig(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: buildTxMessages('attachProxy').initial!,
     });
 
     void runAttachPureProxy(ctx, operation.operationId, {
+        time,
         controllerAddress,
         multisigAddress,
         pureProxyAddress,
@@ -2488,6 +2510,7 @@ async function runTwoStepPureProxySetup(
     ctx: ControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         controllerAddress: string;
         multisigAddress: string;
         proxyType: string;
@@ -2534,7 +2557,7 @@ async function runTwoStepPureProxySetup(
                 if (event.phase === 'submitting') await recheck();
                 await step1Progress(event);
             },
-            { preSignCheck: recheck },
+            { time: params.time, preSignCheck: recheck },
         );
 
         const pureEvent = parsePureCreatedEvent(step1Result.events, params.controllerAddress);
@@ -2572,7 +2595,7 @@ async function runTwoStepPureProxySetup(
         await ctx.updateTxOperation(operationId, {
             phase: twoStepBehavior.initialPhase,
             message: buildTxMessages('twoStepSetup', { step: 2 }).initial!,
-            deadlineAt: Date.now() + params.adapter.signingTimeoutMs,
+            deadlineAt: params.time.restart(),
         });
 
         const ed = chain.getConstant(PALLETS.Balances, CONSTANTS.Balances.ExistentialDeposit) as bigint;
@@ -2601,6 +2624,7 @@ async function runTwoStepPureProxySetup(
             params.adapter,
             params.network,
             buildProgressCallback(ctx, operationId, buildTxMessages('twoStepSetup', { step: 2 })),
+            { time: params.time },
         );
 
         await requirePermissionCoordinator(ctx).patchVaultAndRefreshProjection((v) => {
@@ -2633,6 +2657,7 @@ async function runAttachPureProxy(
     ctx: ControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         controllerAddress: string;
         multisigAddress: string;
         pureProxyAddress: string;
@@ -2662,6 +2687,7 @@ async function runAttachPureProxy(
             params.adapter,
             params.network,
             buildProgressCallback(ctx, operationId, buildTxMessages('attachProxy')),
+            { time: params.time },
         );
 
         await ctx.updateTxOperation(operationId, {

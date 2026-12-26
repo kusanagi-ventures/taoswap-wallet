@@ -17,6 +17,7 @@ import { DevSignerAdapter } from '../../../../src/background/signing/dev';
 import { SoftwareSignerAdapter } from '../../../../src/background/signing/software';
 import { prepareCryptoContext, readCryptoAuthority } from '../../../../src/background/signing/authority';
 import { signAndSendExtrinsic, signExtrinsicOnly } from '../../../../src/background/signing/engine-papi';
+import { OrderTime } from '../../../../src/background/signing/order-time';
 import { verifyInnerTransaction } from '../../../../src/background/mev-verify';
 import { withCryptoKey } from '../../../../src/platform/subtensor-crypto';
 import type { NetworkConfig, VaultAccount } from '../../../../src/shared/types';
@@ -87,7 +88,15 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
         const before = await Promise.all(sponsors.map((sponsor) => balance(sponsor.address)));
         const results = await Promise.all(
             sponsors.map((sponsor) =>
-                signAndSendExtrinsic(endpoint, sponsor.address, call, new DevSignerAdapter(sponsor.name), network),
+                signAndSendExtrinsic(
+                    endpoint,
+                    sponsor.address,
+                    call,
+                    new DevSignerAdapter(sponsor.name),
+                    network,
+                    undefined,
+                    { time: new OrderTime() },
+                ),
             ),
         );
         for (const result of results) {
@@ -113,6 +122,8 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
             chain.buildCall('Balances', 'transfer_allow_death', { dest: account.address, value: 1_000_000_000n }),
             new DevSignerAdapter('dave'),
             network,
+            undefined,
+            { time: new OrderTime() },
         );
         const signing = () =>
             new SoftwareSignerAdapter(account, undefined, undefined, (selected, mode, offset) =>
@@ -126,6 +137,7 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
             chain.buildCall('System', 'remark', { remark: new Uint8Array() }),
             signing(),
             network,
+            { time: new OrderTime() },
         );
         const stale = await signExtrinsicOnly(
             endpoint,
@@ -133,6 +145,7 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
             chain.buildCall('System', 'remark', { remark: new Uint8Array([2]) }),
             signing(),
             network,
+            { time: new OrderTime() },
         );
         let signalReady!: () => void;
         const ready = new Promise<void>((resolve) => {

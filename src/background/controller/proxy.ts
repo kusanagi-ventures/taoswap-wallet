@@ -16,6 +16,7 @@ import {
 } from '../../shared/types';
 import type { SignerAdapter } from '../signing';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
+import { OrderTime } from '../signing/order-time';
 import { buildProgressCallback } from './tx-ops';
 import { APPROVAL_ERROR_MESSAGES, buildTxMessages } from '../../shared/tx-messages';
 import type { TxProgressMessages } from '../../shared/tx-messages';
@@ -96,6 +97,7 @@ async function runProxyChainExecution(
     ctx: ProxyControllerContext,
     operationId: string,
     params: {
+        time: OrderTime;
         signerAddress: string;
         adapter: SignerAdapter;
         network: NetworkConfig;
@@ -109,7 +111,7 @@ async function runProxyChainExecution(
         blockNumber?: string;
     }) => Promise<boolean | void>,
 ): Promise<void> {
-    const { signerAddress, adapter, network, callData, msgs } = params;
+    const { time, signerAddress, adapter, network, callData, msgs } = params;
     try {
         const progress = buildProgressCallback(ctx, operationId, msgs);
         const result = await signAndSendExtrinsic(
@@ -122,7 +124,7 @@ async function runProxyChainExecution(
                 if (event.phase === 'submitting') await params.recheck?.();
                 await progress(event);
             },
-            { preSignCheck: params.recheck },
+            { time, preSignCheck: params.recheck },
         );
         await ctx.vault.touchActivity();
         let skipFinalDone = false;
@@ -322,6 +324,7 @@ export async function createProxyOnChain(
     ctx: ProxyControllerContext,
     payload: CreateProxyOnChainPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -342,15 +345,6 @@ export async function createProxyOnChain(
         await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     }
 
-    const adapter = ctx.createAdapterFromUnlockedState(state, realAddress);
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
-        message: behavior.initialMessage() ?? 'Creating proxy on-chain.',
-    });
-
     const withRealPaysFee = payload.withRealPaysFee;
     const chain = await getChainHandle(state.settings.network.rpcEndpoint);
     const addProxyCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.add_proxy, {
@@ -365,10 +359,19 @@ export async function createProxyOnChain(
     } else {
         callData = addProxyCallData;
     }
+    const adapter = ctx.createAdapterFromUnlockedState(state, realAddress);
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: time.opened(),
+        message: behavior.initialMessage() ?? 'Creating proxy on-chain.',
+    });
     void runProxyChainExecution(
         ctx,
         operation.operationId,
         {
+            time,
             signerAddress: realAddress,
             adapter,
             network: state.settings.network,
@@ -409,6 +412,7 @@ export async function revokeProxyOnChain(
     ctx: ProxyControllerContext,
     payload: RevokeProxyOnChainPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -431,25 +435,25 @@ export async function revokeProxyOnChain(
         await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     }
 
-    const adapter = ctx.createAdapterFromUnlockedState(state, def.realAddress);
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
-        message: behavior.initialMessage() ?? 'Revoking proxy on-chain.',
-    });
-
     const chain = await getChainHandle(state.settings.network.rpcEndpoint);
     const callData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_proxy, {
         delegate: { Id: delegateAddress },
         proxy_type: def.proxyType,
         delay: def.delay,
     });
+    const adapter = ctx.createAdapterFromUnlockedState(state, def.realAddress);
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: time.opened(),
+        message: behavior.initialMessage() ?? 'Revoking proxy on-chain.',
+    });
     void runProxyChainExecution(
         ctx,
         operation.operationId,
         {
+            time,
             signerAddress: def.realAddress,
             adapter,
             network: state.settings.network,
@@ -480,6 +484,7 @@ export async function batchRevokeProxiesOnChain(
     ctx: ProxyControllerContext,
     payload: BatchRevokeProxiesPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -510,15 +515,6 @@ export async function batchRevokeProxiesOnChain(
         await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     }
 
-    const adapter = ctx.createAdapterFromUnlockedState(state, realAddress);
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
-        message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy(ies) on-chain.`,
-    });
-
     const chain = await getChainHandle(state.settings.network.rpcEndpoint);
     let callData: Uint8Array;
     if (defs.length === 1) {
@@ -538,10 +534,19 @@ export async function batchRevokeProxiesOnChain(
         );
         callData = chain.buildBatchAll(calls);
     }
+    const adapter = ctx.createAdapterFromUnlockedState(state, realAddress);
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: time.opened(),
+        message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy(ies) on-chain.`,
+    });
     void runProxyChainExecution(
         ctx,
         operation.operationId,
         {
+            time,
             signerAddress: realAddress,
             adapter,
             network: state.settings.network,
@@ -727,6 +732,7 @@ export async function createPureProxyOnChain(
     ctx: ProxyControllerContext,
     payload: CreatePureProxyPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -746,7 +752,6 @@ export async function createPureProxyOnChain(
         await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     }
 
-    const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);
     const network = state.settings.network;
 
     const chain = await getChainHandle(network.rpcEndpoint);
@@ -765,11 +770,12 @@ export async function createPureProxyOnChain(
         assertPureCreationQuote((await prepare()).pureCreationQuote, prepared.pureCreationQuote);
     const createPureCallData = fromHex(prepared.pureCreationQuote.callDataHex);
 
+    const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);
     const operation = await ctx.createTxOperation({
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: behavior.initialMessage() ?? 'Creating Pure Proxy on-chain.',
     });
 
@@ -777,6 +783,7 @@ export async function createPureProxyOnChain(
         ctx,
         operation.operationId,
         {
+            time,
             signerAddress: controllerAddress,
             adapter,
             network,
@@ -826,6 +833,8 @@ export async function createPureProxyOnChain(
                         proxyWrapCallData,
                         adapter,
                         network,
+                        undefined,
+                        { time: new OrderTime() },
                     );
                     await ctx.updateTxOperation(operation.operationId, {
                         phase: 'done',
@@ -917,6 +926,7 @@ export async function killPureProxyOnChain(
     ctx: ProxyControllerContext,
     payload: KillPureProxyPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -944,18 +954,9 @@ export async function killPureProxyOnChain(
         await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     }
 
-    const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);
     const network = state.settings.network;
     const chain = await getChainHandle(network.rpcEndpoint);
     await assertPureProxyEmpty(chain, pureProxyAddress, payload.givenUp);
-
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
-        message: behavior.initialMessage() ?? 'Destroying Pure Proxy on-chain.',
-    });
 
     const controllerDelay = controllerRes.delay;
     let capturedCallHash = '';
@@ -989,10 +990,19 @@ export async function killPureProxyOnChain(
         capturedCallHash = callHash;
         capturedCallDataHex = toHex(killCallData);
     }
+    const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: time.opened(),
+        message: behavior.initialMessage() ?? 'Destroying Pure Proxy on-chain.',
+    });
     void runProxyChainExecution(
         ctx,
         operation.operationId,
         {
+            time,
             signerAddress: controllerAddress,
             adapter,
             network,
@@ -1141,6 +1151,7 @@ export async function revokePureProxyTypesOnChain(
     ctx: ProxyControllerContext,
     payload: RevokePureProxyTypesPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -1178,15 +1189,6 @@ export async function revokePureProxyTypesOnChain(
         await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     }
 
-    const adapter = ctx.createAdapterFromUnlockedState(state, controllerRes.controllerAddress);
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
-        message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy type(s) on Pure Proxy.`,
-    });
-
     const controllerDelay = controllerRes.delay;
     let capturedCallHash = '';
     let capturedCallDataHex = '';
@@ -1211,10 +1213,19 @@ export async function revokePureProxyTypesOnChain(
         capturedCallHash = callHash;
         capturedCallDataHex = toHex(innerCallData);
     }
+    const adapter = ctx.createAdapterFromUnlockedState(state, controllerRes.controllerAddress);
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: time.opened(),
+        message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy type(s) on Pure Proxy.`,
+    });
     void runProxyChainExecution(
         ctx,
         operation.operationId,
         {
+            time,
             signerAddress: controllerRes.controllerAddress,
             adapter,
             network: state.settings.network,
@@ -1250,6 +1261,7 @@ export async function addProxyTypeToPureProxy(
     ctx: ProxyControllerContext,
     payload: AddProxyTypeToPureProxyPayload,
 ): Promise<StartSendTaoResult> {
+    const time = new OrderTime();
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -1268,15 +1280,6 @@ export async function addProxyTypeToPureProxy(
     if (behavior.needsAuth) {
         await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     }
-
-    const adapter = ctx.createAdapterFromUnlockedState(state, controllerRes.controllerAddress);
-    const operation = await ctx.createTxOperation({
-        kind: 'transfer',
-        signerKind,
-        phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
-        message: behavior.initialMessage() ?? `Adding ${proxyType} proxy type.`,
-    });
 
     const controllerDelay = controllerRes.delay;
     let capturedCallHash = '';
@@ -1299,10 +1302,19 @@ export async function addProxyTypeToPureProxy(
         capturedCallHash = callHash;
         capturedCallDataHex = toHex(addCallData);
     }
+    const adapter = ctx.createAdapterFromUnlockedState(state, controllerRes.controllerAddress);
+    const operation = await ctx.createTxOperation({
+        kind: 'transfer',
+        signerKind,
+        phase: behavior.initialPhase,
+        deadlineAt: time.opened(),
+        message: behavior.initialMessage() ?? `Adding ${proxyType} proxy type.`,
+    });
     void runProxyChainExecution(
         ctx,
         operation.operationId,
         {
+            time,
             signerAddress: controllerRes.controllerAddress,
             adapter,
             network: state.settings.network,

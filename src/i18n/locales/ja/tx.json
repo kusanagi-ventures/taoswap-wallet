@@ -15,6 +15,7 @@
     "error.relaySigningTimeout": "リレー署名がタイムアウトしました。再試行してください。",
     "error.relaySigningCancelled": "リレー署名がキャンセルされました。",
     "error.wrapperRetrySessionExpired": "署名セッションが期限切れです。最初からやり直してください。",
+    "error.orderDropped": "ネットワークの応答に時間がかかりすぎました。何も送信されていないので、もう一度お試しください。",
     "status.ready": "ノードに受理されました。",
     "status.broadcast": "ネットワークにブロードキャスト中。",
     "status.inBlockUnverified": "ブロックに含まれました。確認中...",

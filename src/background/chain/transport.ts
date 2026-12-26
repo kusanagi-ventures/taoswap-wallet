@@ -8,11 +8,13 @@ import { createClient, type SubstrateClient } from '@polkadot-api/substrate-clie
 import { getWsProvider } from '@polkadot-api/ws-provider';
 import { RPC_TIMEOUT_MS, WS_CONNECT_TIMEOUT_MS } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
-import { withTimeout } from '../utils';
+import { answered, withTimeout } from '../utils';
 import { RPC_METHODS } from './consts';
 
 const CACHED_CLIENT_TTL_MS = 5 * 60 * 1_000;
 const IDLE_DISCONNECT_MS = 30_000;
+/** A silent line can still be replaced within the time of an answer. */
+const LINE_CHECK_TIMEOUT_MS = RPC_TIMEOUT_MS - WS_CONNECT_TIMEOUT_MS;
 
 interface CachedTransport {
     client: SubstrateClient;
@@ -25,6 +27,8 @@ let connectingPromise: Promise<SubstrateClient> | null = null;
 let connectingEndpoint = '';
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingCalls = 0;
+/** Transactions handed to the line, which the node has not answered. */
+let unansweredSendings = 0;
 
 function clearIdleTimer(): void {
     if (idleTimer !== null) {
@@ -58,7 +62,6 @@ function destroyTransport(): void {
     activeTransport = null;
     connectingPromise = null;
     connectingEndpoint = '';
-    pendingCalls = 0;
     if (transport) {
         try {
             transport.client.destroy();
@@ -87,16 +90,18 @@ async function ensureClient(endpoint: string): Promise<SubstrateClient> {
     if (connectingPromise && connectingEndpoint === endpoint) return connectingPromise;
 
     connectingEndpoint = endpoint;
-    connectingPromise = (async () => {
-        const provider = getWsProvider(endpoint);
+    const isCurrent = () => connectingPromise === connection;
+    const connection = (async (): Promise<SubstrateClient> => {
+        const provider = getWsProvider(endpoint, {
+            // A socket that fails leaves to the next one all that is unanswered.
+            onStatusChanged: () => {
+                if (unansweredSendings > 0 && activeTransport?.client === client) queueMicrotask(destroyTransport);
+            },
+        });
         const client = createClient(provider);
 
         try {
-            await withTimeout(
-                client.request(RPC_METHODS.system_chain, []),
-                WS_CONNECT_TIMEOUT_MS,
-                'WebSocket connection',
-            );
+            await answered(client.request(RPC_METHODS.system_chain, []), 'WebSocket connection', WS_CONNECT_TIMEOUT_MS);
         } catch (err) {
             debug('[chain/transport]', 'connection handshake failed', errDetail(err));
             try {
@@ -107,7 +112,7 @@ async function ensureClient(endpoint: string): Promise<SubstrateClient> {
             throw err;
         }
 
-        if (connectingEndpoint !== endpoint) {
+        if (!isCurrent()) {
             try {
                 client.destroy();
             } catch (err) {
@@ -119,16 +124,12 @@ async function ensureClient(endpoint: string): Promise<SubstrateClient> {
         activeTransport = { client, createdAt: Date.now(), endpoint };
         return client;
     })();
+    connectingPromise = connection;
 
     try {
-        return await connectingPromise;
-    } catch (err) {
-        if (connectingEndpoint === endpoint) {
-            connectingEndpoint = '';
-        }
-        throw err;
+        return await connection;
     } finally {
-        if (connectingEndpoint === endpoint) connectingPromise = null;
+        if (isCurrent()) connectingPromise = null;
     }
 }
 
@@ -145,7 +146,7 @@ export async function papiRpcCall(
     trackCallStart();
     try {
         const client = await ensureClient(endpoint);
-        return await withTimeout(client.request(method, params), timeoutMs, `RPC ${method}`);
+        return await answered(client.request(method, params), `RPC ${method}`, timeoutMs);
     } finally {
         trackCallEnd();
     }
@@ -168,6 +169,47 @@ export async function getClient(endpoint: string): Promise<SubstrateClient> {
 }
 
 /**
+ * The same client, whose every request ends and keeps the line open while it waits: the socket library holds a request
+ * for as long as the node is away, and sends it again on its next socket. A transaction would then leave long after its
+ * order: one that the node leaves unanswered, or whose socket drops first, closes the line.
+ */
+export async function getAnsweringClient(endpoint: string): Promise<SubstrateClient> {
+    const client = await getClient(endpoint);
+    return {
+        ...client,
+        request: async (...args) => {
+            trackCallStart();
+            try {
+                return await answered(client.request(...args), `RPC ${args[0]}`);
+            } finally {
+                trackCallEnd();
+            }
+        },
+        _request: (method, params, callbacks) => {
+            if (method !== RPC_METHODS.author_submitAndWatchExtrinsic || !callbacks)
+                return client._request(method, params, callbacks);
+            const ends = () => {
+                clearTimeout(timer);
+                unansweredSendings--;
+            };
+            const forget = client._request<any, any>(method, params, {
+                onSuccess: (...answer) => {
+                    ends();
+                    callbacks.onSuccess(...answer);
+                },
+                onError: (error) => {
+                    ends();
+                    callbacks.onError(error);
+                },
+            });
+            const timer = setTimeout(destroyTransport, RPC_TIMEOUT_MS);
+            unansweredSendings++;
+            return forget;
+        },
+    };
+}
+
+/**
  * Force-disconnect the transport (e.g. on network switch).
  */
 export function closeTransport(): void {
@@ -178,13 +220,18 @@ export function closeTransport(): void {
  * Verify the transport connection is alive; reconnect if stale.
  */
 export async function ensureTransportAlive(endpoint: string): Promise<SubstrateClient> {
+    const client = await ensureClient(endpoint);
     try {
-        const client = await ensureClient(endpoint);
-        await withTimeout(client.request(RPC_METHODS.system_chain, []), 5_000, 'Transport liveness check');
+        await withTimeout(
+            client.request(RPC_METHODS.system_chain, []),
+            LINE_CHECK_TIMEOUT_MS,
+            'Transport liveness check',
+        );
         return client;
     } catch (err) {
         debug('[chain/transport]', 'liveness check failed, reconnecting', errDetail(err));
-        destroyTransport();
+        // Another caller may have replaced it already.
+        if (activeTransport?.client === client) destroyTransport();
         return ensureClient(endpoint);
     }
 }

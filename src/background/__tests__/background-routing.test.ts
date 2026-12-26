@@ -7,6 +7,7 @@ import {
     LEGACY_ANNOUNCEMENT_CHECK_ALARM_NAME,
     POPUP_UI_PATH,
 } from '../../shared/constants';
+import { ORDER_DROPPED_ERROR, SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
 
 type MessageHandler = (
     message: unknown,
@@ -764,6 +765,27 @@ describe('background routing and sender/message validation', () => {
         controllerMock.assertShownNetwork.mockClear();
         await send('estimate_multisig_fee');
         expect(controllerMock.assertShownNetwork).not.toHaveBeenCalled();
+    });
+
+    it('says that nothing was sent when the network is silent, for an order alone', async () => {
+        const handler = await loadMessageHandler();
+        const sender = { id: 'ext-id', url: 'chrome-extension://ext-id//ui/popup/index.html' };
+        const { startMultisigOperation, estimateMultisigFee } = controllerMock;
+        const refused = (read: typeof startMultisigOperation | typeof estimateMultisigFee, error: Error) => {
+            read.mockRejectedValueOnce(error);
+            const action = read === estimateMultisigFee ? 'estimate_multisig_fee' : 'start_multisig_operation';
+            return callHandler(handler, { channel: 'tao-wallet', scope: 'popup', action, payload: {} }, sender);
+        };
+        const silent = Object.assign(new Error('RPC timed out'), { i18nKey: SILENT_NETWORK_ERROR });
+
+        expect(await refused(startMultisigOperation, silent)).toEqual({ ok: false, error: ORDER_DROPPED_ERROR });
+        expect(await refused(estimateMultisigFee, silent)).toEqual({
+            ok: false,
+            error: 'RPC timed out',
+            i18nKey: SILENT_NETWORK_ERROR,
+        });
+        const other = { ok: false, error: 'Not a signatory.' };
+        expect(await refused(startMultisigOperation, new Error('Not a signatory.'))).toEqual(other);
     });
 
     it('routes add_watch_only_account to controller', async () => {

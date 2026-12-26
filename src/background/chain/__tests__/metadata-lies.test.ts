@@ -54,8 +54,8 @@ const REAL: Record<Version, Uint8Array> = {
 const VERSIONS: Version[] = ['v15', 'v14'];
 
 const node = vi.hoisted(() => ({ metadata: {} as Record<string, Uint8Array>, blockHash: '' }));
-vi.mock('../transport', () => ({
-    getClient: async () => ({
+vi.mock('../transport', () => {
+    const client = {
         request: async (method: string, params: unknown[]) => {
             const { v14, v15 } = node.metadata;
             if (method === 'state_getMetadata' && v14) return toHex(v14);
@@ -71,10 +71,16 @@ vi.mock('../transport', () => ({
             if (method === 'system_accountNextIndex') return signing.nonce;
             throw new Error(`${method} unavailable`);
         },
-    }),
-    ensureTransportAlive: vi.fn(),
-    createDisposableClient: vi.fn(),
-}));
+    };
+    return {
+        getClient: async () => client,
+        getAnsweringClient: async () => client,
+        ensureTransportAlive: vi.fn(),
+        createDisposableClient: vi.fn(),
+        trackCallStart: vi.fn(),
+        trackCallEnd: vi.fn(),
+    };
+});
 vi.mock('../../../platform/storage', () => ({
     getLocalStorageValue: async () => null,
     setLocalStorageValue: async () => {},

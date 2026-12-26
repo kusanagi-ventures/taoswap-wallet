@@ -17,6 +17,7 @@ import {
 import type { ControllerContext } from '../context';
 import type { AuthoritySnapshot } from '../../signing/authority';
 import type { VaultAccount } from '../../../shared/types';
+import { expectOwnClock } from '../../../test-helpers/order-clock';
 const mocks = vi.hoisted(() => ({ read: vi.fn(), chain: undefined as any, decrypt: vi.fn(), submit: vi.fn() }));
 vi.mock('../../chain', () => ({ getChainHandle: vi.fn(async () => mocks.chain) }));
 vi.mock('../../signing/authority', () => ({ readCryptoAuthority: mocks.read }));
@@ -124,6 +125,11 @@ describe('explicit message authority lifecycle', () => {
         expect(await submitMessageAuthority(ctx, { quote })).toEqual({ operationId: 'setup-operation' });
         await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
         expect(ctx.verifyAuthForTransaction).toHaveBeenCalled();
+    });
+    it('is awaited no longer than another order', async () => {
+        const { ctx, account } = await context();
+        const quote = await prepareMessageAuthority(ctx, { address: account.address, action: 'retire' });
+        await expectOwnClock(ctx, mocks.submit, () => submitMessageAuthority(ctx, { quote }));
     });
     it.each(['fee', 'nonce', 'network', 'generation'] as const)(
         'rejects changed %s before signing',

@@ -40,6 +40,14 @@ describe('pinned verification transport', () => {
         expect(mocks.active).not.toHaveBeenCalled();
         expect(rpc.destroy).toHaveBeenCalledOnce();
     });
+    it('downloads the metadata of each block, since its own is of another block than its version', async () => {
+        const rpc = client();
+        const read = withPinnedChainHandle('wss://original.invalid', genesis, 'included', (chain) =>
+            chain.getMetadataAtBlock('other'),
+        );
+        expect(await read).toBe(metadata);
+        expect(rpc.request).toHaveBeenCalledWith(RPC_METHODS.state_getMetadata, ['other']);
+    });
     it('rejects the wrong RPC genesis before reading a transaction and closes the connection', async () => {
         const rpc = client();
         const read = vi.fn();

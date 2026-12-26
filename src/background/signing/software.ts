@@ -1,6 +1,6 @@
 import { SDK_PQ_MESSAGE_UNSUPPORTED } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
-import { withTimeout } from '../utils';
+import { answered } from '../utils';
 import { SerialTaskQueue } from '../concurrency';
 import { canonicalizeAccountAddress } from '../permissions/identity';
 import { isCryptoProfile, isPostQuantumProfile } from '../../domain/subtensor-crypto/types';
@@ -33,11 +33,7 @@ export class SoftwareSignerAdapter implements SignerAdapter {
     private signingScopeActive = true;
     async recheck(): Promise<void> {
         try {
-            await withTimeout(
-                this.recheckPrepared?.() ?? Promise.resolve(),
-                this.signingTimeoutMs,
-                'Signing authority',
-            );
+            await answered(this.recheckPrepared?.() ?? Promise.resolve(), 'Signing authority', this.signingTimeoutMs);
         } catch (error) {
             debug('[signing]', 'authority recheck failed', errDetail(error));
             if (error instanceof Error)
@@ -181,16 +177,16 @@ export class SoftwareSignerAdapter implements SignerAdapter {
         return this.runQueued(network, async () => {
             try {
                 this.assertSigningScope();
-                const context = await withTimeout(
+                const context = await answered(
                     this.resolveContext!(network, mode, offset),
-                    this.signingTimeoutMs,
                     'Signing context',
+                    this.signingTimeoutMs,
                 );
                 this.assertSigningScope();
-                await withTimeout(context.recheck?.() ?? Promise.resolve(), this.signingTimeoutMs, 'Signing authority');
+                await answered(context.recheck?.() ?? Promise.resolve(), 'Signing authority', this.signingTimeoutMs);
                 this.assertSigningScope();
                 const result = await sign(context);
-                await withTimeout(context.recheck?.() ?? Promise.resolve(), this.signingTimeoutMs, 'Signing authority');
+                await answered(context.recheck?.() ?? Promise.resolve(), 'Signing authority', this.signingTimeoutMs);
                 this.assertSigningScope();
                 context.assertActive();
                 this.recheckPrepared = context.recheck;

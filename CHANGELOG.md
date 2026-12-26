@@ -31,7 +31,7 @@
 - What you approve is what you reviewed: if the network reads your transaction otherwise by then, the wallet asks you to review it again.
 - A site's request whose call cannot be read whole, or by the runtime it names, shows no call and cannot be approved.
 - The limit price you type for a stake is the one you sign, to its ninth decimal. A price or a tolerance that the form cannot take says why, and holds the order back.
-- A sale or a swap that the network takes over 30 seconds to check is dropped and says so: it is never signed later, behind the one you ask again.
+- An order that the network leaves without an answer for 30 seconds is dropped before it is sent, and says so: it cannot go out later, behind the one you ask again. If it was already on its way, the wallet says that it does not know the outcome.
 - Importing a multisig setup adds a Pure Proxy only when the network says that this multisig controls it. The wallet names the ones it leaves out, with the reason, and whoever else controls the ones it adds.
 - An operation or an announcement shared with a multisig setup is described from its call, by your own wallet.
 - An announcement made from another wallet waits the delay of its proxy, and names its call only once your wallet knows it.

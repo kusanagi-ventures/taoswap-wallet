@@ -7,8 +7,11 @@ const node = vi.hoisted(() => ({ request: vi.fn(), specVersion: 602, reads: 0 })
 
 vi.mock('../transport', () => ({
     getClient: vi.fn(async () => ({ request: node.request })),
+    getAnsweringClient: vi.fn(async () => ({ request: node.request })),
     ensureTransportAlive: vi.fn(),
     createDisposableClient: vi.fn(),
+    trackCallStart: vi.fn(),
+    trackCallEnd: vi.fn(),
 }));
 
 vi.mock('../metadata', () => ({
@@ -16,7 +19,7 @@ vi.mock('../metadata', () => ({
     fetchAndParseMetadata: vi.fn(async () => {
         node.reads += 1;
         return {
-            parsed: { rawHex: '0x' },
+            parsed: { rawHex: '0x0602' },
             chainInfo: { genesisHash: '0x', specVersion: node.specVersion, transactionVersion: 1 },
         };
     }),
@@ -96,5 +99,17 @@ describe('getChainHandle', () => {
         answer({ specVersion: 603 });
         await later(1);
         expect(await getChainHandle('wss://other.example')).toBe(other);
+    });
+
+    it('downloads the metadata of a block only when another runtime ran there', async () => {
+        const handle = await getChainHandle(ENDPOINT);
+        const specVersions: Record<string, number> = { '0xnew': 602, '0xold': 601 };
+        node.request.mockImplementation(async (method: string, [block]: string[]) =>
+            method === 'state_getMetadata' ? '0x0601' : { specVersion: specVersions[block] },
+        );
+        expect(await handle.getMetadataAtBlock('0xnew')).toBe('0x0602');
+        expect(await handle.getMetadataAtBlock('0xold')).toBe('0x0601');
+        const downloads = node.request.mock.calls.filter(([method]) => method === 'state_getMetadata');
+        expect(downloads).toEqual([['state_getMetadata', ['0xold']]]);
     });
 });

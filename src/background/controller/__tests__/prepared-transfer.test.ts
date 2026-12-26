@@ -41,6 +41,7 @@ import { estimateProxyFee } from '../proxy';
 import type { PendingAnnouncement } from '../../../shared/types';
 import type { ControllerContext } from '../context';
 import type { EstimateFeePayload } from '../../../shared/messages';
+import { expectOwnClock } from '../../../test-helpers/order-clock';
 const mocks = vi.hoisted(() => ({
     chain: undefined as any,
     submit: vi.fn(),
@@ -60,10 +61,6 @@ vi.mock('../../balance', async (importOriginal) => ({
     fetchBalances: mocks.balances,
 }));
 vi.mock('../tx-ops', () => ({ buildProgressCallback: () => vi.fn() }));
-vi.mock('../../chain/transport', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../chain/transport')>()),
-    getClient: vi.fn(async () => ({ request: async () => ({ number: '0x0a' }) })),
-}));
 vi.mock('../../proxy-filter', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../proxy-filter')>()),
     getProxyFilterData: vi.fn(async () => ({
@@ -159,6 +156,7 @@ beforeEach(() => {
             },
         ],
         settings: { network: { ...network } },
+        networkData: {},
         proxyRelationships: [],
         pendingAnnouncements: [],
         multisigCallDataCache: {},
@@ -202,6 +200,7 @@ beforeEach(() => {
         request: vi.fn(async (method: string, args: any[]) => {
             if (method === 'chain_getBlockHash') return network.genesisHash;
             if (method === 'chain_getFinalizedHead') return 'finalized';
+            if (method === 'chain_getHeader') return { number: '0x0a' };
             if (method === 'state_getRuntimeVersion') return { specVersion: 487, transactionVersion: 1 };
             if (method === 'state_call') return '0x0102';
             if (method === 'state_getStorage')
@@ -729,6 +728,28 @@ describe('prepared transfer runtime487 contract', () => {
             'changed',
         );
         expect(mocks.submit).not.toHaveBeenCalled();
+    });
+    it.each([
+        ['an account', () => [input('ed25519-hashed'), estimateFee, startSendTao] as const],
+        [
+            'a multisig',
+            () =>
+                [
+                    {
+                        multisigAddress: multi,
+                        signatoryAddress: sender,
+                        operationType: 'transfer',
+                        params: { toAddress: receivers.get('ed25519-hashed')!.input, amountRao: '1000' },
+                    },
+                    estimateMultisigFee,
+                    startMultisigOperation,
+                ] as const,
+        ],
+    ])('awaits the transfer of %s no longer than another order', async (_, order) => {
+        const [request, estimate, start] = order() as [object, typeof estimateFee, typeof startSendTao];
+        const { transferQuote } = await estimate(ctx, request as never);
+        const press = () => start(ctx, { ...request, transferQuote, password: 'x' } as never);
+        await expectOwnClock(ctx, mocks.submit, press);
     });
     it('rechecks asynchronous signing and does not report success if terms change', async () => {
         const request = input('ed25519-hashed'),

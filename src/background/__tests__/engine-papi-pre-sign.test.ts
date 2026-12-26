@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NetworkConfig } from '../../shared/types';
-import { RPC_TIMEOUT_MS } from '../../shared/constants';
-import { TX_WEIGHT_ERROR_MESSAGES } from '../../shared/tx-messages';
+import { ORDER_TIME_MS, RPC_TIMEOUT_MS } from '../../shared/constants';
+import { SILENT_NETWORK_ERROR, TX_WEIGHT_ERROR_MESSAGES } from '../../shared/tx-messages';
 import type { SignAndSendPreSignContext } from '../signing/engine-papi';
 import { TransactionRefusedError } from '../chain/submit';
+import { OrderTime } from '../signing/order-time';
 
 const getChainHandleMock = vi.fn();
 const trackCallStartMock = vi.fn();
@@ -56,7 +57,10 @@ function makeHarness() {
             signedTxBytes: new Uint8Array([9]),
             txHash: '0xtx',
         })),
-        submitAndWatch: vi.fn(async () => ({ blockHash: '0xblock', blockNumber: '11', extrinsicIndex: 0 })),
+        submitAndWatch: vi.fn(async (_bytes: Uint8Array, _onStatus: unknown, onSending: () => void) => {
+            onSending();
+            return { blockHash: '0xblock', blockNumber: '11', extrinsicIndex: 0 };
+        }),
         getBlockEvents: vi.fn(async () => [
             {
                 phase: { isApplyExtrinsic: true, asApplyExtrinsic: 0 },
@@ -120,6 +124,7 @@ describe('signAndSendExtrinsic pre-sign check', () => {
                 NETWORK,
                 phases,
                 {
+                    time: new OrderTime(),
                     [checkPhase]: async (context: SignAndSendPreSignContext) => {
                         await withWeightCheck(() => getWeightQueryBlock(context.chain, context.payload));
                     },
@@ -169,6 +174,7 @@ describe('signAndSendExtrinsic pre-sign check', () => {
                 order.push(event.phase);
             },
             {
+                time: new OrderTime(),
                 preSignCheck: async (context) => {
                     order.push('pre-sign');
                     expect(context.chain).toBe(chain);
@@ -196,7 +202,7 @@ describe('signAndSendExtrinsic pre-sign check', () => {
                 adapter,
                 NETWORK,
                 onPhaseChange,
-                { preSignCheck: async () => Promise.reject(fundingError) },
+                { time: new OrderTime(), preSignCheck: async () => Promise.reject(fundingError) },
             ),
         ).rejects.toBe(fundingError);
 
@@ -213,7 +219,15 @@ describe('signAndSendExtrinsic pre-sign check', () => {
         const signedMode = { mode: 0, metadataHash: undefined };
         adapter.signPayload.mockResolvedValue({ signature: '0xsig', signedMode } as never);
         Object.assign(payload, { mode: 1, metadataHash: '0xhash' });
-        await signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, new Uint8Array([5, 0]), adapter, NETWORK);
+        await signAndSendExtrinsic(
+            NETWORK.rpcEndpoint,
+            payload.address,
+            new Uint8Array([5, 0]),
+            adapter,
+            NETWORK,
+            undefined,
+            { time: new OrderTime() },
+        );
         expect(chain.assembleSignedExtrinsic).toHaveBeenCalledExactlyOnceWith(
             { ...payload, ...signedMode },
             expect.anything(),
@@ -227,7 +241,15 @@ describe('signAndSendExtrinsic pre-sign check', () => {
         const { adapter, payload } = makeHarness();
 
         await expect(
-            signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, new Uint8Array([5, 0]), adapter, NETWORK),
+            signAndSendExtrinsic(
+                NETWORK.rpcEndpoint,
+                payload.address,
+                new Uint8Array([5, 0]),
+                adapter,
+                NETWORK,
+                undefined,
+                { time: new OrderTime() },
+            ),
         ).resolves.toMatchObject({ txHash: '0xtx' });
         expect(adapter.signPayload).toHaveBeenCalledTimes(1);
     });
@@ -248,7 +270,7 @@ describe('signAndSendExtrinsic pre-sign check', () => {
             adapter,
             NETWORK,
             undefined,
-            { preSubmitCheck: check },
+            { time: new OrderTime(), preSubmitCheck: check },
         );
         expect(check).toHaveBeenCalledOnce();
         expect(chain.submitAndWatch).toHaveBeenCalledOnce();
@@ -267,6 +289,7 @@ describe('signAndSendExtrinsic pre-sign check', () => {
                 NETWORK,
                 phases,
                 {
+                    time: new OrderTime(),
                     preSubmitCheck: async () => {
                         throw new Error('runtime changed during device signing');
                     },
@@ -279,6 +302,83 @@ describe('signAndSendExtrinsic pre-sign check', () => {
     });
 });
 
+describe('the time of an order', () => {
+    const passes = (ms = ORDER_TIME_MS + 1) => void vi.setSystemTime(Date.now() + ms);
+    const unawaited = { i18nKey: SILENT_NETWORK_ERROR };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.useFakeTimers();
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function send(adapter: object, preSignCheck?: () => Promise<void>, progress = vi.fn()) {
+        const { signAndSendExtrinsic } = await import('../signing/engine-papi');
+        const call = new Uint8Array([5, 0]);
+        const options = { time: new OrderTime(), preSignCheck };
+        await signAndSendExtrinsic(NETWORK.rpcEndpoint, '0x', call, adapter as never, NETWORK, progress, options);
+    }
+
+    it('is read after the last check before a signature', async () => {
+        const { adapter } = makeHarness();
+        await expect(send(adapter, async () => passes())).rejects.toMatchObject(unawaited);
+        expect(adapter.signPayload).not.toHaveBeenCalled();
+    });
+
+    it('is read again before the sending, which closes the outcome that the record left open', async () => {
+        const { adapter, chain } = makeHarness();
+        const recheck = vi.fn(async () => {}).mockImplementationOnce(async () => {});
+        recheck.mockImplementationOnce(async () => passes());
+        const progress = vi.fn();
+        await expect(send({ ...adapter, recheck }, undefined, progress)).rejects.toMatchObject(unawaited);
+        await expect(chain.submitAndWatch.mock.results[0].value).rejects.toMatchObject(unawaited);
+        expect(progress.mock.calls.flatMap(([{ dispatchOutcome }]) => dispatchOutcome ?? [])).toEqual([
+            'unknown',
+            'failure',
+        ]);
+    });
+
+    it.each(['ledger', 'qr_signer'])('leaves whoever holds a %s the time of the device', async (signerKind) => {
+        const { adapter, chain } = makeHarness();
+        const device = { ...adapter, signerKind, signingTimeoutMs: 300_000 };
+        device.signPayload = vi.fn(async () => {
+            passes(290_000);
+            return { signature: '0xsig' };
+        });
+        const progress = vi.fn();
+        const askedAt = Date.now() + ORDER_TIME_MS;
+        await send(device, async () => passes(ORDER_TIME_MS), progress);
+        expect(progress).toHaveBeenCalledWith({ phase: 'signing', deadlineAt: askedAt + 300_000 });
+        expect(chain.submitAndWatch).toHaveBeenCalledOnce();
+        await expect(send(device, async () => passes())).rejects.toMatchObject(unawaited);
+        expect(device.signPayload).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ['software', SILENT_NETWORK_ERROR],
+        ['ledger', undefined],
+    ])('blames the network for a %s signature that does not come: %s', async (signerKind, i18nKey) => {
+        const { adapter } = makeHarness();
+        const silent = { ...adapter, signerKind, signingTimeoutMs: 1, signPayload: () => new Promise(() => {}) };
+        const ended = send(silent).catch((reason) => reason);
+        await vi.advanceTimersByTimeAsync(1);
+        const error = await ended;
+        expect([error.message, error.i18nKey]).toEqual([expect.stringContaining('timed out'), i18nKey]);
+    });
+
+    it('goes on while the wallet itself signs', async () => {
+        const { adapter, chain } = makeHarness();
+        adapter.signPayload.mockImplementation(async () => {
+            passes();
+            return { signature: '0xsig' };
+        });
+        const progress = vi.fn();
+        await expect(send(adapter, undefined, progress)).rejects.toMatchObject(unawaited);
+        expect(progress).toHaveBeenCalledWith({ phase: 'signing' });
+        await expect(chain.submitAndWatch.mock.results[0].value).rejects.toMatchObject(unawaited);
+    });
+});
+
 describe('versioned delivery and verified inclusion', () => {
     beforeEach(() => vi.clearAllMocks());
     it('has nothing signed for a node that serves another network', async () => {
@@ -286,7 +386,15 @@ describe('versioned delivery and verified inclusion', () => {
         const { adapter, chain, payload } = makeHarness();
         chain.getSignerPayload.mockResolvedValue({ payload: { ...payload, genesisHash: `0x${'44'.repeat(32)}` } });
         await expect(
-            signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, new Uint8Array([5, 0]), adapter, NETWORK),
+            signAndSendExtrinsic(
+                NETWORK.rpcEndpoint,
+                payload.address,
+                new Uint8Array([5, 0]),
+                adapter,
+                NETWORK,
+                undefined,
+                { time: new OrderTime() },
+            ),
         ).rejects.toThrow('Network mismatch');
         expect(adapter.signPayload).not.toHaveBeenCalled();
         expect(chain.submitAndWatch).not.toHaveBeenCalled();
@@ -324,6 +432,7 @@ describe('versioned delivery and verified inclusion', () => {
             guarded,
             NETWORK,
             progress,
+            { time: new OrderTime() },
         );
         await vi.waitFor(() => expect(progress).toHaveBeenCalledWith(expect.objectContaining({ phase: 'submitting' })));
         expect(chain.submitAndWatch).not.toHaveBeenCalled();
@@ -354,8 +463,16 @@ describe('versioned delivery and verified inclusion', () => {
                 signedTransaction: '0x0107091f' as const,
             })),
         };
-        await signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, new Uint8Array([5, 0]), versioned, NETWORK);
-        expect(chain.submitAndWatch).toHaveBeenCalledWith(full, expect.any(Function));
+        await signAndSendExtrinsic(
+            NETWORK.rpcEndpoint,
+            payload.address,
+            new Uint8Array([5, 0]),
+            versioned,
+            NETWORK,
+            undefined,
+            { time: new OrderTime() },
+        );
+        expect(chain.submitAndWatch).toHaveBeenCalledWith(full, expect.any(Function), expect.any(Function));
         expect(parseMultiSignatureMock).not.toHaveBeenCalled();
         expect(chain.assembleSignedExtrinsic).not.toHaveBeenCalled();
     });
@@ -365,11 +482,16 @@ describe('versioned delivery and verified inclusion', () => {
     ])('closes the outcome of what never left, and leaves the others open: %s', async (_, error, outcomes) => {
         const { signAndSendExtrinsic } = await import('../signing/engine-papi');
         const { adapter, chain, payload } = makeHarness();
-        chain.submitAndWatch.mockRejectedValue(error);
+        chain.submitAndWatch.mockImplementation(async (_bytes, _onStatus, onSending) => {
+            onSending();
+            throw error;
+        });
         const progress = vi.fn(async (_event: { dispatchOutcome?: string }) => {});
         const call = new Uint8Array([5, 0]);
         await expect(
-            signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, call, adapter, NETWORK, progress),
+            signAndSendExtrinsic(NETWORK.rpcEndpoint, payload.address, call, adapter, NETWORK, progress, {
+                time: new OrderTime(),
+            }),
         ).rejects.toBe(error);
         expect(progress.mock.calls.flatMap(([event]) => event.dispatchOutcome ?? [])).toEqual(outcomes);
     });
@@ -393,6 +515,7 @@ describe('versioned delivery and verified inclusion', () => {
                 adapter,
                 NETWORK,
                 progress,
+                { time: new OrderTime() },
             ),
         ).rejects.toMatchObject({ dispatchOutcome: outcome, txHash: '0xtx', blockHash: '0xblock' });
         expect(progress).toHaveBeenLastCalledWith(

@@ -18,6 +18,7 @@ import {
     signAndSubmitWrapperOnly,
 } from '../signing/engine-papi';
 import { assertInnerExecutable } from '../signing/inner-order';
+import { OrderTime } from '../signing/order-time';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { buildProgressCallback } from './tx-ops';
 import type { TxProgressRoute } from './tx-ops';
@@ -66,14 +67,12 @@ import { accountAddressesEqual } from '../../shared/identity';
 import { fetchStakeAvailability } from '../lock-state';
 import { fetchPools, quoteSwap } from '../swap-pools';
 import { readSweptRests } from '../swept-rest';
-import { TimeoutError, withTimeout } from '../utils';
 import {
     EXTERNAL_RELAY,
     MIN_RELAY_BALANCE_RAO,
     INNER_ERA_PERIOD,
     ROOT_SUBNET,
     ALPHA_SYMBOL,
-    RPC_TIMEOUT_MS,
 } from '../../shared/constants';
 import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../shared/tx-messages';
 import { verifyInnerTx } from './mev-utils';
@@ -138,6 +137,7 @@ export async function getStakingExecutionModel(
 
 interface StakingExecution {
     operationId: string;
+    time: OrderTime;
     fromAddress: string;
     stakingAccountAddress: string;
     proxyFor?: { realAddress: string; proxyType: string; delay: number };
@@ -339,13 +339,6 @@ function buildMaybeProxyBatchCallData(
 }
 
 const STAKE_UNVERIFIED = 'Unable to verify stake availability. Try again.';
-
-/** Gives a check less time than the popup waits for its answer: an order asked again must not find the first one signed late. */
-async function checkedInTime(check: Promise<void>): Promise<void> {
-    await withTimeout(check, RPC_TIMEOUT_MS, 'Stake availability').catch((err) => {
-        throw err instanceof TimeoutError ? new Error(STAKE_UNVERIFIED) : err;
-    });
-}
 
 /** What the chain lets leave `netuid`. Every subnet of the account is read: that one alone would tell the node of the order. */
 async function requireStakeAvailability(
@@ -821,6 +814,7 @@ export async function estimateTransferStakeFee(
 
 async function prepareStakingExecution(
     ctx: ControllerContext,
+    time: OrderTime,
     fromAddress: string,
     stakingAccountAddress: string,
     proxyFor: { realAddress: string; proxyType: string; delay: number } | undefined,
@@ -848,7 +842,7 @@ async function prepareStakingExecution(
         kind: 'stake',
         signerKind,
         phase: behavior.initialPhase,
-        deadlineAt: Date.now() + adapter.signingTimeoutMs,
+        deadlineAt: time.opened(),
         message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
     });
     const pendingAnnouncements: AnnounceMetadata[] = [];
@@ -859,6 +853,7 @@ async function prepareStakingExecution(
 
     return {
         operationId: operation.operationId,
+        time,
         fromAddress,
         stakingAccountAddress,
         proxyFor,
@@ -892,7 +887,7 @@ function mapTransferStakeError(message: string): string {
 }
 
 async function runStakingExecution(ctx: ControllerContext, exec: StakingExecution): Promise<void> {
-    const { operationId, fromAddress, adapter, network, buildCallData, mevShield, useRelay } = exec;
+    const { operationId, time, fromAddress, adapter, network, buildCallData, mevShield, useRelay } = exec;
     const wrapperAdapter = exec.relayAdapter ?? (mevShield ? adapter : undefined);
     // Route mirrors the branch selection below: Path 1 = standard,
     // Path 4 (HTTP relay, no relay adapter) = mevRelay, Paths 2/3 = mevOnchain.
@@ -946,6 +941,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 adapter,
                 network,
                 progressCb,
+                { time },
             );
             if (exec.isStakeTransfer) {
                 const verification = result.blockHash
@@ -1014,6 +1010,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 adapter,
                 network,
                 {
+                    time,
                     relayAdapter: exec.relayAdapter,
                     relayAddress: exec.relayAddress,
                     feeBatchAddress: feeBatchAddr,
@@ -1077,6 +1074,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 batchedCallData,
                 adapter,
                 network,
+                time,
                 progressCb,
             );
             if (!relayResult.success) {
@@ -1126,6 +1124,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 adapter,
                 network,
                 {
+                    time,
                     onBeforeWrapperSign: isQrSigner
                         ? () => ctx.registerQrSigningSession?.(operationId, adapter)
                         : undefined,
@@ -1190,6 +1189,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
 }
 
 export async function startStake(ctx: ControllerContext, payload: StartStakePayload): Promise<StartStakeResult> {
+    const time = new OrderTime();
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
@@ -1202,6 +1202,7 @@ export async function startStake(ctx: ControllerContext, payload: StartStakePayl
 
     const exec = await prepareStakingExecution(
         ctx,
+        time,
         normalized.executionSignerAddress,
         normalized.stakingAccountAddress,
         normalized.proxyFor,
@@ -1228,31 +1229,31 @@ export async function startStake(ctx: ControllerContext, payload: StartStakePayl
 }
 
 export async function startUnstake(ctx: ControllerContext, payload: StartUnstakePayload): Promise<StartStakeResult> {
+    const time = new OrderTime();
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
     const limitPrice = payload.limitPrice ?? '0';
     const allowPartial = payload.allowPartial ?? false;
 
-    await checkedInTime(
-        assertCanUnstake(ctx, {
-            fromAddress: normalized.stakingAccountAddress,
-            netuid: payload.netuid,
-            hotkey: payload.hotkey,
-            amountRao: payload.amountRao,
-            batchEntries: payload.batchEntries,
-            emptiedHotkeys: payload.batchEntries?.length
-                ? payload.batchEntries.map((entry) => entry.hotkey)
-                : payload.unstakeAll && payload.hotkey
-                  ? [payload.hotkey]
-                  : undefined,
-        }),
-    );
+    await assertCanUnstake(ctx, {
+        fromAddress: normalized.stakingAccountAddress,
+        netuid: payload.netuid,
+        hotkey: payload.hotkey,
+        amountRao: payload.amountRao,
+        batchEntries: payload.batchEntries,
+        emptiedHotkeys: payload.batchEntries?.length
+            ? payload.batchEntries.map((entry) => entry.hotkey)
+            : payload.unstakeAll && payload.hotkey
+              ? [payload.hotkey]
+              : undefined,
+    });
 
     let exec: StakingExecution;
     if (payload.batchEntries?.length) {
         exec = await prepareStakingExecution(
             ctx,
+            time,
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1275,6 +1276,7 @@ export async function startUnstake(ctx: ControllerContext, payload: StartUnstake
         if (!isValidSS58Address(hotkey)) throw new Error('Invalid validator address format.');
         exec = await prepareStakingExecution(
             ctx,
+            time,
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1313,22 +1315,21 @@ export async function startSwapStake(
     ctx: ControllerContext,
     payload: StartSwapStakePayload,
 ): Promise<StartStakeResult> {
+    const time = new OrderTime();
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
     const limitPrice = payload.limitPrice ?? '0';
     const allowPartial = payload.allowPartial ?? false;
 
-    await checkedInTime(
-        assertCanUnstake(ctx, {
-            fromAddress: normalized.stakingAccountAddress,
-            netuid: payload.originNetuid,
-            hotkey: payload.hotkey,
-            amountRao: payload.amountRao,
-            batchEntries: payload.batchEntries,
-            staysOnSubnet: payload.originNetuid === payload.destinationNetuid,
-        }),
-    );
+    await assertCanUnstake(ctx, {
+        fromAddress: normalized.stakingAccountAddress,
+        netuid: payload.originNetuid,
+        hotkey: payload.hotkey,
+        amountRao: payload.amountRao,
+        batchEntries: payload.batchEntries,
+        staysOnSubnet: payload.originNetuid === payload.destinationNetuid,
+    });
 
     let exec: StakingExecution;
     if (payload.batchEntries?.length) {
@@ -1339,6 +1340,7 @@ export async function startSwapStake(
         );
         exec = await prepareStakingExecution(
             ctx,
+            time,
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1387,6 +1389,7 @@ export async function startSwapStake(
         );
         exec = await prepareStakingExecution(
             ctx,
+            time,
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1440,6 +1443,7 @@ export async function startTransferStake(
     ctx: ControllerContext,
     payload: StartTransferStakePayload,
 ): Promise<StartStakeResult> {
+    const time = new OrderTime();
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
@@ -1454,19 +1458,18 @@ export async function startTransferStake(
     }
 
     const { rpcEndpoint } = state.settings.network;
-    await checkedInTime(assertProxyCanPerformStakingCall(rpcEndpoint, normalized.proxyFor, 'transferStake'));
-    await checkedInTime(
-        assertCanTransferStake(ctx, {
-            fromAddress: normalized.stakingAccountAddress,
-            hotkey,
-            originNetuid: payload.originNetuid,
-            destinationNetuid: payload.destinationNetuid,
-            amountRao,
-        }),
-    );
+    await assertProxyCanPerformStakingCall(rpcEndpoint, normalized.proxyFor, 'transferStake');
+    await assertCanTransferStake(ctx, {
+        fromAddress: normalized.stakingAccountAddress,
+        hotkey,
+        originNetuid: payload.originNetuid,
+        destinationNetuid: payload.destinationNetuid,
+        amountRao,
+    });
 
     const exec = await prepareStakingExecution(
         ctx,
+        time,
         normalized.executionSignerAddress,
         normalized.stakingAccountAddress,
         normalized.proxyFor,
@@ -1535,6 +1538,7 @@ export async function retryWrapperSigning(
     ctx: ControllerContext,
     operationId: string,
 ): Promise<{ ok: boolean; fallbackToConfirm?: boolean }> {
+    const time = new OrderTime();
     const data = ctx.getWrapperRetryData?.(operationId);
     if (!data) {
         throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
@@ -1615,6 +1619,7 @@ export async function retryWrapperSigning(
             retryNonce,
             network,
             {
+                time,
                 preSubmitCheck: async () => {
                     await data.recheckInner?.();
                     const active = ctx.vault.requireUnlockedState().settings.network;
@@ -1727,6 +1732,7 @@ export async function startLockStake(
     ctx: ControllerContext,
     payload: StartLockStakePayload,
 ): Promise<StartStakeResult> {
+    const time = new OrderTime();
     const fromAddress = assertString(payload.fromAddress, 'Sender address');
     const hotkey = assertString(payload.hotkey, 'Hotkey');
     const amountRao = assertString(payload.amountRao, 'Amount');
@@ -1744,6 +1750,7 @@ export async function startLockStake(
 
     const exec = await prepareStakingExecution(
         ctx,
+        time,
         fromAddress,
         fromAddress,
         undefined,
@@ -1757,6 +1764,7 @@ export async function startLockStake(
 }
 
 export async function startMoveLock(ctx: ControllerContext, payload: StartMoveLockPayload): Promise<StartStakeResult> {
+    const time = new OrderTime();
     const fromAddress = assertString(payload.fromAddress, 'Sender address');
     const destinationHotkey = assertString(payload.destinationHotkey, 'Destination hotkey');
     if (!isValidSS58Address(destinationHotkey)) throw new Error('Invalid destination hotkey address.');
@@ -1765,6 +1773,7 @@ export async function startMoveLock(ctx: ControllerContext, payload: StartMoveLo
 
     const exec = await prepareStakingExecution(
         ctx,
+        time,
         fromAddress,
         fromAddress,
         undefined,
@@ -1781,12 +1790,14 @@ export async function startSetPerpetualLock(
     ctx: ControllerContext,
     payload: StartSetPerpetualLockPayload,
 ): Promise<StartStakeResult> {
+    const time = new OrderTime();
     const fromAddress = assertString(payload.fromAddress, 'Sender address');
 
     const buildCallData = (chain: ChainHandle) => buildSetPerpetualLockCallData(chain, payload.netuid, payload.enabled);
 
     const exec = await prepareStakingExecution(
         ctx,
+        time,
         fromAddress,
         fromAddress,
         undefined,

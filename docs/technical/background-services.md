@@ -74,7 +74,7 @@ Permission mutations use a restrictive pending state before the encrypted-vault 
 - **Client caching:** the active client is reused for 5 minutes, or while tracked calls are still running.
 - **Connection validation:** a new client must complete a `system_chain` handshake within `WS_CONNECT_TIMEOUT_MS`.
 - **Idle disconnect:** after the last tracked call completes, the idle timer disconnects the transport when no new work arrives.
-- **Timeouts:** JSON-RPC calls use `RPC_TIMEOUT_MS`; WebSocket connection uses `WS_CONNECT_TIMEOUT_MS`.
+- **Timeouts:** every JSON-RPC request ends after `RPC_TIMEOUT_MS`, those of a chain handle included (`getAnsweringClient`). The wait for the handle itself ends too, while its metadata goes on coming down for the next caller. WebSocket connection uses `WS_CONNECT_TIMEOUT_MS`. The error carries a sentence in the wallet's language (`answered`).
 
 ## Balance fetching
 
