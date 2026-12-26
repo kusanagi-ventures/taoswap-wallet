@@ -631,8 +631,13 @@ export function MultisigInitiate() {
                   'amount',
               );
     const reviewedAmount = raoToTaoString(safeTaoStringToRao(amountTao));
+    // Out of root the price is quoted as the purchase it is, in TAO per alpha: the call alone holds the inverse.
+    const quotedCall =
+        operationType === 'swapStake' && parsedNetuid === ROOT_SUBNET.netuid
+            ? { callName: 'addStakeLimit', netuid: parsedDestNetuid ?? NaN }
+            : stakingCall;
     const limitText = supportsStakingLimitPrice
-        ? formatStakingLimit({ ...stakingCall, limitPriceRao: stakingLimitPrice })
+        ? formatStakingLimit({ ...quotedCall, limitPriceRao: stakingLimitPrice })
         : t('multisig.initiate.priceProtectionUnavailable');
 
     const buildParams = (): Record<string, unknown> => {

@@ -357,7 +357,9 @@ interface FormOptions {
     threshold?: number;
     kind?: 'software' | 'ledger' | 'qr_signer';
     preview: FeePreview;
-    operation?: 'transfer' | 'stake' | 'unstake';
+    operation?: 'transfer' | 'stake' | 'unstake' | 'swapStake';
+    /** Of a swap: the subnet it leaves and the one it enters. */
+    subnets?: readonly [string, string];
     delayedProxy?: boolean;
     unstakeAll?: boolean;
     amount?: string;
@@ -368,6 +370,7 @@ async function fillForm({
     kind = 'software',
     preview,
     operation = 'transfer',
+    subnets = ['1', '0'],
     delayedProxy = false,
     unstakeAll = false,
     amount = '1',
@@ -383,12 +386,19 @@ async function fillForm({
 
     if (operation !== 'transfer') {
         fireEvent.click(screen.getByText('Transfer'));
-        fireEvent.click(screen.getByText(operation === 'stake' ? 'Stake' : 'Unstake'));
+        fireEvent.click(screen.getByText({ stake: 'Stake', unstake: 'Unstake', swapStake: 'Swap Stake' }[operation]));
     }
 
     if (operation === 'transfer') {
         fireEvent.input(screen.getByTestId('address-input'), { target: { value: RECIPIENT } });
         fireEvent.input(screen.getByTestId('value-input'), { target: { value: amount } });
+    } else if (operation === 'swapStake') {
+        for (const field of screen.getAllByTestId('address-input')) {
+            fireEvent.input(field, { target: { value: RECIPIENT } });
+        }
+        [...subnets, amount].forEach((value, index) => {
+            fireEvent.input(screen.getAllByTestId('value-input')[index], { target: { value } });
+        });
     } else {
         fireEvent.input(screen.getByTestId('address-input'), { target: { value: RECIPIENT } });
         const inputs = screen.getAllByTestId('value-input');
@@ -803,6 +813,22 @@ describe('MultisigInitiate preliminary funding', () => {
 
         expect(screen.getByText('1 TAO')).toBeDefined();
         expect(screen.getByText('0.00496 TAO/Alpha')).toBeDefined();
+    });
+
+    // The call holds the inverse of the price of a swap out of root, the form its quote.
+    it.each([
+        [['0', '9'], '1 TAO', '0.00496 TAO/Alpha'],
+        [['9', '0'], '1 Alpha', '0.00496 TAO/Alpha'],
+        [['7', '9'], '1 Alpha', '0.00496 Alpha/Alpha'],
+    ] as const)('names the limit of a swap from SN%s in the unit it is quoted in', async (subnets, sold, limit) => {
+        await renderConfirm({
+            operation: 'swapStake',
+            subnets,
+            preview: { estimatedFeeRao: '10', operationalFreeBalanceRao: '0', signatoryFreeBalanceRao: '30' },
+        });
+
+        expect(screen.getByText(sold)).toBeDefined();
+        expect(screen.getByText(limit)).toBeDefined();
     });
 
     it('goes no further with a tolerance out of its range, and says the range', async () => {
