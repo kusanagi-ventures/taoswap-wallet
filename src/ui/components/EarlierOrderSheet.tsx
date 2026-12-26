@@ -2,7 +2,7 @@
  * The transaction started before this window opened: it goes on without the window it was started in.
  */
 import type { ComponentProps } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { isTerminalTxOperationPhase, type TxOperationStatus } from '../../shared/types';
 import { useTranslation } from '../../i18n/useTranslation';
 import { resolveTranslation } from '../../i18n/resolve-translation';
@@ -21,19 +21,25 @@ function stageOf({ phase, dispatchOutcome, txHash, verificationContext }: TxOper
 
 export function EarlierOrderSheet() {
     const { t } = useTranslation('tx');
-    const [openedAt] = useState(Date.now);
+    const openedAt = useRef(0);
     const [order, setOrder] = useState({ operationId: '', isClosed: true });
     const [verified, setVerified] = useState<TxOperationStatus | null>(null);
     const { isLocked, unseenOrder } = walletState.value;
-    const { status } = useTxOperationStatus({ operationId: order.isClosed ? '' : order.operationId });
+    // An order read is one told, and a locked wallet shows none.
+    const { status } = useTxOperationStatus({ operationId: order.isClosed || isLocked ? '' : order.operationId });
+
+    // An unlock opens the window again: the lock took away the screen that followed the order.
+    useEffect(() => {
+        openedAt.current = Date.now();
+    }, [isLocked]);
 
     useEffect(() => {
-        if (!unseenOrder || unseenOrder.askedAt >= openedAt) return;
+        if (!unseenOrder || unseenOrder.askedAt >= openedAt.current) return;
         const { operationId } = unseenOrder;
         setOrder((shown) =>
             shown.isClosed && shown.operationId !== operationId ? { operationId, isClosed: false } : shown,
         );
-    }, [unseenOrder?.operationId, order.isClosed]);
+    }, [unseenOrder?.operationId, order.isClosed, isLocked]);
 
     const operation = status && verified?.operationId === status.operationId ? verified : status;
     if (!operation || order.isClosed || isLocked) return null;

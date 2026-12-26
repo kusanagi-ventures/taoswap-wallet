@@ -5,7 +5,13 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAddress } from '@polkadot/util-crypto';
-import { ORDER_TIME_MS, QR_SIGNING_TIMEOUT_MS, TX_INCLUSION_TIMEOUT_MS } from '../../shared/constants';
+import {
+    ORDER_TIME_MS,
+    QR_SIGNING_TIMEOUT_MS,
+    SESSION_KEYS,
+    TX_INCLUSION_TIMEOUT_MS,
+    TX_OPERATION_RESOLVED_TTL_MS,
+} from '../../shared/constants';
 import { allowOriginForAccountIds } from '../../domain/vault';
 import {
     ORDER_CHANGED_ERROR,
@@ -281,6 +287,43 @@ describe('a window opened later', () => {
         await seconds(TX_INCLUSION_TIMEOUT_MS / 1_000 + 6);
         expect(await tell(operationId)).toMatchObject({ phase: 'error', dispatchOutcome: 'unknown' });
         expect(given()?.operationId).toBe(operationId);
+    });
+
+    const HOUR = 3_600;
+    it.each<[string, () => Promise<WalletController>]>([
+        ['the same worker', async () => wallet],
+        ['the next worker', nextWorker],
+    ])('an hour later is told by %s how an order ended, then its record goes', async (_, worker) => {
+        node.isUp = false;
+        const { operationId } = await buy();
+        await seconds(HOUR);
+        const from = await worker();
+        expect(given(from)?.operationId).toBe(operationId);
+        expect(await tell(operationId, from)).toMatchObject({ phase: 'error', error: ORDER_DROPPED_ERROR });
+        expect(given(from)).toBeUndefined();
+        await seconds(TX_OPERATION_RESOLVED_TTL_MS / 1_000 + 1);
+        expect(await tell(operationId, from)).toBeNull();
+    });
+
+    it('an hour later is told once of an order whose outcome is unknown, which can still be verified', async () => {
+        const { operationId } = await buy();
+        await seconds(HOUR);
+        const unknown = { phase: 'error', dispatchOutcome: 'unknown' };
+        expect(await tell(operationId)).toMatchObject(unknown);
+        expect(given()).toBeUndefined();
+        expect(await tell(operationId)).toMatchObject(unknown);
+    });
+
+    it('an hour later is told that the worker of an order stopped', async () => {
+        node.isUp = false;
+        const { operationId } = await buy();
+        const left = structuredClone(record(operationId));
+        await seconds(HOUR);
+        areas[1].set(SESSION_KEYS.txOperations, { [operationId]: left });
+        expect(await tell(operationId, await nextWorker())).toMatchObject({
+            phase: 'error',
+            error: ORDER_DROPPED_ERROR,
+        });
     });
 
     it('is not given an order that waits for a phone, whose code went with its window', async () => {

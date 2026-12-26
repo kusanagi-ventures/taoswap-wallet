@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { makePopupState } from '../../../test-helpers/popup-state';
 import type { PopupState, TxOperationStatus } from '../../../shared/types';
 import { walletState } from '../../lib/store';
@@ -121,14 +121,29 @@ it('stays closed on the order that it was closed on, and opens on the one before
     expect(title()).toBe(RUNNING);
 });
 
-it('waits for the wallet to be open', async () => {
+it('waits for the wallet to be open, and asks for nothing before', async () => {
     records.first = running;
     gives('first', 1_000, { isLocked: true });
     render(<EarlierOrderSheet />);
     await polled();
-    expect(title()).toBeNull();
+    expect([title(), sendMessage.mock.calls]).toEqual([null, []]);
     gives('first');
-    await waitFor(() => expect(title()).toBe(RUNNING));
+    await polled();
+    expect(title()).toBe(RUNNING);
+});
+
+it('takes in an order asked in a window that has locked since', async () => {
+    records.own = running;
+    render(<EarlierOrderSheet />);
+    await polled();
+    gives('own', -500);
+    await polled();
+    gives('own', -500, { isLocked: true });
+    await polled();
+    expect([title(), sendMessage.mock.calls]).toEqual([null, []]);
+    gives('own', -500);
+    await polled();
+    expect(title()).toBe(RUNNING);
 });
 
 it('shows nothing of an order that the wallet no longer keeps', async () => {

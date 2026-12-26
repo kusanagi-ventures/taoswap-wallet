@@ -152,7 +152,15 @@ export async function cleanupApprovalRequests(
     });
 }
 
-/** Drops stale or finished tx-operation rows. */
+/**
+ * An order asked for in the wallet itself that no window was told the end of. One to be signed by phone waits for the window
+ * that shows its code, and ends with it.
+ */
+function isUnseen({ askedAt, isSeen, signerKind, txHash }: TxOperationStatus): boolean {
+    return Boolean(askedAt && !isSeen && (txHash || signerKind !== KIND.qr_signer));
+}
+
+/** Drops stale or finished tx-operation rows, once a window was told how an order ended. */
 export async function cleanupTxOperations(ctx: TxOpsControllerContext, now = Date.now(), force = false): Promise<void> {
     await ctx.runTxOperationExclusive(async () => {
         if (!force && now - ctx.lastTxOperationCleanupAt < CLEANUP_THROTTLE_MS) return;
@@ -161,6 +169,10 @@ export async function cleanupTxOperations(ctx: TxOpsControllerContext, now = Dat
         const next: TxOperationMap = {};
 
         for (const operation of Object.values(ctx.txOperations)) {
+            if (isUnseen(operation)) {
+                next[operation.operationId] = operation;
+                continue;
+            }
             if (isTerminalTxOperationPhase(operation.phase)) {
                 const isRecentResolved = now - operation.updatedAt <= TX_OPERATION_RESOLVED_TTL_MS;
                 if (isRecentResolved) {
@@ -264,23 +276,19 @@ export async function updateTxOperation(
     });
 }
 
-/**
- * The last transaction asked for in the wallet itself that no window was told the end of. One to be signed by phone waits
- * for the window that shows its code, and ends with it.
- */
+/** The last order that a window opened now is to be told of. */
 export function lastUnseenOrder(operations: TxOperationMap): PopupState['unseenOrder'] {
     const [last] = Object.values(operations)
-        .flatMap(({ operationId, askedAt, isSeen, signerKind, txHash }) =>
-            askedAt && !isSeen && (txHash || signerKind !== KIND.qr_signer) ? [{ operationId, askedAt }] : [],
-        )
-        .sort((a, b) => b.askedAt - a.askedAt);
-    return last;
+        .filter(isUnseen)
+        .sort((a, b) => b.askedAt! - a.askedAt!);
+    return last && { operationId: last.operationId, askedAt: last.askedAt! };
 }
 
-/** A window is told how an order ended, which an unknown outcome does not say. */
+/** A window is told how an order ended. An unknown outcome is told again for as long as a record is kept. */
 export async function markSeen(ctx: TxOpsControllerContext, operation: TxOperationStatus): Promise<void> {
-    const { operationId, askedAt, isSeen, phase, dispatchOutcome } = operation;
-    if (!askedAt || isSeen || !isTerminalTxOperationPhase(phase) || dispatchOutcome === 'unknown') return;
+    const { operationId, phase, dispatchOutcome, updatedAt } = operation;
+    if (!isUnseen(operation) || !isTerminalTxOperationPhase(phase)) return;
+    if (dispatchOutcome === 'unknown' && Date.now() - updatedAt <= TX_OPERATION_RESOLVED_TTL_MS) return;
     await updateTxOperation(ctx, operationId, { isSeen: true });
 }
 
