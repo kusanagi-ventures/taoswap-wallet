@@ -283,13 +283,14 @@ describe.each(['unlock', 'unlockPasskey', 'restoreBackup'] as const)('the develo
         vi.spyOn(passkeyOps, 'unlockPasskey').mockImplementation(open);
         const ended = vi.spyOn(settingsOps, 'handleDevModeAlarm').mockReset().mockImplementation(end);
         vi.mocked(scheduleAlarm).mockClear();
-        await controller[by]({} as never);
+        const { devModeExpiredNotice: told } = await controller[by]({} as never);
         await new Promise((settled) => setTimeout(settled));
         const alarms = Object.fromEntries(vi.mocked(scheduleAlarm).mock.calls);
         return {
             ended: ended.mock.calls.length,
             modeEndsIn: alarms[DEV_MODE_ALARM_NAME],
             networkEndsIn: alarms[DEV_MODE_NETWORK_SWITCH_ALARM_NAME],
+            told,
         };
     }
 
@@ -297,22 +298,27 @@ describe.each(['unlock', 'unlockPasskey', 'restoreBackup'] as const)('the develo
         ['ends past its hours', enabled(5), { ended: 1 }],
         ['goes on until then', enabled(1), { ended: 0, modeEndsIn: 180 }],
         [
-            'gives the network it chose the delay it had',
+            'gives the network it chose the delay it had, and says so',
             { network: testnet },
-            { ended: 0, networkEndsIn: DEV_MODE_NETWORK_SWITCH_DELAY_MINUTES },
+            { ended: 0, networkEndsIn: DEV_MODE_NETWORK_SWITCH_DELAY_MINUTES, told: true },
         ],
         ['has nothing to end', {}, { ended: 0 }],
     ])('%s', async (_, settings, expected) => {
         await expect(opened(settings)).resolves.toEqual({
             modeEndsIn: undefined,
             networkEndsIn: undefined,
+            told: false,
             ...expected,
         });
     });
 
     it('leaves that network until the alarm that was set for it', async () => {
         vi.mocked(isAlarmArmed).mockResolvedValueOnce(true);
-        await expect(opened({ network: testnet })).resolves.toMatchObject({ ended: 0, networkEndsIn: undefined });
+        await expect(opened({ network: testnet })).resolves.toMatchObject({
+            ended: 0,
+            networkEndsIn: undefined,
+            told: true,
+        });
     });
 
     it.each([
