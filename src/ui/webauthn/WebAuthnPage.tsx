@@ -14,6 +14,7 @@ import {
     extractPrfOutput,
     isProviderCompatible,
 } from '../../platform/passkey';
+import { i18n } from '../../i18n';
 import { toBase64, fromBase64 } from '../../shared/base64';
 import { sendMessage } from '../lib/api';
 import { catchDebug, debug, errDetail, isVerboseLoggingEnabled, setVerbose } from '../../shared/logger';
@@ -182,11 +183,7 @@ async function doSetup(params: SetupParams): Promise<
     const prfOutput = await Promise.race([
         doGet(createResult.credentialId, prfSalt, createResult.authenticatorType),
         new Promise<never>((_, reject) =>
-            setTimeout(
-                () =>
-                    reject(new Error('PRF evaluation timed out. The selected provider may not support this feature.')),
-                PASSKEY_TAB_EVAL_TIMEOUT_MS,
-            ),
+            setTimeout(() => reject(new Error(i18n.t('auth:passkey.tab.timedOut'))), PASSKEY_TAB_EVAL_TIMEOUT_MS),
         ),
     ]);
 
@@ -218,7 +215,7 @@ export function WebAuthnPage() {
     useEffect(() => {
         if (!params) {
             setStatus('error');
-            setErrorMsg('Invalid parameters.');
+            setErrorMsg(i18n.t('common:operationFailed'));
             return;
         }
         void run(params);
@@ -240,7 +237,7 @@ export function WebAuthnPage() {
                 if ('prfUnsupported' in result) {
                     sendResult({ ok: false, op: 'setup', prfUnsupported: true });
                     setStatus('error');
-                    setErrorMsg('Selected provider does not support required encryption.');
+                    setErrorMsg(i18n.t('auth:passkey.tab.unsupported'));
                     return;
                 }
                 sendResult({ ok: true, op: 'setup', ...result });
@@ -251,7 +248,7 @@ export function WebAuthnPage() {
             setStatus('success');
         } catch (err) {
             debug('[WebAuthn]', 'WebAuthn run() failed', errDetail(err));
-            const msg = (err as Error).message || 'WebAuthn operation failed.';
+            const msg = (err as Error).message || i18n.t('common:operationFailed');
             const dismissed =
                 (err as DOMException).name === 'NotAllowedError' || (err as DOMException).name === 'AbortError';
             sendResult({ ok: false, error: msg, dismissed });
@@ -267,7 +264,7 @@ export function WebAuthnPage() {
         void run(params);
     }
 
-    const opLabel = params?.op === 'get' ? 'Verify Passkey' : 'Register Passkey';
+    const opLabel = i18n.t(params?.op === 'get' ? 'auth:passkey.tab.verify' : 'auth:passkey.tab.register');
     const isGetCrossPlatform =
         params?.op === 'get' && (params as GetParams).authenticatorType === AUTHENTICATOR_TYPE.CROSS_PLATFORM;
     const OpIcon = isGetCrossPlatform ? KeyIcon : FingerprintIcon;
@@ -302,16 +299,16 @@ export function WebAuthnPage() {
                                 style={{ transition: 'color 0.3s ease' }}
                             >
                                 {status === 'running'
-                                    ? 'Authenticate with your passkey'
+                                    ? i18n.t('auth:passkey.tab.running')
                                     : status === 'success'
-                                      ? 'Passkey verified'
-                                      : 'Verification failed'}
+                                      ? i18n.t('auth:passkey.tab.verified')
+                                      : i18n.t('auth:passkey.tab.failed')}
                             </h2>
                             <p class="u-text-sm u-color-2 u-lh-relaxed u-m-0">
                                 {status === 'running'
-                                    ? 'Complete the verification in the browser dialog.'
+                                    ? i18n.t('auth:passkey.tab.runningDesc')
                                     : status === 'success'
-                                      ? 'You can close this tab and continue in the extension.'
+                                      ? i18n.t('auth:passkey.tab.verifiedDesc')
                                       : ''}
                             </p>
                         </div>
@@ -319,7 +316,7 @@ export function WebAuthnPage() {
                         {status === 'running' && (
                             <div class="u-flex u-items-center u-gap-2 u-color-2 u-text-sm">
                                 <Spinner size={16} />
-                                Waiting for passkey...
+                                {i18n.t('auth:passkey.tab.waiting')}
                             </div>
                         )}
 
@@ -330,12 +327,12 @@ export function WebAuthnPage() {
                         <div class="screen-footer">
                             {status === 'success' ? (
                                 <Button variant="secondary" fullWidth onClick={() => window.close()}>
-                                    Close this tab
+                                    {i18n.t('accounts:ledgerAuth.closeTab')}
                                 </Button>
                             ) : (
                                 <Button variant="primary" fullWidth onClick={retry}>
                                     <OpIcon size={16} />
-                                    Try Again
+                                    {i18n.t('common:tryAgain')}
                                 </Button>
                             )}
                         </div>
