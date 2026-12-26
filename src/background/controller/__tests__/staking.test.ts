@@ -81,7 +81,6 @@ const { mockChainHandle } = vi.hoisted(() => {
         specVersion: 1,
         transactionVersion: 1,
         getConstant: vi.fn(() => 0n),
-        decodeCallFromPayload: vi.fn(),
         decodeModuleError: vi.fn(),
     };
     return { mockChainHandle: ch };

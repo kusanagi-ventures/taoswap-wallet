@@ -64,15 +64,6 @@ export const CTA_COPY = {
     get sameValidatorBlocked() {
         return i18n.t('staking:cta.sameValidator');
     },
-    get loadingValidators() {
-        return COPY.loadingValidators;
-    },
-    get loadValidatorsFailed() {
-        return COPY.loadValidatorsFailed;
-    },
-    get noValidators() {
-        return COPY.noValidators;
-    },
 };
 
 export interface CtaState {

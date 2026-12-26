@@ -117,9 +117,6 @@ export interface ChainHandle {
     /** Decode SCALE-encoded call data; throws on a call that was read otherwise since it was shown. Sync. */
     decodeCall(callDataHex: string): RawDecodedCall;
 
-    /** Decode the `method` field from a SignerPayloadJSON. Sync. */
-    decodeCallFromPayload(payload: SignerPayloadJSON): RawDecodedCall;
-
     /** `decodeCall`, with every call that the arguments hold, run at once or stored for later. Sync. */
     decodeCallRecursive(callDataHex: string): RawDecodedCall;
 

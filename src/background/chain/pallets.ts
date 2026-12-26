@@ -20,8 +20,6 @@ export const PALLETS = {
     Lending: 'Lending',
     Swap: 'Swap',
     System: 'System',
-    Timestamp: 'Timestamp',
-    TransactionPayment: 'TransactionPayment',
 } as const;
 
 export const CALLS = {
@@ -88,9 +86,6 @@ export const STORAGE = {
     },
     System: {
         Account: 'Account',
-        Events: 'Events',
-        Number: 'Number',
-        BlockHash: 'BlockHash',
     },
     Proxy: {
         Proxies: 'Proxies',
@@ -134,9 +129,6 @@ export const STORAGE = {
     Multisig: {
         Multisigs: 'Multisigs',
     },
-    Timestamp: {
-        Now: 'Now',
-    },
 } as const;
 
 export const RUNTIME_APIS = {
@@ -148,7 +140,6 @@ export const RUNTIME_APIS = {
     BetaBasketRuntimeApi: 'BetaBasketRuntimeApi',
     TransactionPaymentApi: 'TransactionPaymentApi',
     TransactionPaymentCallApi: 'TransactionPaymentCallApi',
-    Metadata: 'Metadata',
 } as const;
 
 export const RUNTIME_API_METHODS = {
@@ -157,9 +148,6 @@ export const RUNTIME_API_METHODS = {
     },
     TransactionPaymentApi: {
         query_info: 'query_info',
-    },
-    Metadata: {
-        metadata_at_version: 'metadata_at_version',
     },
     SubnetInfoRuntimeApi: {
         getAllDynamicInfo: 'get_all_dynamic_info',

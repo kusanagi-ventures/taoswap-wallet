@@ -144,7 +144,6 @@ const mockChainHandle = {
     buildBatchAll: vi.fn(),
     flattenBatch: vi.fn(),
     getConstant: vi.fn(),
-    decodeCallFromPayload: vi.fn(),
     decodeModuleError: vi.fn(),
     assembleSignedExtrinsic: vi.fn(),
     getNonce: vi.fn(),

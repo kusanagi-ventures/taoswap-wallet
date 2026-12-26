@@ -204,9 +204,6 @@ export const MULTISIG_OP_COPY = {
     get passwordPlaceholder() {
         return i18n.t('common:multisigOp.passwordPlaceholder');
     },
-    get processingFallback() {
-        return i18n.t('common:multisigOp.processingFallback');
-    },
     get buttonExecuteSignLedger() {
         return i18n.t('common:multisigOp.buttonExecuteSignLedger');
     },

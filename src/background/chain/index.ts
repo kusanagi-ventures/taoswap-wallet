@@ -211,10 +211,6 @@ function createChainHandle(
             return readCall(parsed, callDataHex);
         },
 
-        decodeCallFromPayload(payload: SignerPayloadJSON): RawDecodedCall {
-            return readCall(parsed, payload.method);
-        },
-
         decodeCallRecursive(callDataHex: string): RawDecodedCall {
             return withInnerCalls(readCall(parsed, callDataHex));
         },

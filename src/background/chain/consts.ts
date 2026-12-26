@@ -17,7 +17,6 @@ export const RPC_METHODS = {
     state_getMetadata: 'state_getMetadata',
     state_getRuntimeVersion: 'state_getRuntimeVersion',
     state_getStorage: 'state_getStorage',
-    state_getKeys: 'state_getKeys',
     state_getKeysPaged: 'state_getKeysPaged',
     state_queryStorageAt: 'state_queryStorageAt',
     author_submitExtrinsic: 'author_submitExtrinsic',

@@ -25,12 +25,6 @@ export const COPY = {
     get title() {
         return i18n.t(STAKING_SWAP_TRANSLATION_KEY);
     },
-    get validatorLabel() {
-        return i18n.t('staking:form.validatorLabel');
-    },
-    get validatorPlaceholder() {
-        return i18n.t('staking:form.validatorPlaceholder');
-    },
     get amountLabel() {
         return i18n.t('staking:form.amountLabel');
     },
@@ -39,12 +33,6 @@ export const COPY = {
     },
     get destinationAmountLabel() {
         return i18n.t('staking:form.destinationAmountLabel');
-    },
-    get amountPlaceholder() {
-        return i18n.t('staking:form.amountPlaceholder');
-    },
-    get maxButton() {
-        return i18n.t('common:max');
     },
     get balanceLabelStaked() {
         return i18n.t('staking:form.balanceLabelStaked');
@@ -59,15 +47,6 @@ export const COPY = {
     stakedOnBehalfTip: (name: string) => i18n.t('staking:form.stakedOnBehalfTip', { name }),
     get allPositionsLabel() {
         return i18n.t('staking:form.allPositionsLabel');
-    },
-    get useAllPositions() {
-        return i18n.t('staking:picker.useAllPositions');
-    },
-    get useAllPositionsTip() {
-        return i18n.t('staking:picker.useAllPositionsTip');
-    },
-    get validatorsCountSuffix() {
-        return i18n.t('staking:form.validatorsCountSuffix');
     },
     get positionsCountSuffix() {
         return i18n.t('staking:form.positionsCountSuffix');
@@ -147,9 +126,6 @@ export const COPY = {
     get selectPosition() {
         return i18n.t('staking:form.selectPosition');
     },
-    get selectPositionTitle() {
-        return i18n.t('staking:form.selectPositionTitle');
-    },
     get failedTitle() {
         return i18n.t('staking:result.failedTitle');
     },
@@ -161,9 +137,6 @@ export const COPY = {
     },
     get subnetLabel() {
         return i18n.t('staking:form.subnetLabel');
-    },
-    get sourceSubnetLabel() {
-        return i18n.t('staking:form.sourceSubnetLabel');
     },
     get destSubnetLabel() {
         return i18n.t('staking:form.destSubnetLabel');
@@ -183,9 +156,6 @@ export const COPY = {
     get selectDestinationColdkeyTitle() {
         return i18n.t('staking:form.selectDestinationColdkeyTitle');
     },
-    get validatorConfirmLabel() {
-        return i18n.t('staking:form.validatorConfirmLabel');
-    },
     get operationDetailsLabel() {
         return i18n.t('staking:confirm.operationDetails');
     },
@@ -197,15 +167,6 @@ export const COPY = {
     },
     get relayFeeLabel() {
         return i18n.t('staking:confirm.relayFeeLabel');
-    },
-    get networkFeeDesc() {
-        return i18n.t('fee.networkFee', { ns: 'common' });
-    },
-    get relayNetworkFeeDesc() {
-        return i18n.t('fee.relayWrapper', { ns: 'common' });
-    },
-    get relayFeeDesc() {
-        return i18n.t('fee.relayCompensation', { ns: 'common' });
     },
     get advanced() {
         return i18n.t('staking:confirm.advanced');
@@ -280,9 +241,6 @@ export const COPY = {
     get executeViaProxyDesc() {
         return i18n.t('common:execution.executeViaStakingDelegateDesc');
     },
-    get actOnBehalfOf() {
-        return i18n.t('common:execution.actOnBehalfOf');
-    },
     get actOnBehalfOfDesc() {
         return i18n.t('common:execution.actOnBehalfOfStakingTooltip');
     },
@@ -323,9 +281,6 @@ export const COPY = {
         return i18n.t('staking:review.noValue');
     },
     subnetFallback: (netuid: number) => i18n.t('staking:review.subnetFallback', { netuid }),
-    get processing() {
-        return i18n.t('common:announcement.processing');
-    },
     get wizardStaking() {
         return i18n.t('staking:wizard.staking');
     },
@@ -358,9 +313,6 @@ export const COPY = {
     },
     get mevShieldFee() {
         return i18n.t('staking:confirm.mevShieldFee');
-    },
-    get mevShieldFeeDesc() {
-        return i18n.t('fee.mevShieldWrapper', { ns: 'common' });
     },
     get alphaFeeNote() {
         return i18n.t('staking:confirm.alphaFeeNote');

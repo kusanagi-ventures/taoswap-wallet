@@ -780,10 +780,6 @@ export class VaultManager {
         await this.updatePureProxyCacheForAddress(pureAddr, rpcEndpoint);
     }
 
-    hasPureProxyCacheFor(pureAddr: string): boolean {
-        return this.pureProxyChainCache.has(pureAddr);
-    }
-
     getPureProxyChainStatuses(genesisHash: string): Record<string, PureProxyChainStatus> {
         const statuses: Record<string, PureProxyChainStatus> = {};
         const metas = this.unlockedState?.pureProxyMetas ?? [];
