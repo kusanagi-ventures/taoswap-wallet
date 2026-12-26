@@ -99,10 +99,17 @@ describe('names written on chain', () => {
         ['32 letters', '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHp'],
         ['a letter without case', '5\ua4d6rwva…utQY'],
         ['a mark on a letter', '5Grw\u0332va…utQY'],
+        ['a small letter that prints as a 5', '\u01bdGrwva…utQY'],
+        ['another one', '\u{118db}Grwva…utQY'],
+        ['half-width marks', '5Grwva\uff9e\uff9futQY'],
         ['operators', '5Grwva\u2219\u2219\u2219utQY'],
         ['modifiers', '5Grwva```utQY'],
         ['currency signs', '5Grwva¤¤utQY'],
     ])('reads the shape of one in %s', (_, name) => {
+        expect(safeIdentityName(name)).toBe('');
+    });
+
+    it.each(['\u00af...', '\u0323 ...'])('is nothing for an ellipsis behind a mark: %j', (name) => {
         expect(safeIdentityName(name)).toBe('');
     });
 

@@ -85,6 +85,17 @@
     { "name": "braille_dots", "raw": "5Grwva\u2804\u2804\u2804utQY", "expected": null },
     { "name": "accents_alone_for_dots", "raw": "5Grwva\u02d9\u02d9\u02d9utQY", "expected": null },
     { "name": "a_korean_date", "raw": "5\u318d18 \uc7ac\ub2e8", "expected": "5\u318d18 \uc7ac\ub2e8" },
-    { "name": "arabic_figures", "raw": "5\u0660\u0660 \u0634\u0631\u0643\u0629", "expected": "5\u0660\u0660 \u0634\u0631\u0643\u0629" }
+    { "name": "arabic_figures", "raw": "5\u0660\u0660 \u0634\u0631\u0643\u0629", "expected": "5\u0660\u0660 \u0634\u0631\u0643\u0629" },
+    { "name": "degree_signs_for_dots", "raw": "5Grwva\u00b0\u00b0\u00b0utQY", "expected": null },
+    { "name": "white_bullets_for_dots", "raw": "5Grwva\u25e6\u25e6\u25e6utQY", "expected": null },
+    { "name": "small_squares_for_dots", "raw": "5Grwva\u25aa\u25aa\u25aautQY", "expected": null },
+    { "name": "black_circles_for_dots", "raw": "5Grwva\u25cf\u25cf\u25cfutQY", "expected": null },
+    { "name": "a_mark_before_the_five", "raw": "\u03075Grwva\u2026utQY", "expected": null },
+    { "name": "a_mark_on_a_dot", "raw": "5Grwva.\u0323..utQY", "expected": null },
+    { "name": "an_address_behind_a_mark", "raw": "\u03075GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY", "expected": null },
+    { "name": "a_latitude", "raw": "50\u00b0 North", "expected": "50\u00b0 North" },
+    { "name": "marks_on_blanks_for_dots", "raw": "5Grwva \u0323 \u0323 \u0323utQY", "expected": null },
+    { "name": "an_accent_and_a_blank", "raw": "5e\u0301toiles d'or", "expected": "5e\u0301toiles d'or" },
+    { "name": "a_letter_drawn_as_a_five", "raw": "\ud806\udcbbGrwva\u2026utQY", "expected": null }
   ]
 }
