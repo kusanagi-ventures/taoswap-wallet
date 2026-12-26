@@ -85,7 +85,7 @@ third-party copyright and license banners are retained unchanged.
 
 JavaScript dependencies are installed from `yarn.lock`.
 [LICENSES/JavaScript-Dependencies.txt](LICENSES/JavaScript-Dependencies.txt)
-collects the copyright, license, and NOTICE texts for 526 installed package/version
+collects the copyright, license, and NOTICE texts for 524 installed package/version
 pairs, including runtime, documentation, test, and build dependencies. It is a
 conservative superset of the extension's bundled packages. Extension and documentation builds
 copy this notice set with the other licenses into their output; preserve it when
