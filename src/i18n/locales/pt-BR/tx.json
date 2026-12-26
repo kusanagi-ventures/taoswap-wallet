@@ -16,6 +16,7 @@
     "error.relaySigningCancelled": "Relay cancelado.",
     "error.wrapperRetrySessionExpired": "Sessão de assinatura expirada. Tente novamente desde o início.",
     "error.orderDropped": "A rede demorou demais para responder. Nada foi enviado: você pode tentar de novo.",
+    "error.orderChanged": "A carteira foi bloqueada ou o que você revisou mudou. Nada foi enviado: revise e tente de novo.",
     "status.ready": "Aceito pelo nó.",
     "status.broadcast": "Transmitindo para a rede.",
     "status.inBlockUnverified": "Incluído no bloco. Confirmando...",

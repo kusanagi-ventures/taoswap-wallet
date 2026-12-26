@@ -324,7 +324,7 @@ export async function createProxyOnChain(
     ctx: ProxyControllerContext,
     payload: CreateProxyOnChainPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -412,7 +412,7 @@ export async function revokeProxyOnChain(
     ctx: ProxyControllerContext,
     payload: RevokeProxyOnChainPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -484,7 +484,7 @@ export async function batchRevokeProxiesOnChain(
     ctx: ProxyControllerContext,
     payload: BatchRevokeProxiesPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -732,7 +732,7 @@ export async function createPureProxyOnChain(
     ctx: ProxyControllerContext,
     payload: CreatePureProxyPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -817,6 +817,7 @@ export async function createPureProxyOnChain(
 
             if (payload.realPaysFee) {
                 try {
+                    time.restart();
                     await ctx.updateTxOperation(operation.operationId, {
                         phase: 'signing',
                         message: 'Setting fee payment (step 2)…',
@@ -834,7 +835,7 @@ export async function createPureProxyOnChain(
                         adapter,
                         network,
                         undefined,
-                        { time: new OrderTime() },
+                        { time },
                     );
                     await ctx.updateTxOperation(operation.operationId, {
                         phase: 'done',
@@ -926,7 +927,7 @@ export async function killPureProxyOnChain(
     ctx: ProxyControllerContext,
     payload: KillPureProxyPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -1151,7 +1152,7 @@ export async function revokePureProxyTypesOnChain(
     ctx: ProxyControllerContext,
     payload: RevokePureProxyTypesPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 
@@ -1261,7 +1262,7 @@ export async function addProxyTypeToPureProxy(
     ctx: ProxyControllerContext,
     payload: AddProxyTypeToPureProxyPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
 

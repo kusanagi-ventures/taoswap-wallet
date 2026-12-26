@@ -8,6 +8,7 @@ import { createClient, type SubstrateClient } from '@polkadot-api/substrate-clie
 import { getWsProvider } from '@polkadot-api/ws-provider';
 import { RPC_TIMEOUT_MS, WS_CONNECT_TIMEOUT_MS } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
+import { SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
 import { answered, withTimeout } from '../utils';
 import { RPC_METHODS } from './consts';
 
@@ -118,7 +119,7 @@ async function ensureClient(endpoint: string): Promise<SubstrateClient> {
             } catch (err) {
                 debug('[chain/transport]', 'stale client destroy', errDetail(err));
             }
-            throw new Error('Endpoint switched during connection');
+            throw Object.assign(new Error('Endpoint switched during connection'), { i18nKey: SILENT_NETWORK_ERROR });
         }
 
         activeTransport = { client, createdAt: Date.now(), endpoint };

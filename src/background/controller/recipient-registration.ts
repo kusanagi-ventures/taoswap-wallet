@@ -10,7 +10,7 @@ import type {
     StartSendTaoResult,
 } from '../../shared/messages';
 import { debug, errDetail } from '../../shared/logger';
-import { buildTxMessages, SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
+import { buildTxMessages, NOTHING_SENT } from '../../shared/tx-messages';
 import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import { withPinnedChainHandle } from '../chain';
 import {
@@ -23,6 +23,7 @@ import { PALLETS, CALLS, STORAGE, CONSTANTS } from '../chain/pallets';
 import { readCryptoAuthority } from '../signing/authority';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
 import { OrderTime } from '../signing/order-time';
+import { holdSession } from '../signing/session';
 import { buildProgressCallback } from './tx-ops';
 import { withFeeAuthorization, type ControllerContext } from './context';
 
@@ -46,19 +47,9 @@ export async function prepareRecipientRegistration(
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
     const network = state.settings.network;
-    const session = ctx.vault.requireUnlockSession();
-    const encrypted = ctx.vault.requireVault();
+    const assertSession = holdSession(ctx.vault);
     const revision = ctx.vault.signingSessionRevision;
-    const assertActive = () => {
-        if (
-            ctx.vault.unlockSession !== session ||
-            ctx.vault.encryptedVault !== encrypted ||
-            ctx.vault.signingSessionRevision !== revision ||
-            ctx.vault.unlockedState?.settings.network.genesisHash !== network.genesisHash ||
-            ctx.vault.unlockedState.settings.network.rpcEndpoint !== network.rpcEndpoint
-        )
-            throw new Error('Registration session changed.');
-    };
+    const assertActive = () => assertSession(network);
     const read = await readRecipientRegistration(payload.recipient, network);
     assertActive();
     const quote: RecipientRegistrationQuote = {
@@ -155,13 +146,14 @@ export async function submitRecipientRegistration(
     ctx: ControllerContext,
     payload: SubmitRecipientRegistrationPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const expected = payload.quote;
     if (!expected?.sponsorAddress || !expected.callDataHex || expected.status !== 'registration_required')
         throw new Error('Review registration costs first.');
     await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     const recheck = async () => {
+        time.assertAwaited();
         const current = await prepareRecipientRegistration(ctx, {
             recipient: expected.recipient,
             sponsorAddress: expected.sponsorAddress,
@@ -237,14 +229,12 @@ export async function submitRecipientRegistration(
             ctx.scheduleChainSyncAfterWalletChange();
         } catch (error) {
             debug('[recipient-registration]', 'registration failed', errDetail(error));
+            const { i18nKey } = error as { i18nKey?: string };
             await ctx.updateTxOperation(operation.operationId, {
                 phase: 'error',
                 ...(verifyingRegistration ? { dispatchOutcome: 'unknown' as const } : {}),
                 deadlineAt: undefined,
-                error:
-                    (error as { i18nKey?: string }).i18nKey === SILENT_NETWORK_ERROR
-                        ? SILENT_NETWORK_ERROR
-                        : 'accounts:recipientRegistration.error',
+                error: NOTHING_SENT.has(i18nKey) ? i18nKey : 'accounts:recipientRegistration.error',
             });
         }
     })();

@@ -3623,19 +3623,21 @@ describe('versioned signer vault lifecycle guards', () => {
         const adapter = controller.createAdapterFromUnlockedState(state, ADDRESS_A) as any;
         return { controller, state, adapter, prepared, decryptVaultWithSession };
     }
-    it('reads current encrypted recovery while ordinary cache writes preserve the live signer', async () => {
+    it('reads the vault and the session of now while cache writes and an unlock preserve the live signer', async () => {
         const { controller, state, adapter, prepared, decryptVaultWithSession } = await setup();
         expect(state.accounts[0].signer).not.toHaveProperty('recovery');
         const rewritten = { ...DUMMY_ENCRYPTED_VAULT };
         controller.vault.encryptedVault = rewritten;
+        const unlockedAgain = { ...controller.vault.unlockSession!, iterations: 700_000 };
+        controller.vault.unlockSession = unlockedAgain;
         const context = await adapter.resolveContext(DEFAULT_NETWORK, 'payload', 0n);
-        expect(decryptVaultWithSession).toHaveBeenLastCalledWith(rewritten, controller.vault.unlockSession);
+        expect(decryptVaultWithSession).toHaveBeenLastCalledWith(rewritten, unlockedAgain);
         controller.vault.encryptedVault = { ...rewritten };
         expect(() => context.assertActive()).not.toThrow();
         expect(prepared).toHaveBeenCalledOnce();
         prepared.mockRestore();
     });
-    it.each(['lock', 'replacement', 'deletion', 'network', 'profile'] as const)(
+    it.each(['lock', 'replacement', 'deletion', 'network', 'address', 'profile'] as const)(
         'rejects a prepared signer after %s',
         async (change) => {
             const { controller, state, adapter, prepared } = await setup();
@@ -3648,6 +3650,7 @@ describe('versioned signer vault lifecycle guards', () => {
             } else if (change === 'deletion') state.accounts = [];
             else if (change === 'network')
                 state.settings.network = { ...DEFAULT_NETWORK, rpcEndpoint: 'wss://changed.invalid' };
+            else if (change === 'address') state.accounts[0].address = ADDRESS_B;
             else state.accounts[0].cryptoType = 'falcon512-fixed';
             expect(() => context.assertActive()).toThrow('Signing session changed');
             await expect(adapter.resolveContext(DEFAULT_NETWORK, 'payload', 0n)).rejects.toThrow(

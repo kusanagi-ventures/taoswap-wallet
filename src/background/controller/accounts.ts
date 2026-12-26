@@ -12,6 +12,7 @@ import { u8aEq } from '@polkadot/util';
  * Background controller: accounts RPC handlers and helpers.
  */
 import type { ControllerContext } from './context';
+import { sessionChanged } from '../signing/session';
 import { assertString } from '../../shared/guards';
 import { DEFAULT_CRYPTO_TYPE, SDK_INITIAL_GENERATION } from '../../shared/constants';
 import type { PopupState } from '../../shared/types';
@@ -69,20 +70,11 @@ export async function getReceivingAddress(ctx: ControllerContext, payload: { add
     if (!account) throw new Error('Account not found.');
     if (!isCryptoProfile(account.cryptoType) || CRYPTO_PROFILES[account.cryptoType].mode === 'fixed')
         return account.address;
-    const session = ctx.vault.requireUnlockSession();
-    const encrypted = ctx.vault.requireVault();
     const revision = ctx.vault.signingSessionRevision;
     const assertActive = () => {
-        if (
-            ctx.vault.unlockSession !== session ||
-            ctx.vault.encryptedVault !== encrypted ||
-            ctx.vault.signingSessionRevision !== revision
-        )
-            throw Object.assign(new Error('Signing session changed.'), {
-                i18nKey: 'accounts:messageAuthority.changed',
-            });
+        if (ctx.vault.signingSessionRevision !== revision) throw sessionChanged();
     };
-    const vault = await decryptVaultWithSession(encrypted, session);
+    const vault = await decryptVaultWithSession(ctx.vault.requireVault(), ctx.vault.requireUnlockSession());
     assertActive();
     const privateAccount = findAccountByAddress(vault.accounts, account.address);
     if (privateAccount?.signer.kind !== 'software' || !privateAccount.signer.recovery)

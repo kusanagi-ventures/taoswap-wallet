@@ -30,13 +30,16 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: st
     });
 }
 
+/** The words of the client for a request made once its line is closed. */
+const CLOSED_LINE_ERROR = 'Not connected';
+
 /** What the network answers, or an error that says in the wallet's language that it did not: in time, or before its line closed. */
 export async function answered<T>(answer: Promise<T>, label: string, timeoutMs = RPC_TIMEOUT_MS): Promise<T> {
     try {
         return await withTimeout(answer, timeoutMs, label);
     } catch (err) {
-        if (err instanceof TimeoutError || err instanceof DestroyedError)
-            Object.assign(err, { i18nKey: SILENT_NETWORK_ERROR });
+        const isClosed = err instanceof DestroyedError || (err instanceof Error && err.message === CLOSED_LINE_ERROR);
+        if (isClosed || err instanceof TimeoutError) Object.assign(err, { i18nKey: SILENT_NETWORK_ERROR });
         throw err;
     }
 }

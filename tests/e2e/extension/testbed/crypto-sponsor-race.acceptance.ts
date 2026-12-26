@@ -17,7 +17,7 @@ import { DevSignerAdapter } from '../../../../src/background/signing/dev';
 import { SoftwareSignerAdapter } from '../../../../src/background/signing/software';
 import { prepareCryptoContext, readCryptoAuthority } from '../../../../src/background/signing/authority';
 import { signAndSendExtrinsic, signExtrinsicOnly } from '../../../../src/background/signing/engine-papi';
-import { OrderTime } from '../../../../src/background/signing/order-time';
+import { orderTime } from '../../../../src/test-helpers/order-clock';
 import { verifyInnerTransaction } from '../../../../src/background/mev-verify';
 import { withCryptoKey } from '../../../../src/platform/subtensor-crypto';
 import type { NetworkConfig, VaultAccount } from '../../../../src/shared/types';
@@ -95,7 +95,7 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
                     new DevSignerAdapter(sponsor.name),
                     network,
                     undefined,
-                    { time: new OrderTime() },
+                    { time: orderTime() },
                 ),
             ),
         );
@@ -123,7 +123,7 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
             new DevSignerAdapter('dave'),
             network,
             undefined,
-            { time: new OrderTime() },
+            { time: orderTime() },
         );
         const signing = () =>
             new SoftwareSignerAdapter(account, undefined, undefined, (selected, mode, offset) =>
@@ -137,7 +137,7 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
             chain.buildCall('System', 'remark', { remark: new Uint8Array() }),
             signing(),
             network,
-            { time: new OrderTime() },
+            { time: orderTime() },
         );
         const stale = await signExtrinsicOnly(
             endpoint,
@@ -145,7 +145,7 @@ it('finalizes competing sponsors with one reserve and rejects pending/stale rota
             chain.buildCall('System', 'remark', { remark: new Uint8Array([2]) }),
             signing(),
             network,
-            { time: new OrderTime() },
+            { time: orderTime() },
         );
         let signalReady!: () => void;
         const ready = new Promise<void>((resolve) => {

@@ -37,6 +37,20 @@ export const ORDER_DROPPED_ERROR = 'tx:error.orderDropped';
 /** The network let a request wait too long. */
 export const SILENT_NETWORK_ERROR = 'common:silentNetwork';
 
+/** An order is no longer the one reviewed, or its wallet was locked: it was dropped before anything was sent. */
+export const ORDER_CHANGED_ERROR = 'tx:error.orderChanged';
+/** What was reviewed, or the wallet that was to sign it, is no longer the same. */
+export const REVIEW_CHANGED_ERROR = 'accounts:messageAuthority.changed';
+/** The vault is closed to whoever reads it. */
+export const WALLET_LOCKED_ERROR = 'Wallet is locked. Unlock to continue.';
+
+/** What an order says of its end when nothing of it was sent. */
+export const NOTHING_SENT: ReadonlyMap<string | undefined, string> = new Map([
+    [SILENT_NETWORK_ERROR, ORDER_DROPPED_ERROR],
+    [REVIEW_CHANGED_ERROR, ORDER_CHANGED_ERROR],
+    [WALLET_LOCKED_ERROR, ORDER_CHANGED_ERROR],
+]);
+
 /** The node described its runtime in a way that cannot be true, so nothing is read or signed with it. */
 export const CONTRADICTORY_NODE_ERROR = 'common:contradictoryNode';
 

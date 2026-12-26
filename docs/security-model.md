@@ -73,7 +73,7 @@ Lockout state is persisted in `chrome.storage.local`, so it survives browser res
 
 ## Auto-lock
 
-The wallet locks itself after a configurable period of inactivity. When the timer fires, the in-memory session is cleared, signing keys are zeroed, and the vault returns to a locked state.
+The wallet locks itself after a configurable period of inactivity. When the timer fires, the in-memory session is cleared, signing keys are zeroed, and the vault returns to a locked state. An order that is not sent yet is dropped, whichever account signs it.
 
 Activity is tracked on non-passive background operations. Read-only actions (balance checks, state queries) do not extend the session.
 

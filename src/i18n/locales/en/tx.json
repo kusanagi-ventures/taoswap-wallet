@@ -16,6 +16,7 @@
     "error.relaySigningCancelled": "Relay signing cancelled.",
     "error.wrapperRetrySessionExpired": "Signing session expired. Please retry from the beginning.",
     "error.orderDropped": "The network took too long to answer. Nothing was sent: you can try again.",
+    "error.orderChanged": "The wallet was locked, or what you reviewed has changed. Nothing was sent: review it and try again.",
     "status.ready": "Accepted by node.",
     "status.broadcast": "Broadcasting to network.",
     "status.inBlockUnverified": "Included in block. Confirming...",

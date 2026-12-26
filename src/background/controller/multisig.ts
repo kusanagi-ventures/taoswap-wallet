@@ -681,7 +681,7 @@ export async function startMultisigOperation(
     ctx: ControllerContext,
     payload: StartMultisigOperationPayload,
     announcementIdToRemove?: string,
-    time = new OrderTime(),
+    time = new OrderTime(ctx.vault),
 ): Promise<StartSendTaoResult> {
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
@@ -844,7 +844,7 @@ export async function approveMultisigOperation(
     ctx: ControllerContext,
     payload: ApproveMultisigOperationPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -878,7 +878,6 @@ export async function approveMultisigOperation(
     }
 
     const network = state.settings.network;
-    const session = ctx.vault.requireUnlockSession();
     const transferQuote =
         finalCallHex === null
             ? undefined
@@ -898,13 +897,6 @@ export async function approveMultisigOperation(
         finalCallHex === null
             ? undefined
             : async () => {
-                  const current = ctx.vault.requireUnlockedState();
-                  if (
-                      ctx.vault.unlockSession !== session ||
-                      current.settings.network.genesisHash !== network.genesisHash ||
-                      current.settings.network.rpcEndpoint !== network.rpcEndpoint
-                  )
-                      throw new Error('accounts:messageAuthority.changed');
                   await assertMultisigCallReady(
                       await getChainHandle(network.rpcEndpoint),
                       network,
@@ -985,7 +977,7 @@ export async function cancelMultisigOperation(
     ctx: ControllerContext,
     payload: CancelMultisigOperationPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -1046,7 +1038,7 @@ export async function transferPureProxyOwnership(
     ctx: ControllerContext,
     payload: TransferPureProxyOwnershipPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     const state = ctx.vault.requireUnlockedState();
     const pureAddress = assertString(payload.pureProxyAddress, 'Pure Proxy address');
     const multisigAddress = assertString(payload.multisigAddress, 'Multisig address');
@@ -1998,7 +1990,7 @@ export async function createMultisigWithPureProxy(
     ctx: ControllerContext,
     payload: CreateMultisigWithPureProxyPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -2052,7 +2044,7 @@ export async function addPureProxyToExistingMultisig(
     ctx: ControllerContext,
     payload: AddPureProxyToMultisigPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -2102,7 +2094,7 @@ export async function attachPureProxyToMultisig(
     ctx: ControllerContext,
     payload: AttachPureProxyToMultisigPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 

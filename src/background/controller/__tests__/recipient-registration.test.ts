@@ -16,6 +16,7 @@ import {
 } from '../../../platform/subtensor-crypto';
 import { gunzipSync } from 'node:zlib';
 import type { ControllerContext } from '../context';
+import { REVIEW_CHANGED_ERROR } from '../../../shared/tx-messages';
 import { expectOwnClock } from '../../../test-helpers/order-clock';
 const metadataHex = toHex(
     gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-487.scale.gz', import.meta.url))),
@@ -282,19 +283,38 @@ describe('explicit recipient registration', () => {
             expect(mocks.submit).not.toHaveBeenCalled();
         },
     );
-    it.each(['unlockSession', 'encryptedVault'] as const)(
-        'invalidates an in-flight quote after %s replacement',
-        async (field) => {
-            mocks.chain.getFeeEstimate.mockImplementation(async () => {
-                (ctx.vault as any)[field] = {};
+    it('drops a quote once the wallet is locked under it, not for an unlock or a background write', async () => {
+        const during = (change: object) =>
+            mocks.chain.getFeeEstimate.mockImplementationOnce(async () => {
+                Object.assign(ctx.vault, change);
                 return fee;
             });
-            await expect(prepare()).rejects.toThrow('session changed');
-        },
-    );
+        during({ unlockSession: {}, encryptedVault: {} });
+        await expect(prepare()).resolves.toMatchObject({ status: 'registration_required' });
+        during({ signingSessionRevision: 9 });
+        await expect(prepare()).rejects.toMatchObject({ i18nKey: REVIEW_CHANGED_ERROR });
+    });
     it('is awaited no longer than another order', async () => {
         const quote = await prepare();
         await expectOwnClock(ctx, mocks.submit, () => submitRecipientRegistration(ctx, { quote }));
+    });
+    it.each([
+        ['the wallet was locked', { signingSessionRevision: 9 }, REVIEW_CHANGED_ERROR],
+        ['its terms changed', {}, 'accounts:recipientRegistration.error'],
+    ])('leaves in its record that %s before it was sent', async (_, change, error) => {
+        const quote = await prepare();
+        mocks.submit.mockImplementation(async (_rpc, _address, _call, _adapter, _network, progress) => {
+            nonce++;
+            Object.assign(ctx.vault, change);
+            await progress({ phase: 'submitting' });
+        });
+        await submitRecipientRegistration(ctx, { quote });
+        await vi.waitFor(() =>
+            expect(ctx.updateTxOperation).toHaveBeenLastCalledWith(
+                'registration',
+                expect.objectContaining({ phase: 'error', error }),
+            ),
+        );
     });
     it('authenticates, selects the explicit sponsor and persists finalized success', async () => {
         const quote = await prepare();

@@ -11,6 +11,7 @@ export class DevSignerAdapter implements SignerAdapter {
     readonly isHardware = false;
     readonly signerKind = 'software' as const;
     readonly signingTimeoutMs = SOFTWARE_SIGNING_TIMEOUT_MS;
+    assertActive?: () => void;
 
     constructor(
         private devName: string,
@@ -23,6 +24,7 @@ export class DevSignerAdapter implements SignerAdapter {
     }
 
     async signPayload(request: SignPayloadRequest, network: NetworkConfig): Promise<SignPayloadResult> {
+        this.assertActive?.();
         const key = this.getKey();
         const ephemeral = !this.cachedKey;
         try {
@@ -44,6 +46,7 @@ export class DevSignerAdapter implements SignerAdapter {
     }
 
     async signRaw(request: SignRawRequest, _network: NetworkConfig): Promise<string> {
+        this.assertActive?.();
         const key = this.getKey();
         const ephemeral = !this.cachedKey;
         try {

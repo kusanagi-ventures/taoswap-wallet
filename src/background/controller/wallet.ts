@@ -484,6 +484,7 @@ export async function changePassword(
         await ctx.vault.persistEncryptedVaultCandidate(upgraded.encryptedVault);
         ctx.vault.encryptedVault = upgraded.encryptedVault;
         ctx.vault.unlockSession = upgraded.session;
+        ctx.vault.signingSessionRevision++;
         try {
             await ctx.vault.persistUnlockSession();
         } catch (error) {

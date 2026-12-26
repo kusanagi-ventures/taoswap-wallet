@@ -16,6 +16,7 @@
     "error.relaySigningCancelled": "Firma del relay cancelada.",
     "error.wrapperRetrySessionExpired": "La sesión de firma expiró. Reintenta desde el inicio.",
     "error.orderDropped": "La red tardó demasiado en responder. No se ha enviado nada: puedes volver a intentarlo.",
+    "error.orderChanged": "La billetera se bloqueó o lo que revisaste ha cambiado. No se ha enviado nada: revísalo e inténtalo de nuevo.",
     "status.ready": "Aceptado por el nodo.",
     "status.broadcast": "Difundiendo en la red.",
     "status.inBlockUnverified": "Incluido en el bloque. Confirmando...",

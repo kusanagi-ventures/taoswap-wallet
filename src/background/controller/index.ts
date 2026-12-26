@@ -3,6 +3,7 @@ import type { PrepareRecipientRegistrationPayload, SubmitRecipientRegistrationPa
 import * as messageAuthorityOps from './message-authority';
 import type { PrepareMessageAuthorityPayload, SubmitMessageAuthorityPayload } from '../../shared/messages';
 import { prepareCryptoContext } from '../signing/authority';
+import { holdSession, type SessionCheck } from '../signing/session';
 import { isCryptoProfile } from '../../domain/subtensor-crypto/types';
 /**
  * Background controller: index RPC handlers and helpers.
@@ -1208,9 +1209,21 @@ export class WalletController {
         return messageAuthorityOps.submitMessageAuthority(this, payload);
     }
 
+    /** A signer for as long as this wallet stays open on this network, with this account. */
     createAdapterFromUnlockedState(state: VaultUnlockedState, address: string): SignerAdapter {
         const account = findAccountByAddress(state.accounts, address);
+        const assertSession = holdSession(this.vault, account);
+        const { network } = state.settings;
+        const signer = this.signerFor(state, address, account, assertSession);
+        return Object.assign(signer, { assertActive: () => assertSession(network) });
+    }
 
+    private signerFor(
+        state: VaultUnlockedState,
+        address: string,
+        account: VaultAccountPublicInfo | undefined,
+        assertSession: SessionCheck,
+    ): SignerAdapter {
         if (!account) {
             const devName = devOps.findDevAccountName(address);
             const isDevModeOn = state.settings.developerMode;
@@ -1226,36 +1239,17 @@ export class WalletController {
         if (account.signer.kind === KIND.software) {
             if (isCryptoProfile(account.cryptoType)) {
                 const signerId = account.id;
-                const signerAddress = account.address;
-                const profile = account.cryptoType;
-                const session = this.vault.requireUnlockSession();
-                const revision = this.vault.signingSessionRevision;
                 return new SoftwareSignerAdapter(
                     account as VaultAccount,
                     undefined,
                     undefined,
                     async (network, mode, offset) => {
-                        const assertActive = () => {
-                            const current = this.vault.unlockedState;
-                            if (
-                                !current ||
-                                this.vault.unlockSession !== session ||
-                                this.vault.signingSessionRevision !== revision ||
-                                current.settings.network.genesisHash !== network.genesisHash ||
-                                current.settings.network.rpcEndpoint !== network.rpcEndpoint ||
-                                !current.accounts.some(
-                                    (item) =>
-                                        item.id === signerId &&
-                                        item.address === signerAddress &&
-                                        item.cryptoType === profile,
-                                )
-                            )
-                                throw Object.assign(new Error('Signing session changed.'), {
-                                    i18nKey: 'accounts:messageAuthority.changed',
-                                });
-                        };
+                        const assertActive = () => assertSession(network);
                         assertActive();
-                        const privateVault = await decryptVaultWithSession(this.vault.requireVault(), session);
+                        const privateVault = await decryptVaultWithSession(
+                            this.vault.requireVault(),
+                            this.vault.requireUnlockSession(),
+                        );
                         assertActive();
                         const privateAccount = privateVault.accounts.find((item) => item.id === signerId);
                         if (!privateAccount) throw new Error('Account not found.');

@@ -26,11 +26,12 @@ import { feeTwin } from '../chain/fee-twin';
 import type { ChainHandle, SignerPayloadJSON } from '../chain/types';
 import type { NetworkConfig, VaultAccount } from '../../shared/types';
 import { ORDER_TIME_MS, SOFTWARE_SIGNING_TIMEOUT_MS } from '../../shared/constants';
-import { SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
+import { REVIEW_CHANGED_ERROR, SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
 import { estimateStakeFee, estimateSwapStakeFee, estimateTransferStakeFee } from '../controller/staking';
 import { estimateProxyFee } from '../controller/proxy';
 import { deriveDevKeyPair, signPayloadWithKey } from '../../domain/accounts';
 import { assembleSignedExtrinsic } from '../chain/signed-extrinsic';
+import { sessionChanged } from './session';
 import type { SignerAdapter } from './types';
 import {
     computeFeeReserveAllocation,
@@ -59,7 +60,7 @@ import {
     signEncryptAndSubmitViaRelay,
     signExtrinsicOnly,
 } from './engine-papi';
-import { OrderTime } from './order-time';
+import { orderTime } from '../../test-helpers/order-clock';
 
 const mocks = vi.hoisted(() => ({
     chain: undefined as unknown as ChainHandle,
@@ -253,7 +254,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                           call,
                           owner.adapter,
                           network,
-                          new OrderTime(),
+                          orderTime(),
                           progress,
                       )
                     : route === 'wrapperRetry'
@@ -264,7 +265,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             owner.account.address,
                             7,
                             network,
-                            { time: new OrderTime() },
+                            { time: orderTime(), innerSigner: owner.adapter },
                             progress,
                         )
                       : signAndSubmitEncrypted(
@@ -273,7 +274,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             call,
                             owner.adapter,
                             network,
-                            { time: new OrderTime() },
+                            { time: orderTime() },
                             progress,
                         );
             await vi.waitFor(() => expect(release).toBeTypeOf('function'));
@@ -311,7 +312,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         };
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
         const sending = signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, device, network, {
-            time: new OrderTime(),
+            time: orderTime(),
         });
         if (sent) await sending;
         else await expect(sending).rejects.toThrow('tx:error.wrapperRetrySessionExpired');
@@ -321,19 +322,34 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
 
     describe('the time of an order', () => {
         const passes = (ms = ORDER_TIME_MS + 1) => void vi.setSystemTime(Date.now() + ms);
-        beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+        let isLetGo: boolean;
+        const letsGo = () => void (isLetGo = true);
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            isLetGo = false;
+        });
         afterEach(() => void vi.useRealTimers());
 
         async function send(
             route: 'onchain' | 'relay' | 'wrapperRetry',
             options: object,
-            onPhase?: (p: string) => void,
+            onPhase?: (phase: string) => void,
+            onSignature?: (count: number) => void,
         ) {
             const owner = await signer('sr25519-hashed');
+            owner.adapter.assertActive = () => {
+                if (isLetGo) throw sessionChanged();
+            };
+            const prepare = owner.resolve.getMockImplementation()!;
+            owner.resolve.mockImplementation(async (...asked) => {
+                const context = await prepare(...asked);
+                onSignature?.(owner.contexts.length);
+                return context;
+            });
             const { chain, signed } = harness(owner.account.address);
             const { rpcEndpoint } = network;
             const { address } = owner.account;
-            const time = new OrderTime();
+            const time = orderTime();
             const progress = async ({ phase }: import('./types').TxLifecycleEvent) => onPhase?.(phase);
             const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
             const sending =
@@ -347,7 +363,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             address,
                             7,
                             network,
-                            { time, ...options },
+                            { time, innerSigner: owner.adapter, ...options },
                             progress,
                         )
                       : signAndSubmitEncrypted(
@@ -359,30 +375,100 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             { time, ...options },
                             progress,
                         );
-            const isLate = await sending.then(
-                () => false,
-                (error) => error.i18nKey === 'common:silentNetwork',
+            const said = await sending.then(
+                () => undefined,
+                (error) => error.i18nKey,
             );
             const isSent = signed.length + mocks.relay.mock.calls.length > 0;
-            return [isLate, owner.contexts.length, isSent];
+            return [said, owner.contexts.length, isSent];
         }
+        describe.each([
+            ['past', () => passes(), SILENT_NETWORK_ERROR],
+            ['let go by its wallet', letsGo, REVIEW_CHANGED_ERROR],
+        ])('%s', (_, ends, said) => {
+            it.each([
+                ['onchain', 'signing_inner', 0],
+                ['onchain', 'signing_wrapper', 1],
+                ['onchain', 'submitting_encrypted', 2],
+                ['relay', 'signing', 0],
+                ['relay', 'encrypting', 1],
+                ['wrapperRetry', 'signing_wrapper', 0],
+                ['wrapperRetry', 'submitting_encrypted', 1],
+            ] as const)('%s, as it reaches %s: %i signature(s) and nothing sent', async (route, last, signatures) => {
+                const ended = await send(route, {}, (phase) => phase === last && ends());
+                expect(ended).toEqual([said, signatures, false]);
+            });
+        });
 
         it.each([
-            ['onchain', 'signing_inner', 0],
-            ['onchain', 'signing_wrapper', 1],
-            ['onchain', 'submitting_encrypted', 2],
-            ['relay', 'signing', 0],
-            ['relay', 'encrypting', 1],
-            ['wrapperRetry', 'signing_wrapper', 0],
-            ['wrapperRetry', 'submitting_encrypted', 1],
-        ] as const)('%s, past as it reaches %s: %i signature(s) and nothing sent', async (route, last, signatures) => {
-            expect(await send(route, {}, (phase) => phase === last && passes())).toEqual([true, signatures, false]);
+            ['onchain', 2],
+            ['relay', 1],
+            ['wrapperRetry', 1],
+        ] as const)('%s, let go under its last signature, leaves no outcome open', async (route, last) => {
+            const phases: string[] = [];
+            const ended = await send(
+                route,
+                {},
+                (phase) => phases.push(phase),
+                (count) => count === last && letsGo(),
+            );
+            expect(ended).toEqual([REVIEW_CHANGED_ERROR, last, false]);
+            expect(phases).not.toContain('submitting_encrypted');
+        });
+
+        it('keeps its first signer for a retry, with what it holds to', async () => {
+            const onCiphertextReady = vi.fn();
+            await send('onchain', { onCiphertextReady });
+            const { innerSigner } = onCiphertextReady.mock.lastCall![1];
+            await expect(innerSigner.recheck()).resolves.toBeUndefined();
+            letsGo();
+            await expect(innerSigner.recheck()).rejects.toMatchObject({ i18nKey: REVIEW_CHANGED_ERROR });
+        });
+
+        it.each([
+            ['first signer', 'authority', 'starts', 0],
+            ['first signer', 'authority', 'is signed', 1],
+            ['first signer', 'wallet', 'starts', 0],
+            ['first signer', 'wallet', 'has its last checks', 1],
+            ['second signer', 'wallet', 'is signed', 1],
+            ['second signer', 'wallet', 'has its last checks', 1],
+        ])('is not sent if its %s loses its %s as the retry %s', async (which, lost, moment, signatures) => {
+            let isLost = false;
+            const loses = () => (which === 'first signer' ? void (isLost = true) : letsGo());
+            const read = (what: string) => {
+                if (isLost && lost === what) throw sessionChanged();
+            };
+            const innerSigner = { assertActive: () => read('wallet'), recheck: async () => read('authority') };
+            let checks = 0;
+            const preSubmitCheck = async () => {
+                if (++checks === 2 && moment === 'has its last checks') loses();
+            };
+            if (moment === 'starts') loses();
+            const ended = await send('wrapperRetry', { innerSigner, preSubmitCheck }, (phase) => {
+                if (phase === 'submitting_encrypted' && moment === 'is signed') loses();
+            });
+            expect(ended).toEqual([REVIEW_CHANGED_ERROR, signatures, false]);
+        });
+
+        it.each(['inside', 'of the wrapper'])('is not sent once the wallet lets the signer %s go', async (which) => {
+            const relay = await signer('ed25519-hashed', 43, 13);
+            let isRelayLetGo = false;
+            relay.adapter.assertActive = () => {
+                if (isRelayLetGo) throw sessionChanged();
+            };
+            const relayed = { relayAdapter: relay.adapter, relayAddress: relay.account.address };
+            const ended = await send('onchain', relayed, (phase) => {
+                if (phase !== 'submitting_encrypted') return;
+                if (which === 'inside') letsGo();
+                else isRelayLetGo = true;
+            });
+            expect([...ended, relay.contexts.length]).toEqual([REVIEW_CHANGED_ERROR, 1, false, 1]);
         });
 
         it.each(['onchain', 'wrapperRetry'] as const)('%s, starts again once the relay is at hand', async (route) => {
             const waitForRelayReady = { then: (ready: () => void) => (passes(290_000), ready()) };
             const signatures = route === 'onchain' ? 2 : 1;
-            expect(await send(route, { waitForRelayReady })).toEqual([false, signatures, true]);
+            expect(await send(route, { waitForRelayReady })).toEqual([undefined, signatures, true]);
         });
     });
 
@@ -420,7 +506,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                 call,
                 device,
                 network,
-                { time: new OrderTime() },
+                { time: orderTime() },
                 progress,
             ),
         ).rejects.toThrow('tx:error.wrapperRetrySessionExpired');
@@ -434,7 +520,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         const ready = vi.fn();
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([4, 5]) });
         await signAndSubmitEncrypted(network.rpcEndpoint, owner.account.address, call, owner.adapter, network, {
-            time: new OrderTime(),
+            time: orderTime(),
             onCiphertextReady: ready,
         });
         const inner = decrypt(fromHex(ready.mock.calls[0][0]));
@@ -461,7 +547,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         const ready = vi.fn();
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array([9]) });
         await signAndSubmitEncrypted(network.rpcEndpoint, inner.account.address, call, inner.adapter, network, {
-            time: new OrderTime(),
+            time: orderTime(),
             relayAdapter: outer.adapter,
             relayAddress: outer.account.address,
             feeBatchAddress: outer.account.address,
@@ -507,7 +593,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         await started;
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
         const waiting = signExtrinsicOnly(network.rpcEndpoint, owner.account.address, call, alternate, network, {
-            time: new OrderTime(),
+            time: orderTime(),
             nonce: 7,
         });
         await Promise.resolve();
@@ -543,7 +629,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             vi.useFakeTimers();
             try {
                 const pending = signExtrinsicOnly(network.rpcEndpoint, owner.account.address, call, timed, network, {
-                    time: new OrderTime(),
+                    time: orderTime(),
                 }).catch((error) => error);
                 await vi.waitFor(() => expect(boundary === 'resolver' ? resolve : guarded.recheck).toHaveBeenCalled());
                 await vi.advanceTimersByTimeAsync(SOFTWARE_SIGNING_TIMEOUT_MS + 1);
@@ -555,7 +641,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                     call,
                     owner.adapter,
                     network,
-                    { time: new OrderTime() },
+                    { time: orderTime() },
                 );
                 expect(next.signedBytes.length).toBeGreaterThan(64);
                 release();
@@ -604,7 +690,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             call,
             owner.adapter,
             network,
-            { time: new OrderTime() },
+            { time: orderTime() },
         );
         const retried = await signExtrinsicOnly(
             network.rpcEndpoint,
@@ -612,7 +698,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             call,
             owner.adapter,
             network,
-            { time: new OrderTime() },
+            { time: orderTime() },
         );
         expect(retried.signedBytes).toEqual(first.signedBytes);
         expect(owner.contexts).toEqual([
@@ -628,12 +714,12 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
         await Promise.all([
             signAndSubmitEncrypted(network.rpcEndpoint, a.account.address, call, a.adapter, network, {
-                time: new OrderTime(),
+                time: orderTime(),
                 relayAdapter: b.adapter,
                 relayAddress: b.account.address,
             }),
             signAndSubmitEncrypted(network.rpcEndpoint, b.account.address, call, b.adapter, network, {
-                time: new OrderTime(),
+                time: orderTime(),
                 relayAdapter: a.adapter,
                 relayAddress: a.account.address,
             }),
@@ -782,7 +868,7 @@ describe('controller MEV previews against final signed bytes', () => {
                 owner.adapter,
                 network,
                 {
-                    time: new OrderTime(),
+                    time: orderTime(),
                     relayAdapter: separate ? relay.adapter : undefined,
                     relayAddress: separate ? relay.account.address : undefined,
                     feeBatchAddress: separate ? relay.account.address : undefined,
@@ -854,7 +940,7 @@ describe('pure management canonical controller fees', () => {
                     fromHex(quote.payload.method),
                     owner.adapter,
                     network,
-                    { time: new OrderTime(), era: 64 },
+                    { time: orderTime(), era: 64 },
                 );
                 expect(result.estimatedFeeRao).toBe(String(await feeOf(final.signedBytes)));
                 const legacyBytes = await buildFeeEstimateExtrinsic(parsed, {
@@ -901,10 +987,7 @@ describe('the registration a rotating account pays in its first transaction', ()
                 ...payload,
                 authorizationProfile: profile,
             } as SignerPayloadJSON);
-            await expectCostOf(
-                (await signExtrinsicOnly(...send, { time: new OrderTime(), era: 64 })).signedBytes,
-                alone,
-            );
+            await expectCostOf((await signExtrinsicOnly(...send, { time: orderTime(), era: 64 })).signedBytes, alone);
 
             for (const outer of [undefined, relay]) {
                 const relayAddress = outer?.account.address;
@@ -915,7 +998,7 @@ describe('the registration a rotating account pays in its first transaction', ()
                 });
                 const ready = vi.fn();
                 await signAndSubmitEncrypted(...send, {
-                    time: new OrderTime(),
+                    time: orderTime(),
                     relayAddress,
                     relayAdapter: outer?.adapter,
                     onCiphertextReady: ready,
@@ -968,7 +1051,7 @@ describe('external relay preview', () => {
             chain.flattenBatch(call, payment, true),
             owner.adapter,
             network,
-            new OrderTime(),
+            orderTime(),
         );
         const inner = decrypt(fromHex(mocks.relay.mock.calls[0][1]));
         expect(result.estimatedFeeRao).toBe(String(await feeOf(inner)));
@@ -1057,7 +1140,7 @@ describe('proxy staking fee preview', () => {
             owner.adapter,
             network,
             {
-                time: new OrderTime(),
+                time: orderTime(),
                 relayAddress: relay.account.address,
                 relayAdapter: relay.adapter,
                 onCiphertextReady: ready,

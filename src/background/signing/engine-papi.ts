@@ -93,11 +93,17 @@ async function signedInTime(
     label: string,
     sign: () => Promise<SignPayloadResult>,
 ): Promise<SignPayloadResult> {
-    time.assertAwaited();
+    time.assertAwaited(adapter);
     if (!isDevice(adapter)) return answered(sign(), label, adapter.signingTimeoutMs);
     const result = await withTimeout(sign(), adapter.signingTimeoutMs, label);
     time.restart();
     return result;
+}
+
+/** Reads again, once signed, what the order depends on: the authority of its signers, then its time and its wallet. */
+async function recheck(time: OrderTime, signers: SignerAdapter[]): Promise<void> {
+    for (const signer of signers) await signer.recheck?.();
+    time.assertAwaited(...signers);
 }
 
 async function assembleResult(chain: ChainHandle, payload: SignerPayloadJSON, result: SignPayloadResult) {
@@ -141,19 +147,21 @@ async function sendAndFollow(
     chain: ChainHandle,
     { signedTxBytes, txHash }: { signedTxBytes: Uint8Array; txHash: string },
     time: OrderTime,
+    signers: SignerAdapter[],
     label: string,
     onPhaseChange: ((event: TxLifecycleEvent) => void | Promise<void>) | undefined,
-    lastChecks: () => Promise<void>,
+    lastChecks?: () => Promise<void>,
 ): Promise<import('../chain').InclusionResult> {
     let sent = false;
     try {
-        await lastChecks();
+        await recheck(time, signers);
+        await lastChecks?.();
         const onStatus = (kind: string) => {
             if (kind === 'ready' || kind === 'broadcast') notifyProgress(onPhaseChange, { phase: kind, txHash });
             else if (kind === 'inBlock') notifyProgress(onPhaseChange, { phase: 'in_block_unverified', txHash });
         };
         const onSending = () => {
-            time.assertAwaited();
+            time.assertAwaited(...signers);
             sent = true;
         };
         return await answered(chain.submitAndWatch(signedTxBytes, onStatus, onSending), label, TX_INCLUSION_TIMEOUT_MS);
@@ -242,6 +250,8 @@ export async function signAndSendExtrinsic(
             request.metadataBytesHex = metadataRpc;
         }
 
+        // The terms of another wallet or network would be its own.
+        options.time.assertAwaited(adapter);
         await options.preSignCheck?.({ chain, payload, request });
 
         await onPhaseChange?.(asking('signing', adapter));
@@ -252,7 +262,7 @@ export async function signAndSendExtrinsic(
         const assembled = await assembleResult(chain, payload, result);
 
         await options.preSubmitCheck?.({ chain, payload, request, signedTxBytes: assembled.signedTxBytes });
-        await adapter.recheck?.();
+        await recheck(options.time, [adapter]);
         await onPhaseChange?.({
             phase: 'submitting',
             txHash: assembled.txHash,
@@ -265,11 +275,9 @@ export async function signAndSendExtrinsic(
             chain,
             assembled,
             options.time,
+            [adapter],
             'Transaction inclusion',
             onPhaseChange,
-            async () => {
-                await adapter.recheck?.();
-            },
         );
 
         const events = await verifyInclusion(chain, callData, inclusion, assembled.txHash, onPhaseChange);
@@ -374,8 +382,7 @@ export async function signEncryptAndSubmitViaRelay(
     const ciphertext = await encryptForMevShield(pkBytes, signedBytes);
     const ciphertextHex = toHex(ciphertext);
 
-    await adapter.recheck?.();
-    time.assertAwaited();
+    await recheck(time, [adapter]);
     await onPhaseChange?.({
         phase: 'submitting_encrypted',
         txHash: innerTxHash,
@@ -486,7 +493,7 @@ export async function signAndSubmitEncrypted(
                     'specVersion' | 'transactionVersion' | 'blockHash' | 'blockNumber'
                 >;
                 innerTxHash: string;
-                recheckInner?: () => Promise<void>;
+                innerSigner: SignerAdapter;
             },
         ) => void;
     },
@@ -598,7 +605,7 @@ export async function signAndSubmitEncrypted(
                 blockNumber: innerPayload.blockNumber,
             },
             innerTxHash,
-            recheckInner: adapter.recheck ? () => adapter.recheck!() : undefined,
+            innerSigner: adapter,
         });
 
         if (options.onBeforeWrapperSign) {
@@ -634,8 +641,7 @@ export async function signAndSubmitEncrypted(
 
         const wrapperAssembled = await assembleResult(chain, wrapperPayload, wrapperResult);
 
-        await adapter.recheck?.();
-        await wrapperSignerAdapter.recheck?.();
+        await recheck(options.time, [adapter, wrapperSignerAdapter]);
         await onPhaseChange?.({
             phase: 'submitting_encrypted',
             txHash: wrapperAssembled.txHash,
@@ -648,11 +654,10 @@ export async function signAndSubmitEncrypted(
             chain,
             wrapperAssembled,
             options.time,
+            [adapter, wrapperSignerAdapter],
             'MEV wrapper inclusion',
             onPhaseChange,
             async () => {
-                await adapter.recheck?.();
-                await wrapperSignerAdapter.recheck?.();
                 if (takesTime) await assertInnerExecutable(chain, innerPayload);
             },
         );
@@ -698,6 +703,7 @@ export async function signAndSubmitWrapperOnly(
     network: NetworkConfig,
     options: {
         time: OrderTime;
+        innerSigner: SignerAdapter;
         waitForRelayReady?: Promise<void>;
         onBeforeWrapperSign?: () => void | Promise<void>;
         preSubmitCheck?: () => Promise<void>;
@@ -723,6 +729,8 @@ export async function signAndSubmitWrapperOnly(
             ),
         );
     }
+    const signers = [options.innerSigner, wrapperSignerAdapter];
+    await recheck(options.time, signers);
     await options.preSubmitCheck?.();
     if (options.onBeforeWrapperSign) {
         await options.onBeforeWrapperSign();
@@ -754,7 +762,7 @@ export async function signAndSubmitWrapperOnly(
 
     const wrapperAssembled = await assembleResult(chain, wrapperPayload, wrapperResult);
 
-    await wrapperSignerAdapter.recheck?.();
+    await recheck(options.time, signers);
     await onPhaseChange?.({
         phase: 'submitting_encrypted',
         txHash: wrapperAssembled.txHash,
@@ -767,12 +775,10 @@ export async function signAndSubmitWrapperOnly(
         chain,
         wrapperAssembled,
         options.time,
+        signers,
         'MEV wrapper inclusion',
         onPhaseChange,
-        async () => {
-            await wrapperSignerAdapter.recheck?.();
-            await options.preSubmitCheck?.();
-        },
+        options.preSubmitCheck,
     );
 
     const events = await verifyInclusion(chain, wrapperCallData, inclusion, wrapperAssembled.txHash, onPhaseChange);

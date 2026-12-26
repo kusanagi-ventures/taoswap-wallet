@@ -16,6 +16,7 @@
     "error.relaySigningCancelled": "リレー署名がキャンセルされました。",
     "error.wrapperRetrySessionExpired": "署名セッションが期限切れです。最初からやり直してください。",
     "error.orderDropped": "ネットワークの応答に時間がかかりすぎました。何も送信されていないので、もう一度お試しください。",
+    "error.orderChanged": "ウォレットがロックされたか、確認した内容が変わりました。何も送信されていないので、内容を確認してもう一度お試しください。",
     "status.ready": "ノードに受理されました。",
     "status.broadcast": "ネットワークにブロードキャスト中。",
     "status.inBlockUnverified": "ブロックに含まれました。確認中...",

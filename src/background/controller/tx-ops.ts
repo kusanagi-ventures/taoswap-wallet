@@ -23,12 +23,7 @@ import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import type { TxLifecycleEvent } from '../signing';
 import type { TranslatableString } from '../../shared/translatable';
 import type { TxProgressMessages } from '../../shared/tx-messages';
-import {
-    DAPP_NOTIFY_MESSAGES,
-    ORDER_DROPPED_ERROR,
-    SIGN_REQUEST_MESSAGES,
-    SILENT_NETWORK_ERROR,
-} from '../../shared/tx-messages';
+import { DAPP_NOTIFY_MESSAGES, NOTHING_SENT, SIGN_REQUEST_MESSAGES } from '../../shared/tx-messages';
 import type {
     ApprovalRequestRecord,
     TxOperationPhase,
@@ -222,10 +217,10 @@ export async function createTxOperation(
     );
 }
 
-/** What ended an operation, by what its record knows: one that the network left waiting before it was sent has sent nothing. */
+/** What ended an operation, by what its record knows: an order that was dropped before it was sent has sent nothing. */
 function endedBy({ txHash, dispatchOutcome, blockHash }: TxOperationStatus, error: string): string {
     const isSent = blockHash || (txHash && dispatchOutcome !== 'failure');
-    return error === SILENT_NETWORK_ERROR && !isSent ? ORDER_DROPPED_ERROR : error;
+    return (!isSent && NOTHING_SENT.get(error)) || error;
 }
 
 /** Patches phase, hash, or errors on a tx operation. */

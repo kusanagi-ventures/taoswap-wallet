@@ -143,7 +143,7 @@ import type {
 import { normalizeOrigin } from '../shared/utils';
 import { catchDebug, debug, errDetail, isVerbose } from '../shared/logger';
 import { getLedgerErrorCode, getLedgerErrorOpId, isLedgerRetryableCode } from '../shared/ledger-errors';
-import { ORDER_DROPPED_ERROR, SILENT_NETWORK_ERROR } from '../shared/tx-messages';
+import { NOTHING_SENT } from '../shared/tx-messages';
 import { WalletController } from './controller';
 import * as discoverOps from './controller/discover';
 import { getSubnetDetail } from './subnet-detail';
@@ -744,13 +744,15 @@ async function handlePopupMessage(
     const handler = POPUP_ROUTES[message.action];
     if (!handler) return fail(`Unsupported popup action: ${(message as { action: string }).action}`);
     if (!(message.action in SIGNS_ON_SHOWN_NETWORK)) return ok(await handler(message.payload, sender));
-    controller.assertShownNetwork(message.genesisHash);
     try {
+        controller.assertShownNetwork(message.genesisHash);
         return ok(await handler(message.payload, sender));
     } catch (error) {
-        // An order that does not start has signed nothing.
-        if ((error as { i18nKey?: string }).i18nKey !== SILENT_NETWORK_ERROR) throw error;
-        return fail(ORDER_DROPPED_ERROR);
+        // An order that does not start has sent nothing.
+        const { i18nKey, message: text } = error as { i18nKey?: string; message?: string };
+        const nothingSent = NOTHING_SENT.get(i18nKey ?? text);
+        if (!nothingSent) throw error;
+        return fail(nothingSent);
     }
 }
 

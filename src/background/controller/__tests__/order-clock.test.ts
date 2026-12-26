@@ -121,6 +121,7 @@ const ctx = {
         requireUnlockedState: () => state,
         requireUnlockSession: () => 'session',
         unlockSession: 'session',
+        signingSessionRevision: 0,
         ensurePureProxyCached: async () => {},
         patchAndPersistVault: async () => {},
         updatePureProxyCacheForAddress: async () => {},
@@ -222,17 +223,22 @@ it.each<Order>([
         'a pure proxy, then its multisig',
         () => addPureProxyToExistingMultisig(ctx, { ...newPure, multisigAddress: TREASURY }),
     ],
-])('gives a second transaction a time of its own: %s', async (_, press) => {
+])('gives a second transaction a time of its own, in the wallet of the press: %s', async (_, press) => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-        engine.mockImplementationOnce(async () => {
-            vi.setSystemTime(Date.now() + ORDER_TIME_MS + 1);
+    const second = async (first: () => void) => {
+        engine.mockClear().mockImplementationOnce(async () => {
+            first();
             return { events: [] };
         });
         await press();
         await vi.waitFor(() => expect(engine).toHaveBeenCalledTimes(2));
-        const { time } = engine.mock.lastCall!.at(-1) as { time: OrderTime };
-        expect(() => time.assertAwaited()).not.toThrow();
+        return (engine.mock.lastCall!.at(-1) as { time: OrderTime }).time;
+    };
+    try {
+        const slow = await second(() => vi.setSystemTime(Date.now() + ORDER_TIME_MS + 1));
+        expect(() => slow.assertAwaited()).not.toThrow();
+        const locked = await second(() => ctx.vault.signingSessionRevision++);
+        expect(() => locked.assertAwaited()).toThrow('Signing session changed.');
     } finally {
         vi.useRealTimers();
     }

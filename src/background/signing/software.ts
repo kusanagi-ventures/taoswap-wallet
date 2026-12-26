@@ -29,10 +29,12 @@ type ContextResolver = (
 const signingQueues = new Map<string, { queue: SerialTaskQueue; users: number }>();
 
 export class SoftwareSignerAdapter implements SignerAdapter {
+    assertActive?: () => void;
     private recheckPrepared?: () => Promise<void>;
     private signingScopeActive = true;
     async recheck(): Promise<void> {
         try {
+            this.assertActive?.();
             await answered(this.recheckPrepared?.() ?? Promise.resolve(), 'Signing authority', this.signingTimeoutMs);
         } catch (error) {
             debug('[signing]', 'authority recheck failed', errDetail(error));
@@ -64,6 +66,7 @@ export class SoftwareSignerAdapter implements SignerAdapter {
         network: NetworkConfig,
         generationOffset = 0n,
     ): Promise<SignPayloadResult> {
+        this.assertActive?.();
         if (this.resolveContext)
             return this.withPreparedContext(network, 'payload', generationOffset, (context) =>
                 signSubtensorPayload(context, request, network),
@@ -102,6 +105,7 @@ export class SoftwareSignerAdapter implements SignerAdapter {
             throw Object.assign(new Error(SDK_PQ_MESSAGE_UNSUPPORTED), {
                 i18nKey: 'accounts:messageAuthority.unsupported',
             });
+        this.assertActive?.();
         if (this.resolveContext)
             return this.withPreparedContext(network, 'raw', 0n, (context) =>
                 signSubtensorRaw(context, request, network),
@@ -136,6 +140,7 @@ export class SoftwareSignerAdapter implements SignerAdapter {
                 this.resolveContext,
                 true,
             );
+            scoped.assertActive = this.assertActive;
             try {
                 const result = await operation(scoped);
                 this.recheckPrepared = scoped.recheckPrepared;

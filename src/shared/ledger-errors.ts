@@ -2,6 +2,7 @@
  * Ledger error codes, classification from APDU/text, and user-facing strings.
  */
 import { i18n } from '../i18n';
+import { WALLET_LOCKED_ERROR } from './tx-messages';
 
 /** Single source of truth for wire-format Ledger error code strings. */
 export const LEDGER_ERROR = {
@@ -186,7 +187,7 @@ export function classifyLedgerError(error: unknown): LedgerErrorCode {
     }
 
     const msg = normalizeLedgerErrorText(error);
-    if (!msg) return LEDGER_ERROR.UNKNOWN;
+    if (!msg || msg === WALLET_LOCKED_ERROR.toLowerCase()) return LEDGER_ERROR.UNKNOWN;
 
     if (msg.includes('device is already open')) {
         return LEDGER_ERROR.DEVICE_ALREADY_OPEN;

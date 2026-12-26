@@ -17,6 +17,7 @@ import {
 import type { ControllerContext } from '../context';
 import type { AuthoritySnapshot } from '../../signing/authority';
 import type { VaultAccount } from '../../../shared/types';
+import { REVIEW_CHANGED_ERROR } from '../../../shared/tx-messages';
 import { expectOwnClock } from '../../../test-helpers/order-clock';
 const mocks = vi.hoisted(() => ({ read: vi.fn(), chain: undefined as any, decrypt: vi.fn(), submit: vi.fn() }));
 vi.mock('../../chain', () => ({ getChainHandle: vi.fn(async () => mocks.chain) }));
@@ -168,13 +169,13 @@ describe('explicit message authority lifecycle', () => {
             expect(mocks.chain.getStorage).not.toHaveBeenCalled();
         },
     );
-    it.each(['session', 'revision', 'network'] as const)(
+    it.each(['revision', 'network', 'account'] as const)(
         'rejects %s replacement during asynchronous preparation',
         async (changed) => {
             const { ctx, account, state } = await context();
             mocks.read.mockImplementation(async () => {
-                if (changed === 'session') (ctx.vault as any).unlockSession = {};
                 if (changed === 'revision') (ctx.vault as any).signingSessionRevision++;
+                if (changed === 'account') (ctx.vault as any).unlockedState = { ...state, accounts: [] };
                 if (changed === 'network')
                     (ctx.vault as any).unlockedState = {
                         ...state,
@@ -182,16 +183,15 @@ describe('explicit message authority lifecycle', () => {
                     };
                 return snapshot;
             });
-            await expect(prepareMessageAuthority(ctx, { address: account.address, action: 'retire' })).rejects.toThrow(
-                'session changed',
-            );
+            const asked = prepareMessageAuthority(ctx, { address: account.address, action: 'retire' });
+            await expect(asked).rejects.toMatchObject({ i18nKey: REVIEW_CHANGED_ERROR });
             expect(mocks.chain.buildCall).not.toHaveBeenCalled();
         },
     );
-    it('keeps a public retirement quote valid across unrelated encrypted-vault writes', async () => {
+    it('keeps a public retirement quote valid across an unlock and unrelated encrypted-vault writes', async () => {
         const { ctx, account } = await context();
         mocks.read.mockImplementation(async () => {
-            (ctx.vault as any).encryptedVault = {};
+            Object.assign(ctx.vault, { encryptedVault: {}, unlockSession: {} });
             return snapshot;
         });
         await expect(

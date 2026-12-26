@@ -24,6 +24,7 @@ import {
     ledgerErrorTitle,
     type LedgerErrorCode,
 } from '../ledger-errors';
+import { WALLET_LOCKED_ERROR } from '../tx-messages';
 
 /** Regression: canonical wire strings must not change silently. */
 const LEGACY_LEDGER_ERROR_CODES_SORTED: LedgerErrorCode[] = [
@@ -156,6 +157,12 @@ describe('classifyLedgerError', () => {
             ['failed to open device', LEDGER_ERROR.DEVICE_BUSY],
         ] as [string, LedgerErrorCode][])('"%s" → %s', (message, expected) => {
             expect(classifyLedgerError(new Error(message))).toBe(expected);
+        });
+
+        it('takes the lock of the wallet for no lock of the device', () => {
+            const locked = new Error(WALLET_LOCKED_ERROR);
+            expect(classifyLedgerError(locked)).toBe(LEDGER_ERROR.UNKNOWN);
+            expect(toLedgerUserError(locked)).toBe(locked);
         });
 
         it('matches case-insensitively', () => {

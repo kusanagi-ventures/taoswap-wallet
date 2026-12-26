@@ -145,7 +145,6 @@ export async function prepareTransferQuote(
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
     const network = { ...state.settings.network };
-    const session = ctx.vault.requireUnlockSession();
     const revision = ctx.vault.signingSessionRevision;
     const from = findAccountByAddress(state.accounts, assertString(input.fromAddress, 'Sender address'));
     if (!from || !['software', 'ledger', 'qr_signer', 'dev'].includes(from.signer.kind))
@@ -156,7 +155,6 @@ export async function prepareTransferQuote(
         // Background reconciliation re-encrypts the vault without replacing the signing session.
         const current = ctx.vault.unlockedState;
         if (
-            ctx.vault.unlockSession !== session ||
             ctx.vault.signingSessionRevision !== revision ||
             current?.settings.network.genesisHash !== network.genesisHash ||
             current.settings.network.rpcEndpoint !== network.rpcEndpoint ||
@@ -509,7 +507,7 @@ export async function estimateFee(ctx: ControllerContext, payload: EstimateFeePa
 }
 
 async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoPayload): Promise<SendTaoExecution> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
 
@@ -526,7 +524,6 @@ async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoP
         state = ctx.vault.requireUnlockedState();
     }
 
-    const recheck = async () => assertTransferQuote(await prepareTransferQuote(ctx, payload), payload.transferQuote);
     const quote = await prepareTransferQuote(ctx, payload);
     assertTransferQuote(quote, payload.transferQuote);
     const proxyDelay = quote.proxyDelay;
@@ -534,6 +531,11 @@ async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoP
         assertNoDuplicateAnnouncement(state.pendingAnnouncements, quote.proxyAddress, fromAddress, quote.innerCallHash);
 
     const adapter = ctx.createAdapterFromUnlockedState(state, fromAddress);
+    // Another wallet or network would quote terms of its own.
+    const recheck = async () => {
+        time.assertAwaited(adapter);
+        assertTransferQuote(await prepareTransferQuote(ctx, payload), payload.transferQuote);
+    };
     const signerKind = adapter.signerKind;
     const behavior = signerBehaviorByKind(signerKind);
     const msgs = buildTxMessages('transfer');
@@ -1075,7 +1077,7 @@ export async function submitCustomExtrinsic(
     ctx: ControllerContext,
     payload: SubmitCustomExtrinsicPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = requireDeveloperMode(ctx);
 

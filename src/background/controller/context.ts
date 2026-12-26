@@ -103,7 +103,7 @@ export interface WrapperRetryData {
     sourcePayload: Pick<SignPayloadRequest, 'specVersion' | 'transactionVersion' | 'blockHash' | 'blockNumber'>;
     innerTxHash: string;
     verificationContext: { genesisHash: string; rpcEndpoint: string };
-    recheckInner?: () => Promise<void>;
+    innerSigner: SignerAdapter;
 }
 
 /** Shared deps for controller modules: vault, adapters, tx-op helpers. */

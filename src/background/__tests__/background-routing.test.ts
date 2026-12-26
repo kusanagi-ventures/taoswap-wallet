@@ -7,7 +7,14 @@ import {
     LEGACY_ANNOUNCEMENT_CHECK_ALARM_NAME,
     POPUP_UI_PATH,
 } from '../../shared/constants';
-import { ORDER_DROPPED_ERROR, SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
+import {
+    ORDER_CHANGED_ERROR,
+    ORDER_DROPPED_ERROR,
+    REVIEW_CHANGED_ERROR,
+    SILENT_NETWORK_ERROR,
+    WALLET_LOCKED_ERROR,
+} from '../../shared/tx-messages';
+import { sessionChanged } from '../signing/session';
 
 type MessageHandler = (
     message: unknown,
@@ -757,7 +764,7 @@ describe('background routing and sender/message validation', () => {
             throw new Error('accounts:messageAuthority.changed');
         });
 
-        expect(await send('start_multisig_operation')).toMatchObject({ ok: false });
+        expect(await send('start_multisig_operation')).toEqual({ ok: false, error: ORDER_CHANGED_ERROR });
         expect(controllerMock.startMultisigOperation).not.toHaveBeenCalled();
         expect(await send('start_multisig_operation')).toMatchObject({ ok: true });
         expect(controllerMock.assertShownNetwork).toHaveBeenLastCalledWith('0xa');
@@ -767,7 +774,7 @@ describe('background routing and sender/message validation', () => {
         expect(controllerMock.assertShownNetwork).not.toHaveBeenCalled();
     });
 
-    it('says that nothing was sent when the network is silent, for an order alone', async () => {
+    it('says that nothing was sent when an order does not start, for an order alone', async () => {
         const handler = await loadMessageHandler();
         const sender = { id: 'ext-id', url: 'chrome-extension://ext-id//ui/popup/index.html' };
         const { startMultisigOperation, estimateMultisigFee } = controllerMock;
@@ -784,6 +791,10 @@ describe('background routing and sender/message validation', () => {
             error: 'RPC timed out',
             i18nKey: SILENT_NETWORK_ERROR,
         });
+        for (const changed of [sessionChanged(), new Error(REVIEW_CHANGED_ERROR), new Error(WALLET_LOCKED_ERROR)]) {
+            expect(await refused(startMultisigOperation, changed)).toEqual({ ok: false, error: ORDER_CHANGED_ERROR });
+            expect(await refused(estimateMultisigFee, changed)).toMatchObject({ ok: false, error: changed.message });
+        }
         const other = { ok: false, error: 'Not a signatory.' };
         expect(await refused(startMultisigOperation, new Error('Not a signatory.'))).toEqual(other);
     });

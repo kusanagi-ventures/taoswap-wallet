@@ -2,23 +2,28 @@
  * How long an order is awaited, over the real transport, chain handle, engine and records: only the vault and the node are
  * played. The network that drops, or a computer that sleeps, leaves an order either sent in its time or never.
  */
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { compact } from '@polkadot-api/substrate-bindings';
-import { mergeUint8, toHex } from '@polkadot-api/utils';
 import { encodeAddress } from '@polkadot/util-crypto';
 import { ORDER_TIME_MS, POPUP_ANSWER_TIMEOUT_MS, RPC_TIMEOUT_MS, WS_CONNECT_TIMEOUT_MS } from '../../shared/constants';
-import { ORDER_DROPPED_ERROR, SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
+import {
+    ORDER_CHANGED_ERROR,
+    ORDER_DROPPED_ERROR,
+    REVIEW_CHANGED_ERROR,
+    SILENT_NETWORK_ERROR,
+    WALLET_LOCKED_ERROR,
+} from '../../shared/tx-messages';
 import type { TxOperationStatus } from '../../shared/types';
+import { orderTime } from '../../test-helpers/order-clock';
+import { network } from '../../test-helpers/played-network';
+import { LATENCY_MS, Line, networkIsBack, node, resetNode } from '../../test-helpers/played-node';
 import { getChainHandle, invalidateChainHandle } from '../chain';
-import { parseMetadataHex } from '../chain/metadata';
-import { closeTransport, papiRpcCall } from '../chain/transport';
+import { closeTransport, getAnsweringClient, papiRpcCall } from '../chain/transport';
 import { SerialTaskQueue } from '../concurrency';
 import { estimateFee, startSendTao, submitCustomExtrinsic } from '../controller/extrinsic';
 import { createProxyOnChain } from '../controller/proxy';
 import { startStake } from '../controller/staking';
 import { createTxOperation, updateTxOperation } from '../controller/tx-ops';
-import { OrderTime } from '../signing/order-time';
+import { holdSession } from '../signing/session';
 
 vi.mock('../../platform/storage', () => ({
     getLocalStorageValue: async () => null,
@@ -28,89 +33,9 @@ vi.mock('../../platform/storage', () => ({
     setSessionStorageValue: async () => {},
 }));
 
-const v15 = new Uint8Array(
-    readFileSync(new URL('../chain/__tests__/fixtures/metadata-502/v15.scale', import.meta.url)),
-);
-const parsed = parseMetadataHex(toHex(v15));
-const GENESIS = `0x${'2f'.repeat(32)}`;
 const [SENDER, OTHER] = [9, 7].map((byte) => encodeAddress(new Uint8Array(32).fill(byte), 42));
 const seconds = (count: number) => vi.advanceTimersByTimeAsync(count * 1_000);
 
-const LATENCY_MS = 5;
-const node = {
-    isUp: true,
-    /** The request that the network does not live to answer. */
-    lastWords: '',
-    /** The request that takes more than a moment. */
-    slow: { method: '', ms: 0 },
-    isRefusing: false,
-    nonce: 5,
-    asked: [] as string[],
-    pool: [] as string[],
-    lines: new Set<Line>(),
-};
-
-function answer(method: string, params: string[]): unknown {
-    if (method === 'chain_getBlockHash') return GENESIS;
-    if (method === 'chain_getFinalizedHead') return `0x${'ab'.repeat(32)}`;
-    if (method === 'chain_getHeader') return { number: '0x940d1c' };
-    if (method === 'state_getRuntimeVersion') return { specVersion: 502, transactionVersion: 3 };
-    if (method === 'system_accountNextIndex') return node.nonce;
-    if (method === 'payment_queryInfo') return { weight: {}, class: 'normal', partialFee: '124000' };
-    if (method === 'state_call')
-        return params[0] === 'Metadata_metadata_versions'
-            ? '0x040f000000'
-            : toHex(mergeUint8([new Uint8Array([1]), compact.enc(v15.length), v15]));
-    if (method === 'state_getStorage') {
-        const data = { free: 10_000_000_000n, reserved: 0n, frozen: 0n, flags: 0n };
-        const account = { nonce: node.nonce, consumers: 0, providers: 1, sufficients: 0, data };
-        return toHex(parsed.builder.buildStorage('System', 'Account').value.enc(account));
-    }
-    if (method === 'author_submitAndWatchExtrinsic') {
-        node.pool.push(params[0]);
-        node.nonce++;
-        return `watch${node.pool.length}`;
-    }
-    return 'Bittensor';
-}
-
-/** A socket to the node: what is sent while the network is down is lost, and the socket library sends it again on the next. */
-class Line extends EventTarget {
-    isSilent = false;
-    constructor(readonly url: string) {
-        super();
-        node.lines.add(this);
-        const isServed = url === network.rpcEndpoint;
-        setTimeout(() => node.isUp && isServed && this.dispatchEvent(new Event('open')), LATENCY_MS);
-    }
-    send(raw: string) {
-        const { id, method, params } = JSON.parse(raw);
-        node.asked.push(method);
-        if (method === node.lastWords) node.isUp = false;
-        setTimeout(
-            () => {
-                if (!node.isUp || this.isSilent) return;
-                const isRefused = node.isRefusing && method === 'author_submitAndWatchExtrinsic';
-                const refusal = { error: { code: 1010, message: 'Invalid Transaction' } };
-                const reply = isRefused ? refusal : { result: answer(method, params) };
-                const data = JSON.stringify({ jsonrpc: '2.0', id, ...reply });
-                this.dispatchEvent(new MessageEvent('message', { data }));
-            },
-            method === node.slow.method ? node.slow.ms : LATENCY_MS,
-        );
-    }
-    close() {
-        node.lines.delete(this);
-        this.dispatchEvent(new Event('close'));
-    }
-}
-
-const networkIsBack = () => {
-    Object.assign(node, { isUp: true, lastWords: '' });
-    node.lines.forEach((line) => line.close());
-};
-
-const network = { name: 'test', chainId: 'test', genesisHash: GENESIS, rpcEndpoint: 'wss://node.example' };
 let ctx: any;
 let onSignature: () => unknown;
 const nonces: number[] = [];
@@ -118,7 +43,7 @@ const nonces: number[] = [];
 beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', Line);
-    Object.assign(node, { isUp: true, lastWords: '', slow: {}, isRefusing: false, nonce: 5, asked: [], pool: [] });
+    resetNode();
     nonces.length = 0;
     onSignature = () => {};
     const account = { id: 'a', address: SENDER, cryptoType: 'sr25519', signer: { kind: 'software' }, label: 'a' };
@@ -132,21 +57,31 @@ beforeEach(() => {
     const updates = new SerialTaskQueue();
     ctx = {
         requireInitialized() {},
-        resolveAccount: () => account,
+        resolveAccount: (vault: typeof state, address: string) =>
+            vault.accounts.find((account) => account.address === address),
         verifyAuthForTransaction: async () => {},
-        createAdapterFromUnlockedState: () => ({
-            signerKind: 'software',
-            signingTimeoutMs: 30_000,
-            signPayload: async ({ nonce }: { nonce: string }) => {
-                nonces.push(Number(nonce));
-                onSignature();
-                return { signature: `0x01${'11'.repeat(64)}` };
-            },
-        }),
+        createAdapterFromUnlockedState() {
+            const assertSession = holdSession(this.vault, account as never);
+            return {
+                signerKind: 'software',
+                signingTimeoutMs: 30_000,
+                assertActive: () => assertSession(network),
+                signPayload: async ({ nonce }: { nonce: string }) => {
+                    nonces.push(Number(nonce));
+                    onSignature();
+                    return { signature: `0x01${'11'.repeat(64)}` };
+                },
+            };
+        },
         vault: {
-            requireUnlockedState: () => state,
+            requireUnlockedState() {
+                if (!this.unlockedState) throw new Error(WALLET_LOCKED_ERROR);
+                return this.unlockedState;
+            },
             unlockedState: state,
-            requireUnlockSession: () => session,
+            requireUnlockSession() {
+                return this.unlockSession;
+            },
             unlockSession: session,
             signingSessionRevision: 0,
             touchActivity: async () => {},
@@ -167,7 +102,13 @@ afterEach(() => {
 });
 
 const password = 'x';
-const purchase = { hotkey: OTHER, netuid: 64, amountRao: '1000000000', limitPrice: '27000000', genesisHash: GENESIS };
+const purchase = {
+    hotkey: OTHER,
+    netuid: 64,
+    amountRao: '1000000000',
+    limitPrice: '27000000',
+    genesisHash: network.genesisHash,
+};
 const proxy = { proxyType: 'Any', delay: 0, withRealPaysFee: false };
 const transfer = { fromAddress: SENDER, toAddress: OTHER, amountRao: '1000000000' };
 
@@ -225,10 +166,51 @@ const moments: [string, (goesDown: () => void) => (() => void) | void, string][]
     ['is handed over', isHandedOver, SILENT_NETWORK_ERROR],
 ];
 
+const waitsForItsLine = (happens: () => void) =>
+    void (onSignature = () => {
+        node.lines.forEach((line) => line.close());
+        setTimeout(happens, LATENCY_MS);
+    });
+
+/** What becomes of the wallet, as its vault holds it. */
+const known = (settings: object = {}) => {
+    const { unlockedState: state } = ctx.vault;
+    return { unlockedState: { ...state, settings: { ...state.settings, ...settings } } };
+};
+const changes: [string, () => object][] = [
+    ['is locked', () => ({ unlockedState: null, unlockSession: null, signingSessionRevision: 1 })],
+    ['is locked, then unlocked', () => ({ ...known(), unlockSession: {}, signingSessionRevision: 1 })],
+    ['loses the account that signs', () => ({ unlockedState: { ...ctx.vault.unlockedState, accounts: [] } })],
+    ['moves to another network', () => known({ network: { ...network, genesisHash: `0x${'3f'.repeat(32)}` } })],
+    ['moves to another endpoint', () => known({ network: { ...network, rpcEndpoint: 'wss://other.example' } })],
+];
+const steps: [string, (happens: () => void) => void, number[]][] = [
+    ['has its record', atTheRecord, []],
+    ['is signed', (happens) => void (onSignature = happens), [5]],
+    ['waits for its line', waitsForItsLine, [5]],
+];
+
 describe.each(orders)('%s', (_, review) => {
     it('is sent once when the network answers', async () => {
         await ask(review);
         expect([node.pool.length, nonces]).toEqual([1, [5]]);
+    });
+
+    describe.each(steps)('that %s', (_step, set, signed) => {
+        it.each(changes)('goes no further once the wallet %s', async (_change, change) => {
+            set(() => void Object.assign(ctx.vault, change()));
+            await ask(review);
+            await seconds(1);
+            expect([node.pool, nonces]).toEqual([[], signed]);
+            expect(records()).toMatchObject([{ phase: 'error', error: ORDER_CHANGED_ERROR }]);
+        });
+
+        it('is sent when the open wallet only learns something new, or is unlocked again', async () => {
+            set(() => void Object.assign(ctx.vault, known({ autoLockMinutes: 5 }), { unlockSession: {} }));
+            await ask(review);
+            await seconds(1);
+            expect([node.pool.length, nonces]).toEqual([1, [5]]);
+        });
     });
 
     it.each(moments)(
@@ -361,20 +343,27 @@ it('does not leave a record open while the network says nothing of its runtime',
     expect(records()).toMatchObject([{ phase: 'error', error: ORDER_DROPPED_ERROR }]);
 });
 
-it.each([
-    ['nothing was', {}, ORDER_DROPPED_ERROR],
-    ['its sending was refused', { txHash: '0x1', dispatchOutcome: 'failure' }, ORDER_DROPPED_ERROR],
-    ['it was', { txHash: '0x1', dispatchOutcome: 'unknown' }, SILENT_NETWORK_ERROR],
-    [
-        'only its second transaction was refused',
-        { txHash: '0x2', dispatchOutcome: 'failure', blockHash: '0xb' },
-        SILENT_NETWORK_ERROR,
-    ],
-] as const)('says in a record that nothing was sent when it is so: %s', async (_, known, error) => {
-    const { operationId } = await ctx.createTxOperation({ kind: 'transfer', signerKind: 'software', phase: 'signing' });
-    await ctx.updateTxOperation(operationId, known);
-    await ctx.updateTxOperation(operationId, { phase: 'error', error: SILENT_NETWORK_ERROR });
-    expect(records()).toMatchObject([{ error }]);
+describe.each([
+    ['the network did not answer', SILENT_NETWORK_ERROR, ORDER_DROPPED_ERROR],
+    ['what was reviewed changed', REVIEW_CHANGED_ERROR, ORDER_CHANGED_ERROR],
+    ['the wallet was locked', WALLET_LOCKED_ERROR, ORDER_CHANGED_ERROR],
+])('a record that ends because %s', (_, reason, nothingSent) => {
+    it.each([
+        ['nothing was', {}, nothingSent],
+        ['its sending was refused', { txHash: '0x1', dispatchOutcome: 'failure' }, nothingSent],
+        ['it was', { txHash: '0x1', dispatchOutcome: 'unknown' }, reason],
+        [
+            'only its second transaction was refused',
+            { txHash: '0x2', dispatchOutcome: 'failure', blockHash: '0xb' },
+            reason,
+        ],
+    ])('says that nothing was sent when it is so: %s', async (_what, held, error) => {
+        const init = { kind: 'transfer', signerKind: 'software', phase: 'signing' };
+        const { operationId } = await ctx.createTxOperation(init);
+        await ctx.updateTxOperation(operationId, held);
+        await ctx.updateTxOperation(operationId, { phase: 'error', error: reason });
+        expect(records()).toMatchObject([{ error }]);
+    });
 });
 
 describe('a request', () => {
@@ -385,6 +374,15 @@ describe('a request', () => {
         networkIsBack();
         await seconds(4);
         expect(await header).toEqual({ number: '0x940d1c' });
+    });
+
+    it('says in the language of the wallet that its line was closed between two of them', async () => {
+        const opened = getAnsweringClient(network.rpcEndpoint);
+        await seconds(1);
+        const line = await opened;
+        closeTransport();
+        const refused = line.request('chain_getHeader', []);
+        await expect(refused).rejects.toMatchObject({ i18nKey: SILENT_NETWORK_ERROR });
     });
 
     it.each([
@@ -404,12 +402,12 @@ describe('a request', () => {
     });
 
     it('closes the line that opens after the wallet has let it go', async () => {
-        const ask = () => papiRpcCall(network.rpcEndpoint, 'chain_getHeader', []).catch(({ message }) => message);
+        const ask = () => papiRpcCall(network.rpcEndpoint, 'chain_getHeader', []).catch(({ i18nKey }) => i18nKey);
         const former = ask();
         closeTransport();
         const answers = Promise.all([former, ask()]);
         await seconds(1);
-        expect(await answers).toEqual(['Endpoint switched during connection', { number: '0x940d1c' }]);
+        expect(await answers).toEqual([SILENT_NETWORK_ERROR, { number: '0x940d1c' }]);
         expect(node.lines.size).toBe(1);
     });
 
@@ -454,7 +452,7 @@ describe('OrderTime', () => {
     });
 
     it('ends by the clock, and starts again when the record opens or when a person acts', () => {
-        const time = new OrderTime();
+        const time = orderTime();
         vi.setSystemTime(Date.now() + ORDER_TIME_MS);
         expect(time.opened()).toBe(Date.now() + ORDER_TIME_MS);
         vi.setSystemTime(Date.now() + ORDER_TIME_MS);

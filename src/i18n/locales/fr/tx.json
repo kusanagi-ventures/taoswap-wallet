@@ -16,6 +16,7 @@
     "error.relaySigningCancelled": "Signature du relay annulée.",
     "error.wrapperRetrySessionExpired": "Session de signature expirée. Reprenez au début.",
     "error.orderDropped": "Le réseau a mis trop de temps à répondre. Rien n’a été envoyé : vous pouvez réessayer.",
+    "error.orderChanged": "Le portefeuille a été verrouillé, ou ce que vous aviez vérifié a changé. Rien n’a été envoyé : vérifiez et réessayez.",
     "status.ready": "Accepté par le nœud.",
     "status.broadcast": "Diffusion sur le réseau.",
     "status.inBlockUnverified": "Inclus dans le bloc. Confirmation...",

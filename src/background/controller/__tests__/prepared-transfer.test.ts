@@ -969,6 +969,10 @@ describe('prepared transfer runtime487 contract', () => {
         initChainUtilsFromMetadata({
             getPalletIndex: (name: string) => parsed.unified.pallets.find((pallet) => pallet.name === name)!.index,
         } as never);
+        mocks.chain.getFeeEstimate.mockImplementationOnce(async () => {
+            ctx.vault.unlockSession = { ...ctx.vault.unlockSession! };
+            return fee;
+        });
         await approveMultisigOperation(ctx, approval);
         await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled());
         expect(toHex(mocks.submit.mock.lastCall![2])).toBe(quote.callDataHex);
@@ -1178,20 +1182,20 @@ describe('prepared transfer runtime487 contract', () => {
         await expect(startSendTao(ctx, { ...request, transferQuote: quote, password: 'x' })).rejects.toThrow('changed');
         expect(mocks.submit).not.toHaveBeenCalled();
     });
-    it('allows announcement reconciliation to persist while preparing a transfer', async () => {
+    it('lets an unlock and a background write go on while preparing a transfer', async () => {
         mocks.chain.getFeeEstimate.mockImplementationOnce(async () => {
             ctx.vault.encryptedVault = { ...ctx.vault.encryptedVault! };
+            ctx.vault.unlockSession = { ...ctx.vault.unlockSession! };
             ctx.vault.unlockedState = { ...state, pendingAnnouncements: [] };
             return fee;
         });
         await expect(prepareTransferQuote(ctx, input('ed25519-hashed'))).resolves.toMatchObject({ feeRao: '100' });
     });
-    it.each(['lock', 'session', 'replacement', 'genesis', 'endpoint', 'removed', 'id', 'address', 'profile', 'kind'])(
+    it.each(['lock', 'replacement', 'genesis', 'endpoint', 'removed', 'id', 'address', 'profile', 'kind'])(
         'rejects %s changes during preparation despite accepting unrelated vault writes',
         async (change) => {
             mocks.chain.getFeeEstimate.mockImplementationOnce(async () => {
                 if (change === 'lock') ctx.vault.unlockedState = null;
-                if (change === 'session') ctx.vault.unlockSession = { ...ctx.vault.unlockSession! };
                 if (change === 'replacement') ctx.vault.signingSessionRevision++;
                 if (change === 'genesis') state.settings.network.genesisHash = 'changed';
                 if (change === 'endpoint') state.settings.network.rpcEndpoint = 'changed';

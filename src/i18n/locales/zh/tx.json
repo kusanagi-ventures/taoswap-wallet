@@ -16,6 +16,7 @@
     "error.relaySigningCancelled": "中继签名已取消。",
     "error.wrapperRetrySessionExpired": "签名会话已过期。请从头重试。",
     "error.orderDropped": "网络响应时间过长。没有发送任何内容，可以重试。",
+    "error.orderChanged": "钱包已锁定，或核对过的内容已更改。没有发送任何内容，请核对后重试。",
     "status.ready": "已被节点接受。",
     "status.broadcast": "正在广播到网络。",
     "status.inBlockUnverified": "已包含在区块中。确认中...",

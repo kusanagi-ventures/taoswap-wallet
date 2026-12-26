@@ -189,6 +189,8 @@ vi.mock('../../../shared/ledger-errors', () => ({
 import { u8aToHex } from '@polkadot/util';
 import { KIND, type PendingAnnouncement, type VaultAccountPublicInfo } from '../../../shared/types';
 import { ANNOUNCEMENT_GRACE_PERIOD_MS, UNKNOWN_CALL_DESCRIPTION } from '../../../shared/constants';
+import { REVIEW_CHANGED_ERROR } from '../../../shared/tx-messages';
+import { sessionChanged } from '../../signing/session';
 import {
     addPendingAnnouncement,
     removeAccountFromVault,
@@ -2823,6 +2825,64 @@ describe('executeAnnouncement — MEV Shield', () => {
             }),
         );
     });
+
+    it.each(['wallet is locked', 'signer is let go'])(
+        'goes no further once its %s, and says so first',
+        async (change) => {
+            const { signAndSubmitEncrypted } = await import('../../signing/engine-papi');
+            const { executeAnnouncement } = await import('../announcements');
+            const network = {
+                rpcEndpoint: 'wss://test',
+                name: 'Test',
+                genesisHash: `0x${'00'.repeat(32)}`,
+                chainId: 'test',
+            };
+            const state = {
+                accounts: [
+                    makeAccount({ address: '5TestAddr' }),
+                    makeAccount({ address: '5Delegate', signer: { kind: 'software' } }),
+                ],
+                pendingAnnouncements: [makeExecutableAnnouncement({ mevShield: true })],
+                proxyRelationships: [],
+                settings: { network },
+            };
+            const vault = { requireUnlockedState: () => state, unlockedState: state, signingSessionRevision: 0 };
+            const assertActive = vi.fn();
+            const ctx = {
+                requireInitialized: vi.fn(),
+                vault,
+                verifyAuthForTransaction: vi.fn(),
+                createAdapterFromUnlockedState: () => ({
+                    signerKind: 'ledger',
+                    signingTimeoutMs: 60_000,
+                    assertActive,
+                }),
+                createTxOperation: vi.fn(async () => ({ operationId: 'op' })),
+                updateTxOperation: vi.fn(),
+            } as any;
+            vi.mocked(signAndSubmitEncrypted).mockImplementationOnce(async (...order) => {
+                if (change === 'wallet is locked') vault.signingSessionRevision++;
+                else
+                    assertActive.mockImplementation(() => {
+                        throw sessionChanged();
+                    });
+                vault.requireUnlockedState = () => {
+                    throw new Error('read after the change');
+                };
+                await order[6]!({ phase: 'signing_wrapper' });
+                throw new Error('signed after the change');
+            });
+
+            await executeAnnouncement(ctx, { accountAddress: '5TestAddr', announcementId: 'ann_1' });
+
+            await vi.waitFor(() =>
+                expect(ctx.updateTxOperation).toHaveBeenLastCalledWith(
+                    'op',
+                    expect.objectContaining({ phase: 'error', error: REVIEW_CHANGED_ERROR }),
+                ),
+            );
+        },
+    );
 
     it('passes the wrapper signer kind, timeout and MEV progress messages to the progress callback', async () => {
         const { signAndSubmitEncrypted } = await import('../../signing/engine-papi');

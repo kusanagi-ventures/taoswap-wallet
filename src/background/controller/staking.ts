@@ -911,7 +911,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
             sourceNonce: number;
             sourcePayload: WrapperRetryData['sourcePayload'];
             innerTxHash: string;
-            recheckInner?: () => Promise<void>;
+            innerSigner: SignerAdapter;
         },
     ) => {
         if (meta.wrapperNonce === undefined) return;
@@ -925,7 +925,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
             sourcePayload: meta.sourcePayload,
             innerTxHash: meta.innerTxHash,
             verificationContext: { genesisHash: network.genesisHash, rpcEndpoint: network.rpcEndpoint },
-            recheckInner: meta.recheckInner,
+            innerSigner: meta.innerSigner,
         });
     };
 
@@ -1189,7 +1189,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
 }
 
 export async function startStake(ctx: ControllerContext, payload: StartStakePayload): Promise<StartStakeResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
@@ -1229,7 +1229,7 @@ export async function startStake(ctx: ControllerContext, payload: StartStakePayl
 }
 
 export async function startUnstake(ctx: ControllerContext, payload: StartUnstakePayload): Promise<StartStakeResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
@@ -1315,7 +1315,7 @@ export async function startSwapStake(
     ctx: ControllerContext,
     payload: StartSwapStakePayload,
 ): Promise<StartStakeResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
@@ -1443,7 +1443,7 @@ export async function startTransferStake(
     ctx: ControllerContext,
     payload: StartTransferStakePayload,
 ): Promise<StartStakeResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     assertString(payload.fromAddress, 'Sender address');
     const state = ctx.vault.requireUnlockedState();
     const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
@@ -1538,7 +1538,7 @@ export async function retryWrapperSigning(
     ctx: ControllerContext,
     operationId: string,
 ): Promise<{ ok: boolean; fallbackToConfirm?: boolean }> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     const data = ctx.getWrapperRetryData?.(operationId);
     if (!data) {
         throw new Error(WRAPPER_RETRY_SESSION_EXPIRED);
@@ -1565,7 +1565,9 @@ export async function retryWrapperSigning(
             return { ok: verified?.dispatchOutcome === 'success' };
         }
     }
-    await data.recheckInner?.();
+    const { innerSigner } = data;
+    await innerSigner.recheck?.();
+    time.assertAwaited(innerSigner);
     const chain = await getChainHandle(rpcEndpoint);
     const assertOriginalPayload = () => assertInnerExecutable(chain, data.sourcePayload);
     await assertOriginalPayload();
@@ -1620,8 +1622,8 @@ export async function retryWrapperSigning(
             network,
             {
                 time,
+                innerSigner,
                 preSubmitCheck: async () => {
-                    await data.recheckInner?.();
                     const active = ctx.vault.requireUnlockedState().settings.network;
                     if (
                         active.genesisHash !== network.genesisHash ||
@@ -1732,7 +1734,7 @@ export async function startLockStake(
     ctx: ControllerContext,
     payload: StartLockStakePayload,
 ): Promise<StartStakeResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     const fromAddress = assertString(payload.fromAddress, 'Sender address');
     const hotkey = assertString(payload.hotkey, 'Hotkey');
     const amountRao = assertString(payload.amountRao, 'Amount');
@@ -1764,7 +1766,7 @@ export async function startLockStake(
 }
 
 export async function startMoveLock(ctx: ControllerContext, payload: StartMoveLockPayload): Promise<StartStakeResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     const fromAddress = assertString(payload.fromAddress, 'Sender address');
     const destinationHotkey = assertString(payload.destinationHotkey, 'Destination hotkey');
     if (!isValidSS58Address(destinationHotkey)) throw new Error('Invalid destination hotkey address.');
@@ -1790,7 +1792,7 @@ export async function startSetPerpetualLock(
     ctx: ControllerContext,
     payload: StartSetPerpetualLockPayload,
 ): Promise<StartStakeResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     const fromAddress = assertString(payload.fromAddress, 'Sender address');
 
     const buildCallData = (chain: ChainHandle) => buildSetPerpetualLockCallData(chain, payload.netuid, payload.enabled);

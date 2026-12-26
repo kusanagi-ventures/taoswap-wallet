@@ -77,6 +77,8 @@ export interface SignerAdapter {
         generationOffset?: bigint,
     ): Promise<SignPayloadResult>;
     recheck?(): Promise<void>;
+    /** Throws once the wallet that made this signer is locked or changed, or no longer has its account. */
+    assertActive?(): void;
     runExclusiveSigning?<T>(network: NetworkConfig, operation: (adapter: SignerAdapter) => Promise<T>): Promise<T>;
     signRaw(request: SignRawRequest, network: NetworkConfig): Promise<AdapterRawResult>;
 }

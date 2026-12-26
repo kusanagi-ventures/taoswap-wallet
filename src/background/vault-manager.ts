@@ -71,6 +71,7 @@ import {
     setSessionStorageValue,
 } from '../platform/storage';
 import { debug, errDetail } from '../shared/logger';
+import { WALLET_LOCKED_ERROR } from '../shared/tx-messages';
 import { buildAuthorizedSitesProjection, haveEqualEffectivePermissions } from './permissions/model';
 
 /** WebAuthn credential + wrapped session blobs persisted for passkey unlock. */
@@ -120,6 +121,7 @@ function parseProxyRelationshipsCacheFromStorage(
 
 /** Loads/saves encrypted vault, unlock sessions, auto-lock alarm, signing keys. */
 export class VaultManager {
+    /** Raised by a lock, a deletion, another wallet or another password, not by an unlock: it may find the wallet open. */
     signingSessionRevision = 0;
     encryptedVault: EncryptedVault | null = null;
     unlockedState: VaultUnlockedState | null = null;
@@ -267,14 +269,14 @@ export class VaultManager {
 
     requireUnlockedState(): VaultUnlockedState {
         if (!this.unlockedState) {
-            throw new Error('Wallet is locked. Unlock to continue.');
+            throw new Error(WALLET_LOCKED_ERROR);
         }
         return this.unlockedState;
     }
 
     requireUnlockSession(): VaultUnlockSession {
         if (!this.unlockSession || !this.encryptedVault) {
-            throw new Error('Wallet is locked. Unlock to continue.');
+            throw new Error(WALLET_LOCKED_ERROR);
         }
         return this.unlockSession;
     }
@@ -976,6 +978,8 @@ export class VaultManager {
         this.clearPureProxyChainCache();
         this.unlockedState = null;
         this.unlockSession = null;
+        // What was asked while the caches were written is locked out too.
+        this.signingSessionRevision++;
         await this.clearPersistedUnlockSession();
         await clearAlarm(AUTO_LOCK_ALARM_NAME);
     }

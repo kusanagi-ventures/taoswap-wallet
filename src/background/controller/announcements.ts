@@ -529,7 +529,7 @@ export async function executeAnnouncement(
     ctx: ControllerContext,
     payload: ExecuteAnnouncementPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
     const accountAddress = assertString(payload.accountAddress, 'Account address');
@@ -668,6 +668,7 @@ async function runExecuteAnnouncement(
     try {
         const chain = await getChainHandle(params.rpcEndpoint);
         const recheck = async () => {
+            params.time.assertAwaited(params.adapter);
             const current = ctx.vault.requireUnlockedState();
             requireCurrentAnnouncementAfterAuth(
                 current.pendingAnnouncements,
@@ -841,7 +842,7 @@ export async function cancelAnnouncement(
     ctx: ControllerContext,
     payload: CancelAnnouncementPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
     const accountAddress = assertString(payload.accountAddress, 'Account address');
@@ -913,7 +914,7 @@ export async function rejectAnnouncement(
     ctx: ControllerContext,
     payload: RejectAnnouncementPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
     const accountAddress = assertString(payload.accountAddress, 'Account address');
@@ -1100,7 +1101,7 @@ export async function cancelAnnouncementMultisig(
     ctx: ControllerContext,
     payload: CancelAnnouncementMultisigPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     const state = ctx.vault.requireUnlockedState();
     const multisigAddress = assertString(payload.multisigAddress, 'Multisig address');

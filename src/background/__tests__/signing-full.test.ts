@@ -11,7 +11,9 @@ import {
     type SignRawRequest,
     type VaultAccount,
 } from '../../shared/types';
-import { signPayloadUnified, SoftwareSignerAdapter } from '../signing';
+import { DevSignerAdapter, signPayloadUnified, SoftwareSignerAdapter } from '../signing';
+import { sessionChanged } from '../signing/session';
+import { REVIEW_CHANGED_ERROR } from '../../shared/tx-messages';
 import { buildSigningKey, signPayloadWithKey, signRawWithKey } from '../../domain/accounts';
 
 vi.mock('../rpc', () => ({
@@ -144,6 +146,33 @@ describe('signing full coverage', () => {
         const rawReq: SignRawRequest = { address: '5Other', data: '0x1234', type: 'bytes' };
 
         await expect(adapter.signRaw(rawReq, makeNetwork())).rejects.toThrow('Address mismatch');
+    });
+
+    it.each([
+        ['an account', () => new SoftwareSignerAdapter(makeSoftwareAccount())],
+        ['a test account', () => new DevSignerAdapter('alice')],
+    ])('signs nothing with %s that its wallet has let go', async (_, make) => {
+        const signer = make();
+        signer.assertActive = () => {
+            throw sessionChanged();
+        };
+        const [payload, raw] = [makePayload(), { address: '5Main', data: '0x00', type: 'bytes' as const }];
+        await expect(signer.signPayload(payload, makeNetwork())).rejects.toMatchObject({
+            i18nKey: REVIEW_CHANGED_ERROR,
+        });
+        await expect(signer.signRaw(raw, makeNetwork())).rejects.toMatchObject({ i18nKey: REVIEW_CHANGED_ERROR });
+        expect(buildSigningKey).not.toHaveBeenCalled();
+        expect(signPayloadWithKey).not.toHaveBeenCalled();
+        expect(signRawWithKey).not.toHaveBeenCalled();
+    });
+
+    it('does not confirm what it signed once its wallet has let it go', async () => {
+        const signer = new SoftwareSignerAdapter(makeSoftwareAccount());
+        await expect(signer.recheck()).resolves.toBeUndefined();
+        signer.assertActive = () => {
+            throw sessionChanged();
+        };
+        await expect(signer.recheck()).rejects.toMatchObject({ i18nKey: REVIEW_CHANGED_ERROR });
     });
 
     it('signPayloadUnified delegates to adapter.signPayload', async () => {

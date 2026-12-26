@@ -74,6 +74,15 @@ describe('public receiving address derivation', () => {
         await expect(getReceivingAddress(ctx, { address })).rejects.toThrow('session changed');
         expect(mocks.key).not.toHaveBeenCalled();
     });
+    it('goes through an unlock and a background write', async () => {
+        const { ctx, vault } = fixture();
+        const opened = await mocks.decrypt();
+        mocks.decrypt.mockImplementationOnce(async () => {
+            Object.assign(vault, { unlockSession: {}, encryptedVault: {} });
+            return opened;
+        });
+        await expect(getReceivingAddress(ctx, { address })).resolves.toBe('canonical descriptor');
+    });
     it('checks canonical identity before exposing a descriptor', async () => {
         const { ctx } = fixture();
         mocks.key.mockImplementation(async (_profile, _secret, _generation, use) =>

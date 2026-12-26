@@ -1,20 +1,38 @@
 import { expect, vi, type Mock } from 'vitest';
 import { ORDER_TIME_MS } from '../shared/constants';
-import { SILENT_NETWORK_ERROR } from '../shared/tx-messages';
-import type { OrderTime } from '../background/signing/order-time';
+import { REVIEW_CHANGED_ERROR, SILENT_NETWORK_ERROR } from '../shared/tx-messages';
+import { OrderTime } from '../background/signing/order-time';
+
+/** The clock of an order in a wallet that nothing happens to. */
+export const orderTime = () => new OrderTime({ unlockedState: null, signingSessionRevision: 0 });
 
 /**
- * Presses an order twice, over a played context and engine. Its checks first last longer than it is awaited: no record
- * opens. Then the engine is handed the clock of its record, not a later one.
+ * Presses an order over a played context and engine. No record opens when its checks last longer than it is awaited, nor when
+ * the wallet is locked and unlocked, or moves to another network, under them. Then the engine is handed the clock of its
+ * record, not a later one, which holds to the wallet of the press.
  */
 export async function expectOwnClock(ctx: object, engine: Mock, press: () => Promise<unknown>): Promise<void> {
     const { verifyAuthForTransaction: authenticate, createTxOperation: open } = ctx as Record<string, Mock>;
+    const { vault } = ctx as { vault: { signingSessionRevision?: unknown; unlockedState?: { settings: object } } };
+    const { signingSessionRevision, unlockedState } = vault;
     const passes = (ms: number) => void vi.setSystemTime(Date.now() + ms);
+    const locks = () => void (vault.signingSessionRevision = 'the next one');
+    const moves = () => {
+        const network = { genesisHash: 'another', rpcEndpoint: 'another' };
+        vault.unlockedState = { ...unlockedState, settings: { ...unlockedState?.settings, network } };
+    };
+    const comesBack = () => void Object.assign(vault, { signingSessionRevision, unlockedState });
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
         for (const { mockClear } of [open, engine]) mockClear();
         authenticate.mockImplementationOnce(async () => passes(ORDER_TIME_MS + 1));
         await expect(press()).rejects.toMatchObject({ i18nKey: SILENT_NETWORK_ERROR });
+        for (const changes of [locks, moves]) {
+            authenticate.mockImplementationOnce(async () => changes());
+            const refused = press().catch(({ i18nKey, message }) => i18nKey ?? message);
+            expect(await refused).toBe(REVIEW_CHANGED_ERROR);
+            comesBack();
+        }
         expect([open.mock.calls, engine.mock.calls]).toEqual([[], []]);
 
         const played = open.getMockImplementation()!;
@@ -30,8 +48,12 @@ export async function expectOwnClock(ctx: object, engine: Mock, press: () => Pro
         vi.setSystemTime(deadlineAt);
         expect(() => time.assertAwaited()).not.toThrow();
         passes(1);
-        expect(() => time.assertAwaited()).toThrow();
+        expect(() => time.assertAwaited()).toThrow('The order is no longer awaited.');
+        passes(-1);
+        locks();
+        expect(() => time.assertAwaited()).toThrow('Signing session changed.');
     } finally {
+        comesBack();
         vi.useRealTimers();
     }
 }

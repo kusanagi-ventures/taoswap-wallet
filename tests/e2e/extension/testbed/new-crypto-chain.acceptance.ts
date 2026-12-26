@@ -16,7 +16,7 @@ import { readCryptoAuthority, prepareCryptoContext } from '../../../../src/backg
 import { SoftwareSignerAdapter } from '../../../../src/background/signing/software';
 import { DevSignerAdapter } from '../../../../src/background/signing/dev';
 import { signAndSendExtrinsic, signAndSubmitEncrypted } from '../../../../src/background/signing/engine-papi';
-import { OrderTime } from '../../../../src/background/signing/order-time';
+import { orderTime } from '../../../../src/test-helpers/order-clock';
 import {
     buildRecipientRegistrationCall,
     readRecipientRegistration,
@@ -85,7 +85,7 @@ async function send(label: string, signer: string, call: Uint8Array, signing: Si
     const progress = async (phase: unknown) => {
         phases.push(phase);
     };
-    const time = new OrderTime();
+    const time = orderTime();
     const result = await signAndSendExtrinsic(endpoint!, signer, call, signing, network, progress, { time });
     expect(result.blockHash).toBeTruthy();
     await harness.waitForFinalizedBlockHash(result.blockHash!);
@@ -378,7 +378,7 @@ describe('pinned runtime canonical crypto acceptance', () => {
                 adapter(rotating),
                 network,
                 undefined,
-                { time: new OrderTime() },
+                { time: orderTime() },
             ),
         ).rejects.toMatchObject({ dispatchOutcome: 'failure' });
         expect((await balance(bob)).data.free).toBe(before.data.free);
@@ -456,7 +456,7 @@ describe('pinned runtime canonical crypto acceptance', () => {
                 adapter(inner),
                 network,
                 {
-                    time: new OrderTime(),
+                    time: orderTime(),
                     ...(separate ? { relayAdapter: adapter(wrapper), relayAddress: wrapper.address } : {}),
                 },
                 async (phase) => {
@@ -695,7 +695,7 @@ describe('pinned runtime canonical crypto acceptance', () => {
             new DevSignerAdapter('eve'),
             network,
             undefined,
-            { time: new OrderTime() },
+            { time: orderTime() },
         );
         await expect(failedExecution).rejects.toThrow('Unannounced');
         const failure = await failedExecution.catch((error: unknown) => error);

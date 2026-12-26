@@ -216,6 +216,7 @@ describe('Path 2 same-signer MEV — device adapters', () => {
         const { signAndSubmitEncrypted } = await import('../../signing/engine-papi');
         await vi.waitFor(() => expect(signAndSubmitEncrypted).toHaveBeenCalled());
         const opts = (signAndSubmitEncrypted as ReturnType<typeof vi.fn>).mock.calls[0][5];
+        const innerSigner = { signerKind: 'software' };
         opts.onCiphertextReady('0xcipher', {
             fromAddress: '5Main',
             wrapperAddress: '5Main',
@@ -224,6 +225,7 @@ describe('Path 2 same-signer MEV — device adapters', () => {
             sourceNonce: 2,
             sourcePayload: { specVersion: '487', transactionVersion: '1', blockHash: 'checkpoint', blockNumber: '100' },
             innerTxHash: '0xin',
+            innerSigner,
         });
         expect(ctx.saveWrapperRetryData).toHaveBeenCalledWith('op-exec', {
             ciphertextHex: '0xcipher',
@@ -235,7 +237,7 @@ describe('Path 2 same-signer MEV — device adapters', () => {
             sourcePayload: { specVersion: '487', transactionVersion: '1', blockHash: 'checkpoint', blockNumber: '100' },
             innerTxHash: '0xin',
             verificationContext: { genesisHash: '0xgenesis', rpcEndpoint: 'wss://test.com' },
-            recheckInner: undefined,
+            innerSigner,
         });
     });
 
@@ -310,6 +312,7 @@ describe('retryWrapperSigning', () => {
         sourcePayload: { specVersion: '487', transactionVersion: '1', blockHash: 'checkpoint', blockNumber: '100' },
         verificationContext: { genesisHash: '0xgenesis', rpcEndpoint: 'wss://test.com' },
         innerTxHash: '0xinner',
+        innerSigner: { signerKind: 'software' },
     };
 
     it.each(['runtime', 'checkpoint', 'era'])('rejects reusable ciphertext after changed %s', async (change) => {
@@ -345,7 +348,7 @@ describe('retryWrapperSigning', () => {
         const data = {
             ...validRetryData,
             wrapperAddress: `0x${'22'.repeat(32)}`,
-            recheckInner: vi.fn().mockResolvedValue(undefined),
+            innerSigner: { recheck: vi.fn().mockResolvedValue(undefined) },
         };
         ctx.getWrapperRetryData.mockReturnValue(data);
         ctx.getTxOperationStatus.mockResolvedValue({ txHash: '0xfailed', dispatchOutcome: 'failure' });
@@ -357,8 +360,9 @@ describe('retryWrapperSigning', () => {
         const { signAndSubmitWrapperOnly } = await import('../../signing/engine-papi');
         const args = vi.mocked(signAndSubmitWrapperOnly).mock.calls[0];
         expect(args[4]).toBe(6);
+        expect(data.innerSigner.recheck).toHaveBeenCalledOnce();
+        expect(args[6].innerSigner).toBe(data.innerSigner);
         await args[6].preSubmitCheck!();
-        expect(data.recheckInner).toHaveBeenCalledTimes(2);
         mockChainHandle.getNonce.mockResolvedValue(6);
         await expect(args[6].preSubmitCheck!()).rejects.toThrow(WRAPPER_RETRY_SESSION_EXPIRED);
     });
@@ -380,13 +384,14 @@ describe('retryWrapperSigning', () => {
             verificationContext: { genesisHash: 'other', rpcEndpoint: 'wss://test.com' },
         });
         await expect(retryWrapperSigning(ctx, 'network')).rejects.toThrow(WRAPPER_RETRY_SESSION_EXPIRED);
-        ctx.getWrapperRetryData.mockReturnValue({
-            ...validRetryData,
-            recheckInner: async () => {
-                throw new Error('authority changed');
-            },
-        });
-        await expect(retryWrapperSigning(ctx, 'authority')).rejects.toThrow('authority changed');
+        for (const lost of ['authority', 'wallet']) {
+            const loses = (what: string) => {
+                if (what === lost) throw new Error(`${what} changed`);
+            };
+            const innerSigner = { recheck: async () => loses('authority'), assertActive: () => loses('wallet') };
+            ctx.getWrapperRetryData.mockReturnValue({ ...validRetryData, innerSigner });
+            await expect(retryWrapperSigning(ctx, lost)).rejects.toThrow(`${lost} changed`);
+        }
         expect(ctx.createAdapterFromUnlockedState).not.toHaveBeenCalled();
     });
 
@@ -417,7 +422,7 @@ describe('retryWrapperSigning', () => {
         expect(ctx.clearWrapperRetryData).toHaveBeenCalledWith('op-stale-era');
     });
 
-    it('gives the engine the time of the press, however long its checks last', async () => {
+    it('gives the engine the time and the wallet of the press, however long its checks last', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         try {
             const ctx = makeMockCtx();
@@ -432,7 +437,10 @@ describe('retryWrapperSigning', () => {
             const { time } = vi.mocked(signAndSubmitWrapperOnly).mock.lastCall![6];
             expect(() => time.assertAwaited()).not.toThrow();
             vi.setSystemTime(pressedAt + ORDER_TIME_MS + 1);
-            expect(() => time.assertAwaited()).toThrow();
+            expect(() => time.assertAwaited()).toThrow('The order is no longer awaited.');
+            vi.setSystemTime(pressedAt);
+            ctx.vault.signingSessionRevision = 1;
+            expect(() => time.assertAwaited()).toThrow('Signing session changed.');
         } finally {
             vi.useRealTimers();
         }

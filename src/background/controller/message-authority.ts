@@ -15,6 +15,7 @@ import { getChainHandle } from '../chain';
 import { readCryptoAuthority } from '../signing/authority';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
 import { OrderTime } from '../signing/order-time';
+import { holdSession } from '../signing/session';
 import { buildProgressCallback } from './tx-ops';
 import { buildTxMessages } from '../../shared/tx-messages';
 import { withFeeAuthorization, type ControllerContext } from './context';
@@ -33,17 +34,8 @@ export async function prepareMessageAuthority(
         throw Object.assign(new Error(SDK_PQ_MESSAGE_UNSUPPORTED), {
             i18nKey: 'accounts:messageAuthority.unsupported',
         });
-    const session = ctx.vault.requireUnlockSession();
-    const revision = ctx.vault.signingSessionRevision;
-    const assertActive = () => {
-        if (
-            ctx.vault.unlockSession !== session ||
-            ctx.vault.signingSessionRevision !== revision ||
-            ctx.vault.unlockedState?.settings.network.genesisHash !== network.genesisHash ||
-            ctx.vault.unlockedState.settings.network.rpcEndpoint !== network.rpcEndpoint
-        )
-            throw new Error('Signing session changed.');
-    };
+    const assertSession = holdSession(ctx.vault, account);
+    const assertActive = () => assertSession(network);
     const profile = account.cryptoType;
     const snapshot = await readCryptoAuthority(account.address, profile, network);
     assertActive();
@@ -82,7 +74,7 @@ export async function submitMessageAuthority(
     ctx: ControllerContext,
     payload: SubmitMessageAuthorityPayload,
 ): Promise<StartSendTaoResult> {
-    const time = new OrderTime();
+    const time = new OrderTime(ctx.vault);
     ctx.requireInitialized();
     await ctx.verifyAuthForTransaction(payload.password, payload.passkeyPrfOutput);
     const expected = payload.quote;
