@@ -11,12 +11,13 @@ import {
     type VaultPlaintext,
     type VaultUnlockedState,
 } from '../../../shared/types';
-import { scheduleAlarm } from '../../../platform/alarms';
+import { isAlarmArmed, scheduleAlarm } from '../../../platform/alarms';
 import {
     AUTO_LOCK_ALARM_NAME,
     DEFAULT_MIN_STAKE_RAO,
     DEFAULT_NETWORK,
     DEV_ACCOUNTS_STORAGE_KEY,
+    DEV_MODE_ALARM_NAME,
     NETWORK_PRESETS,
     SESSION_KEYS,
     STORAGE_KEYS,
@@ -39,6 +40,7 @@ import {
 import { closeApprovalWindow, focusApprovalWindow, openApprovalWindow } from '../../../platform/windows';
 import { closeConnection, wsRpcCall } from '../../rpc';
 import { fetchTaoPrice } from '../../balance';
+import * as passkeyOps from '../passkey';
 import * as settingsOps from '../settings';
 import * as walletOps from '../wallet';
 import { LEDGER_ERROR } from '../../../shared/ledger-errors';
@@ -252,6 +254,51 @@ describe('wallet unlock maintenance', () => {
         await expect(walletOps.unlock(controller, { password: 'CorrectPass123' })).resolves.toEqual(
             expect.objectContaining({ hasVault: true, isLocked: false }),
         );
+    });
+});
+
+// The alarm of an ending rings once, and does nothing to a locked wallet: a lock comes after 15 minutes, the ending after 4 hours.
+describe.each(['unlock', 'unlockPasskey'] as const)('the developer mode at an %s', (by) => {
+    const testnet = NETWORK_PRESETS.find(({ id }) => id === 'testnet')!;
+
+    async function unlocked(settings: object) {
+        const controller = new WalletController();
+        await controller.init();
+        const state = makeUnlockedState();
+        state.settings = { ...state.settings, ...settings };
+        const open = async () => {
+            controller.vault.unlockedState = state;
+            return controller.getPopupState();
+        };
+        vi.spyOn(walletOps, 'unlock').mockImplementation(open);
+        vi.spyOn(passkeyOps, 'unlockPasskey').mockImplementation(open);
+        const ended = vi.spyOn(settingsOps, 'handleDevModeAlarm').mockReset().mockResolvedValue(undefined);
+        const back = vi.spyOn(settingsOps, 'updateNetworkToDefault').mockReset().mockResolvedValue(undefined);
+        vi.mocked(scheduleAlarm).mockClear();
+        await controller[by]({} as never);
+        await new Promise((settled) => setTimeout(settled));
+        const rearmed = vi.mocked(scheduleAlarm).mock.calls.filter(([name]) => name === DEV_MODE_ALARM_NAME);
+        return { ended: ended.mock.calls.length, back: back.mock.calls.length, rearmed: rearmed.map(([, at]) => at) };
+    }
+    const enabled = (hoursAgo: number) => ({
+        developerMode: true,
+        devModeAutoDisableHours: 4,
+        devModeEnabledAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+        network: testnet,
+    });
+
+    it.each([
+        ['ends past its hours', enabled(5), { ended: 1, back: 0, rearmed: [] }],
+        ['goes on until then', enabled(1), { ended: 0, back: 0, rearmed: [180] }],
+        ['takes back the network it chose', { network: testnet }, { ended: 0, back: 1, rearmed: [] }],
+        ['has nothing to end', {}, { ended: 0, back: 0, rearmed: [] }],
+    ])('%s', async (_, settings, expected) => {
+        await expect(unlocked(settings)).resolves.toEqual(expected);
+    });
+
+    it('leaves that network until the alarm that was set for it', async () => {
+        vi.mocked(isAlarmArmed).mockResolvedValueOnce(true);
+        await expect(unlocked({ network: testnet })).resolves.toEqual({ ended: 0, back: 0, rearmed: [] });
     });
 });
 

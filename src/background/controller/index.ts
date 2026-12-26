@@ -446,28 +446,7 @@ export class WalletController {
 
             await removeLocalStorageValue(SESSION_KEYS.approvalRequests);
 
-            const settings = this.vault.unlockedState?.settings;
-            if (settings?.developerMode) {
-                this.syncDevModeBadge(true);
-                const autoH = settings.devModeAutoDisableHours ?? DEFAULT_DEV_MODE_AUTO_DISABLE_HOURS;
-                if (autoH > 0 && settings.devModeEnabledAt) {
-                    const elapsed = Date.now() - new Date(settings.devModeEnabledAt).getTime();
-                    const limitMs = autoH * 60 * 60 * 1000;
-                    if (elapsed >= limitMs) {
-                        await this.handleDevModeAlarm();
-                    } else {
-                        const remainingMinutes = Math.max(1, Math.ceil((limitMs - elapsed) / 60_000));
-                        await scheduleAlarm(DEV_MODE_ALARM_NAME, remainingMinutes);
-                    }
-                }
-            } else if (
-                this.vault.unlockedState &&
-                endpointRequiresDevMode(this.vault.unlockedState.settings.network.rpcEndpoint)
-            ) {
-                if (!(await isAlarmArmed(DEV_MODE_NETWORK_SWITCH_ALARM_NAME))) {
-                    await settingsOps.updateNetworkToDefault(this);
-                }
-            }
+            await this.endDevModeOnTime();
 
             this.syncVerboseLogging();
             this.chainSync.register(pureProxySyncTask);
@@ -2128,6 +2107,9 @@ export class WalletController {
         await multisigOps.migrateMultisigCallCacheToVault(this);
         await multisigOps.reconcileCallDataShadow(this);
         this.ensurePendingReconcileAlarm();
+        void this.endDevModeOnTime().catch((err) => {
+            debug('[controller]', 'end of the developer mode failed', errDetail(err));
+        });
         void this.reconcileActivePending();
         void this.runChainSync().catch((err) => {
             debug('[controller]', 'unlock chain sync failed', errDetail(err));
@@ -2286,6 +2268,28 @@ export class WalletController {
     async updateDeveloperMode(payload: UpdateDeveloperModePayload): Promise<PopupState> {
         return settingsOps.updateDeveloperMode(this, payload);
     }
+    /** Ends the developer mode and the network it chose once past their time: their alarms do nothing to a locked wallet. */
+    private async endDevModeOnTime(): Promise<void> {
+        const settings = this.vault.unlockedState?.settings;
+        if (settings?.developerMode) {
+            this.syncDevModeBadge(true);
+            const autoH = settings.devModeAutoDisableHours ?? DEFAULT_DEV_MODE_AUTO_DISABLE_HOURS;
+            if (autoH > 0 && settings.devModeEnabledAt) {
+                const elapsed = Date.now() - new Date(settings.devModeEnabledAt).getTime();
+                const limitMs = autoH * 60 * 60 * 1000;
+                if (elapsed >= limitMs) {
+                    await this.handleDevModeAlarm();
+                } else {
+                    const remainingMinutes = Math.max(1, Math.ceil((limitMs - elapsed) / 60_000));
+                    await scheduleAlarm(DEV_MODE_ALARM_NAME, remainingMinutes);
+                }
+            }
+        } else if (settings && endpointRequiresDevMode(settings.network.rpcEndpoint)) {
+            if (!(await isAlarmArmed(DEV_MODE_NETWORK_SWITCH_ALARM_NAME))) {
+                await settingsOps.updateNetworkToDefault(this);
+            }
+        }
+    }
     async handleDevModeAlarm(): Promise<void> {
         await settingsOps.handleDevModeAlarm(this);
         this.broadcastState();
@@ -2356,6 +2360,9 @@ export class WalletController {
         await multisigOps.migrateMultisigCallCacheToVault(this);
         await multisigOps.reconcileCallDataShadow(this);
         this.ensurePendingReconcileAlarm();
+        void this.endDevModeOnTime().catch((err) => {
+            debug('[controller]', 'end of the developer mode failed', errDetail(err));
+        });
         void this.reconcileActivePending();
         return this.getPopupState();
     }
