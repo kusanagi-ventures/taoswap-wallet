@@ -366,6 +366,7 @@ export function ApprovalApp() {
                         isLocked={popupState.isLocked}
                         networkName={popupState.network.name}
                         developerMode={popupState.developerMode}
+                        onState={showState}
                         onDone={handleDone}
                     />
                 ) : (

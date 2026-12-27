@@ -1,10 +1,11 @@
 /**
  * Popup screen: ConnectRequest.
  */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type {
     ApprovalRequestRecord,
     ConnectRequestData,
+    PopupState,
     ProxyRelationship,
     VaultAccountPublicInfo,
 } from '../../../shared/types';
@@ -27,11 +28,11 @@ interface ConnectRequestProps {
     isLocked: boolean;
     networkName: string;
     developerMode: boolean;
+    onState: (state: PopupState) => void;
     onDone: () => void;
 }
 
 const EMPTY_CONNECTED_ADDRESSES: string[] = [];
-const EMPTY_PROXY_RELATIONSHIPS: ProxyRelationship[] = [];
 
 function getOriginRisk(origin: string): { label: string; variant: 'accent' | 'warning'; tooltip: string } | null {
     try {
@@ -64,11 +65,12 @@ function getOriginRisk(origin: string): { label: string; variant: 'accent' | 'wa
 
 export function ConnectRequest({
     request,
-    accounts: initialAccounts,
-    proxyRelationships: initialProxyRelationships,
-    isLocked: initialLocked,
+    accounts,
+    proxyRelationships,
+    isLocked,
     networkName,
     developerMode,
+    onState,
     onDone,
 }: ConnectRequestProps) {
     const { t } = useTranslation('approval');
@@ -78,9 +80,10 @@ export function ConnectRequest({
     );
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
-    const [locked, setLocked] = useState(initialLocked);
-    const [accounts, setAccounts] = useState(initialAccounts);
-    const [proxyRelationships, setProxyRelationships] = useState(initialProxyRelationships);
+
+    useEffect(() => {
+        if (isLocked) setPassword('');
+    }, [isLocked]);
 
     const appName = connectData.appName?.trim() || null;
 
@@ -112,9 +115,8 @@ export function ConnectRequest({
         }
         try {
             const state = await sendMessage('get_state');
-            setAccounts(state.accounts);
-            setProxyRelationships(state.proxyRelationships ?? EMPTY_PROXY_RELATIONSHIPS);
-            setLocked(false);
+            onState(state);
+            setPassword('');
             if (state.accounts.length === 1) {
                 setSelectedAddresses(new Set([state.accounts[0].address]));
             }
@@ -173,13 +175,13 @@ export function ConnectRequest({
 
             <div class="wizard-step-scroll">
                 <div class="wizard-step-body wizard-step-body--top">
-                    {!locked && (
+                    {!isLocked && (
                         <div class="approval-titleblock">
                             <h1>{t('connect.title')}</h1>
                             <p>{t('connect.description')}</p>
                         </div>
                     )}
-                    {locked ? (
+                    {isLocked ? (
                         <div class="u-flex-col u-gap-3">
                             <p class="u-text-xs u-color-3 u-text-center">{t('connect.stepDescriptionLocked')}</p>
                             <AuthConfirm
@@ -248,7 +250,7 @@ export function ConnectRequest({
                     <Button variant="secondary" fullWidth onClick={handleReject}>
                         {t('connect.reject')}
                     </Button>
-                    {locked ? (
+                    {isLocked ? (
                         <Button
                             variant="primary"
                             fullWidth
