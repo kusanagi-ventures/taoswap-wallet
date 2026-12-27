@@ -12,12 +12,12 @@ import {
     canRouteToWebAuthnTab,
 } from '../../platform/passkey';
 import { toBase64, fromBase64 } from '../../shared/base64';
+import { lastPromptClosedItsWindow, markPromptUp } from '../lib/passkey-offer';
 import { isSidePanelSurface } from '../lib/ui-mode';
 import { usePasskeyReady } from '../lib/usePasskeyReady';
 import {
     SHAKE_DURATION_MS,
     PASSKEY_AUTH_TIMEOUT_MS,
-    PASSKEY_PROMPT_UP_KEY,
     AUTHENTICATOR_TYPE,
     passkeyMethodName,
 } from '../../shared/constants';
@@ -122,7 +122,7 @@ export function AuthConfirm({
         setPasskeyLoading(true);
         setCountdown(isCrossPlatform && canRouteToWebAuthnTab() ? 0 : Math.ceil(PASSKEY_AUTH_TIMEOUT_MS / 1000));
         setLocalError('');
-        localStorage.setItem(PASSKEY_PROMPT_UP_KEY, '1');
+        if (byItself) markPromptUp(true);
         try {
             const salt = fromBase64(passkey.prfSalt!);
             const prfOutput = await getPasskeyPrfKey(
@@ -140,7 +140,7 @@ export function AuthConfirm({
                 setLocalError((err as Error).message || t('passkeyFailed'));
             }
         } finally {
-            localStorage.removeItem(PASSKEY_PROMPT_UP_KEY);
+            markPromptUp(false);
             setPasskeyLoading(false);
             setCountdown(0);
         }
@@ -155,8 +155,8 @@ export function AuthConfirm({
             // The side panel opens without the focus: waiting for it would ask as the user goes to type.
             if (autoStarted.current || !(document.hasFocus() || isSidePanelSurface())) return;
             autoStarted.current = true;
-            // The last prompt took its window with it: asking again by itself could close this one too.
-            if (!localStorage.getItem(PASSKEY_PROMPT_UP_KEY)) void handlePasskey(true);
+            // Asking again by itself could close this window as it closed the last one.
+            if (!lastPromptClosedItsWindow()) void handlePasskey(true);
         };
         start();
         window.addEventListener('focus', start);

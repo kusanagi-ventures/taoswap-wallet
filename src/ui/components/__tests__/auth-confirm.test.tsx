@@ -383,6 +383,32 @@ describe('autoStart prop', () => {
         expect(getPasskeyPrfKey).toHaveBeenCalledTimes(2);
     });
 
+    it('still asks by itself after a window closed on a prompt that the user had pressed for', () => {
+        const { unmount } = render(<AuthConfirm onAuth={vi.fn()} password="" onPasswordChange={vi.fn()} />);
+        fireEvent.click(screen.getByText(CONFIRM).closest('button')!);
+        unmount();
+        render(open());
+        expect(getPasskeyPrfKey).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits for a press where the browser keeps nothing, and the press works', async () => {
+        const refuse = () => {
+            throw new DOMException('denied', 'SecurityError');
+        };
+        const storage = (['getItem', 'setItem', 'removeItem'] as const).map((method) =>
+            vi.spyOn(Storage.prototype, method).mockImplementation(refuse),
+        );
+        vi.mocked(getPasskeyPrfKey).mockResolvedValue(new Uint8Array([1]));
+        const onAuth = vi.fn();
+        render(<AuthConfirm onAuth={onAuth} password="" onPasswordChange={vi.fn()} autoStart />);
+        expect(getPasskeyPrfKey).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText(CONFIRM).closest('button')!);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(onAuth).toHaveBeenCalledOnce();
+        expect(screen.getByText(CONFIRM).closest('button')!.disabled).toBe(false);
+        for (const spy of storage) spy.mockRestore();
+    });
+
     it('says nothing of a prompt left unanswered, and hands over to the password', async () => {
         vi.mocked(getPasskeyPrfKey).mockRejectedValue(new DOMException(AUTH_COPY.passkeyTimedOut, 'TimeoutError'));
         render(open());

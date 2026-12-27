@@ -60,7 +60,7 @@ Pending dApp requests can appear on the lock screen. Unlocking lets you review t
 
 ## Use popup or side panel
 
-Popup opens from the browser toolbar and closes when focus moves away. Side panel stays beside the current browser page. Wallet features are available in both modes.
+Popup opens from the browser toolbar and closes when focus moves away. Side panel stays beside the current browser page. Wallet features are available in both modes, except that the popup takes a passkey only on macOS and Windows, from Chrome 132.
 
 Change the mode from the welcome screen, lock screen, or **Settings** > **Appearance**.
 

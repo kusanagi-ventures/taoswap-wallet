@@ -64,6 +64,17 @@ describe('setupPasskeyCredential', () => {
         expect(result.prfSalt).toBe(toBase64(asked));
     });
 
+    it('leaves security keys out only when asked to', async () => {
+        create.mockResolvedValue(credential({ enabled: true, results: { first: output.buffer } }));
+        await setupPasskeyCredential(undefined, true);
+        await setupPasskeyCredential();
+        const asked = create.mock.calls.map(([{ publicKey }]) => publicKey.authenticatorSelection);
+        expect(asked).toEqual([
+            { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+            { userVerification: 'required', residentKey: 'discouraged' },
+        ]);
+    });
+
     it('refuses a passkey that derives nothing', async () => {
         create.mockResolvedValue(credential({}));
         await expect(setupPasskeyCredential()).rejects.toBeInstanceOf(PrfUnsupportedError);

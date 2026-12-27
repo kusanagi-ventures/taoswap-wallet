@@ -11,13 +11,8 @@ import { updateState } from '../lib/store';
 import { PasskeySetupPrompt } from './PasskeySetupPrompt';
 import { PrfUnsupportedSheet } from './PrfUnsupportedSheet';
 
-interface PasskeyOfferProps {
-    /** The password that has just opened the wallet. The offer is up as long as there is one. */
-    password: string;
-    onDone: () => void;
-}
-
-export function PasskeyOffer({ password, onDone }: PasskeyOfferProps) {
+/** Offers an unlocked wallet to do without its password, for as long as it is mounted. */
+export function PasskeyOffer({ onDone }: { onDone: () => void }) {
     const [loading, setLoading] = useState(false);
     const [refused, setRefused] = useState(false);
     const [error, setError] = useState('');
@@ -27,8 +22,10 @@ export function PasskeyOffer({ password, onDone }: PasskeyOfferProps) {
         setLoading(true);
         setError('');
         try {
-            updateState(await performPasskeySetup(password));
-            onDone();
+            const state = await performPasskeySetup(undefined, { deviceOnly: true });
+            updateState(state);
+            // A lock may have fallen meanwhile: its screen is then the one to stay on.
+            if (!state.isLocked) onDone();
         } catch (err) {
             debug('[PasskeyOffer]', 'passkey setup failed', errDetail(err));
             setRefused(err instanceof PrfUnsupportedError);
@@ -49,14 +46,15 @@ export function PasskeyOffer({ password, onDone }: PasskeyOfferProps) {
     return (
         <>
             <PasskeySetupPrompt
-                open={Boolean(password) && !refused}
+                open={!refused}
                 loading={loading}
                 error={error}
                 onEnable={() => void enable()}
                 onDismiss={close}
             />
             <PrfUnsupportedSheet
-                open={Boolean(password) && refused}
+                deviceOnly
+                open={refused}
                 loading={loading}
                 onRetry={() => void enable()}
                 onDismiss={close}

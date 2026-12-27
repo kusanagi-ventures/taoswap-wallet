@@ -16,6 +16,7 @@ import { performPasskeySetup, PrfUnsupportedError } from '../../lib/passkey-setu
 import { PrfUnsupportedSheet } from '../../components/PrfUnsupportedSheet';
 import { isPasskeyUiAllowed } from '../../lib/passkey-host';
 import { closePasskeyOffer } from '../../lib/passkey-offer';
+import { passkeyPlaces } from '../../lib/passkey-places';
 import { canUseSidePanelApi, switchUiMode } from '../../lib/ui-mode';
 import { AUTHENTICATOR_TYPE, AUTH_COPY, passkeyMethodName, type AuthenticatorType } from '../../../shared/constants';
 import { debug, errDetail } from '../../../shared/logger';
@@ -45,7 +46,6 @@ export function SettingsSecurityPasskey() {
     const method = passkeyMethodName(state.passkeyAuthenticatorType);
     const title = t('auth:unlockPasskeyLabel', { method });
     const isPopup = !isPasskeyUiAllowed();
-    const google = <li>{t('passkey.google')}</li>;
     const canSwitchView = canUseSidePanelApi();
     const [switching, setSwitching] = useState(false);
 
@@ -121,7 +121,7 @@ export function SettingsSecurityPasskey() {
     const doReconfigure = async (authPassword?: string) => {
         const oldAuthType = state.passkeyAuthenticatorType;
         try {
-            const result = await performPasskeySetup(authPassword, true);
+            const result = await performPasskeySetup(authPassword, { skipExclude: true });
             updateState(result);
             setShowReconfigureSheet(false);
             setShowPrfSheet(false);
@@ -471,15 +471,16 @@ export function SettingsSecurityPasskey() {
                     <div>
                         <strong>{t('passkey.supported')}</strong>
                         <ul style={{ margin: '2px 0 0', paddingLeft: '18px', listStyle: 'disc' }}>
-                            <li>{i18n.t('settings:passkey.supportedIcloud')}</li>
-                            {acceptsGooglePasskeys() && google}
+                            {passkeyPlaces().map((place) => (
+                                <li key={place}>{place}</li>
+                            ))}
                             <li>{i18n.t('settings:passkey.supportedHardware')}</li>
                         </ul>
                     </div>
                     <div class="u-color-3" style={{ marginTop: '6px' }}>
                         <strong>{t('passkey.notCompatible')}</strong>
                         <ul style={{ margin: '2px 0 0', paddingLeft: '18px', listStyle: 'disc' }}>
-                            {!acceptsGooglePasskeys() && google}
+                            {!acceptsGooglePasskeys() && <li>{t('passkey.google')}</li>}
                             <li>{i18n.t('settings:passkey.notCompatibleChrome')}</li>
                             <li>{i18n.t('settings:passkey.notCompatiblePhone')}</li>
                             <li>{i18n.t('settings:passkey.notCompatibleOlder')}</li>

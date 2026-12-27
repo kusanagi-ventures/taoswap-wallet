@@ -9,7 +9,7 @@ import { ErrorSheet } from '../../components/ErrorSheet';
 import { MnemonicVerify } from '../../components/MnemonicVerify';
 import { Header } from '../../components/Header';
 import { OnboardingSteps } from '../components/OnboardingSteps';
-import { PasskeySetupPrompt } from '../../components/PasskeySetupPrompt';
+import { PasskeyOffer } from '../../components/PasskeyOffer';
 import {
     clearOnboarding,
     onboardingMnemonic,
@@ -17,10 +17,7 @@ import {
     onboardingLabel,
     onboardingCryptoType,
 } from '../lib/onboardingFlow';
-import { isPasskeyAvailable } from '../../../platform/passkey';
-import { performPasskeySetup, PrfUnsupportedError } from '../../lib/passkey-setup';
-import { PrfUnsupportedSheet } from '../../components/PrfUnsupportedSheet';
-import { isPasskeyUiAllowed } from '../../lib/passkey-host';
+import { shouldOfferPasskey } from '../../lib/passkey-offer';
 import { debug, errDetail } from '../../../shared/logger';
 import { Button } from '../../components/ui';
 import { i18n } from '../../../i18n';
@@ -31,10 +28,8 @@ export function VerifySeed() {
     const words = onboardingMnemonic.value;
     const password = onboardingPassword.value;
     const [creating, setCreating] = useState(false);
-    const [showPasskeyPrompt, setShowPasskeyPrompt] = useState(false);
-    const [passkeyLoading, setPasskeyLoading] = useState(false);
+    const [offered, setOffered] = useState(false);
     const [error, setError] = useState('');
-    const [showPrfSheet, setShowPrfSheet] = useState(false);
 
     if (!words || !password) {
         return (
@@ -82,37 +77,13 @@ export function VerifySeed() {
             updateState(state);
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
 
-            const availability = await isPasskeyAvailable();
-            if (availability.available && availability.platformAvailable && isPasskeyUiAllowed()) {
-                setShowPasskeyPrompt(true);
-            } else {
-                finishOnboarding();
-            }
+            if (await shouldOfferPasskey(state.passkeyEnabled)) setOffered(true);
+            else finishOnboarding();
         } catch (err) {
             debug('[VerifySeed]', 'create wallet from verified seed failed', errDetail(err));
             setError((err as Error).message);
         } finally {
             setCreating(false);
-        }
-    };
-
-    const handleEnablePasskey = async () => {
-        if (!password) return;
-        setPasskeyLoading(true);
-        let isPrfError = false;
-        try {
-            const state = await performPasskeySetup(password);
-            updateState(state);
-        } catch (err) {
-            debug('[VerifySeed]', 'optional passkey setup after create failed', errDetail(err));
-            if (err instanceof PrfUnsupportedError) {
-                isPrfError = true;
-                setShowPrfSheet(true);
-            }
-        } finally {
-            setPasskeyLoading(false);
-            setShowPasskeyPrompt(false);
-            if (!isPrfError) finishOnboarding();
         }
     };
 
@@ -129,28 +100,8 @@ export function VerifySeed() {
                 <MnemonicVerify words={words} onVerified={handleVerified} disabled={creating} />
             </div>
             {creating && <div class="center u-p-3 u-color-2 u-text-sm">{i18n.t('onboarding:verifySeed.creating')}</div>}
-            <PasskeySetupPrompt
-                open={showPasskeyPrompt}
-                loading={passkeyLoading}
-                onEnable={() => void handleEnablePasskey()}
-                onDismiss={() => {
-                    setShowPasskeyPrompt(false);
-                    finishOnboarding();
-                }}
-            />
+            {offered && <PasskeyOffer onDone={finishOnboarding} />}
             <ErrorSheet error={error} onClose={() => setError('')} />
-            <PrfUnsupportedSheet
-                open={showPrfSheet}
-                onRetry={() => {
-                    setShowPrfSheet(false);
-                    void handleEnablePasskey();
-                }}
-                onDismiss={() => {
-                    setShowPrfSheet(false);
-                    finishOnboarding();
-                }}
-                loading={passkeyLoading}
-            />
         </div>
     );
 }

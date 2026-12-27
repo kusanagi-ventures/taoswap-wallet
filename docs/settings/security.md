@@ -24,9 +24,10 @@ This option appears only when the browser supports WebAuthn with the PRF extensi
 
 **Enabling it:**
 
-- The wallet offers it once, after you unlock with your password. You can also enable it here at any time, with your wallet password.
+- The wallet offers it once, for a new wallet or after you unlock with your password, with this device's Touch ID or Windows Hello. You can also enable it here at any time, with your wallet password.
+- Security keys are enabled here only.
 - Give your fingerprint once. A security key may ask for a second touch.
-- On a Mac, keep the passkey in iCloud Keychain. A sheet tells you when the wallet cannot use the place you chose.
+- On a Mac, keep the passkey in iCloud Keychain. From Chrome 153, you can also keep it in Google Password Manager. A sheet tells you when the wallet cannot use the place you chose.
 
 **Using it:**
 
@@ -38,7 +39,7 @@ This option appears only when the browser supports WebAuthn with the PRF extensi
 - Authenticate with your password or your passkey
 - Confirm in the dialog
 
-The popup needs Chrome 132, or a browser built on it, or later. With an earlier one, use the side panel.
+In the popup, this needs macOS or Windows, and Chrome 132 or a later browser built on it. Elsewhere, use the side panel.
 
 ## Adjust auto-lock and lock now
 

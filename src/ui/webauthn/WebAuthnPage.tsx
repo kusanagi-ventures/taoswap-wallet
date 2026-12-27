@@ -46,6 +46,7 @@ interface SetupParams {
     op: 'setup';
     userId: string;
     excludeCredentialId?: string;
+    deviceOnly?: boolean;
 }
 
 type OpParams = CreateParams | GetParams | SetupParams;
@@ -65,7 +66,7 @@ function sendResult(data: Record<string, unknown>) {
 }
 
 async function doCreate(
-    params: CreateParams,
+    params: Pick<SetupParams, 'userId' | 'excludeCredentialId' | 'deviceOnly'>,
     salt?: Uint8Array,
 ): Promise<{
     credentialId: string;
@@ -104,6 +105,7 @@ async function doCreate(
                 ],
                 excludeCredentials,
                 authenticatorSelection: {
+                    ...(params.deviceOnly ? { authenticatorAttachment: AUTHENTICATOR_TYPE.PLATFORM } : {}),
                     userVerification: 'required',
                     residentKey: 'discouraged',
                 },
@@ -183,14 +185,7 @@ async function doSetup(params: SetupParams): Promise<
       }
 > {
     const prfSaltBytes = crypto.getRandomValues(new Uint8Array(32));
-    const createResult = await doCreate(
-        {
-            op: 'create',
-            userId: params.userId,
-            excludeCredentialId: params.excludeCredentialId,
-        },
-        prfSaltBytes,
-    );
+    const createResult = await doCreate(params, prfSaltBytes);
 
     if (!createResult.prfSupported) {
         return { prfUnsupported: true };

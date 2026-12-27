@@ -14,9 +14,10 @@ vi.mock('../../../lib/passkey-setup', async () => ({
 }));
 vi.mock('../../../components/ParticleNetwork', () => ({ ParticleNetwork: () => null }));
 vi.mock('../../../components/AuthConfirm', () => ({
-    AuthConfirm: ({ onAuth, autoStart }: any) => (
+    AuthConfirm: ({ onAuth, autoStart, password, onPasswordChange }: any) => (
         <div data-testid="auth" data-auto-start={String(autoStart)}>
-            <button onClick={() => onAuth({ password: 'typed' })}>password</button>
+            <input aria-label="box" value={password} onInput={(e) => onPasswordChange(e.currentTarget.value)} />
+            <button onClick={() => onAuth({ password })}>password</button>
             <button onClick={() => onAuth({ passkeyPrfOutput: 'finger' })}>finger</button>
         </div>
     ),
@@ -42,6 +43,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
+const box = () => screen.getByLabelText('box') as HTMLInputElement;
+const unlockWithPassword = () => {
+    fireEvent.input(box(), { target: { value: 'typed' } });
+    fireEvent.click(screen.getByText('password'));
+};
 
 describe('Unlock', () => {
     it('asks for the passkey by itself only on the first screen of a wallet opened locked', () => {
@@ -56,12 +62,13 @@ describe('Unlock', () => {
     it('offers to do without the password that has just opened the wallet', async () => {
         mocks.setup.mockResolvedValue(wallet(false));
         render(<Unlock />);
-        fireEvent.click(screen.getByText('password'));
+        unlockWithPassword();
         await waitFor(() => expect(screen.getByText('Unlock with passkey?')).toBeTruthy());
         expect(mocks.replace).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText('Enable'));
         await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('home'));
-        expect(mocks.setup).toHaveBeenCalledWith('typed');
+        expect(mocks.sendMessage).toHaveBeenCalledWith('unlock', { password: 'typed' });
+        expect(mocks.setup).toHaveBeenCalledWith(undefined, { deviceOnly: true });
     });
 
     it('goes home at once with a finger', async () => {
@@ -73,20 +80,35 @@ describe('Unlock', () => {
 
     it('forgets the password when the wallet locks under the offer, or before it', async () => {
         render(<Unlock />);
-        fireEvent.click(screen.getByText('password'));
+        unlockWithPassword();
         await waitFor(() => expect(screen.getByText('Unlock with passkey?')).toBeTruthy());
         updateState(wallet(true));
         await waitFor(() => expect(screen.queryByText('Unlock with passkey?')).toBeNull());
+        expect(box().value).toBe('');
 
         let answer!: (offers: boolean) => void;
         mocks.offers.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-        fireEvent.click(screen.getByText('password'));
+        unlockWithPassword();
         await waitFor(() => expect(mocks.offers).toHaveBeenCalledTimes(2));
         updateState(wallet(true));
         await settled();
         answer(true);
         await settled();
         expect(screen.queryByText('Unlock with passkey?')).toBeNull();
+        expect(box().value).toBe('');
         expect(mocks.replace).not.toHaveBeenCalled();
+    });
+
+    it('starts each offer afresh, without the failure of one that a lock ended', async () => {
+        mocks.setup.mockRejectedValue(new Error('Wallet is locked.'));
+        render(<Unlock />);
+        unlockWithPassword();
+        fireEvent.click(await screen.findByText('Enable'));
+        await waitFor(() => expect(screen.getByText('Wallet is locked.')).toBeTruthy());
+        updateState(wallet(true));
+        await waitFor(() => expect(screen.queryByText('Unlock with passkey?')).toBeNull());
+        unlockWithPassword();
+        await waitFor(() => expect(screen.getByText('Unlock with passkey?')).toBeTruthy());
+        expect(screen.queryByText('Wallet is locked.')).toBeNull();
     });
 });

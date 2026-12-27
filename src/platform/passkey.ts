@@ -143,7 +143,11 @@ async function getStableUserId(): Promise<Uint8Array> {
     return fresh;
 }
 
-export async function setupPasskeyCredential(excludeCredentialId?: string): Promise<{
+/** `deviceOnly` leaves out security keys: one recognises whoever holds it, and the wallet asks for its password first. */
+export async function setupPasskeyCredential(
+    excludeCredentialId?: string,
+    deviceOnly = false,
+): Promise<{
     credentialId: string;
     prfOutput: string;
     prfSalt: string;
@@ -151,9 +155,9 @@ export async function setupPasskeyCredential(excludeCredentialId?: string): Prom
 }> {
     const userId = await getStableUserId();
     if (canRouteToWebAuthnTab()) {
-        return setupViaTab(userId, excludeCredentialId);
+        return setupViaTab(userId, excludeCredentialId, deviceOnly);
     }
-    return setupDirect(userId, excludeCredentialId);
+    return setupDirect(userId, excludeCredentialId, deviceOnly);
 }
 
 export async function getPasskeyPrfKey(
@@ -237,7 +241,8 @@ export function isProviderCompatible(credential: PublicKeyCredential): boolean {
 async function createDirect(
     userId: Uint8Array,
     salt: Uint8Array,
-    excludeCredentialId?: string,
+    excludeCredentialId: string | undefined,
+    deviceOnly: boolean,
 ): Promise<{
     credentialId: string;
     prfSupported: boolean;
@@ -281,6 +286,7 @@ async function createDirect(
                 ],
                 excludeCredentials,
                 authenticatorSelection: {
+                    ...(deviceOnly ? { authenticatorAttachment: AUTHENTICATOR_TYPE.PLATFORM } : {}),
                     userVerification: 'required',
                     residentKey: 'discouraged',
                 },
@@ -391,7 +397,8 @@ async function getDirect(
 
 async function setupDirect(
     userId: Uint8Array,
-    excludeCredentialId?: string,
+    excludeCredentialId: string | undefined,
+    deviceOnly: boolean,
 ): Promise<{
     credentialId: string;
     prfOutput: string;
@@ -399,7 +406,7 @@ async function setupDirect(
     authenticatorType: AuthenticatorType;
 }> {
     const prfSaltBytes = crypto.getRandomValues(new Uint8Array(32));
-    const credential = await createDirect(userId, prfSaltBytes, excludeCredentialId);
+    const credential = await createDirect(userId, prfSaltBytes, excludeCredentialId, deviceOnly);
     if (!credential.prfSupported) {
         throw new PrfUnsupportedError();
     }
@@ -461,7 +468,8 @@ async function waitForWebAuthnResult(tabId: number): Promise<Record<string, unkn
 
 async function setupViaTab(
     userId: Uint8Array,
-    excludeCredentialId?: string,
+    excludeCredentialId: string | undefined,
+    deviceOnly: boolean,
 ): Promise<{
     credentialId: string;
     prfOutput: string;
@@ -471,6 +479,7 @@ async function setupViaTab(
     const params: Record<string, unknown> = {
         op: 'setup',
         userId: bufferToBase64Url(userId),
+        deviceOnly,
     };
     if (excludeCredentialId) {
         params.excludeCredentialId = excludeCredentialId;

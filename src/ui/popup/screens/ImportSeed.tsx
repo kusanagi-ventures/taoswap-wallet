@@ -13,7 +13,7 @@ import { ErrorSheet } from '../../components/ErrorSheet';
 import { Button, Identicon, Input, Textarea, OrbitSpinner } from '../../components/ui';
 import { Header } from '../../components/Header';
 import { OnboardingSteps } from '../components/OnboardingSteps';
-import { PasskeySetupPrompt } from '../../components/PasskeySetupPrompt';
+import { PasskeyOffer } from '../../components/PasskeyOffer';
 import { truncateMiddle } from '../../lib/format';
 import { isHexLike, isHexSeed, isHexSr25519SecretKey } from '../../../shared/utils';
 import { CheckIcon } from '../../components/icons';
@@ -23,10 +23,7 @@ import { CryptoTypeSelector } from '../../components/CryptoTypeSelector';
 import { DEFAULT_CRYPTO_TYPE, DERIVE_ADDRESS_DEBOUNCE_MS } from '../../../shared/constants';
 import type { AccountType } from '../../../shared/types';
 import { CRYPTO_TYPE } from '../../../shared/types';
-import { isPasskeyAvailable } from '../../../platform/passkey';
-import { performPasskeySetup, PrfUnsupportedError } from '../../lib/passkey-setup';
-import { PrfUnsupportedSheet } from '../../components/PrfUnsupportedSheet';
-import { isPasskeyUiAllowed } from '../../lib/passkey-host';
+import { shouldOfferPasskey } from '../../lib/passkey-offer';
 import { debug, errDetail } from '../../../shared/logger';
 import { defaultSoftwareAccountLabel } from '../../lib/account-labels';
 import { WORD_COUNTS } from '../../components/WordCountSelector';
@@ -41,10 +38,8 @@ export function ImportSeed() {
     const [deriveError, setDeriveError] = useState('');
     const deriveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const deriveRequestEpoch = useRef(0);
-    const [showPasskeyPrompt, setShowPasskeyPrompt] = useState(false);
-    const [passkeyLoading, setPasskeyLoading] = useState(false);
+    const [offered, setOffered] = useState(false);
     const [error, setError] = useState('');
-    const [showPrfSheet, setShowPrfSheet] = useState(false);
     const [cryptoType, setCryptoType] = useState<AccountType>(DEFAULT_CRYPTO_TYPE);
     const [recoveryPassphrase, setRecoveryPassphrase] = useState('');
 
@@ -145,37 +140,13 @@ export function ImportSeed() {
             updateState(state);
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
 
-            const availability = await isPasskeyAvailable();
-            if (availability.available && availability.platformAvailable && isPasskeyUiAllowed()) {
-                setShowPasskeyPrompt(true);
-            } else {
-                finishOnboarding();
-            }
+            if (await shouldOfferPasskey(state.passkeyEnabled)) setOffered(true);
+            else finishOnboarding();
         } catch (err) {
             debug('[ImportSeed]', 'import wallet failed', errDetail(err));
             setError(resolveUiErrorMessage(err));
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handleEnablePasskey = async () => {
-        if (!sharedPassword) return;
-        setPasskeyLoading(true);
-        let isPrfError = false;
-        try {
-            const state = await performPasskeySetup(sharedPassword);
-            updateState(state);
-        } catch (err) {
-            debug('[ImportSeed]', 'passkey setup failed', errDetail(err));
-            if (err instanceof PrfUnsupportedError) {
-                isPrfError = true;
-                setShowPrfSheet(true);
-            }
-        } finally {
-            setPasskeyLoading(false);
-            setShowPasskeyPrompt(false);
-            if (!isPrfError) finishOnboarding();
         }
     };
 
@@ -259,28 +230,8 @@ export function ImportSeed() {
                     {loading ? i18n.t('onboarding:importSeed.importing') : i18n.t('onboarding:importSeed.importButton')}
                 </Button>
             </div>
-            <PasskeySetupPrompt
-                open={showPasskeyPrompt}
-                loading={passkeyLoading}
-                onEnable={() => void handleEnablePasskey()}
-                onDismiss={() => {
-                    setShowPasskeyPrompt(false);
-                    finishOnboarding();
-                }}
-            />
+            {offered && <PasskeyOffer onDone={finishOnboarding} />}
             <ErrorSheet error={error} onClose={() => setError('')} />
-            <PrfUnsupportedSheet
-                open={showPrfSheet}
-                onRetry={() => {
-                    setShowPrfSheet(false);
-                    void handleEnablePasskey();
-                }}
-                onDismiss={() => {
-                    setShowPrfSheet(false);
-                    finishOnboarding();
-                }}
-                loading={passkeyLoading}
-            />
         </div>
     );
 }

@@ -18,9 +18,18 @@ async function getOldCredentialId(): Promise<string | undefined> {
     return undefined;
 }
 
-export async function performPasskeySetup(password?: string, skipExclude = false): Promise<PopupState> {
+interface PasskeySetupOptions {
+    skipExclude?: boolean;
+    deviceOnly?: boolean;
+}
+
+/** Without a password, the passkey wraps the session of the wallet, which must be unlocked. */
+export async function performPasskeySetup(
+    password?: string,
+    { skipExclude = false, deviceOnly = false }: PasskeySetupOptions = {},
+): Promise<PopupState> {
     const oldCredentialId = skipExclude ? undefined : await getOldCredentialId();
-    const result = await setupPasskeyCredential(oldCredentialId);
+    const result = await setupPasskeyCredential(oldCredentialId, deviceOnly);
     return sendMessage('enable_passkey', {
         ...(password != null ? { password } : {}),
         credentialId: result.credentialId,

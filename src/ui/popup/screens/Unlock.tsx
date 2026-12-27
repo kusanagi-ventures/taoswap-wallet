@@ -37,7 +37,7 @@ export function Unlock() {
     const [mode, setMode] = useState<UiMode>('popup');
     const [switchingMode, setSwitchingMode] = useState(false);
     const [theme, setTheme] = useState<ThemePreference>('dark');
-    const [offerPassword, setOfferPassword] = useState('');
+    const [offered, setOffered] = useState(false);
     const [justOpened] = useState(() => openedLocked.value);
 
     const state = walletState.value;
@@ -51,7 +51,7 @@ export function Unlock() {
     }, []);
 
     useEffect(() => {
-        if (state.isLocked) setOfferPassword('');
+        if (state.isLocked) setOffered(false);
     }, [state.isLocked]);
 
     useEffect(() => {
@@ -117,15 +117,12 @@ export function Unlock() {
                 return;
             }
             updateState(state);
-            const offers = auth.password && (await shouldOfferPasskey(state.passkeyEnabled));
+            setPassword('');
+            const offers = Boolean(auth.password) && (await shouldOfferPasskey(state.passkeyEnabled));
             // A lock may have fallen meanwhile: this screen is then the one to stay on.
             if (walletState.value.isLocked) return;
-            if (offers) {
-                setPassword('');
-                setOfferPassword(auth.password!);
-                return;
-            }
-            replace('home');
+            if (offers) setOffered(true);
+            else replace('home');
         } catch (err) {
             debug('[Unlock]', 'unlock failed', errDetail(err));
             const typed = err as { lockedUntil?: number; message?: string };
@@ -247,7 +244,7 @@ export function Unlock() {
                 )}
             </div>
 
-            <PasskeyOffer password={offerPassword} onDone={() => replace('home')} />
+            {offered && <PasskeyOffer onDone={() => replace('home')} />}
         </div>
     );
 }

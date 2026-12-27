@@ -226,12 +226,30 @@ describe('SettingsSecurityPasskey', () => {
         expect(screen.queryByTestId('key-icon')).toBeNull();
     });
 
+    it.each([
+        ['Macintosh; Intel Mac OS X 10_15_7', 153, ['iCloud Keychain', 'Google Password Manager']],
+        ['Macintosh; Intel Mac OS X 10_15_7', 152, ['iCloud Keychain']],
+        ['Windows NT 10.0; Win64; x64', 153, ['Windows Hello', 'Google Password Manager']],
+        ['X11; Linux x86_64', 153, ['Google Password Manager']],
+    ])('names where a passkey may be kept on %s, Chrome %i', (system, version, places) => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Mozilla/5.0 (${system}) Chrome/${version}.0.0.0`);
+        isPasskeyUiAllowedMock.mockReturnValue(true);
+        isPasskeyAvailableMock.mockResolvedValue({ available: true, platformAvailable: true });
+        render(<SettingsSecurityPasskey />);
+        const listed = [...document.querySelectorAll('ul')].map((list) =>
+            [...list.querySelectorAll('li')].map((item) => item.textContent),
+        );
+        expect(listed[0].slice(0, -1)).toEqual(places);
+        expect(listed[0].at(-1)).toMatch(/FIDO2/);
+        expect(listed[1].includes('Google Password Manager')).toBe(version < 153);
+        vi.restoreAllMocks();
+    });
+
     it('shows compatibility info block in enable view', async () => {
         isPasskeyUiAllowedMock.mockReturnValue(true);
         isPasskeyAvailableMock.mockResolvedValue({ available: true, platformAvailable: true });
         render(<SettingsSecurityPasskey />);
         expect(screen.getByText(/Supported/)).toBeTruthy();
-        expect(screen.getByText(/iCloud Keychain/)).toBeTruthy();
         expect(screen.getByText(/FIDO2/)).toBeTruthy();
         expect(screen.getByText(/Phone passkeys/)).toBeTruthy();
         expect(screen.getByText(/Not compatible/)).toBeTruthy();
@@ -357,7 +375,7 @@ describe('reconfigure flow', () => {
         fireEvent.click(screen.getByTestId('auth-passkey-btn'));
 
         await waitFor(() => {
-            expect(vi.mocked(performPasskeySetup)).toHaveBeenCalledWith(undefined, true);
+            expect(vi.mocked(performPasskeySetup)).toHaveBeenCalledWith(undefined, { skipExclude: true });
         });
 
         expect(sendMessageMock).not.toHaveBeenCalledWith('unlock', expect.anything());
@@ -382,7 +400,7 @@ describe('reconfigure flow', () => {
 
         await waitFor(() => {
             expect(sendMessageMock).toHaveBeenCalledWith('unlock', { password: 'my-password' });
-            expect(vi.mocked(performPasskeySetup)).toHaveBeenCalledWith('my-password', true);
+            expect(vi.mocked(performPasskeySetup)).toHaveBeenCalledWith('my-password', { skipExclude: true });
         });
     });
 

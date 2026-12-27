@@ -50,7 +50,7 @@ describe('performPasskeySetup', () => {
 
         const result = await performPasskeySetup('password123');
 
-        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith('active-cred-42');
+        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith('active-cred-42', false);
         expect(result).toEqual(fakePopupState);
     });
 
@@ -63,7 +63,7 @@ describe('performPasskeySetup', () => {
 
         const result = await performPasskeySetup('password123');
 
-        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith(undefined);
+        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith(undefined, false);
         expect(result).toEqual(fakePopupState);
     });
 
@@ -74,9 +74,9 @@ describe('performPasskeySetup', () => {
             throw new Error(`unexpected action: ${action}`);
         });
 
-        await performPasskeySetup('password123', true);
+        await performPasskeySetup('password123', { skipExclude: true });
 
-        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith(undefined);
+        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith(undefined, false);
         expect(sendMessageMock).not.toHaveBeenCalledWith('get_passkey_info');
     });
 
@@ -87,9 +87,9 @@ describe('performPasskeySetup', () => {
             throw new Error(`unexpected action: ${action}`);
         });
 
-        await performPasskeySetup('password123', false);
+        await performPasskeySetup('password123', { skipExclude: false });
 
-        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith('active-cred-42');
+        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith('active-cred-42', false);
     });
 
     it('passes undefined when get_passkey_info RPC fails', async () => {
@@ -101,7 +101,7 @@ describe('performPasskeySetup', () => {
 
         const result = await performPasskeySetup('password123');
 
-        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith(undefined);
+        expect(setupPasskeyCredentialMock).toHaveBeenCalledWith(undefined, false);
         expect(result).toEqual(fakePopupState);
     });
 
@@ -117,7 +117,7 @@ describe('performPasskeySetup', () => {
     });
 
     it('omits password from enable_passkey payload when not provided', async () => {
-        await performPasskeySetup(undefined, true);
+        await performPasskeySetup(undefined, { skipExclude: true, deviceOnly: true });
 
         expect(sendMessageMock).toHaveBeenCalledWith('enable_passkey', {
             credentialId: 'new-cred-id',

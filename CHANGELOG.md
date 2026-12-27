@@ -3,6 +3,7 @@
 ## 0.6.8
 
 - Touch ID or Windows Hello opens the wallet and confirms your transactions, in the popup too: one touch turns it on, and it asks by itself when you open the wallet. The wallet offers it once, after your password, and Settings, Security has it at any time.
+- A passkey can be kept in Google Password Manager, from Chrome 153.
 - The wallet, opened or unlocked again, shows your last transaction as long as no window has told you how it ended: still running, done or failed. One whose outcome is not known can be checked from there.
 - An amount that you type to sell or to swap stays as you typed it, as it does for a purchase: while your positions are read, when you pick another validator, and once you empty the box.
 - The flip arrow of the staking form exchanges the two amounts only when it changes what you sell, and brings a purchase back as you set it when you press it twice.

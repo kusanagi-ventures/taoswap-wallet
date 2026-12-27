@@ -8,15 +8,12 @@ import { UploadIcon, ShieldIcon, ICON_LG } from '../../components/icons';
 import { Button, Spinner } from '../../components/ui';
 import { SurfaceButton, ListRowButton } from '../../components/SurfaceButton';
 import { PasswordInput } from '../../components/PasswordInput';
-import { PasskeySetupPrompt } from '../../components/PasskeySetupPrompt';
+import { PasskeyOffer } from '../../components/PasskeyOffer';
 import { pop, replace } from '../../lib/navigate';
 import { sendMessage } from '../../lib/api';
 import { walletState } from '../../lib/store';
 import { parseWalletBackupFile } from '../../lib/backup';
-import { isPasskeyAvailable } from '../../../platform/passkey';
-import { performPasskeySetup, PrfUnsupportedError } from '../../lib/passkey-setup';
-import { PrfUnsupportedSheet } from '../../components/PrfUnsupportedSheet';
-import { isPasskeyUiAllowed } from '../../lib/passkey-host';
+import { shouldOfferPasskey } from '../../lib/passkey-offer';
 import { decryptVault, validateNewPasswordStrength } from '../../../domain/crypto';
 import { validateEncryptedVault } from '../../../shared/guards';
 import type { WalletBackupEnvelope } from '../../../shared/types';
@@ -49,10 +46,7 @@ export function RestoreBackup() {
     const [newWalletPwd, setNewWalletPwd] = useState('');
     const [confirmWalletPwd, setConfirmWalletPwd] = useState('');
     const [error, setError] = useState('');
-    const [showPasskeyPrompt, setShowPasskeyPrompt] = useState(false);
-    const [passkeyLoading, setPasskeyLoading] = useState(false);
-    const [showPrfSheet, setShowPrfSheet] = useState(false);
-    const restoredPasswordRef = useRef('');
+    const [offered, setOffered] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const hasExistingWallet = walletState.value.hasVault;
 
@@ -112,14 +106,8 @@ export function RestoreBackup() {
                 newPassword: newWalletPwd,
             });
             walletState.value = newState;
-            restoredPasswordRef.current = newWalletPwd;
-
-            const availability = await isPasskeyAvailable();
-            if (availability.available && availability.platformAvailable && isPasskeyUiAllowed()) {
-                setShowPasskeyPrompt(true);
-            } else {
-                replace('home');
-            }
+            if (await shouldOfferPasskey(newState.passkeyEnabled)) setOffered(true);
+            else replace('home');
         } catch (err) {
             debug('[RestoreBackup]', 'restore_backup with new password failed', errDetail(err));
             setError(resolveUiErrorMessage(err));
@@ -156,38 +144,12 @@ export function RestoreBackup() {
                 newPassword: backupPassword,
             });
             walletState.value = newState;
-            restoredPasswordRef.current = backupPassword;
-            const availability = await isPasskeyAvailable();
-            if (availability.available && availability.platformAvailable && isPasskeyUiAllowed()) {
-                setShowPasskeyPrompt(true);
-            } else {
-                replace('home');
-            }
+            if (await shouldOfferPasskey(newState.passkeyEnabled)) setOffered(true);
+            else replace('home');
         } catch (err) {
             debug('[RestoreBackup]', 'restore_backup with backup password failed', errDetail(err));
             setError(resolveUiErrorMessage(err));
             setStage('choose-password');
-        }
-    };
-
-    const handleEnablePasskey = async () => {
-        const pwd = restoredPasswordRef.current;
-        if (!pwd) return;
-        setPasskeyLoading(true);
-        let isPrfError = false;
-        try {
-            const state = await performPasskeySetup(pwd);
-            walletState.value = state;
-        } catch (err) {
-            debug('[RestoreBackup]', 'perform passkey setup after restore failed', errDetail(err));
-            if (err instanceof PrfUnsupportedError) {
-                isPrfError = true;
-                setShowPrfSheet(true);
-            }
-        } finally {
-            setPasskeyLoading(false);
-            setShowPasskeyPrompt(false);
-            if (!isPrfError) replace('home');
         }
     };
 
@@ -270,27 +232,7 @@ export function RestoreBackup() {
                     )}
                 </div>
 
-                <PasskeySetupPrompt
-                    open={showPasskeyPrompt}
-                    loading={passkeyLoading}
-                    onEnable={() => void handleEnablePasskey()}
-                    onDismiss={() => {
-                        setShowPasskeyPrompt(false);
-                        replace('home');
-                    }}
-                />
-                <PrfUnsupportedSheet
-                    open={showPrfSheet}
-                    onRetry={() => {
-                        setShowPrfSheet(false);
-                        void handleEnablePasskey();
-                    }}
-                    onDismiss={() => {
-                        setShowPrfSheet(false);
-                        replace('home');
-                    }}
-                    loading={passkeyLoading}
-                />
+                {offered && <PasskeyOffer onDone={() => replace('home')} />}
             </div>
         );
     }
@@ -356,27 +298,7 @@ export function RestoreBackup() {
                         {restoring ? t('restore.restoring') : t('restore.restoreButton')}
                     </Button>
                 </div>
-                <PasskeySetupPrompt
-                    open={showPasskeyPrompt}
-                    loading={passkeyLoading}
-                    onEnable={() => void handleEnablePasskey()}
-                    onDismiss={() => {
-                        setShowPasskeyPrompt(false);
-                        replace('home');
-                    }}
-                />
-                <PrfUnsupportedSheet
-                    open={showPrfSheet}
-                    onRetry={() => {
-                        setShowPrfSheet(false);
-                        void handleEnablePasskey();
-                    }}
-                    onDismiss={() => {
-                        setShowPrfSheet(false);
-                        replace('home');
-                    }}
-                    loading={passkeyLoading}
-                />
+                {offered && <PasskeyOffer onDone={() => replace('home')} />}
             </div>
         );
     }
