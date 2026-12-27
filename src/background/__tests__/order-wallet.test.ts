@@ -20,6 +20,7 @@ import {
     TX_STATUS_KEYS,
 } from '../../shared/tx-messages';
 import type { NetworkConfig } from '../../shared/types';
+import '../../test-helpers/cheap-password-key';
 import { network } from '../../test-helpers/played-network';
 import { LATENCY_MS, Line, networkIsBack, node, resetNode } from '../../test-helpers/played-node';
 import { getChainHandle, invalidateChainHandle } from '../chain';

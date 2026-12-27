@@ -73,6 +73,8 @@ vi.mock('../chain', async (original) => ({
 }));
 vi.mock('../chain/transport', () => ({ trackCallStart: vi.fn(), trackCallEnd: vi.fn() }));
 const parsed = parseMetadataHex(metadata.hex);
+// Built once: it reads the whole metadata each time.
+const decodeExtrinsic = getExtrinsicDecoder(fromHex(metadata.hex));
 const network: NetworkConfig = {
     name: 'fixture',
     chainId: 'fixture',
@@ -98,7 +100,7 @@ beforeEach(() => vi.clearAllMocks());
 const REGISTRATION_RAO = 833_954n;
 /** What the runtime charges for signed bytes: their length, and a registration in all that is signed at generation 0. */
 async function feeOf(bytes: Uint8Array): Promise<bigint> {
-    const { profile, generation } = (await decodeExtrinsicSigner(getExtrinsicDecoder(fromHex(metadata.hex))(bytes)))!;
+    const { profile, generation } = (await decodeExtrinsicSigner(decodeExtrinsic(bytes)))!;
     const isFirst = profile && CRYPTO_PROFILES[profile].mode === 'rotating' && generation === 0n;
     return BigInt(bytes.length) * 100n + (isFirst ? REGISTRATION_RAO : 0n);
 }
@@ -110,14 +112,20 @@ function holdAt(generation: bigint, profile: CryptoProfile, address: string) {
     authorities.set(keys.enc(address), toHex(value.enc({ ...value.dec(new Uint8Array(512).fill(1)), generation })));
 }
 
+const readIdentity = (profile: CryptoProfile, seed: number, generation: bigint) =>
+    withCryptoKey(profile, { kind: 'seed', bytes: new Uint8Array(32).fill(seed) }, generation, readCryptoIdentity);
+/** What a fixture's seed derives, worked out once since a post-quantum key takes tenths of a second: each asks for a copy. */
+const identities = new Map<string, ReturnType<typeof readIdentity>>();
+async function identityOf(profile: CryptoProfile, seed: number, generation: bigint) {
+    const name = `${profile} ${seed} ${generation}`;
+    const known = identities.get(name) ?? readIdentity(profile, seed, generation);
+    identities.set(name, known);
+    return structuredClone(await known);
+}
+
 async function signer(profile: CryptoProfile, seed = 41, nonce = 7, held = 1n) {
     const fixed = CRYPTO_PROFILES[profile].mode === 'fixed';
-    const identity = await withCryptoKey(
-        profile,
-        { kind: 'seed', bytes: new Uint8Array(32).fill(seed) },
-        fixed ? 0n : held,
-        readCryptoIdentity,
-    );
+    const identity = await identityOf(profile, seed, fixed ? 0n : held);
     const account: VaultAccount = {
         id: `${seed}`,
         label: 'Fixture',
@@ -130,12 +138,7 @@ async function signer(profile: CryptoProfile, seed = 41, nonce = 7, held = 1n) {
     const contexts: { offset: bigint; generation: bigint }[] = [];
     const resolve = vi.fn(async (_network, _mode, offset: bigint) => {
         const generation = fixed ? 0n : held + offset;
-        const identity = await withCryptoKey(
-            profile,
-            { kind: 'seed', bytes: new Uint8Array(32).fill(seed) },
-            generation,
-            readCryptoIdentity,
-        );
+        const identity = await identityOf(profile, seed, generation);
         contexts.push({ offset, generation });
         return {
             profile,
@@ -524,9 +527,8 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             onCiphertextReady: ready,
         });
         const inner = decrypt(fromHex(ready.mock.calls[0][0]));
-        const decode = getExtrinsicDecoder(fromHex(metadata.hex));
-        expect(toHex(decode(inner).callData)).toBe(toHex(call));
-        expect(decode(signed[0]).callData.length).toBeGreaterThan(inner.length);
+        expect(toHex(decodeExtrinsic(inner).callData)).toBe(toHex(call));
+        expect(decodeExtrinsic(signed[0]).callData.length).toBeGreaterThan(inner.length);
         expect(owner.contexts).toEqual([
             { offset: 1n, generation: CRYPTO_PROFILES[profile].mode === 'fixed' ? 0n : 2n },
             { offset: 0n, generation: CRYPTO_PROFILES[profile].mode === 'fixed' ? 0n : 1n },
@@ -562,7 +564,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
         expect(estimated.every((entry) => entry.payload.authorizationProfile === 'falcon1024-fixed')).toBe(true);
         const decoded = decodeCallRecursive(
             parsed,
-            toHex(getExtrinsicDecoder(fromHex(metadata.hex))(decrypt(fromHex(ready.mock.calls[0][0]))).callData),
+            toHex(decodeExtrinsic(decrypt(fromHex(ready.mock.calls[0][0]))).callData),
         );
         expect(decoded.innerCalls![0].args.value).toBe(BigInt(signed[0].length) * 100n);
         expect(decoded.innerCalls![1].methodName).toBe('remark');
@@ -878,8 +880,7 @@ describe('controller MEV previews against final signed bytes', () => {
             const actualInner = decrypt(fromHex(ready.mock.calls[0][0]));
             expect(result.estimatedWrapperFeeRao, `${family}/${separate}`).toBe(String(await feeOf(signed[0])));
             expect(result.estimatedFeeRao, `${family}/${separate} inner`).toBe(String(await feeOf(actualInner)));
-            const decode = getExtrinsicDecoder(fromHex(metadata.hex));
-            expect(toHex(decode(actualInner).callData)).toBe(previewInner.payload.method);
+            expect(toHex(decodeExtrinsic(actualInner).callData)).toBe(previewInner.payload.method);
             expect(previewOuter.bytes.length).toBe(signed[0].length);
         });
     });
@@ -959,7 +960,7 @@ describe('the registration a rotating account pays in its first transaction', ()
     const rotating = profiles.filter((profile) => CRYPTO_PROFILES[profile].mode === 'rotating');
     /** What a transaction tells the runtime of its era and of its signer's generation. */
     async function read(bytes: Uint8Array) {
-        const decoded = getExtrinsicDecoder(fromHex(metadata.hex))(bytes);
+        const decoded = decodeExtrinsic(bytes);
         const { extra } = decoded as unknown as { extra: { CheckMortality: unknown } };
         return { era: extra.CheckMortality, generation: (await decodeExtrinsicSigner(decoded))!.generation };
     }
@@ -1147,9 +1148,7 @@ describe('proxy staking fee preview', () => {
             },
         );
         const actualInner = decrypt(fromHex(ready.mock.calls[0][0]));
-        expect(toHex(getExtrinsicDecoder(fromHex(metadata.hex))(actualInner).callData)).toBe(
-            innerEstimate.payload.method,
-        );
+        expect(toHex(decodeExtrinsic(actualInner).callData)).toBe(innerEstimate.payload.method);
         expect(result.estimatedFeeRao).toBe(String(await feeOf(actualInner)));
         expect(result.estimatedWrapperFeeRao).toBe(String(await feeOf(signed[0])));
     });

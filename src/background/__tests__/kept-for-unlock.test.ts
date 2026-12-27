@@ -17,6 +17,7 @@ import type { OrderTime } from '../signing/order-time';
 import { PALLETS, STORAGE } from '../chain/pallets';
 import { DEFAULT_NETWORK } from '../../shared/constants';
 import type { PopupState } from '../../shared/types';
+import '../../test-helpers/cheap-password-key';
 import { estimateCreatePureProxyFee } from '../proxy-chain';
 import { WalletController } from '../controller';
 import { addNewPureProxy, persistAnnouncementAfterSend } from '../controller/extrinsic';
@@ -44,6 +45,11 @@ vi.mock('../../platform/browser', () => ({
     },
 }));
 vi.mock('../chain', async (original) => ({ ...(await original<object>()), getChainHandle: async () => chain }));
+vi.mock('../rpc', async (original) => ({
+    ...(await original<object>()),
+    wsRpcCall: async (_endpoint: string, method: string) => chain.request(method, []),
+    getFinalizedBlockHeader: async () => ({ hash: chain.genesisHash, number: 100 }),
+}));
 vi.mock('../proxy-filter', () => ({ getProxyTypeIndex: () => 0, getProxyFilterData: async () => null }));
 vi.mock('../signing/engine-papi', () => ({
     signAndSendExtrinsic: (...args: Parameters<typeof signAndSendExtrinsic>) =>

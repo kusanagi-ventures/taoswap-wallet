@@ -12,6 +12,8 @@ const v15 = new Uint8Array(
     readFileSync(new URL('../background/chain/__tests__/fixtures/metadata-502/v15.scale', import.meta.url)),
 );
 const parsed = parseMetadataHex(toHex(v15));
+/** What the node says of its runtime, written once: four megabytes of digits. */
+const metadata = toHex(mergeUint8([new Uint8Array([1]), compact.enc(v15.length), v15]));
 
 export const LATENCY_MS = 5;
 export const node = {
@@ -38,10 +40,7 @@ function answer(method: string, params: string[]): unknown {
     if (method === 'state_getRuntimeVersion') return { specVersion: 502, transactionVersion: 3 };
     if (method === 'system_accountNextIndex') return node.nonce;
     if (method === 'payment_queryInfo') return { weight: {}, class: 'normal', partialFee: '124000' };
-    if (method === 'state_call')
-        return params[0] === 'Metadata_metadata_versions'
-            ? '0x040f000000'
-            : toHex(mergeUint8([new Uint8Array([1]), compact.enc(v15.length), v15]));
+    if (method === 'state_call') return params[0] === 'Metadata_metadata_versions' ? '0x040f000000' : metadata;
     if (method === 'state_getStorage') {
         const data = { free: 10_000_000_000n, reserved: 0n, frozen: 0n, flags: 0n };
         const account = { nonce: node.nonce, consumers: 0, providers: 1, sufficients: 0, data };
