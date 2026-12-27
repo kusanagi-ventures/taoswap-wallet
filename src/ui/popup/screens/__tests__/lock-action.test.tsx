@@ -98,7 +98,11 @@ vi.mock('../../../components/TxProgressInline', () => ({
 }));
 
 vi.mock('../../../components/Header', () => ({
-    Header: ({ title }: any) => <div data-testid="header">{title}</div>,
+    Header: ({ title, showBack }: any) => (
+        <div data-testid="header" data-leads-back={showBack !== false}>
+            {title}
+        </div>
+    ),
 }));
 vi.mock('../../../components/WizardSteps', () => ({ WizardSteps: () => <div data-testid="wizard-steps" /> }));
 vi.mock('../../../components/SubnetIcon', () => ({ SubnetIcon: () => <span data-testid="subnet-icon" /> }));
@@ -747,19 +751,23 @@ describe('LockAction — transaction status pattern (inline progress, terminal-o
     });
 
     it('surfaces a terminal error inline (device error sheet), not on a result screen', async () => {
-        const { getByText, queryByText } = render(<LockAction />);
+        const { getByText, getByTestId, queryByText } = render(<LockAction />);
+        const leadsBack = () => getByTestId('header').dataset.leadsBack;
 
         const submitButton = await waitFor(() => getByText('Confirm Change'));
+        expect(leadsBack()).toBe('true');
         await act(async () => {
             fireEvent.click(submitButton);
         });
         await waitFor(() =>
             expect(sendMessageMock).toHaveBeenCalledWith('start_set_perpetual_lock', expect.anything()),
         );
+        expect(leadsBack()).toBe('false');
 
         await act(async () => {
             txStatusSig.value = { phase: 'error', error: 'Chain rejected the extrinsic.' };
         });
+        expect(leadsBack()).toBe('true');
 
         expect(setDeviceErrorMock).toHaveBeenCalledWith('Chain rejected the extrinsic.', false);
         expect(queryByText('Lock operation confirmed.')).toBeNull();

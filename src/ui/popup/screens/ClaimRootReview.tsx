@@ -223,6 +223,7 @@ export function ClaimRootReview({ account, claim, routes, onClose }: ClaimRootRe
         <div class="screen-body">
             <Header
                 title={t('home:tokenRewards')}
+                showBack={loading ? false : undefined}
                 onBack={back}
                 right={
                     <Tooltip text={t('common:operationDetails.title')} position="bottom">

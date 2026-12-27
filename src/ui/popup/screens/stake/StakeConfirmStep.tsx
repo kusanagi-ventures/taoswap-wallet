@@ -140,7 +140,6 @@ export function StakeConfirmStep() {
         );
     }
 
-    const backBlocked = derived.operation === 'transfer' && state.loading;
     const isSameSignerMev = derived.needsWrapperSign && !derived.effectiveRelayActive;
     const defaultSubmitLabel = isSameSignerMev
         ? derived.isLedgerAccount
@@ -463,9 +462,9 @@ export function StakeConfirmStep() {
                         {COPY.confirm} <Badge variant="accent">{stakingOperationLabel(derived.operation)}</Badge>
                     </span>
                 }
-                showBack={backBlocked ? false : undefined}
+                showBack={state.loading ? false : undefined}
                 onBack={() => {
-                    if (!backBlocked) dispatch({ type: 'GO_BACK_TO_FORM' });
+                    if (!state.loading) dispatch({ type: 'GO_BACK_TO_FORM' });
                 }}
                 right={
                     <div class="header-action-group">

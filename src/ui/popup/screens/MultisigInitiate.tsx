@@ -1012,7 +1012,11 @@ export function MultisigInitiate() {
                         setTransferQuote(undefined);
                     }}
                 />
-                <Header title={t('multisig.initiate.confirmTitle')} onBack={() => setStage('form')} />
+                <Header
+                    title={t('multisig.initiate.confirmTitle')}
+                    showBack={loading ? false : undefined}
+                    onBack={() => setStage('form')}
+                />
                 <div class="screen-content multisig-confirm">
                     <div class="u-flex u-items-center u-justify-between">
                         <Badge variant="accent">

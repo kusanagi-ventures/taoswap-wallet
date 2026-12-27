@@ -810,7 +810,7 @@ describe('Transfer reverse quote review snapshot', () => {
     );
 });
 
-describe('Transfer Stake confirmation Back lock', () => {
+describe('Stake confirmation Back lock', () => {
     function mountTransfer(loading: boolean, operationId: string | null = null) {
         wizard = transferWizard();
         wizard.state = { ...wizard.state, loading, activeOperationId: operationId, password: 'pw' };
@@ -887,12 +887,18 @@ describe('Transfer Stake confirmation Back lock', () => {
         },
     );
 
-    it.each(['stake', 'unstake', 'swap'] as const)('leaves %s Header Back unchanged while loading', (operation) => {
+    it.each(['stake', 'unstake', 'swap'] as const)('keeps the review of a %s up while it runs', (operation) => {
         wizard = createWizard(1);
         wizard.state = { ...wizard.state, entryIntent: operation, loading: true };
         wizard.derived = { ...wizard.derived, operation };
-        const { container } = render(<StakeConfirmStep />);
-        fireEvent.click(container.querySelector('button[aria-label="Go back"]')!);
+        const { container, rerender } = render(<StakeConfirmStep />);
+        const back = () => container.querySelector('button[aria-label="Go back"]');
+        expect(back()).toBeNull();
+        act(() => headerBack!());
+        expect(wizard.dispatch).not.toHaveBeenCalled();
+        wizard.state = { ...wizard.state, loading: false };
+        rerender(<StakeConfirmStep />);
+        fireEvent.click(back()!);
         expect(wizard.dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'GO_BACK_TO_FORM' });
     });
 });

@@ -165,6 +165,38 @@ describe('SendTao — review invitation after result closure', () => {
     });
 });
 
+describe('SendTao — an order under way', () => {
+    afterEach(cleanup);
+
+    it('keeps its review up until its end', async () => {
+        sendMessageMock.mockReset();
+        setup();
+        newOperationPureProxy.value = null;
+        screenStack.value = ['home', 'send'];
+        const status = { operationId: 'op', phase: 'submitting', error: undefined as string | undefined };
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload?: unknown) => {
+            if (action === 'estimate_fee') return { estimatedFeeRao: '100000' };
+            if (action === 'start_send_tao') return { operationId: 'op' };
+            return action === 'get_tx_operation_status' ? { ...status } : base(action, payload);
+        });
+        render(<SendTao />);
+        await screen.findByText('6.8262 TAO');
+        fireEvent.input(screen.getByPlaceholderText('5...'), { target: { value: VALID_RECIPIENT } });
+        fireEvent.input(screen.getByPlaceholderText('0.00'), { target: { value: '1' } });
+        fireEvent.click(screen.getByText('Review transfer'));
+        await screen.findByText('Confirm Send');
+        expect(screen.getByLabelText('Go back')).toBeTruthy();
+        fireEvent.input(screen.getByPlaceholderText('Enter your wallet password'), { target: { value: 'pw' } });
+        fireEvent.click(screen.getByText('Confirm & Send'));
+        expect(screen.queryByLabelText('Go back')).toBeNull();
+        await vi.waitFor(() => expect(sendMessageMock.mock.lastCall?.[0]).toBe('get_tx_operation_status'));
+        expect(screen.queryByLabelText('Go back')).toBeNull();
+        Object.assign(status, { phase: 'error', error: 'Refused' });
+        expect(await screen.findByLabelText('Go back', undefined, { timeout: 3_000 })).toBeTruthy();
+    });
+});
+
 describe('SendTao — amount input validation', () => {
     beforeEach(() => {
         sendMessageMock.mockReset();
@@ -958,6 +990,28 @@ describe('SendTao — regular proxy as sender', () => {
                 }),
             );
         });
+    });
+
+    it('ends on what was sent, though its proxy has got a delay since', async () => {
+        const base = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload?: unknown) => {
+            if (action === 'start_send_tao') {
+                const [relation] = walletState.value.proxyRelationships;
+                walletState.value = { ...walletState.value, proxyRelationships: [{ ...relation, delay: 10 }] };
+                return { operationId: 'op' };
+            }
+            if (action === 'get_tx_operation_status') return { operationId: 'op', phase: 'done', txHash: '0xtx' };
+            return base(action, payload);
+        });
+        render(<SendTao />);
+        fireEvent.input(screen.getByPlaceholderText('5...'), { target: { value: VALID_RECIPIENT } });
+        fireEvent.input(screen.getByPlaceholderText('0.00'), { target: { value: '0.01' } });
+        fireEvent.click(screen.getByText('Review transfer'));
+        await screen.findByText('Confirm Send');
+        fireEvent.input(screen.getByPlaceholderText('Enter your wallet password'), { target: { value: 'pw' } });
+        fireEvent.click(screen.getByText('Confirm & Send'));
+        expect(await screen.findByText('Send complete')).toBeTruthy();
+        expect(screen.getByText('0.01 TAO sent to')).toBeTruthy();
     });
 
     describe('when several types may act for it', () => {

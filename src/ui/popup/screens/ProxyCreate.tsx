@@ -76,6 +76,8 @@ export function ProxyCreate() {
     const [txHash, setTxHash] = useState('');
     const [blockHash, setBlockHash] = useState('');
     const { error, errorCode, setDeviceError, clearDeviceError, clearDeviceCode } = useDeviceError();
+    /** What the order carries: the form may change before its end. */
+    const ordered = useRef({ real: '', delegate: '', proxyType: '' });
 
     const [showRealPicker, setShowRealPicker] = useState(false);
     const [showTypePicker, setShowTypePicker] = useState(false);
@@ -394,6 +396,7 @@ export function ProxyCreate() {
         if (!canEstimate || estimatedFee === null || !selectedReal) return;
         if (!isDeviceSignerFlag && !isSoftwareSigningReady(auth, { password, passkeyAuthed })) return;
         if (activeOperationId) return;
+        ordered.current = { real: selectedReal.address, delegate: trimmedDelegate, proxyType };
         setLoading(true);
         clearDeviceError();
         try {
@@ -438,6 +441,7 @@ export function ProxyCreate() {
           : t('proxy.create.signCreate');
 
     if (stage === 'result') {
+        const sent = ordered.current;
         const network = { genesisHash: state.network.genesisHash, rpcEndpoint: state.network.rpcEndpoint };
         return (
             <OperationResultScreen
@@ -451,16 +455,16 @@ export function ProxyCreate() {
                     network,
                     details: [
                         {
-                            value: `${proxyType} proxy for ${resolveAddressLabel(trimmedDelegate, state.accounts, 8, 6)}`,
+                            value: `${sent.proxyType} proxy for ${resolveAddressLabel(sent.delegate, state.accounts, 8, 6)}`,
                         },
                     ],
                     primaryAction: {
                         label: i18n.t('common:operationResult.doneLabel'),
                         fullWidth: true,
                         onClick: () => {
-                            if (delegateAcct && selectedReal) {
-                                selectedProxyDetailId.value = selectedReal.address;
-                                selectAccount(selectedReal.address);
+                            if (accounts.some((a) => a.address === sent.delegate)) {
+                                selectedProxyDetailId.value = sent.real;
+                                selectAccount(sent.real);
                                 pop();
                                 swap('proxy-details');
                             } else {
@@ -497,7 +501,7 @@ export function ProxyCreate() {
 
     return (
         <div class="screen-body">
-            <Header title={t('proxy.create.headerTitle')} onBack={() => pop()} />
+            <Header title={t('proxy.create.headerTitle')} showBack={loading ? false : undefined} onBack={() => pop()} />
             <div class="screen-content">
                 <div>
                     <label class="form-label form-label--with-hint">

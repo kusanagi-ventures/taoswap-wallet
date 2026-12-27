@@ -288,9 +288,11 @@ describe('ClaimRoot', () => {
         await openReview();
         fireEvent.click(screen.getByText(`Label ${DELEGATE.slice(0, 4)}`));
         await waitFor(() => expect(screen.getByText('Delegate 100')).toBeTruthy());
+        const arrows = screen.queryAllByLabelText('Go back').length;
         await signWith('secret');
         await waitFor(() => expect(askedOf('start_claim_root')).toHaveLength(1));
         await waitFor(() => expect(screen.queryByText('Delegate 100')).toBeNull());
+        expect(screen.queryAllByLabelText('Go back')).toHaveLength(arrows - 1);
         fireEvent.click(screen.getByText(`Label ${DELEGATE.slice(0, 4)}`));
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(screen.queryByText('Delegate 100')).toBeNull();

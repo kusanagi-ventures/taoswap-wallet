@@ -161,6 +161,8 @@ export function SendTao() {
     const { error, errorCode, setDeviceError, clearDeviceError } = useDeviceError();
     const [activeOperationId, setActiveOperationId] = useState<string | null>(null);
     const feeRequestKeyRef = useRef('');
+    /** What the order carries: the form may change before its end. */
+    const ordered = useRef({ toAddress: '', amountStr: '', isMaxSend: false, proxyDelay: 0 });
 
     const { status: txOperation } = useTxOperationStatus({
         operationId: activeOperationId ?? undefined,
@@ -510,6 +512,7 @@ export function SendTao() {
             return;
         }
         if (activeOperationId) return;
+        ordered.current = { toAddress, amountStr, isMaxSend, proxyDelay };
         setLoading(true);
         clearDeviceError();
         try {
@@ -538,20 +541,22 @@ export function SendTao() {
     };
 
     if (stage === 'result') {
+        const sent = ordered.current;
+        const isAnnounced = sent.proxyDelay > 0;
         const closeResult = () => {
             if (resultClosed.current) return;
             resultClosed.current = true;
             goBackOrHome();
-            if (!isDelayedProxy && reviewableResult.current) recordReviewPromptSuccess();
+            if (!isAnnounced && reviewableResult.current) recordReviewPromptSuccess();
         };
         const network = { genesisHash: state.network.genesisHash, rpcEndpoint: state.network.rpcEndpoint };
         const sendResultDetails = [
             {
-                value: isMaxSend
+                value: sent.isMaxSend
                     ? i18n.t('send:maxEstimateNotice')
-                    : i18n.t('send:resultSentTo', { amount: raoToTaoString(taoStringToRao(amountStr)) }),
+                    : i18n.t('send:resultSentTo', { amount: raoToTaoString(taoStringToRao(sent.amountStr)) }),
             },
-            buildAddressDetail(toAddress, state.accounts),
+            buildAddressDetail(sent.toAddress, state.accounts),
         ];
         const sendResultCommon = {
             headerTitle: i18n.t('send:screenTitle'),
@@ -561,11 +566,11 @@ export function SendTao() {
             details: sendResultDetails,
             primaryAction: { label: i18n.t('common:operationResult.doneLabel'), fullWidth: true, onClick: closeResult },
         };
-        const resultProps = isDelayedProxy
+        const resultProps = isAnnounced
             ? buildAnnouncementResult({
                   ...sendResultCommon,
                   title: i18n.t('send:resultAnnouncedTitle'),
-                  message: formatDelayedProxyResultMessage(proxyDelay, walletState.value.blockTimeSeconds),
+                  message: formatDelayedProxyResultMessage(sent.proxyDelay, walletState.value.blockTimeSeconds),
               })
             : buildSingleResult({
                   ...sendResultCommon,
@@ -658,6 +663,7 @@ export function SendTao() {
             <div class="screen-body">
                 <Header
                     title={i18n.t('send:confirmTitle')}
+                    showBack={loading ? false : undefined}
                     onBack={() => {
                         setStage('form');
                         setPassword('');

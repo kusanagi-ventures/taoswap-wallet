@@ -39,12 +39,14 @@ vi.mock('../../../lib/api', () => ({
 }));
 
 vi.mock('../../../components/Header', () => ({
-    Header: ({ title, onBack }: { title: string; onBack?: () => void }) => (
+    Header: ({ title, showBack, onBack }: { title: string; showBack?: boolean; onBack?: () => void }) => (
         <div>
             {title}
-            <button data-testid="header-back" onClick={onBack}>
-                Back
-            </button>
+            {showBack !== false && (
+                <button data-testid="header-back" onClick={onBack}>
+                    Back
+                </button>
+            )}
         </div>
     ),
 }));
@@ -948,7 +950,9 @@ describe('MultisigInitiate route', () => {
         await open(pick);
         await renews();
         expect(screen.queryByText(PREFILLED)).toBeNull();
+        expect(screen.getByTestId('header-back')).toBeDefined();
         expect(await starts()).toBe(address);
+        expect(screen.queryByTestId('header-back')).toBeNull();
     });
 
     it.each([0, 1])('asks for another once it is gone, %i left, and none is taken in its place', async (left) => {

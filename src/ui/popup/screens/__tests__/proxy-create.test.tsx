@@ -4,14 +4,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { signal } from '@preact/signals';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { ProxyCreate } from '../ProxyCreate';
-import { walletState, addProxyViaMultisig, createProxyLockedReal, createProxyPrefilledReal } from '../../../lib/store';
+import {
+    walletState,
+    addProxyViaMultisig,
+    createProxyLockedReal,
+    createProxyPrefilledReal,
+    selectedProxyDetailId,
+} from '../../../lib/store';
 import { KIND, type PopupState, type VaultAccountPublicInfo } from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES } from '../../../../shared/constants';
 import { initLanguage } from '../../../../i18n';
 
-const { sendMessageMock, popMock, swapMock } = vi.hoisted(() => ({
+const { sendMessageMock, popMock, swapMock, readyMock } = vi.hoisted(() => ({
+    readyMock: vi.fn(() => false),
     sendMessageMock: vi.fn(),
     popMock: vi.fn(),
     swapMock: vi.fn(),
@@ -42,9 +50,9 @@ vi.mock('../../../lib/navigate', () => ({
 }));
 
 vi.mock('../../../components/Header', () => ({
-    Header: ({ title, onBack }: { title: string; onBack?: () => void }) => (
+    Header: ({ title, showBack, onBack }: { title: string; showBack?: boolean; onBack?: () => void }) => (
         <div data-testid="header">
-            {onBack && (
+            {onBack && showBack !== false && (
                 <button data-testid="back" type="button" onClick={onBack}>
                     Back
                 </button>
@@ -119,8 +127,12 @@ vi.mock('../../../components/TxProgressInline', () => ({
     TxProgressInline: () => <div data-testid="tx-progress" />,
 }));
 
+const txStatus = signal<{ phase: string; txHash?: string } | null>(null);
 vi.mock('../../../lib/useTxOperationStatus', () => ({
-    useTxOperationStatus: () => ({ status: null, countdownSec: 0 }),
+    useTxOperationStatus: ({ operationId }: { operationId?: string }) => ({
+        status: operationId ? txStatus.value : null,
+        countdownSec: 0,
+    }),
 }));
 
 vi.mock('../../../lib/useDeviceError', () => ({
@@ -146,6 +158,9 @@ vi.mock('../../../components/OperationResultScreen', () => ({
                     {h.hash}
                 </div>
             ))}
+            {model.details?.map(({ value }: { value: string }) => (
+                <span key={value}>{value}</span>
+            ))}
             {model.error && <span>{model.error}</span>}
             {primaryAction && <button onClick={primaryAction.onClick}>{primaryAction.label}</button>}
         </div>
@@ -162,7 +177,7 @@ vi.mock('../../../components/icons', () => ({
 }));
 
 vi.mock('../../../lib/transaction-signing-ready', () => ({
-    isSoftwareSigningReady: () => false,
+    isSoftwareSigningReady: () => readyMock(),
 }));
 
 vi.mock('../../../../shared/vault-settings', () => ({
@@ -228,11 +243,14 @@ const multisigAccount = makeAccount(ADDR_MULTISIG, 'MyMultisig', {
 });
 
 beforeAll(async () => {
+    Element.prototype.scrollIntoView = vi.fn();
     await initLanguage();
 });
 
 beforeEach(() => {
     sendMessageMock.mockReset();
+    readyMock.mockReturnValue(false);
+    txStatus.value = null;
     popMock.mockReset();
     swapMock.mockReset();
     addProxyViaMultisig.value = null;
@@ -347,6 +365,46 @@ describe('ProxyCreate — multisig as real account', () => {
             expect(screen.queryByTestId('delegate-error')).toBeNull();
         });
         expect(screen.queryByText('Multisig accounts cannot be used as delegate')).toBeNull();
+    });
+});
+
+describe('ProxyCreate — an order under way', () => {
+    it('keeps its screen, and ends on what was sent though the form has changed', async () => {
+        const [owner, delegate, other] = [ADDR_REGULAR, ADDR_DELEGATE, ADDR_EXTERNAL];
+        walletState.value = makeState([
+            makeAccount(owner, 'Owner'),
+            makeAccount(delegate, 'Delegate'),
+            makeAccount(other, 'Other'),
+        ]);
+        readyMock.mockReturnValue(true);
+        sendMessageMock.mockImplementation(async (action: string) => {
+            if (action === 'get_proxy_types') return ['Any', 'Staking'].map((name) => ({ name, deprecated: false }));
+            if (action === 'query_chain_proxies') return { proxies: [] };
+            if (action === 'estimate_proxy_fee') return { estimatedFeeRao: '100', depositRao: '200' };
+            if (action === 'create_proxy_onchain') return { operationId: 'op' };
+            return action === 'get_account_balances' ? {} : walletState.value;
+        });
+        const picks = (from: string, address: string) => {
+            fireEvent.click(screen.getByText(from).closest('button')!);
+            fireEvent.click(screen.getByTestId(`account-item-${address}`));
+        };
+        render(<ProxyCreate />);
+        expect(screen.getByTestId('back')).toBeDefined();
+        picks('Select from accounts...', owner);
+        fireEvent.input(screen.getByTestId('delegate-input'), { target: { value: delegate } });
+        const send = () => screen.getByText<HTMLButtonElement>('Sign & Create');
+        await waitFor(() => expect(send().disabled).toBe(false));
+        fireEvent.click(send());
+        await waitFor(() => expect(screen.queryByTestId('back')).toBeNull());
+
+        picks('Owner', other);
+        fireEvent.input(screen.getByTestId('delegate-input'), { target: { value: owner } });
+        fireEvent.click(screen.getByText('Any').closest('button')!);
+        fireEvent.click(screen.getByText('Staking').closest('button')!);
+        await act(async () => void (txStatus.value = { phase: 'done', txHash: '0xdead' }));
+        expect(screen.getByText('Any proxy for Delegate')).toBeDefined();
+        fireEvent.click(screen.getByText('Done'));
+        expect(selectedProxyDetailId.value).toBe(owner);
     });
 });
 

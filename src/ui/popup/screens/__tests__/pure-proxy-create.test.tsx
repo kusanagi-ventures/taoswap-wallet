@@ -4,9 +4,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { signal } from '@preact/signals';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { PureProxyCreate } from '../PureProxyCreate';
-import { walletState, pureProxySetupMultisigAddress, pureProxySetupPrefill, selectedAddress } from '../../../lib/store';
+import {
+    walletState,
+    pureProxySetupMultisigAddress,
+    pureProxySetupPrefill,
+    selectedAddress,
+    selectedProxyDetailId,
+} from '../../../lib/store';
 import { KIND, type PopupState, type VaultAccountPublicInfo } from '../../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES } from '../../../../shared/constants';
 import { initLanguage } from '../../../../i18n';
@@ -32,9 +39,9 @@ vi.mock('../../../lib/navigate', () => ({
 }));
 
 vi.mock('../../../components/Header', () => ({
-    Header: ({ title, onBack }: { title: string; onBack?: () => void }) => (
+    Header: ({ title, showBack, onBack }: { title: string; showBack?: boolean; onBack?: () => void }) => (
         <div data-testid="header">
-            {onBack && (
+            {onBack && showBack !== false && (
                 <button data-testid="back" type="button" onClick={onBack}>
                     Back
                 </button>
@@ -114,9 +121,11 @@ vi.mock('../../../components/TxProgressInline', () => ({
 }));
 
 const DONE = { phase: 'done', txHash: '0xdead' };
+/** The order `late` ends once this is set. */
+const isOver = signal(false);
 vi.mock('../../../lib/useTxOperationStatus', () => ({
     useTxOperationStatus: ({ operationId }: { operationId?: string }) => ({
-        status: operationId === 'done' ? DONE : null,
+        status: operationId === 'done' || (operationId === 'late' && isOver.value) ? DONE : null,
         countdownSec: 0,
     }),
 }));
@@ -143,6 +152,9 @@ vi.mock('../../../components/OperationResultScreen', () => ({
                 <div key={h.hash} data-testid="tx-hash-row">
                     {h.hash}
                 </div>
+            ))}
+            {model.details?.map(({ value }: { value: string }) => (
+                <span key={value}>{value}</span>
             ))}
             {model.error && <span>{model.error}</span>}
             {primaryAction && <button onClick={primaryAction.onClick}>{primaryAction.label}</button>}
@@ -485,6 +497,38 @@ describe('PureProxyCreate — result', () => {
         endRead();
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(popMock).toHaveBeenCalledTimes(isLeft ? 0 : 1);
+    });
+
+    it.each([
+        ['an account', 'Regular', ADDR_REGULAR, ADDR_MULTISIG, 'Any Pure Proxy for Regular'],
+        ['a multisig', 'MyMultisig', ADDR_MULTISIG, ADDR_REGULAR, 'Any Pure Proxy for multisig MyMultisig'],
+    ])('keeps its screen, and ends on what was sent for %s though the form has changed', async (...given) => {
+        const [, label, ordered, other, told] = given;
+        isOver.value = false;
+        walletState.value = makeStateWithAttachablePureProxy();
+        readyMock.mockReturnValue(true);
+        sendMessageMock.mockImplementation(async (action: string) => {
+            if (action.startsWith('estimate_')) return { estimatedFeeRao: '100', depositRao: '200' };
+            if (/^(create_pure_proxy_onchain|add_pure_proxy_to_multisig)$/.test(action)) return { operationId: 'late' };
+            return action === 'get_account_balances' ? { [ADDR_REGULAR]: '1000' } : walletState.value;
+        });
+        render(<PureProxyCreate />);
+        expect(screen.getByTestId('back')).toBeDefined();
+        fireEvent.click(screen.getByText('Select delegate account...'));
+        fireEvent.click(screen.getByTestId(`account-item-${ordered}`));
+        await waitFor(() => expect(screen.getByTestId('fee-breakdown').textContent).toContain('200'));
+        fireEvent.click(screen.getByTestId('auth-confirm'));
+        await waitFor(() => expect(screen.queryByTestId('back')).toBeNull());
+
+        if (ordered === ADDR_MULTISIG) fireEvent.click(screen.getByTestId('segment-existing'));
+        fireEvent.click(screen.getByText(label).closest('button')!);
+        fireEvent.click(screen.getByTestId(`account-item-${other}`));
+        await act(async () => void (isOver.value = true));
+        expect(screen.getByText('Pure Proxy Created')).toBeDefined();
+        expect(screen.getByText(told)).toBeDefined();
+        fireEvent.click(screen.getByText('Done'));
+        if (ordered === ADDR_MULTISIG) expect(selectedAddress.value).toBe(ADDR_MULTISIG);
+        else await waitFor(() => expect(selectedProxyDetailId.value).toBe(ADDR_PURE));
     });
 });
 

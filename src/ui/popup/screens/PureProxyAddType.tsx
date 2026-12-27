@@ -113,6 +113,8 @@ export function PureProxyAddType() {
     const selectedTypeRef = useRef<HTMLButtonElement>(null);
     const operationIsLedgerRef = useRef(false);
     const operationIsDeviceRef = useRef(false);
+    /** The type that the order carries: the form may change before its end. */
+    const orderedType = useRef('');
 
     const { status: txOperation } = useTxOperationStatus({
         operationId: activeOperationId ?? undefined,
@@ -424,6 +426,7 @@ export function PureProxyAddType() {
             return;
         operationIsLedgerRef.current = isLedgerSigner;
         operationIsDeviceRef.current = isDeviceSignerFlag;
+        orderedType.current = proxyType;
         setLoading(true);
         clearDeviceError();
         setOperationError(null);
@@ -532,7 +535,7 @@ export function PureProxyAddType() {
                       primaryAction: { label: t('common:done'), fullWidth: true, onClick: handleDone },
                   };
 
-        const detailSubtitle = `${proxyType} proxy for ${resolveAddressLabel(detailId, state.accounts, 8, 6)}`;
+        const detailSubtitle = `${orderedType.current} proxy for ${resolveAddressLabel(detailId, state.accounts, 8, 6)}`;
 
         if (!operationSuccess) {
             return (
@@ -607,7 +610,11 @@ export function PureProxyAddType() {
 
     return (
         <div class="screen-body">
-            <Header title={t('pureProxy.addType.headerTitle')} onBack={() => pop()} />
+            <Header
+                title={t('pureProxy.addType.headerTitle')}
+                showBack={loading ? false : undefined}
+                onBack={() => pop()}
+            />
             <div class="screen-content">
                 <div>
                     <label class="form-label">{t('pureProxy.addType.pureProxyLabel')}</label>

@@ -135,6 +135,8 @@ export function PureProxyCreate() {
     const msLabelRef = useRef<HTMLDivElement>(null);
     const operationIsLedgerRef = useRef(false);
     const operationIsDeviceRef = useRef(false);
+    /** What the order carries: the form may change before its end. */
+    const ordered = useRef({ controller: '', isMultisig: false, msMode });
     const focusMsLabelInput = () => setTimeout(() => msLabelRef.current?.querySelector('input')?.focus(), 150);
 
     const { status: txOperation } = useTxOperationStatus({
@@ -389,8 +391,8 @@ export function PureProxyCreate() {
                 setTxHash(txOperation.txHash);
                 if (txOperation.blockHash) setBlockHash(txOperation.blockHash);
             }
-            if (controllerIsMultisig) {
-                setMsResultMultisigAddress(controllerAddress);
+            if (ordered.current.isMultisig) {
+                setMsResultMultisigAddress(ordered.current.controller);
             }
             setStage('result');
             setLoading(false);
@@ -430,6 +432,7 @@ export function PureProxyCreate() {
         if (activeOperationId) return;
         operationIsLedgerRef.current = isLedgerSigner;
         operationIsDeviceRef.current = isDeviceSignerFlag;
+        ordered.current = { controller: selectedController.address, isMultisig: false, msMode };
         setLoading(true);
         clearDeviceError();
         try {
@@ -466,6 +469,7 @@ export function PureProxyCreate() {
         if (activeOperationId || loading) return;
         operationIsLedgerRef.current = msIsLedgerSigner;
         operationIsDeviceRef.current = msIsDeviceSigner;
+        ordered.current = { controller: controllerAddress, isMultisig: true, msMode };
         setLoading(true);
         clearDeviceError();
         try {
@@ -554,6 +558,7 @@ export function PureProxyCreate() {
     // RESULT SCREEN
     // =============================================
     if (stage === 'result') {
+        const { controller, msMode } = ordered.current;
         const isMultisigResult = !!msResultMultisigAddress;
         const isSuccess = !error;
         const network = { genesisHash: state.network.genesisHash, rpcEndpoint: state.network.rpcEndpoint };
@@ -649,7 +654,7 @@ export function PureProxyCreate() {
             }
             if (!isMounted()) return;
             const newPure = latestAccounts
-                .filter((a) => isPureProxy(a) && getPureProxyMeta(a, pureProxyMetas)?.spawner === controllerAddress)
+                .filter((a) => isPureProxy(a) && getPureProxyMeta(a, pureProxyMetas)?.spawner === controller)
                 .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];
             if (newPure) {
                 selectedProxyDetailId.value = newPure.address;
@@ -673,7 +678,7 @@ export function PureProxyCreate() {
                       {
                           value: t('pureProxy.create.resultDetailSolo', {
                               proxyType,
-                              controller: resolveAddressLabel(selectedController?.address ?? '', state.accounts, 8, 6),
+                              controller: resolveAddressLabel(controller, state.accounts, 8, 6),
                           }),
                       },
                   ],
@@ -730,7 +735,11 @@ export function PureProxyCreate() {
 
     return (
         <div class="screen-body">
-            <Header title={t('pureProxy.create.headerTitle')} onBack={() => pop()} />
+            <Header
+                title={t('pureProxy.create.headerTitle')}
+                showBack={loading ? false : undefined}
+                onBack={() => pop()}
+            />
             <div class="screen-content">
                 {/* --- Delegate picker --- */}
                 <div>

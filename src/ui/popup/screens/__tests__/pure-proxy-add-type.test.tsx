@@ -4,7 +4,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { options } from 'preact';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { signal } from '@preact/signals';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { KIND, type ProxyRelationship, type VaultAccountPublicInfo } from '../../../../shared/types';
 import { makePopupState } from '../../../../test-helpers/popup-state';
 import { initLanguage } from '../../../../i18n';
@@ -14,8 +15,11 @@ import { selectedProxyDetailId, walletState } from '../../../lib/store';
 const { sendMessageMock } = vi.hoisted(() => ({ sendMessageMock: vi.fn() }));
 vi.mock('../../../lib/api', () => ({ sendMessage: sendMessageMock }));
 const DONE = { phase: 'done', txHash: '0xdead', blockHash: '0xbeef' };
+const isOver = signal(true);
 vi.mock('../../../lib/useTxOperationStatus', () => ({
-    useTxOperationStatus: ({ operationId }: { operationId?: string }) => ({ status: operationId ? DONE : null }),
+    useTxOperationStatus: ({ operationId }: { operationId?: string }) => ({
+        status: operationId && isOver.value ? DONE : null,
+    }),
 }));
 
 import { PureProxyAddType } from '../PureProxyAddType';
@@ -62,7 +66,8 @@ async function chooseType(
     };
     selectedProxyDetailId.value = PURE;
     sendMessageMock.mockImplementation(async (action: string, payload?: { addresses?: string[] }) => {
-        if (action === 'get_proxy_types') return [{ name: 'Staking', index: 5, deprecated: false }];
+        if (action === 'get_proxy_types')
+            return ['Staking', 'Transfer'].map((name, index) => ({ name, index, deprecated: false }));
         if (action === 'get_account_balances')
             return Object.fromEntries(
                 payload!.addresses!.map((address) => [address, address in balances ? balances[address] : '10000']),
@@ -173,6 +178,20 @@ describe('PureProxyAddType signature', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
         await vi.waitFor(() => expect(submit().disabled).toBe(false));
         expect(screen.queryByText("Couldn't estimate fee")).toBeNull();
+    });
+
+    it('keeps its screen, and ends on the type that was sent though another is picked', async () => {
+        isOver.value = false;
+        replaceStack(['home', 'pure-proxy-details', 'pure-proxy-add-type']);
+        await chooseType(LEDGER, { balances: {}, estimate: {} });
+        await vi.waitFor(() => expect(submit().disabled).toBe(false));
+        expect(screen.getByLabelText('Go back')).toBeDefined();
+        fireEvent.click(submit());
+        await vi.waitFor(() => expect(screen.queryByLabelText('Go back')).toBeNull());
+        fireEvent.click(screen.getByText('Staking').closest('button')!);
+        fireEvent.click(screen.getByText('Transfer').closest('button')!);
+        await act(async () => void (isOver.value = true));
+        expect(screen.getByText('Staking proxy for Pure')).toBeDefined();
     });
 
     it.each([

@@ -806,6 +806,7 @@ function LockWizard({
             <div class="screen-body">
                 <Header
                     title={title}
+                    showBack={loading ? false : undefined}
                     onBack={handleBack}
                     right={
                         <Tooltip text={i18n.t('common:operationDetails.title')} position="bottom">
