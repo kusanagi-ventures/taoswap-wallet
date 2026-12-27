@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toBase64 } from '../../shared/base64';
-import { PrfUnsupportedError, setupPasskeyCredential } from '../passkey';
+import { abortPendingPasskey, getPasskeyPrfKey, PrfUnsupportedError, setupPasskeyCredential } from '../passkey';
+
+const { tabs, onMessage } = vi.hoisted(() => {
+    const event = () => ({ addListener: vi.fn(), removeListener: vi.fn() });
+    return { tabs: { create: vi.fn(), remove: vi.fn(), onRemoved: event() }, onMessage: event() };
+});
+vi.mock('../browser', () => ({ webext: { runtime: { getURL: (path: string) => path, onMessage }, tabs } }));
 
 const create = vi.fn();
 const get = vi.fn();
@@ -91,5 +97,48 @@ describe('setupPasskeyCredential', () => {
         expect((await setupPasskeyCredential()).prfOutput).toBe(toBase64(output));
         create.mockResolvedValue(credential(answers, CHROME_PROFILE));
         await expect(setupPasskeyCredential()).rejects.toBeInstanceOf(PrfUnsupportedError);
+    });
+});
+
+describe('getPasskeyPrfKey in the tab of a security key', () => {
+    const TAB = 7;
+    const ask = () => getPasskeyPrfKey('AQID', new Uint8Array(32), 'cross-platform');
+
+    beforeEach(() => {
+        window.history.replaceState(null, '', '/ui/sidepanel/index.html');
+        tabs.create.mockResolvedValue({ id: TAB });
+        tabs.remove.mockResolvedValue(undefined);
+    });
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('gives what the key derives, and closes the tab', async () => {
+        const asked = ask();
+        await vi.waitFor(() => expect(onMessage.addListener).toHaveBeenCalledOnce());
+        const [listen] = onMessage.addListener.mock.calls[0];
+        listen({ type: 'webauthn_result', ok: true, prfOutput: toBase64(output) }, { tab: { id: TAB } });
+        expect(await asked).toEqual(output);
+        expect(tabs.remove.mock.calls).toEqual([[TAB]]);
+    });
+
+    it('closes the tab once it is given up, and listens to it no more', async () => {
+        const asked = ask();
+        const refused = expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+        await vi.waitFor(() => expect(onMessage.addListener).toHaveBeenCalledOnce());
+        abortPendingPasskey();
+        await refused;
+        expect(tabs.remove.mock.calls).toEqual([[TAB]]);
+        expect(onMessage.removeListener.mock.calls).toEqual(onMessage.addListener.mock.calls);
+    });
+
+    it('closes the tab that was still opening', async () => {
+        let open!: (tab: object) => void;
+        tabs.create.mockReturnValue(new Promise((resolve) => (open = resolve)));
+        const asked = ask();
+        const refused = expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+        await vi.waitFor(() => expect(tabs.create).toHaveBeenCalledOnce());
+        abortPendingPasskey();
+        open({ id: TAB });
+        await refused;
+        expect(tabs.remove.mock.calls).toEqual([[TAB]]);
     });
 });

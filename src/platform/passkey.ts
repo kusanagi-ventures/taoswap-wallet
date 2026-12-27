@@ -428,7 +428,7 @@ async function openWebAuthnTab(hashParams: Record<string, unknown>): Promise<num
     return tab.id;
 }
 
-async function waitForWebAuthnResult(tabId: number): Promise<Record<string, unknown>> {
+async function waitForWebAuthnResult(tabId: number, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const browser = await getWebext();
 
     return new Promise((resolve, reject) => {
@@ -449,8 +449,14 @@ async function waitForWebAuthnResult(tabId: number): Promise<Record<string, unkn
             reject(new Error(PASSKEY_ERROR.verificationCancelled));
         };
 
+        const onAbort = () => {
+            cleanup();
+            reject(new DOMException(PASSKEY_ERROR.verificationCancelled, 'AbortError'));
+        };
+
         function cleanup() {
             clearTimeout(timer);
+            signal?.removeEventListener('abort', onAbort);
             browser.runtime.onMessage.removeListener(onMessage);
             browser.tabs.onRemoved.removeListener(onTabRemoved);
             browser.tabs.remove(tabId).catch(catchDebug('[passkey]', 'remove webauthn tab failed'));
@@ -463,6 +469,10 @@ async function waitForWebAuthnResult(tabId: number): Promise<Record<string, unkn
             cleanup();
             reject(new Error(AUTH_COPY.passkeyTimedOut));
         }, PASSKEY_TAB_TIMEOUT_MS);
+
+        // Given up while its tab was opening.
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener('abort', onAbort);
     });
 }
 
@@ -510,13 +520,15 @@ async function setupViaTab(
 
 async function getViaTab(credentialId: string, salt: Uint8Array): Promise<Uint8Array> {
     abortPendingPasskey();
+    const controller = new AbortController();
+    activeController = controller;
     const tabId = await openWebAuthnTab({
         op: 'get',
         credentialId,
         salt: toBase64(salt),
         authenticatorType: AUTHENTICATOR_TYPE.CROSS_PLATFORM,
     });
-    const result = await waitForWebAuthnResult(tabId);
+    const result = await waitForWebAuthnResult(tabId, controller.signal);
     if (!result.ok) {
         if (result.dismissed) {
             throw new DOMException((result.error as string) || PASSKEY_ERROR.verificationCancelled, 'NotAllowedError');

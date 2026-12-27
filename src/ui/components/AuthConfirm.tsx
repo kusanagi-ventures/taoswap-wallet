@@ -1,7 +1,7 @@
 /**
  * Reusable popup/approval UI: AuthConfirm.
  */
-import { useState, useEffect, useRef } from 'preact/hooks';
+import { useState, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { PasswordInput } from './PasswordInput';
 import { Button } from './ui';
 import { FingerprintIcon, KeyIcon } from './icons';
@@ -79,9 +79,26 @@ export function AuthConfirm({
     const [turnedDown, setTurnedDown] = useState(false);
     const autoStarted = useRef(false);
 
-    useEffect(() => {
-        return () => abortPendingPasskey();
-    }, []);
+    // A key can answer minutes later, beside a window that went on: it confirms what is shown then, or nothing at all.
+    const shown = useRef({ onAuth, isHeld: false });
+    shown.current = { onAuth, isHeld: loading || disabled };
+    const pendingAsk = useRef<symbol | null>(null);
+    const giveUp = () => {
+        if (!pendingAsk.current) return;
+        pendingAsk.current = null;
+        abortPendingPasskey();
+    };
+    useEffect(
+        () => () => {
+            pendingAsk.current = null;
+            abortPendingPasskey();
+        },
+        [],
+    );
+    // Sent meanwhile by the button of the screen.
+    useLayoutEffect(() => {
+        if (loading) giveUp();
+    }, [loading]);
 
     const displayError = error || localError;
     const showPasskey = passkey.ready && !hidePasskey;
@@ -113,6 +130,7 @@ export function AuthConfirm({
 
     const handlePasswordSubmit = () => {
         if (!password || loading || disabled) return;
+        giveUp();
         setLocalError('');
         onAuth({ password });
     };
@@ -123,6 +141,8 @@ export function AuthConfirm({
         setCountdown(isCrossPlatform && canRouteToWebAuthnTab() ? 0 : Math.ceil(PASSKEY_AUTH_TIMEOUT_MS / 1000));
         setLocalError('');
         if (byItself) markPromptUp(true);
+        const ask = Symbol('ask');
+        pendingAsk.current = ask;
         try {
             const salt = fromBase64(passkey.prfSalt!);
             const prfOutput = await getPasskeyPrfKey(
@@ -130,9 +150,13 @@ export function AuthConfirm({
                 salt,
                 passkey.authenticatorType ?? undefined,
             );
-            onAuth({ passkeyPrfOutput: toBase64(prfOutput) });
+            if (pendingAsk.current !== ask) return;
+            pendingAsk.current = null;
+            if (!shown.current.isHeld) shown.current.onAuth({ passkeyPrfOutput: toBase64(prfOutput) });
         } catch (err) {
             debug('[AuthConfirm]', 'getPasskeyPrfKey failed', errDetail(err));
+            if (pendingAsk.current !== ask) return;
+            pendingAsk.current = null;
             setTurnedDown(true);
             if (byItself || isPasskeyDismissed(err)) {
                 setLocalError('');

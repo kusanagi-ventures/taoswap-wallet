@@ -38,7 +38,7 @@ vi.mock('../../../shared/base64', () => ({
 }));
 
 import { AuthConfirm } from '../AuthConfirm';
-import { getPasskeyPrfKey, canRouteToWebAuthnTab } from '../../../platform/passkey';
+import { abortPendingPasskey, getPasskeyPrfKey, canRouteToWebAuthnTab } from '../../../platform/passkey';
 
 const CONFIRM = 'Confirm with passkey';
 
@@ -416,5 +416,97 @@ describe('autoStart prop', () => {
         expect(screen.getByText(CONFIRM)).toBeDefined();
         expect(screen.queryByText(AUTH_COPY.passkeyTimedOut)).toBeNull();
         expect(document.activeElement).toBe(screen.getByPlaceholderText(AUTH_COPY.defaultPlaceholder));
+    });
+});
+
+describe('a key that answers late', () => {
+    const KEY = { passkeyPrfOutput: 'b64:1' };
+    let answer!: (output: Uint8Array) => void;
+    const answers = async () => {
+        answer(new Uint8Array([1]));
+        await vi.advanceTimersByTimeAsync(0);
+    };
+    const review = (onAuth: (result: object) => void, props: { loading?: boolean; disabled?: boolean } = {}) => (
+        <AuthConfirm onAuth={onAuth} password="typed" onPasswordChange={vi.fn()} {...props} />
+    );
+    const asks = (onAuth: (result: object) => void) => {
+        const view = render(review(onAuth));
+        fireEvent.click(screen.getByText('Confirm with security key').closest('button')!);
+        return view;
+    };
+
+    beforeEach(() => {
+        setPasskeyReady(true, AUTHENTICATOR_TYPE.CROSS_PLATFORM);
+        vi.mocked(abortPendingPasskey).mockClear();
+        vi.mocked(getPasskeyPrfKey)
+            .mockReset()
+            .mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    });
+
+    it('confirms the review that is shown by then', async () => {
+        const [asked, shown] = [vi.fn(), vi.fn()];
+        const { rerender } = asks(asked);
+        rerender(review(shown));
+        await answers();
+        expect([asked.mock.calls, shown.mock.calls]).toEqual([[], [[KEY]]]);
+        expect(abortPendingPasskey).not.toHaveBeenCalled();
+    });
+
+    it('confirms nothing once its review is left', async () => {
+        const onAuth = vi.fn();
+        const { unmount } = asks(onAuth);
+        unmount();
+        expect(abortPendingPasskey).toHaveBeenCalledOnce();
+        await answers();
+        expect(onAuth).not.toHaveBeenCalled();
+    });
+
+    it('confirms nothing after the password that was typed instead', async () => {
+        const onAuth = vi.fn();
+        asks(onAuth);
+        fireEvent.keyDown(screen.getByPlaceholderText(AUTH_COPY.defaultPlaceholder), { key: 'Enter' });
+        expect(abortPendingPasskey).toHaveBeenCalledOnce();
+        await answers();
+        expect(onAuth.mock.calls).toEqual([[{ password: 'typed' }]]);
+    });
+
+    it('confirms nothing of what the screen has sent by its own button', async () => {
+        const onAuth = vi.fn();
+        const { rerender } = asks(onAuth);
+        rerender(review(onAuth, { loading: true }));
+        expect(abortPendingPasskey).toHaveBeenCalledOnce();
+        rerender(review(onAuth));
+        await answers();
+        expect(onAuth).not.toHaveBeenCalled();
+    });
+
+    it('confirms nothing that a press could not', async () => {
+        const onAuth = vi.fn();
+        const { rerender } = asks(onAuth);
+        rerender(review(onAuth, { disabled: true }));
+        await answers();
+        expect(onAuth).not.toHaveBeenCalled();
+    });
+
+    it('gives up nothing that its own answer has started', async () => {
+        const onAuth = vi.fn();
+        const { rerender } = asks(onAuth);
+        await answers();
+        rerender(review(onAuth, { loading: true }));
+        expect(onAuth).toHaveBeenCalledOnce();
+        expect(abortPendingPasskey).not.toHaveBeenCalled();
+    });
+
+    it('says nothing of a key that was given up', async () => {
+        let refuse!: (error: Error) => void;
+        vi.mocked(getPasskeyPrfKey).mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+        const onAuth = vi.fn();
+        const { rerender } = asks(onAuth);
+        rerender(review(onAuth, { loading: true }));
+        rerender(review(onAuth));
+        refuse(new Error('Hardware failure'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(screen.queryByText('Hardware failure')).toBeNull();
+        expect(screen.getByText('Confirm with security key').closest('button')!.disabled).toBe(false);
     });
 });
