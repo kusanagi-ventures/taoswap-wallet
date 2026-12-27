@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@preact/signals';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { ComponentChildren } from 'preact';
 import { i18n, initLanguage } from '../../../../i18n';
@@ -180,9 +181,10 @@ vi.mock('../../components/SignatoryPicker', () => ({
 }));
 
 const { operationState } = vi.hoisted(() => ({ operationState: { done: false } }));
+const failure = signal<{ phase: 'error'; error: string } | null>(null);
 vi.mock('../../../lib/useTxOperationStatus', () => ({
-    useTxOperationStatus: (operationId: string | null) => ({
-        status: operationId && operationState.done ? { phase: 'done', txHash: '0xtx' } : null,
+    useTxOperationStatus: ({ operationId }: { operationId?: string }) => ({
+        status: operationState.done ? { phase: 'done', txHash: '0xtx' } : operationId ? failure.value : null,
         countdownSec: 0,
     }),
 }));
@@ -194,10 +196,6 @@ vi.mock('../../../lib/useQrSigningFlow', () => ({
         dismissQrFlow: vi.fn(),
         regeneratePayload: vi.fn(),
     }),
-}));
-
-vi.mock('../../../lib/useDeviceError', () => ({
-    useDeviceError: () => ({ error: '', errorCode: null, setDeviceError: vi.fn(), clearDeviceError: vi.fn() }),
 }));
 
 const { decodeState } = vi.hoisted(() => ({ decodeState: { data: null as unknown } }));
@@ -226,7 +224,10 @@ vi.mock('../stake/StakingSlippageControl', () => ({
         )),
 }));
 vi.mock('../../../components/TxProgressInline', () => ({ TxProgressInline: () => null }));
-vi.mock('../../../components/DeviceErrorSheet', () => ({ DeviceErrorSheet: () => null }));
+vi.mock('../../../components/DeviceErrorSheet', () => ({
+    DeviceErrorSheet: ({ error, onDismiss }: { error: string; onDismiss: () => void }) =>
+        error ? <button onClick={onDismiss}>{error}</button> : null,
+}));
 vi.mock('../../../components/QrSigningFlow', () => ({ QrSigningFlow: () => null }));
 vi.mock('../../../components/ErrorSheet', () => ({ ErrorSheet: () => null }));
 vi.mock('../../../components/InnerCallsSheet', () => ({
@@ -433,6 +434,7 @@ beforeEach(() => {
     switchTab('home');
     selectedAddress.value = null;
     killPureProxyTarget.value = null;
+    failure.value = null;
     withdrawPureProxyTarget.value = null;
     newOperationPureProxy.value = null;
     newOperationRegularProxy.value = null;
@@ -961,12 +963,63 @@ describe('MultisigInitiate route', () => {
             state.proxyRelationships.length = left;
         });
         await waitFor(() => expect(screen.queryByText('Confirm Multisig Operation')).toBeNull());
+        // A key that answers as the review goes.
+        await act(async () => authPropsMock.mock.lastCall![0].onAuth({ passkeyPrfOutput: 'prf' }));
+        expect(sendMessageMock.mock.calls.some(([action]) => action === 'start_multisig_operation')).toBe(false);
         expect(screen.getByText('Select Proxy...')).toBeDefined();
-        const asked = sendMessageMock.mock.calls.length;
         expect(screen.getByText('Continue').closest('button')!.disabled).toBe(true);
-        expect(sendMessageMock.mock.calls.length).toBe(asked);
         fireEvent.click(screen.getByLabelText('Execute via Proxy'));
         await waitFor(() => expect(screen.getByText('Continue').closest('button')!.disabled).toBe(false));
+    });
+
+    it('holds its review while it is under way, though it is gone, and until its error is read', async () => {
+        await open('other');
+        await starts();
+        await renews((state) => {
+            state.proxyRelationships.length = 0;
+        });
+        expect(screen.getByText('Confirm Multisig Operation')).toBeDefined();
+        await act(async () => void (failure.value = { phase: 'error', error: 'Refused' }));
+        expect(screen.getByText('Confirm Multisig Operation')).toBeDefined();
+        fireEvent.click(screen.getByText('Refused'));
+        expect(await screen.findByText('Select Proxy...')).toBeDefined();
+    });
+
+    it('sends nothing of a review that changed under the warning it waited for', async () => {
+        const pureProxyMetas = [
+            {
+                address: PROXY,
+                spawner: MULTISIG,
+                proxyType: 'Any',
+                spawnerIndex: 0,
+                creationHeight: 1,
+                creationExtrinsicIndex: 0,
+            },
+        ];
+        walletState.value = { ...makeState(2, 'software', true), pureProxyMetas };
+        selectedAddress.value = MULTISIG;
+        killPureProxyTarget.value = walletState.value.accounts.at(-1)!;
+        setPreview({ multisigDepositRao: '20', ...preview });
+        const answer = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload: object) =>
+            action === 'get_destroyed_holdings'
+                ? [{ address: PROXY, taoRao: '1000000000', stakes: [], lendingPositions: 0 }]
+                : answer(action, payload),
+        );
+        render(<MultisigInitiate />);
+        await waitFor(() => expect(screen.getByTestId('signatory-picker').dataset.selected).toBe(SIGNATORY));
+        fireEvent.click(screen.getByText('Continue').closest('button')!);
+        await screen.findByText('Confirm Multisig Operation');
+        await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>('auth-password').disabled).toBe(false));
+        fireEvent.click(screen.getByTestId('auth-password'));
+        const proceed = await screen.findByText('Destroy anyway');
+        await renews((state) => {
+            state.network.rpcEndpoint = 'wss://other.example';
+        });
+        fireEvent.click(proceed);
+        const again = await screen.findByText('Continue');
+        expect(again.closest('button')!.disabled).toBe(false);
+        expect(sendMessageMock.mock.calls.some(([action]) => action === 'start_multisig_operation')).toBe(false);
     });
 });
 

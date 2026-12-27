@@ -4,7 +4,7 @@ import { RecipientRegistrationSheet } from '../../components/RecipientRegistrati
 /**
  * Popup screen: Multisig Initiate.
  */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Header } from '../../components/Header';
 import { Badge, Button, Checkbox, CopyButton, Identicon, Input } from '../../components/ui';
 import { PickerTrigger, RadioRow } from '../../components/SurfaceButton';
@@ -798,9 +798,11 @@ export function MultisigInitiate() {
         viaPureProxy,
         routeAddress,
     ]);
-    // Read again from the form, whatever is proposed: nobody has picked what it would sign now.
-    useEffect(() => {
-        if (stage === 'confirm' && approvedRequestKey.current !== feeRequestKey.current) {
+    // Read again from the form, whatever is proposed: nobody has picked what it would sign now. An operation under way, or
+    // the error it ended on, is told here first.
+    const isBusy = loading || Boolean(submitError) || submitErrorCode !== null;
+    useLayoutEffect(() => {
+        if (stage === 'confirm' && !isBusy && approvedRequestKey.current !== feeRequestKey.current) {
             setStage('form');
             setTransferQuote(undefined);
             setPassword('');
@@ -816,6 +818,7 @@ export function MultisigInitiate() {
         viaPureProxy,
         routeAddress,
         stage,
+        isBusy,
     ]);
 
     const handleContinue = async () => {
@@ -911,7 +914,7 @@ export function MultisigInitiate() {
     };
 
     const submit = async (auth?: AuthResult, givenUp?: PureProxyHoldings[]) => {
-        if (!selectedSignatory) return;
+        if (!selectedSignatory || approvedRequestKey.current !== feeRequestKey.current) return setLoading(false);
         setLoading(true);
         try {
             const isSoftware = state.accounts.some(
