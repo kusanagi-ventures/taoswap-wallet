@@ -11,27 +11,27 @@ The wallet injects a provider that follows the Polkadot.js extension `injectedWe
 
 ## Detection
 
-The wallet registers `window.injectedWeb3['taoswap-wallet']` and dispatches `wallet#initialized` on `window` when installation completes (`src/inpage/index.ts`).
+The wallet registers `window.injectedWeb3.Taoswap` and dispatches `wallet#initialized` on `window` when installation completes (`src/inpage/index.ts`). A site that lists `injectedWeb3` prints that key as the wallet's name. The wallet also answers to `taoswap-wallet`, its former key, which no list shows.
 
 ```javascript
 window.addEventListener('wallet#initialized', () => {
-    const wallet = window.injectedWeb3['taoswap-wallet'];
+    const wallet = window.injectedWeb3.Taoswap;
     console.log('Taoswap Wallet version:', wallet.version);
 });
 
-if (window.injectedWeb3?.['taoswap-wallet']) {
+if (window.injectedWeb3?.Taoswap) {
     // already initialized if your script loads late
 }
 ```
 
-`version` comes from `__APP_VERSION__` at build time, with a `'0.1.0'` fallback in `src/inpage/index.ts`. `name` is always `'taoswap-wallet'`.
+`version` comes from `__APP_VERSION__` at build time, with a `'dev_version'` fallback in `src/inpage/index.ts`. `name` is always `'Taoswap'`.
 
 ## Connecting
 
 Call `enable()` or `connect()` (they share the same implementation) to request access. That opens the approval window so the user can choose accounts.
 
 ```javascript
-const wallet = window.injectedWeb3['taoswap-wallet'];
+const wallet = window.injectedWeb3.Taoswap;
 const extension = await wallet.enable('My dApp Name');
 ```
 

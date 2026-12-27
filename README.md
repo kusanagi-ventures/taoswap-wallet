@@ -27,7 +27,7 @@ or TAOApp names and logos.
 In TAOApp Wallet, open **Settings → Backup & Restore → Backup Wallet** and save the encrypted
 backup file (`.tawb`). In Taoswap Wallet, choose **Restore from Backup** and open that file with
 its password: every account it holds comes back. A recovery phrase, a Ledger or a Polkadot Vault
-account can also be added directly. Sites reach the wallet as `taoswap-wallet` in `injectedWeb3`.
+account can also be added directly. Sites reach the wallet as `Taoswap` in `injectedWeb3`.
 
 ## Build and load locally
 

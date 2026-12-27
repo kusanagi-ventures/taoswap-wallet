@@ -97,8 +97,10 @@ type PendingEntry = {
 };
 
 const EXTENSION_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev_version';
-const EXTENSION_NAME: string = 'Taoswap Wallet';
-const INJECTION_KEY = 'taoswap-wallet';
+/** The key in `injectedWeb3`, which a site that lists the wallets prints as their name. */
+const PROVIDER_NAME = 'Taoswap';
+/** The key that taoswap.org and the connections a site has saved ask for by name: answered, and left out of the lists. */
+const FORMER_PROVIDER_NAME = 'taoswap-wallet';
 const pending = new Map<string, PendingEntry>();
 
 /**
@@ -235,7 +237,7 @@ function createInjectedExtension() {
 
     return {
         version: EXTENSION_VERSION,
-        name: EXTENSION_NAME,
+        name: PROVIDER_NAME,
         accounts: {
             async get(): Promise<WalletAccountPublic[]> {
                 const result = await resolveRpc('wallet_getAccounts');
@@ -310,19 +312,18 @@ function installProvider(): void {
 
     const target = window as WindowWithInjected;
 
-    if (!target.injectedWeb3) {
-        target.injectedWeb3 = {};
-    }
+    const wallets = (target.injectedWeb3 ??= {});
 
     // Another copy of the wallet already claimed the canonical key: register
     // under an instance-scoped key so dApps that enumerate injectedWeb3 can
     // still reach THIS copy instead of silently talking to the other one.
-    let injectionKey = INJECTION_KEY;
-    if (target.injectedWeb3[injectionKey]) {
-        if (!EXTENSION_ID) return;
-        injectionKey = `${INJECTION_KEY}/${EXTENSION_ID.slice(0, 8)}`;
-        if (target.injectedWeb3[injectionKey]) return;
-    }
+    const freeKey = (name: string): string | null => {
+        if (!wallets[name]) return name;
+        const scoped = EXTENSION_ID && `${name}/${EXTENSION_ID.slice(0, 8)}`;
+        return scoped && !wallets[scoped] ? scoped : null;
+    };
+    const injectionKey = freeKey(PROVIDER_NAME);
+    if (!injectionKey) return;
 
     let pendingWalletEnable: Promise<unknown> | null = null;
 
@@ -347,7 +348,11 @@ function installProvider(): void {
         },
     };
 
-    target.injectedWeb3[injectionKey] = provider;
+    wallets[injectionKey] = provider;
+    const formerKey = freeKey(FORMER_PROVIDER_NAME);
+    if (formerKey) {
+        Object.defineProperty(wallets, formerKey, { value: provider, configurable: true, writable: true });
+    }
 
     // Compatibility signal used by extension-dapp discovery helpers.
     window.dispatchEvent(new Event('wallet#initialized'));

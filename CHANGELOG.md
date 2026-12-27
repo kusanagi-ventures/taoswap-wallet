@@ -23,6 +23,7 @@
 - A validator's name is the one its own owner wrote, on the network you are on, and is asked again when it could not be read.
 - A new multisig operation is named in your language, and shows every proxy the multisig may act through.
 - Before you approve a sale on a site, the wallet names each subnet where a lock holds your stake, in your language, whether the sale is direct, in a batch, or through a proxy or a multisig.
+- A site that lists the wallets of your browser shows this one as Taoswap.
 - A site's request to buy alpha and burn it shows its price limit in TAO per alpha.
 - A Ledger that stops answering before a signature is let go after 20 seconds, and your next request reaches it.
 - The network named in the quick controls is the one your endpoint serves, a custom endpoint included.

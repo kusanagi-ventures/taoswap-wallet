@@ -1,4 +1,4 @@
-const PROVIDER_NAME = 'taoswap-wallet';
+const PROVIDER_NAME = 'Taoswap';
 const PROVIDER_EVENT = 'wallet#initialized';
 const PROVIDER_WAIT_TIMEOUT_MS = 10_000;
 const RPC_TIMEOUT_MS = 30_000;

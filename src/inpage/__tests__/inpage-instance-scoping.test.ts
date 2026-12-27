@@ -85,7 +85,7 @@ describe('inpage instance scoping', () => {
         });
 
         await loadInpage(EXT_A);
-        await injected()['taoswap-wallet'].enable('App');
+        await injected().Taoswap.enable('App');
 
         expect(seen).toHaveLength(1);
         expect(seen[0].extId).toBe(EXT_A);
@@ -105,7 +105,7 @@ describe('inpage instance scoping', () => {
             });
 
             await loadInpage(EXT_A);
-            const pending = injected()['taoswap-wallet'].enable('App') as Promise<{
+            const pending = injected().Taoswap.enable('App') as Promise<{
                 accounts: { get: () => Promise<unknown[]> };
             }>;
             await vi.runAllTimersAsync();
@@ -129,7 +129,7 @@ describe('inpage instance scoping', () => {
             });
 
             await loadInpage(EXT_A);
-            const pending = injected()['taoswap-wallet'].enable('App');
+            const pending = injected().Taoswap.enable('App');
             const guarded = expect(pending).rejects.toThrow('Taoswap Wallet request timeout.');
             await vi.runAllTimersAsync();
             await guarded;
@@ -145,8 +145,8 @@ describe('inpage instance scoping', () => {
         await loadInpage(EXT_B);
 
         const keys = Object.keys(injected());
-        expect(keys).toContain('taoswap-wallet');
-        expect(keys).toContain(`taoswap-wallet/${EXT_B.slice(0, 8)}`);
+        expect(keys).toEqual(['Taoswap', 'Taoswap/bbbbbbbb']);
+        expect(injected()['taoswap-wallet/bbbbbbbb']).toBe(injected()['Taoswap/bbbbbbbb']);
     });
 
     it('without a resolvable id the second copy stays silent (legacy behavior)', async () => {
@@ -155,6 +155,24 @@ describe('inpage instance scoping', () => {
         await loadInpage(EXT_A);
         await loadInpage(null);
 
-        expect(Object.keys(injected())).toEqual(['taoswap-wallet']);
+        expect(Object.keys(injected())).toEqual(['Taoswap']);
+    });
+
+    it('is listed under its name alone, and found by a site that asks for its former key', async () => {
+        await loadInpage(EXT_A);
+
+        expect(Object.keys(injected())).toEqual(['Taoswap']);
+        expect(Object.entries({ ...injected() }).map(([key]) => key)).toEqual(['Taoswap']);
+        expect(injected()['taoswap-wallet']).toBe(injected().Taoswap);
+    });
+
+    it('leaves its former key to a copy that holds it already', async () => {
+        const older = { enable: vi.fn() };
+        (window as Window & { injectedWeb3?: unknown }).injectedWeb3 = { 'taoswap-wallet': older };
+        await loadInpage(EXT_A);
+
+        expect(Object.keys(injected())).toEqual(['taoswap-wallet', 'Taoswap']);
+        expect(injected()['taoswap-wallet']).toBe(older);
+        expect(injected()['taoswap-wallet/aaaaaaaa']).toBe(injected().Taoswap);
     });
 });

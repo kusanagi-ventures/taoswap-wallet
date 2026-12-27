@@ -9,7 +9,7 @@ description: 'Understand isolated extension contexts, navigation, manifest bound
 
 The wallet is a Manifest V3 browser extension with five isolated execution contexts:
 
-1. **Inpage script** (`src/inpage/index.ts`) - injected into web pages. Exposes `window.injectedWeb3['taoswap-wallet']` for dApp interaction. Communicates via `postMessage` with the content script.
+1. **Inpage script** (`src/inpage/index.ts`) - injected into web pages. Exposes `window.injectedWeb3.Taoswap` for dApp interaction. Communicates via `postMessage` with the content script.
 
 2. **Content script** (`src/content-script/index.ts`) - runs in an isolated world on every HTTPS page and localhost. Bridges `postMessage` from the inpage script to `chrome.runtime.sendMessage` for the background. Injects `inpage.js` via a script tag and falls back to inline injection if loading the file fails.
 

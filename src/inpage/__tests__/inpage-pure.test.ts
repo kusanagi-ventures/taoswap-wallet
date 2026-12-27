@@ -50,7 +50,7 @@ async function loadProvider() {
                 }
             >;
         }
-    ).injectedWeb3?.['taoswap-wallet'];
+    ).injectedWeb3?.Taoswap;
     if (!provider) {
         throw new Error('Injected provider not found');
     }
@@ -162,7 +162,7 @@ describe('inpage pure behavior', () => {
         const provider = await loadProvider();
 
         await expect(provider.connect('App')).resolves.toMatchObject({
-            name: 'Taoswap Wallet',
+            name: 'Taoswap',
             version: 'dev_version',
         });
     });
