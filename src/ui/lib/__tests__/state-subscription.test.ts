@@ -19,6 +19,9 @@ vi.mock('../../../platform/browser', () => ({
     },
 }));
 
+const { sendMessage } = vi.hoisted(() => ({ sendMessage: vi.fn() }));
+vi.mock('../api', () => ({ sendMessage }));
+
 import { subscribeToStateUpdates } from '../state-subscription';
 import { STATE_PORT_RECONNECT_MS } from '../../../shared/constants';
 import { webext } from '../../../platform/browser';
@@ -48,6 +51,7 @@ describe('subscribeToStateUpdates', () => {
         vi.useFakeTimers();
         vi.mocked(webext.runtime.connect).mockClear();
         vi.mocked(debug).mockClear();
+        sendMessage.mockReset().mockResolvedValue(STUB_STATE);
         (webext.runtime as { lastError?: unknown }).lastError = undefined;
     });
 
@@ -94,6 +98,37 @@ describe('subscribeToStateUpdates', () => {
         expect(webext.runtime.connect).toHaveBeenCalledTimes(2);
         msgCbs2[0]({ type: 'state_update', state: STUB_STATE });
         expect(handler).toHaveBeenCalledWith(STUB_STATE);
+    });
+
+    it('reads the wallet again once the line is back, for what fell meanwhile', async () => {
+        const { port, disconnectCbs } = makePort();
+        connectImpl = () => port;
+        const handler = vi.fn();
+        subscribeToStateUpdates(handler);
+        await vi.advanceTimersByTimeAsync(STATE_PORT_RECONNECT_MS);
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        const locked = { isLocked: true } as unknown as PopupState;
+        sendMessage.mockResolvedValue(locked);
+        disconnectCbs[0]();
+        await vi.advanceTimersByTimeAsync(STATE_PORT_RECONNECT_MS);
+        expect(sendMessage.mock.calls).toEqual([['get_state']]);
+        expect(handler.mock.calls).toEqual([[locked]]);
+    });
+
+    it('hands nothing over once unsubscribed, however late the answer', async () => {
+        const { port, disconnectCbs } = makePort();
+        connectImpl = () => port;
+        const handler = vi.fn();
+        const stop = subscribeToStateUpdates(handler);
+        let answer!: (state: PopupState) => void;
+        sendMessage.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        disconnectCbs[0]();
+        await vi.advanceTimersByTimeAsync(STATE_PORT_RECONNECT_MS);
+        stop();
+        answer(STUB_STATE);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(handler).not.toHaveBeenCalled();
     });
 
     it('cleanup function disconnects port and stops reconnection', () => {

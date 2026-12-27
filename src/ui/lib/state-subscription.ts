@@ -6,6 +6,7 @@ import { webext } from '../../platform/browser';
 import type { PopupState } from '../../shared/types';
 import { STATE_PORT_NAME, STATE_PORT_RECONNECT_MS } from '../../shared/constants';
 import { debug, errDetail } from '../../shared/logger';
+import { sendMessage } from './api';
 
 type StateHandler = (state: PopupState) => void;
 
@@ -21,7 +22,7 @@ export function subscribeToStateUpdates(onState: StateHandler): () => void {
     let active = true;
     let port: RuntimePort | null = null;
 
-    function connect(): void {
+    function connect(isBack = false): void {
         if (!active) return;
         let p: RuntimePort;
         try {
@@ -44,10 +45,21 @@ export function subscribeToStateUpdates(onState: StateHandler): () => void {
             port = null;
             scheduleReconnect();
         });
+        if (isBack) void catchUp();
+    }
+
+    /** What changed while the line was cut, a lock first of all, was told to nobody here. */
+    async function catchUp(): Promise<void> {
+        try {
+            const state = await sendMessage('get_state');
+            if (active) onState(state);
+        } catch (err) {
+            debug('[state-subscription]', 'state after a reconnection failed', errDetail(err));
+        }
     }
 
     function scheduleReconnect(): void {
-        if (active) setTimeout(connect, STATE_PORT_RECONNECT_MS);
+        if (active) setTimeout(() => connect(true), STATE_PORT_RECONNECT_MS);
     }
 
     connect();
