@@ -54,7 +54,7 @@ describe('discover subnet list styles', () => {
 
     it('uses the Discover filter menu visual standard for every context menu', () => {
         expect(globalCss).toMatch(
-            /\.context-menu\s*{[^}]*width:\s*max-content;[^}]*min-width:\s*0;[^}]*max-width:\s*calc\(var\(--popup-w\) - \(var\(--_pad-x\) \* 2\)\);[^}]*overflow-x:\s*auto;/s,
+            /\.context-menu\s*{[^}]*width:\s*max-content;[^}]*min-width:\s*0;[^}]*max-width:\s*calc\(var\(--popup-w\) - var\(--sp-4\)\);[^}]*overflow-x:\s*auto;/s,
         );
         expect(globalCss).toMatch(
             /\.context-menu-item\s*{[^}]*position:\s*relative;[^}]*display:\s*grid;[^}]*white-space:\s*nowrap;/s,

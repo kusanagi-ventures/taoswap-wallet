@@ -16,6 +16,7 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { SubnetIcon } from '../../components/SubnetIcon';
 import { ChevronRightIcon, HelpCircleIcon, CheckIcon } from '../../components/icons';
 import { pop, push } from '../../lib/navigate';
+import { useSplitView } from '../../lib/ui-mode';
 import { maskedValue } from '../../lib/balance-display';
 import { formatTao, formatAmount, truncateMiddle, formatFiatWithSymbol } from '../../lib/format';
 import {
@@ -96,6 +97,9 @@ function aggregatePositions(
 export function Stakes() {
     const { t } = useTranslation('staking');
     const account = activeAccount.value;
+    const { rpcEndpoint } = walletState.value.network;
+    /** The home beside already names the account, and lets choose another. */
+    const isAccountBeside = useSplitView();
     const [result, setResult] = useState<StakePositionsResult | null>(null);
     const [subnetMeta, setSubnetMeta] = useState<Map<number, SubnetMeta>>(new Map());
     const [availability, setAvailability] = useState<Record<number, SubnetStakeAvailability>>({});
@@ -178,13 +182,14 @@ export function Stakes() {
                 cancelled = true;
             };
         },
-        [account?.address],
+        [account?.address, rpcEndpoint],
     );
 
     const cancelRef = useRef<(() => void) | undefined>();
 
     useEffect(() => {
         cancelRef.current?.();
+        setSelectedPosition(null);
         cancelRef.current = fetchData(false);
         const stopPolling = pollWhileVisible(() => {
             cancelRef.current?.();
@@ -370,16 +375,18 @@ export function Stakes() {
         <div class="screen-body">
             <Header title={t('positions.title')} onBack={() => pop()} />
 
-            <AccountPickerSection
-                label={t('form.accountLabel')}
-                sheetTitle={t('positions.selectAccount')}
-                class="u-mt-2"
-                hideBadges
-                onOpen={handlePickerOpen}
-                renderTrailing={renderAccountTrailing}
-                renderSheetHeader={renderPickerSheetHeader}
-                filterAccounts={filterPickerAccounts}
-            />
+            {!isAccountBeside && (
+                <AccountPickerSection
+                    label={t('form.accountLabel')}
+                    sheetTitle={t('positions.selectAccount')}
+                    class="u-mt-2"
+                    hideBadges
+                    onOpen={handlePickerOpen}
+                    renderTrailing={renderAccountTrailing}
+                    renderSheetHeader={renderPickerSheetHeader}
+                    filterAccounts={filterPickerAccounts}
+                />
+            )}
 
             {!loading && !result?.error && aggregated.length > 0 && (
                 <div class="u-mb-2" style={{ flexShrink: 0 }}>

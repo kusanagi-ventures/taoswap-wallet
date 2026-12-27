@@ -222,6 +222,30 @@ export function PopupWindowIcon({ size = 16, color = 'currentColor', class: cls,
     );
 }
 
+/** The four corners of a full view. */
+export function FullViewIcon({ size = 16, color = 'currentColor', class: cls, style: s }: IconProps) {
+    return (
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={color}
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            class={cls}
+            style={s}
+        >
+            <path d="M4 9V6a2 2 0 0 1 2-2h3" />
+            <path d="M15 4h3a2 2 0 0 1 2 2v3" />
+            <path d="M20 15v3a2 2 0 0 1-2 2h-3" />
+            <path d="M9 20H6a2 2 0 0 1-2-2v-3" />
+        </svg>
+    );
+}
+
 /** Side panel split layout. */
 export function SidePanelIcon({ size = 16, color = 'currentColor', class: cls, style: s }: IconProps) {
     return (

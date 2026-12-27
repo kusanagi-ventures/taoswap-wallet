@@ -3,7 +3,7 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { currentScreen, navDirection } from '../lib/navigate';
+import { currentScreen, homeVisits, navDirection } from '../lib/navigate';
 
 export function ScreenTransition({ children }: { children: ComponentChildren }) {
     const [displayedScreen, setDisplayedScreen] = useState(currentScreen.value);
@@ -12,8 +12,11 @@ export function ScreenTransition({ children }: { children: ComponentChildren }) 
     const [animKey, setAnimKey] = useState(0);
     // Read with the children it goes with: read in the effect, it can already be the next screen, drawn with these children.
     const screen = currentScreen.value;
+    const visit = homeVisits.value;
 
     useEffect(() => {
+        // Already followed by another, as on a double click: mounted, it would take what that one is opened with.
+        if (visit !== homeVisits.peek()) return;
         if (screen === displayedScreen) {
             setDisplayedChildren(children);
             return;

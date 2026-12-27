@@ -21,6 +21,7 @@ import { stripLedgerPrefix } from '../../shared/ledger-utils';
 import { POLKADOT_VAULT_BADGE } from '../../shared/constants';
 import { ClipboardIcon, ChevronRightIcon, EyeIcon, CheckIcon, CrossIcon } from './icons';
 import { useCopyToClipboard } from '../lib/useCopyToClipboard';
+import { hasRoomyRows } from '../lib/ui-mode';
 import { debug, errDetail } from '../../shared/logger';
 import { normalizeProxyTypeName } from '../../domain/proxy';
 import { i18n } from '../../i18n';
@@ -961,8 +962,8 @@ export function AccountListItem({
     pureProxyChainStatuses,
 }: AccountListItemProps) {
     const { address, label } = account;
-    const isSidepanel = typeof document !== 'undefined' && document.documentElement.dataset.uiMode === 'sidepanel';
-    const compact = !isSidepanel;
+    const roomy = hasRoomyRows();
+    const compact = !roomy;
     const badges = buildBadgeBlocks(
         account,
         {
@@ -976,9 +977,9 @@ export function AccountListItem({
         },
         badgeHandlers,
     );
-    const iconSize = isSidepanel ? 40 : 32;
+    const iconSize = roomy ? 40 : 32;
 
-    let cls = `account-list-item account-list-item--${isSidepanel ? 'sidepanel' : 'popup'}`;
+    let cls = `account-list-item account-list-item--${roomy ? 'sidepanel' : 'popup'}`;
     if (selected) cls += ' is-selected';
     if (editing) cls += ' is-editing';
     if (unpinned) cls += ' is-unpinned';

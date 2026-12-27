@@ -6,6 +6,7 @@ import { walletState } from '../../lib/store';
 import { sendMessage } from '../../lib/api';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { push, switchTab } from '../../lib/navigate';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { Button, Input, CopyButton, OrbitSpinner } from '../../components/ui';
 import { Header } from '../../components/Header';
 import { WarningTriangleIcon, LockIcon } from '../../components/icons';
@@ -52,6 +53,7 @@ function latencyBadgeVariant(ms: number): string {
 }
 
 export function SettingsNetwork() {
+    const isMounted = useIsMounted();
     const { t } = useTranslation('settings');
     const state = walletState.value;
     const devMode = state.developerMode;
@@ -142,7 +144,7 @@ export function SettingsNetwork() {
                 chainId: preset?.chainId ?? 'bittensor-finney',
             });
             walletState.value = newState;
-            switchTab('home');
+            if (isMounted()) switchTab('home');
         } catch (err) {
             debug('[SettingsNetwork]', 'update network failed', errDetail(err));
             setError((err as Error).message);

@@ -22,6 +22,8 @@ If your browser does not support the side panel API, the wallet shows a not supp
 
 Switching from popup to side panel closes the current popup window.
 
+Both can also open the wallet [full screen](../onboarding-and-access.md#use-popup-side-panel-or-full-screen), in a tab of its own.
+
 ## Choose a language
 
 Pick the display language for the wallet.

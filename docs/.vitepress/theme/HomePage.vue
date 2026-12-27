@@ -51,8 +51,8 @@ const sourceUrl = 'https://github.com/kusanagi-ventures/taoswap-wallet';
                     </ul>
 
                     <p class="hero-availability">
-                        Available for Chrome, Brave, and Edge. Popup and
-                        <a href="/settings/appearance#choose-side-panel-or-popup">Side Panel</a> modes.
+                        Available for Chrome, Brave, and Edge. Popup,
+                        <a href="/settings/appearance#choose-side-panel-or-popup">Side Panel</a> and full screen modes.
                     </p>
                 </div>
             </div>

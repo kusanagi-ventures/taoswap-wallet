@@ -7,6 +7,7 @@ import {
     CardIcon,
     PlusCircleIcon,
     LockIcon,
+    FullViewIcon,
     MoreVerticalIcon,
     PieChartIcon,
     SwapIcon,
@@ -30,8 +31,9 @@ import {
     displayCurrency,
     taoPriceInFiat,
 } from '../../lib/store';
-import { push } from '../../lib/navigate';
+import { currentScreen, openFromHome, push, switchTab, type ScreenName } from '../../lib/navigate';
 import { pollWhileVisible } from '../../lib/poll-while-visible';
+import { hasRoomyRows, isTabSurface, openFullView } from '../../lib/ui-mode';
 import { openStakingEntry } from '../../lib/staking-navigation';
 import { truncateMiddle } from '../../lib/format';
 import { isWatchOnly, type VaultAccountPublicInfo, type ProxyRelationship } from '../../../shared/types';
@@ -75,7 +77,12 @@ import { useTranslation } from '../../../i18n/useTranslation';
 import { TOUR_TARGETS } from '../../tour/tourTargets';
 import { ListRow, ListRowButton } from '../../components/SurfaceButton';
 
-export function Home() {
+interface HomeProps {
+    /** In the full view, where it stays beside the screen in use. */
+    aside?: boolean;
+}
+
+export function Home({ aside = false }: HomeProps = {}) {
     const { t } = useTranslation('home');
     const account = activeAccount.value;
     const state = walletState.value;
@@ -97,8 +104,14 @@ export function Home() {
     );
     const [error, setError] = useState('');
     const [showQuickControls, setShowQuickControls] = useState(false);
-    const popupContext = typeof window !== 'undefined' && window.location.pathname.includes('/ui/popup/');
-    const isSidePanel = typeof document !== 'undefined' && document.documentElement.dataset.uiMode === 'sidepanel';
+    const roomy = hasRoomyRows();
+    const beside = aside ? currentScreen.value : null;
+    const go = (screen: ScreenName) => openFromHome(() => push(screen));
+    const choose = (address: string) => {
+        selectAccount(address);
+        setShowAccountSheet(false);
+        switchTab('home');
+    };
 
     const quickControlsTitle = t('quickControls.title');
     const networkButtonLabel = t('networkSettingsAria', { status: dotTooltip });
@@ -150,7 +163,7 @@ export function Home() {
                     <div class="u-text-base u-role-display u-color-2">{t('noAccounts')}</div>
                     <div class="u-text-sm u-color-3 u-mt-1">{t('noAccountsHint')}</div>
                 </div>
-                <Button variant="secondary" onClick={() => push('add-account')}>
+                <Button variant="secondary" onClick={() => go('add-account')}>
                     <PlusCircleIcon size={16} />
                     {t('addAccount')}
                 </Button>
@@ -176,7 +189,7 @@ export function Home() {
     const rewards = portfolio.value?.rewards;
 
     const handleStakingActionClick = (operation: StakingFormOperation) =>
-        openStakingEntry({ operation, navigation: 'preserve-history' });
+        openFromHome(() => openStakingEntry({ operation, navigation: 'preserve-history' }));
 
     return (
         <div class="u-scroll-col u-flex-1">
@@ -191,7 +204,7 @@ export function Home() {
                         type="button"
                         data-surface="control"
                         data-interactive="true"
-                        onClick={() => push('settings-network')}
+                        onClick={() => go('settings-network')}
                         aria-label={networkButtonLabel}
                         class="account-action-btn u-cursor-pointer"
                     >
@@ -210,7 +223,7 @@ export function Home() {
                         class="account-pill__primary"
                     />
                     <span class="account-pill__visual">
-                        <Identicon address={account.address} size={isSidePanel ? 40 : 32} />
+                        <Identicon address={account.address} size={roomy ? 40 : 32} />
                         <span class="truncate wallet-account-name">
                             {account.label || truncateMiddle(account.address, 4, 4)}
                         </span>
@@ -220,7 +233,7 @@ export function Home() {
                         blocks={buildBadgeBlocks(
                             account,
                             {
-                                compact: !isSidePanel,
+                                compact: !roomy,
                                 clickable: true,
                                 allAccounts: state.accounts,
                                 proxyRelationships: state.proxyRelationships,
@@ -228,24 +241,24 @@ export function Home() {
                             },
                             {
                                 onMultisigClick: () => {
-                                    push('multisig-details');
+                                    go('multisig-details');
                                 },
                                 onPureClick: () => {
                                     selectedProxyDetailId.value = account.address;
-                                    push('pure-proxy-details');
+                                    go('pure-proxy-details');
                                 },
                                 onProxyClick: () => {
                                     selectedProxyDetailId.value = account.address;
-                                    push('proxy-details');
+                                    go('proxy-details');
                                 },
                                 onDevClick: () => {
-                                    push('dev-accounts');
+                                    go('dev-accounts');
                                 },
                                 onLedgerClick: () => {
-                                    push('ledger-details');
+                                    go('ledger-details');
                                 },
                                 onVaultClick: () => {
-                                    push('vault-details');
+                                    go('vault-details');
                                 },
                             },
                         )}
@@ -259,6 +272,19 @@ export function Home() {
                         class="u-flex-shrink-0"
                     />
                 </div>
+
+                {!isTabSurface() && (
+                    <Tooltip text={t('openFullView')} position="bottom" class="home-controls__quick-slot">
+                        <button
+                            type="button"
+                            onClick={() => void openFullView()}
+                            aria-label={t('openFullView')}
+                            class="account-action-btn"
+                        >
+                            <FullViewIcon size={16} />
+                        </button>
+                    </Tooltip>
+                )}
 
                 <Tooltip text={quickControlsTitle} position="bottom" class="home-controls__quick-slot">
                     <button
@@ -292,7 +318,7 @@ export function Home() {
                     <Button
                         variant="secondary"
                         fullWidth
-                        onClick={() => push('send')}
+                        onClick={() => go('send')}
                         disabled={isWatchOnlyAcc}
                         class="action-link--vertical"
                     >
@@ -301,7 +327,7 @@ export function Home() {
                     </Button>
                 </Tooltip>
                 <Tooltip text={t('receiveTao')}>
-                    <Button variant="secondary" fullWidth onClick={() => push('receive')} class="action-link--vertical">
+                    <Button variant="secondary" fullWidth onClick={() => go('receive')} class="action-link--vertical">
                         <VaultIcon size={20} />
                         {t('receiveLabel')}
                     </Button>
@@ -310,7 +336,7 @@ export function Home() {
                     <Button
                         variant="secondary"
                         fullWidth
-                        onClick={() => push('locked-stake')}
+                        onClick={() => go('locked-stake')}
                         disabled={!canLock}
                         class="action-link--vertical"
                     >
@@ -322,7 +348,11 @@ export function Home() {
 
             {/* Tokens */}
             <div class="list-group home-account-overview" data-tour-id={TOUR_TARGETS.homeFirstAccount.accountOverview}>
-                <ListRowButton onClick={() => push('portfolio')} aria-label={ROOT_SUBNET.tokenName}>
+                <ListRowButton
+                    onClick={() => go('portfolio')}
+                    aria-label={ROOT_SUBNET.tokenName}
+                    selected={beside === 'portfolio' || undefined}
+                >
                     <CurrencyIcon kind="tau" />
                     <div class="u-flex-1 u-min-w-0">
                         <div class="u-text-base u-role-display">{t('availableBalance')}</div>
@@ -331,7 +361,11 @@ export function Home() {
                         {amount(portfolio.value?.available)}
                     </div>
                 </ListRowButton>
-                <ListRowButton onClick={() => push('stakes')} aria-label={t('tokenStakedTao')}>
+                <ListRowButton
+                    onClick={() => (aside ? switchTab('home') : go('stakes'))}
+                    aria-label={t('tokenStakedTao')}
+                    selected={beside === 'home' || beside === 'stakes' || undefined}
+                >
                     <CurrencyIcon kind="alpha" />
                     <div class="u-flex-1 u-min-w-0">
                         <div class="u-text-base u-role-display">{t('tokenStakedTao')}</div>
@@ -350,7 +384,11 @@ export function Home() {
                     </ListRow>
                 )}
                 {rewards !== undefined && rewards !== 0 && (
-                    <ListRowButton onClick={() => push('claim-root')} aria-label={t('tokenRewards')}>
+                    <ListRowButton
+                        onClick={() => go('claim-root')}
+                        aria-label={t('tokenRewards')}
+                        selected={beside === 'claim-root' || undefined}
+                    >
                         <CurrencyIcon kind="tau" />
                         <div class="u-flex-1 u-min-w-0 u-flex u-items-center u-gap-2">
                             <div class="u-text-base u-role-display">{t('tokenRewards')}</div>
@@ -377,9 +415,11 @@ export function Home() {
                             if (options.length > 1) {
                                 setShowDetailsSheet(true);
                             } else {
-                                navigateToAccountDetails(account, {
-                                    proxyRelationships: state.proxyRelationships,
-                                });
+                                openFromHome(() =>
+                                    navigateToAccountDetails(account, {
+                                        proxyRelationships: state.proxyRelationships,
+                                    }),
+                                );
                             }
                         }}
                         aria-label={t('accountDetails')}
@@ -396,7 +436,7 @@ export function Home() {
             {/* Pending approvals */}
             {state.pendingRequests.length > 0 && (
                 <button
-                    onClick={() => push('sites')}
+                    onClick={() => go('sites')}
                     aria-label={t('viewPendingApprovalsAria')}
                     class="u-mt-2 inline-warning inline-warning--compact"
                 >
@@ -417,7 +457,7 @@ export function Home() {
                         <Button
                             onClick={() => {
                                 setShowAccountSheet(false);
-                                push('add-account');
+                                go('add-account');
                             }}
                             class="u-flex-1"
                         >
@@ -428,7 +468,7 @@ export function Home() {
                                 variant="secondary"
                                 onClick={() => {
                                     setShowAccountSheet(false);
-                                    push('accounts');
+                                    go('accounts');
                                 }}
                                 class="btn--icon-square"
                                 aria-label={t('manageAccounts')}
@@ -448,13 +488,13 @@ export function Home() {
                                 data-interactive="true"
                                 onClick={() => {
                                     setShowAccountSheet(false);
-                                    push('portfolio');
+                                    go('portfolio');
                                 }}
-                                class={`account-list-item ${popupContext ? 'account-list-item--popup' : 'account-list-item--sidepanel'}`}
+                                class={`account-list-item ${roomy ? 'account-list-item--sidepanel' : 'account-list-item--popup'}`}
                             >
                                 <div class="ali-identity">
                                     <div
-                                        class={`portfolio-shortcut-icon u-flex-center u-flex-shrink-0 u-r-sm u-bg-3${popupContext ? ' portfolio-shortcut-icon--popup' : ''}`}
+                                        class={`portfolio-shortcut-icon u-flex-center u-flex-shrink-0 u-r-sm u-bg-3${roomy ? '' : ' portfolio-shortcut-icon--popup'}`}
                                     >
                                         <PieChartIcon size={16} color="var(--text-2)" />
                                     </div>
@@ -476,10 +516,7 @@ export function Home() {
                                 <AccountListItem
                                     account={acc}
                                     selected={isSelected}
-                                    onClick={() => {
-                                        selectAccount(acc.address);
-                                        setShowAccountSheet(false);
-                                    }}
+                                    onClick={() => choose(acc.address)}
                                     badgeClickable={true}
                                     allAccounts={state.accounts}
                                     proxyRelationships={state.proxyRelationships}
@@ -487,33 +524,33 @@ export function Home() {
                                         onMultisigClick: () => {
                                             selectAccount(acc.address);
                                             setShowAccountSheet(false);
-                                            push('multisig-details');
+                                            go('multisig-details');
                                         },
                                         onPureClick: () => {
                                             selectedProxyDetailId.value = acc.address;
                                             selectAccount(acc.address);
                                             setShowAccountSheet(false);
-                                            push('pure-proxy-details');
+                                            go('pure-proxy-details');
                                         },
                                         onProxyClick: () => {
                                             selectedProxyDetailId.value = acc.address;
                                             selectAccount(acc.address);
                                             setShowAccountSheet(false);
-                                            push('proxy-details');
+                                            go('proxy-details');
                                         },
                                         onDevClick: () => {
                                             setShowAccountSheet(false);
-                                            push('dev-accounts');
+                                            go('dev-accounts');
                                         },
                                         onLedgerClick: () => {
                                             selectAccount(acc.address);
                                             setShowAccountSheet(false);
-                                            push('ledger-details');
+                                            go('ledger-details');
                                         },
                                         onVaultClick: () => {
                                             selectAccount(acc.address);
                                             setShowAccountSheet(false);
-                                            push('vault-details');
+                                            go('vault-details');
                                         },
                                     }}
                                     trailing={
@@ -545,7 +582,7 @@ export function Home() {
                             key={option.kind}
                             onClick={() => {
                                 setShowDetailsSheet(false);
-                                navigateToDetailOption(option, account.address);
+                                openFromHome(() => navigateToDetailOption(option, account.address));
                             }}
                         >
                             <DetailOptionIcon kind={option.kind} />

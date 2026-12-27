@@ -197,6 +197,14 @@ describe('selectAccount', () => {
         expect(portfolio.value).toBeNull();
     });
 
+    it('keeps the figures of the account shown until then by default', () => {
+        walletState.value = { ...walletState.value, accounts: [ALICE, BOB] };
+        updatePortfolio(mockPortfolio({ address: ALICE.address, available: 42 }));
+        selectAccount(ALICE.address);
+        expect(selectedAddress.value).toBe(ALICE.address);
+        expect(portfolio.value?.available).toBe(42);
+    });
+
     it('skips update when address is already selected', () => {
         selectAccount(ALICE.address);
         updatePortfolio(mockPortfolio({ available: 42, taoPriceInFiat: 200, fiatCurrency: 'usd' }));

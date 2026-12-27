@@ -26,7 +26,7 @@ import {
     pendingBadgeCount,
 } from '../lib/store';
 import { sendMessage } from '../lib/api';
-import { push, switchTab } from '../lib/navigate';
+import { openFromHome, push, switchTab } from '../lib/navigate';
 import { formatFiat } from '../lib/format';
 import {
     type ThemePreference,
@@ -35,7 +35,7 @@ import {
     getThemeLabel,
     setThemePreference,
 } from '../lib/theme';
-import { canUseSidePanelApi, readUiMode, switchUiMode } from '../lib/ui-mode';
+import { canUseSidePanelApi, isTabSurface, readUiMode, switchUiMode } from '../lib/ui-mode';
 import { ThemeIcon } from './ThemeIcon';
 import type { UiMode } from '../../shared/messages';
 import { BottomSheet } from './BottomSheet';
@@ -61,7 +61,7 @@ export function QuickControlsSheet({ open, onClose, onError }: QuickControlsShee
     const [uiMode, setUiMode] = useState<UiMode>('popup');
     const [modeSwitching, setModeSwitching] = useState(false);
 
-    const canSwitchView = canUseSidePanelApi();
+    const canSwitchView = canUseSidePanelApi() && !isTabSurface();
 
     useEffect(() => {
         void (async () => {
@@ -191,7 +191,7 @@ export function QuickControlsSheet({ open, onClose, onError }: QuickControlsShee
                     <ListRowButton
                         onClick={() => {
                             onClose();
-                            push('settings-developer');
+                            openFromHome(() => push('settings-developer'));
                         }}
                         class="quick-controls-sheet__row "
                         type="button"
@@ -205,7 +205,7 @@ export function QuickControlsSheet({ open, onClose, onError }: QuickControlsShee
                     <ListRowButton
                         onClick={() => {
                             onClose();
-                            push('announcements');
+                            openFromHome(() => push('announcements'));
                         }}
                         class="quick-controls-sheet__row "
                         type="button"

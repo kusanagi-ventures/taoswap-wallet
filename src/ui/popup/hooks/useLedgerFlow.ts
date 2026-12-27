@@ -23,6 +23,7 @@ import { LEDGER_ERROR, type LedgerErrorCode } from '../../../shared/ledger-error
 import { reduceLedgerIsAppOpenSuccess } from '../../../shared/ledger-is-app-open-flow';
 import { computeKeyHint } from '../../../shared/ledger-utils';
 import { sendMessage } from '../../lib/api';
+import { hasRoomyRows } from '../../lib/ui-mode';
 import { catchDebug, debug, errDetail } from '../../../shared/logger';
 
 const POLL_INTERVAL_MS = 1500;
@@ -38,8 +39,7 @@ function toSortedUniqueIndices(raw: string): number[] {
 }
 
 export function useLedgerFlow() {
-    const isSidepanel = typeof document !== 'undefined' && document.documentElement.dataset.uiMode === 'sidepanel';
-    const batchSize = isSidepanel ? 5 : 3;
+    const batchSize = hasRoomyRows() ? 5 : 3;
 
     const [capabilities, setCapabilities] = useState<LedgerCapabilities | null>(null);
     const [devices, setDevices] = useState<LedgerConnectedDevice[]>([]);

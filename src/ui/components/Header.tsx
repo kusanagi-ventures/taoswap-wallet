@@ -3,6 +3,7 @@
  */
 import type { ComponentChildren } from 'preact';
 import { canGoBack, pop } from '../lib/navigate';
+import { hasRoomyRows } from '../lib/ui-mode';
 import { ChevronLeftIcon } from './icons';
 
 interface HeaderProps {
@@ -16,10 +17,9 @@ interface HeaderProps {
 
 export function Header({ title, showBack, onBack, onTitleClick, right, dataTourId }: HeaderProps) {
     const showBackBtn = showBack ?? canGoBack.value;
-    const isSidepanel = typeof document !== 'undefined' && document.documentElement.dataset.uiMode === 'sidepanel';
 
     return (
-        <header class={`screen-header${isSidepanel ? ' screen-header--sticky' : ''}`} data-tour-id={dataTourId}>
+        <header class={`screen-header${hasRoomyRows() ? ' screen-header--sticky' : ''}`} data-tour-id={dataTourId}>
             {showBackBtn ? (
                 <button onClick={() => (onBack ?? pop)()} aria-label="Go back" class="screen-header__back">
                     <ChevronLeftIcon size={18} />

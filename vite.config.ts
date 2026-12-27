@@ -84,6 +84,7 @@ export default defineConfig(({ mode }) => ({
                 'ui/ledger-auth/index': path.resolve(SRC_DIR, 'ui/ledger-auth/index.html'),
                 'ui/webauthn/index': path.resolve(SRC_DIR, 'ui/webauthn/index.html'),
                 'ui/sidepanel/index': path.resolve(SRC_DIR, 'ui/sidepanel/index.html'),
+                'ui/tab/index': path.resolve(SRC_DIR, 'ui/tab/index.html'),
                 'ui/vault-scan/index': path.resolve(SRC_DIR, 'ui/vault-scan/index.html'),
                 'ui/operation-details/index': path.resolve(SRC_DIR, 'ui/operation-details/index.html'),
             },

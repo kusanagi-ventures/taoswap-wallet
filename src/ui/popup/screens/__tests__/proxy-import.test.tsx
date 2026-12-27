@@ -277,7 +277,12 @@ describe('ProxyImport', () => {
         });
     });
 
-    it('proxy mode: import calls add_proxy_relationship and swap to proxy-details', async () => {
+    it.each([
+        ['leads to the details of the proxy', false],
+        ['leads nowhere once its screen is left', true],
+    ])('proxy mode: an import %s', async (_end, isLeft) => {
+        let endCheck!: () => void;
+        const check = new Promise<void>((resolve) => (endCheck = resolve));
         sendMessageMock.mockImplementation((action: string) => {
             if (action === 'get_account_balances') {
                 return Promise.resolve({ [ADDR_DELEGATE]: '10000000000', [ADDR_REAL]: '5000000000' });
@@ -289,12 +294,12 @@ describe('ProxyImport', () => {
                 return Promise.resolve(walletState.value);
             }
             if (action === 'verify_proxy_relationships') {
-                return Promise.resolve(walletState.value);
+                return check.then(() => walletState.value);
             }
             return Promise.resolve({});
         });
 
-        render(<ProxyImport />);
+        const { unmount } = render(<ProxyImport />);
 
         fireEvent.click(screen.getByText('Select from accounts…').closest('button')!);
         await waitFor(() => expect(screen.getByTestId('bottom-sheet')).toBeTruthy());
@@ -330,8 +335,12 @@ describe('ProxyImport', () => {
                     delay: 0,
                 }),
             );
-            expect(swapMock).toHaveBeenCalledWith('proxy-details');
+            expect(sendMessageMock).toHaveBeenCalledWith('verify_proxy_relationships');
         });
+        if (isLeft) unmount();
+        endCheck();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(swapMock.mock.calls).toEqual(isLeft ? [] : [['proxy-details']]);
     });
 
     it('proxy mode: calls pop() when real account is not in wallet', async () => {

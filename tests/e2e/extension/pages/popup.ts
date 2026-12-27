@@ -34,6 +34,7 @@ export const UI_TEXT = {
     viewPopup: 'Popup',
     viewSidePanel: 'Side Panel',
     quickControls: 'Quick Controls',
+    openFullView: 'Open full screen',
     switchToPopup: 'Switch to Popup',
     switchToSidePanel: 'Switch to Side Panel',
     switchAccount: 'Switch account',

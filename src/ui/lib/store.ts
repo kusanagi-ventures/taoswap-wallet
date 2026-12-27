@@ -191,6 +191,12 @@ export const portfolioLoading = signal(false);
 /** Last-selected account in the popup (persisted in `localStorage`). */
 export const selectedAddress = signal<string | null>(loadSelectedAddress());
 export const showBalances = signal<boolean>(loadShowBalances());
+// A window that stays open hides its amounts with the others.
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', ({ key }) => {
+        if (key === SHOW_BALANCES_KEY) showBalances.value = loadShowBalances();
+    });
+}
 export const displayCurrency = signal<DisplayCurrency>(loadDisplayCurrency());
 export const showSwapTab = signal<boolean>(loadShowSwapTab());
 export const showPendingTab = signal<boolean>(loadShowPendingTab());
@@ -231,9 +237,10 @@ export const activeAccount = computed<VaultAccountPublicInfo | null>(() => {
 
 export function selectAccount(address: string): void {
     if (selectedAddress.value === address) return;
+    const alreadyShown = activeAccount.value?.address === address;
     selectedAddress.value = address;
     saveSelectedAddress(address);
-    portfolio.value = null;
+    if (!alreadyShown) portfolio.value = null;
 }
 
 export function setShowBalances(visible: boolean): void {

@@ -4,6 +4,7 @@
 
 - Touch ID or Windows Hello opens the wallet and confirms your transactions, in the popup too: one touch turns it on, and it asks by itself when you open the wallet. The wallet offers it once, after your password, and Settings, Security has it at any time.
 - A passkey can be kept in Google Password Manager, from Chrome 153.
+- The wallet opens full screen, in a tab of its own, from the button beside the menu of the home screen or from the lock screen: your account and its actions stay on the left, what you open shows on the right.
 - Root dividends are claimed from the wallet: on the home screen, their row opens your validators with what a claim would pay now for each, and a claim stakes it on root with the same validator. The review says when it costs more than it pays, and what it leaves to the basket's other holders. The wallet does not sign a claim that would take nothing, or that pays over 1% less than you reviewed. A proxy or a multisig can claim too, without that last check when the claim is executed later.
 - The wallet, opened or unlocked again, tells you of each transaction that you have not seen the end of, by what you reviewed and when you started it: still running, done or failed. One whose outcome is not known can be checked from there.
 - An amount that you type to sell or to swap stays as you typed it, as it does for a purchase: while your positions are read, when you pick another validator, and once you empty the box.
@@ -16,7 +17,7 @@
 - A request that is already closed says so in your language, and so do the tab of a passkey, the checks of a proxy and of an address, and the QR codes.
 - The review says when your order alone moves the price past the limit you typed, and whether the network will refuse it or make only part of it.
 - The announcement or the new Pure Proxy of an order that goes through after the wallet has locked is there once you unlock it.
-- Locking the wallet locks every window that shows it, at once.
+- Locking the wallet locks every window that shows it, at once, and amounts hidden in one are hidden in all.
 - A lock holds, whatever the wallet was writing when it fell: a change that it cuts short is found whole at the next unlock, or not made at all.
 - The unit of a limit price reads in its order with every subnet's symbol, those written from right to left included.
 

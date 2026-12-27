@@ -7,7 +7,7 @@ Hold TAO, stake in subnets and connect to Bittensor apps, with your keys encrypt
 • Send and receive TAO, and follow your staked positions.
 • Ledger and Polkadot Vault signing, watch-only accounts, proxies, pure proxies and multisigs.
 • Connect to Bittensor apps: a site sees only the accounts you share, and every signature opens the wallet's own window for your approval.
-• Passkey unlock, auto-lock, encrypted backups, and a side panel view.
+• Passkey unlock (Touch ID, Windows Hello), auto-lock, encrypted backups, side panel and full screen views.
 • In English, French, Spanish, Portuguese, Russian, Japanese, Korean and Chinese.
 
 Your keys stay on your device

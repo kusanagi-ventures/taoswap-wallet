@@ -39,7 +39,7 @@ This option appears only when the browser supports WebAuthn with the PRF extensi
 - Authenticate with your password or your passkey
 - Confirm in the dialog
 
-In the popup, this needs macOS or Windows, and Chrome 132 or a later browser built on it. Elsewhere, use the side panel.
+In the popup, this needs macOS or Windows, and Chrome 132 or a later browser built on it. Elsewhere, use the side panel or the full screen.
 
 ## Adjust auto-lock and lock now
 

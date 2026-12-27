@@ -20,7 +20,7 @@ or TAOApp names and logos.
 - Ledger and Polkadot Vault signing, watch-only accounts, proxies, pure proxies, and multisigs.
 - TAO transfers, staking, portfolio views, and pending operations.
 - Per-origin dApp permissions and explicit signing approvals.
-- Popup and side panel interfaces, custom RPC endpoints, and developer tools.
+- Popup, side panel and full screen interfaces, custom RPC endpoints, and developer tools.
 
 ## Coming from TAOApp Wallet
 
@@ -116,7 +116,7 @@ for your own domain and optional consent-based measurement.
 | `src/content-script/`, `src/inpage/` | Page bridge and injected provider                           |
 | `src/domain/`                        | Account, vault, crypto, and signing logic                   |
 | `src/platform/`, `src/shared/`       | Browser wrappers, shared types, messages, and constants     |
-| `src/ui/`                            | Popup, side panel, approval windows, components, and styles |
+| `src/ui/`                            | Popup, side panel, tab, approval window, components, styles |
 | `crypto/`                            | Rust wrapper and crypto artifact build sources              |
 | `tests/e2e/`                         | Extension and chain integration test harnesses              |
 | `docs/`                              | User guides and technical documentation                     |

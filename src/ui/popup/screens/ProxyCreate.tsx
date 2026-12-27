@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { pop, swap } from '../../lib/navigate';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
 import {
     walletState,
@@ -57,6 +58,7 @@ import { useTranslation } from '../../../i18n/useTranslation';
 type Stage = 'form' | 'signing' | 'result';
 
 export function ProxyCreate() {
+    const isMounted = useIsMounted();
     const { t } = useTranslation('accounts');
     const [stage, setStage] = useState<Stage>('form');
 
@@ -372,6 +374,7 @@ export function ProxyCreate() {
             } catch (err) {
                 debug('[ProxyCreate]', 'verify_proxy_relationships after inline import failed', errDetail(err));
             }
+            if (!isMounted()) return;
             selectedProxyDetailId.value = selectedReal.address;
             swap('proxy-details');
         } catch (err) {

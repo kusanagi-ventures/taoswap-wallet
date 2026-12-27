@@ -6,9 +6,9 @@ import { push, replace } from '../../lib/navigate';
 import { sendMessage } from '../../lib/api';
 import { openedLocked, walletState, updateState } from '../../lib/store';
 import { shouldOfferPasskey } from '../../lib/passkey-offer';
-import { canUseSidePanelApi, readUiMode, switchUiMode } from '../../lib/ui-mode';
+import { canUseSidePanelApi, isTabSurface, openFullView, readUiMode, switchUiMode } from '../../lib/ui-mode';
 import { formatFiat } from '../../lib/format';
-import { LockIcon, PopupWindowIcon, SidePanelIcon } from '../../components/icons';
+import { FullViewIcon, LockIcon, PopupWindowIcon, SidePanelIcon } from '../../components/icons';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
 import { PasskeyOffer } from '../../components/PasskeyOffer';
 import { Badge, TaoPrice, Tooltip } from '../../components/ui';
@@ -44,7 +44,7 @@ export function Unlock() {
     const pendingCount = state.pendingRequests.length;
     const isFinney = state.network.genesisHash === FINNEY_GENESIS_HASH;
     const networkName = getNetworkDisplayName(state.network.rpcEndpoint);
-    const canSwitchView = canUseSidePanelApi();
+    const canSwitchView = canUseSidePanelApi() && !isTabSurface();
 
     useEffect(() => {
         openedLocked.value = false;
@@ -53,6 +53,11 @@ export function Unlock() {
     useEffect(() => {
         if (state.isLocked) setOffered(false);
     }, [state.isLocked]);
+
+    // Opened from another window, the wallet has nothing left to ask here.
+    useEffect(() => {
+        if (state.hasVault && !state.isLocked && !loading && !offered) replace('home');
+    }, [state.hasVault, state.isLocked, loading, offered]);
 
     useEffect(() => {
         void getStoredThemePreference()
@@ -162,6 +167,18 @@ export function Unlock() {
                     ) : null}
                 </div>
                 <div class="unlock-screen__tools">
+                    {!isTabSurface() && (
+                        <Tooltip text={t('home:openFullView')} position="bottom">
+                            <button
+                                type="button"
+                                class="unlock-screen__tool"
+                                onClick={() => void openFullView()}
+                                aria-label={t('home:openFullView')}
+                            >
+                                <FullViewIcon size={18} />
+                            </button>
+                        </Tooltip>
+                    )}
                     {canSwitchView && (
                         <Tooltip text={viewToggleLabel} position="bottom">
                             <button

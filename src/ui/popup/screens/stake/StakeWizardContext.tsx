@@ -251,12 +251,18 @@ interface StakeWizardProviderProps {
 }
 
 export function StakeWizardProvider({ account, walletState: ws, accounts, children }: StakeWizardProviderProps) {
-    const initialEntryIntent = stakingEntryIntentPrefill.value; // null | stake | unstake | swap — no ?? 'stake'
-    const initialNetuid = stakingNetuidPrefill.value;
-    const initialHotkey = stakingHotkeyPrefill.value ?? '';
-    stakingEntryIntentPrefill.value = null;
-    stakingNetuidPrefill.value = null;
-    stakingHotkeyPrefill.value = null;
+    // Taken once and not followed: a form opened over this one finds there what it is opened with.
+    const [entry] = useState(() => {
+        const opened = {
+            entryIntent: stakingEntryIntentPrefill.peek(), // null | stake | unstake | swap — no ?? 'stake'
+            netuid: stakingNetuidPrefill.peek(),
+            hotkey: stakingHotkeyPrefill.peek() ?? '',
+        };
+        stakingEntryIntentPrefill.value = null;
+        stakingNetuidPrefill.value = null;
+        stakingHotkeyPrefill.value = null;
+        return opened;
+    });
 
     const reconciledPrefs = useMemo(
         () =>
@@ -269,15 +275,7 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         [],
     );
 
-    const [wizardState, dispatch] = useReducer(
-        stakeReducer,
-        createInitialState({
-            ...reconciledPrefs,
-            entryIntent: initialEntryIntent,
-            netuid: initialNetuid,
-            hotkey: initialHotkey,
-        }),
-    );
+    const [wizardState, dispatch] = useReducer(stakeReducer, createInitialState({ ...reconciledPrefs, ...entry }));
 
     const operation = operationFromSides(wizardState.source, wizardState.dest, wizardState.entryIntent);
     const selectedNetuid = getSelectedNetuid(wizardState.source, wizardState.dest, operation);

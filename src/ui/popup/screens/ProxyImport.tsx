@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { pop, swap } from '../../lib/navigate';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
 import { walletState, selectedProxyDetailId, proxyImportPrefilledReal, proxyImportLockedMode } from '../../lib/store';
 import { ErrorSheet } from '../../components/ErrorSheet';
@@ -40,6 +41,7 @@ interface FoundProxy {
 }
 
 export function ProxyImport() {
+    const isMounted = useIsMounted();
     const { t } = useTranslation('accounts');
 
     const MODE_OPTIONS = [
@@ -252,6 +254,7 @@ export function ProxyImport() {
             } catch (err) {
                 debug('[ProxyImport]', 'verify_proxy_relationships after proxy import failed', errDetail(err));
             }
+            if (!isMounted()) return;
             const realInWallet = accounts.some((a) => a.address === trimmedReal);
             if (realInWallet) {
                 selectedProxyDetailId.value = trimmedReal;
@@ -357,6 +360,7 @@ export function ProxyImport() {
                 label: pureLabel.trim() || undefined,
             });
             walletState.value = newState;
+            if (!isMounted()) return;
             selectedProxyDetailId.value = normalizedPure;
             swap('pure-proxy-details');
         } catch (err) {

@@ -43,8 +43,9 @@ const walletStateSig = signal({
     minStakeRao: null,
 } as PopupState);
 
-const { sendMessageMock } = vi.hoisted(() => ({
+const { sendMessageMock, switchTabMock } = vi.hoisted(() => ({
     sendMessageMock: vi.fn(),
+    switchTabMock: vi.fn(),
 }));
 
 vi.mock('../../../lib/store', () => ({ walletState: walletStateSig }));
@@ -53,7 +54,7 @@ vi.mock('../../../lib/navigate', () => ({
     canGoBack: signal(false),
     pop: vi.fn(),
     push: vi.fn(),
-    switchTab: vi.fn(),
+    switchTab: switchTabMock,
 }));
 
 let SettingsNetwork: typeof import('../SettingsNetwork').SettingsNetwork;
@@ -64,6 +65,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+    switchTabMock.mockReset();
     sendMessageMock.mockReset().mockImplementation(async (action: string, payload?: Record<string, unknown>) => {
         if (action === 'update_network') {
             return { ...walletStateSig.value, network: payload };
@@ -164,5 +166,26 @@ describe('SettingsNetwork', () => {
             }),
         );
         expect(sendMessageMock.mock.calls.filter(([action]) => action === 'update_network')).toHaveLength(1);
+    });
+
+    it.each([
+        ['home', false],
+        ['nowhere once its screen is left', true],
+    ])('leads %s when the network is saved', async (_where, isLeft) => {
+        const answer = sendMessageMock.getMockImplementation()!;
+        let endSave!: () => void;
+        const save = new Promise<void>((resolve) => (endSave = resolve));
+        sendMessageMock.mockImplementation(async (action: string, payload?: Record<string, unknown>) => {
+            if (action === 'update_network') await save;
+            return answer(action, payload);
+        });
+        const { unmount } = render(<SettingsNetwork />);
+        fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${NETWORK_PRESETS[0].label}`) }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save network' }));
+
+        if (isLeft) unmount();
+        endSave();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(switchTabMock.mock.calls).toEqual(isLeft ? [] : [['home']]);
     });
 });

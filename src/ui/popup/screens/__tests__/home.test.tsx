@@ -19,6 +19,7 @@ import {
     DEFAULT_AUTO_LOCK_MINUTES,
     DEFAULT_BLOCK_TIME_SECONDS,
     FINNEY_GENESIS_HASH,
+    TAB_UI_PATH,
     TESTNET_GENESIS_HASH,
 } from '../../../../shared/constants';
 import { CONTRADICTORY_NODE_ERROR } from '../../../../shared/tx-messages';
@@ -65,16 +66,28 @@ const stakingEntryIntentPrefillSig = signal<'stake' | 'unstake' | 'swap' | null>
 const stakingNetuidPrefillSig = signal<number | null>(null);
 const stakingHotkeyPrefillSig = signal<string | null>(null);
 
-const { pushMock, switchTabMock, requestPortfolioRefreshMock, selectAccountMock } = vi.hoisted(() => ({
-    pushMock: vi.fn(),
-    switchTabMock: vi.fn(),
-    requestPortfolioRefreshMock: vi.fn(),
-    selectAccountMock: vi.fn(),
-}));
+const currentScreenSig = signal<string>('home');
+
+const { pushMock, switchTabMock, requestPortfolioRefreshMock, selectAccountMock, openFullViewMock } = vi.hoisted(
+    () => ({
+        pushMock: vi.fn(),
+        openFullViewMock: vi.fn(),
+        switchTabMock: vi.fn(),
+        requestPortfolioRefreshMock: vi.fn(),
+        selectAccountMock: vi.fn(),
+    }),
+);
 
 vi.mock('../../../lib/navigate', () => ({
     push: (...args: unknown[]) => pushMock(...args),
+    openFromHome: (open: () => void) => open(),
+    currentScreen: currentScreenSig,
     switchTab: (...args: unknown[]) => switchTabMock(...args),
+}));
+
+vi.mock('../../../lib/ui-mode', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../lib/ui-mode')>()),
+    openFullView: openFullViewMock,
 }));
 
 vi.mock('../../../lib/api', () => ({
@@ -129,6 +142,7 @@ vi.mock('../../../components/QuickControlsSheet', () => ({
 }));
 
 const ADDR = '5GTZtWVdKjQjBhVfHCksMi3gHnbJNEvsNmR3JnDpkuX9NjnX';
+const OTHER_ADDR = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 const ACCOUNT: VaultAccountPublicInfo = {
     id: 'acct_main',
     label: 'Main',
@@ -186,6 +200,8 @@ beforeEach(async () => {
     switchTabMock.mockReset();
     requestPortfolioRefreshMock.mockReset();
     selectAccountMock.mockReset();
+    openFullViewMock.mockReset();
+    currentScreenSig.value = 'home';
     setupState();
     ({ Home } = await import('../Home'));
 });
@@ -486,6 +502,51 @@ describe('Home — navigation', () => {
         render(<Home />);
         fireEvent.click(screen.getByText('Lock'));
         expect(pushMock).toHaveBeenCalledWith('locked-stake');
+    });
+});
+
+describe('Home — full view', () => {
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('opens the wallet in a tab, unless it is already there', () => {
+        const { unmount } = render(<Home />);
+        fireEvent.click(screen.getByLabelText('Open full screen'));
+        expect(openFullViewMock).toHaveBeenCalledOnce();
+        unmount();
+
+        window.history.replaceState(null, '', `/${TAB_UI_PATH}`);
+        render(<Home />);
+        expect(screen.queryByLabelText('Open full screen')).toBeNull();
+    });
+
+    it('marks what it has opened beside itself, and nothing in a popup', () => {
+        const marked = () => [...document.querySelectorAll('[data-selected="true"]')].map((row) => row.ariaLabel);
+        currentScreenSig.value = 'portfolio';
+        const { rerender } = render(<Home />);
+        expect(marked()).toEqual([]);
+        expect(document.querySelectorAll('.home-account-overview [aria-pressed]')).toHaveLength(0);
+        rerender(<Home aside />);
+        expect(marked()).toEqual(['TAO']);
+        currentScreenSig.value = 'home';
+        rerender(<Home aside />);
+        expect(marked()).toEqual(['Staked positions']);
+    });
+
+    it('leads back to the positions it already has beside', () => {
+        render(<Home aside />);
+        fireEvent.click(screen.getByLabelText('Staked positions'));
+        expect(switchTabMock).toHaveBeenCalledWith('home');
+        expect(pushMock).not.toHaveBeenCalled();
+    });
+
+    it('leaves the screen beside with the account it was opened for', () => {
+        const other = { ...ACCOUNT, id: 'acct_other', label: 'Other', address: OTHER_ADDR };
+        walletStateSig.value = { ...walletStateSig.value, accounts: [ACCOUNT, other] };
+        render(<Home aside />);
+        fireEvent.click(screen.getByLabelText('Switch account'));
+        fireEvent.click(screen.getByRole('button', { name: 'Select Other' }));
+        expect(selectAccountMock).toHaveBeenCalledWith(OTHER_ADDR);
+        expect(switchTabMock).toHaveBeenCalledWith('home');
     });
 });
 

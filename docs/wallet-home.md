@@ -45,6 +45,10 @@ These actions are separate. In particular, **Lock** changes conviction-based loc
 
 An action can be disabled when the selected account cannot sign it. For example, a watch-only account can receive and display positions, but it cannot sign a Send or staking transaction. See the [account capability matrix](/accounts#account-capabilities) for the supported account types.
 
+## Open full screen
+
+Select the button beside the menu to open the wallet in a tab of its own. In a wide window the home stays on the left with the account's staked positions on the right, and what you select on the left opens on the right. Choosing another account there leaves the screen that was open for the former one.
+
 ## Check the connection
 
 The status dot beside the account area shows whether the wallet can reach the selected network. Select it to open [Network Settings](./settings/network.md). Balance and staking data may be unavailable or stale while the endpoint is not responding.

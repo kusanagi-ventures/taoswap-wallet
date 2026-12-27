@@ -157,6 +157,10 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
     <dt id="finney"><a class="glossary-term-link" href="#finney">Finney</a></dt>
     <dd>The Bittensor main network used for real TAO. Check the selected network before signing.</dd>
   </div>
+  <div class="glossary-entry">
+    <dt id="full-screen"><a class="glossary-term-link" href="#full-screen">Full screen</a></dt>
+    <dd>The wallet in a browser tab of its own, where the home stays beside what you open when the window is wide enough.</dd>
+  </div>
 </dl>
 
 <h2 id="h" class="glossary-letter">H</h2>

@@ -24,7 +24,7 @@ For Send, staking, proxy, multisig, or other wallet actions, continue through th
 
 A dApp signature opens a separate approval window. Review the requesting site, account, transaction, execution method, and fee there. When you approve, confirm the signature on Ledger.
 
-The separate window belongs to the dApp approval flow. Normal wallet actions remain in the popup or side panel.
+The separate window belongs to the dApp approval flow. Normal wallet actions remain in the popup, the side panel or the full screen.
 
 ## Troubleshoot the connection
 

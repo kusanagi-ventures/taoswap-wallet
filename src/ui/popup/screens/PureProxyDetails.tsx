@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { RenameInput } from '../../components/RenameInput';
 import { pop, push, switchTab } from '../../lib/navigate';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { navigateToAccount } from '../../lib/account-navigation';
 import type { EstimateFeeResult } from '../../../shared/messages';
 import { sendMessage } from '../../lib/api';
@@ -77,6 +78,7 @@ type ResultKind = 'destroy' | 'revoke';
 type PureProxyChangeCosts = EstimateFeeResult & MultisigReserves;
 
 export function PureProxyDetails() {
+    const isMounted = useIsMounted();
     const { t } = useTranslation('accounts');
     const [stage, setStage] = useState<Stage>('details');
     const [announcementResult, setAnnouncementResult] = useState<AnnouncementOperationResult | null>(null);
@@ -637,6 +639,7 @@ export function PureProxyDetails() {
         } catch (err) {
             debug('[PureProxyDetails]', 'sync_pure_proxy_delegates in handleResultDone failed', errDetail(err));
         }
+        if (!isMounted()) return;
 
         if (!latestState.accounts.some((a) => a.address === detailId)) {
             if (resultKind === 'destroy') {

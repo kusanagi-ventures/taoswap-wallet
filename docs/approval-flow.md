@@ -5,7 +5,7 @@ description: 'Review connection and signature requests from dApps.'
 
 # Approval Flow
 
-A dApp request opens a separate approval window. It is different from the wallet popup and side panel. Requests expire if they are not answered within the displayed time.
+A dApp request opens a separate approval window. It is different from the wallet popup, side panel and full screen. Requests expire if they are not answered within the displayed time.
 
 ## Review a connection request
 

@@ -56,8 +56,9 @@ Theme and UI mode are independent axes. Theme selects semantic values through `d
 
 - Popup sets `data-ui-mode="popup"`.
 - Side panel sets `data-ui-mode="sidepanel"` and renders the same main `App` as the popup.
+- The wallet's own tab sets `data-ui-mode="tab"` and renders that `App` too, with the row sizes of the side panel. Its screens keep a readable column through `--_pad-x`, `data-split` on `.app-shell` marks the two columns, and a bottom sheet is a centered dialog.
 - Approval sets `data-ui-mode="approval"` for approval-specific layout and surface rules.
-- Ledger authorization, operation details, vault scan, and WebAuthn are standalone window contexts. They use the shared stylesheet and theme initialization without setting one of the three UI-mode values; their HTML shells retain only the narrow window sizing, placement, first-paint, and component-surface exceptions required by those contexts.
+- Ledger authorization, operation details, vault scan, and WebAuthn are standalone window contexts. They use the shared stylesheet and theme initialization without setting one of these UI-mode values; their HTML shells retain only the narrow window sizing, placement, first-paint, and component-surface exceptions required by those contexts.
 
 When changing a shared rule, check every context that can render the affected component. Add a mode-qualified rule only when the required difference belongs to that window context.
 

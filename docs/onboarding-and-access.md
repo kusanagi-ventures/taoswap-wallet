@@ -58,11 +58,13 @@ Enter the wallet password, or use Touch ID, Windows Hello or a security key once
 
 Pending dApp requests can appear on the lock screen. Unlocking lets you review them; it does not approve them automatically.
 
-## Use popup or side panel
+## Use popup, side panel or full screen
 
 Popup opens from the browser toolbar and closes when focus moves away. Side panel stays beside the current browser page. Wallet features are available in both modes, except that the popup takes a passkey only on macOS and Windows, from Chrome 132.
 
 Change the mode from the welcome screen, lock screen, or **Settings** > **Appearance**.
+
+From either one, **Open full screen**, beside the menu of the home screen or on the lock screen, opens the wallet in a tab of its own. In a wide window the home stays on the left, and what you open shows on the right. The extension icon still opens the mode you chose.
 
 ## Learn the home screen
 

@@ -61,6 +61,7 @@ vi.mock('../../lib/api', () => ({
 
 vi.mock('../../lib/navigate', () => ({
     push: (...args: unknown[]) => pushMock(...args),
+    openFromHome: (open: () => void) => open(),
 }));
 
 vi.mock('../../lib/store', () => ({

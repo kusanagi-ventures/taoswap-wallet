@@ -19,6 +19,7 @@
     "lending.unavailable": "无法读取仓位。请稍后再试。",
     "switchToPopup": "切换到弹出窗口",
     "switchToSidePanel": "切换到侧面板",
+    "openFullView": "全屏打开",
     "networkConnected": "已连接",
     "networkOffline": "离线",
     "networkBlockTime": "区块时间：{{ms}} 毫秒",

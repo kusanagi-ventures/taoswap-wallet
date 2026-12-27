@@ -7,7 +7,7 @@ Détenez du TAO, stakez dans les subnets et connectez-vous aux applications Bitt
 • Envoyez et recevez du TAO, et suivez vos positions stakées.
 • Signature avec Ledger et Polkadot Vault, comptes en lecture seule, proxies, pure proxies et multisigs.
 • Connectez-vous aux applications Bittensor : un site ne voit que les comptes que vous partagez, et chaque signature ouvre la fenêtre du portefeuille pour votre accord.
-• Déverrouillage par passkey, verrouillage automatique, sauvegardes chiffrées et affichage en panneau latéral.
+• Déverrouillage par passkey (Touch ID, Windows Hello), verrouillage automatique, sauvegardes chiffrées, affichage en panneau latéral ou en plein écran.
 • En français, anglais, espagnol, portugais, russe, japonais, coréen et chinois.
 
 Vos clés restent sur votre appareil

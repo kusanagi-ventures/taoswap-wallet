@@ -10,6 +10,7 @@ import {
     activeTab,
     isRootScreen,
     push,
+    openFromHome,
     pop,
     replace,
     replaceStack,
@@ -28,6 +29,16 @@ describe('navigation state machine', () => {
     it('starts at welcome', () => {
         expect(currentScreen.value).toBe('welcome');
         expect(canGoBack.value).toBe(false);
+    });
+
+    it('puts what the home opens in place of the screen beside it', () => {
+        screenStack.value = ['settings', 'settings-security'];
+        const seen: string[] = [];
+        const stop = currentScreen.subscribe((screen) => seen.push(screen));
+        openFromHome(() => push('send'));
+        stop();
+        expect(screenStack.value).toEqual(['home', 'send']);
+        expect(seen).toEqual(['settings-security', 'send']);
     });
 
     it('push adds to stack and sets forward direction', () => {

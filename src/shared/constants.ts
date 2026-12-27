@@ -102,6 +102,7 @@ export const INNER_TX_WAIT_MS = 60_000;
 export const SIDEPANEL_HANDOFF_CLOSE_MS = 80;
 export const POPUP_UI_PATH = 'ui/popup/index.html';
 export const SIDEPANEL_UI_PATH = 'ui/sidepanel/index.html';
+export const TAB_UI_PATH = 'ui/tab/index.html';
 
 export const PENDING_REQUEST_TTL_MS = 10 * 60 * 1000;
 /** How long a call keeps the meaning it was last read with: far longer than any review of it stays open. */

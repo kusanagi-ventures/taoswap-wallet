@@ -471,6 +471,27 @@ describe('ProxyCreate — duplicate proxy detection', () => {
         });
     });
 
+    it('scenario B: an import leads nowhere once its screen is left', async () => {
+        walletState.value = makeState([regularAccount, delegateAccount]);
+        setupDuplicateMock();
+        const answer = sendMessageMock.getMockImplementation()!;
+        let endCheck!: () => void;
+        const check = new Promise<void>((resolve) => (endCheck = resolve));
+        sendMessageMock.mockImplementation(async (action: string, payload?: unknown) => {
+            if (action === 'verify_proxy_relationships') await check;
+            return answer(action, payload);
+        });
+        const { unmount } = render(<ProxyCreate />);
+        await selectRealAndDelegate(ADDR_DELEGATE);
+        fireEvent.click(await screen.findByText('Import to Wallet'));
+        await waitFor(() => expect(sendMessageMock).toHaveBeenCalledWith('verify_proxy_relationships'));
+
+        unmount();
+        endCheck();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(swapMock).not.toHaveBeenCalled();
+    });
+
     it('scenario C: shows on-chain warning when delegate is not in wallet', async () => {
         walletState.value = makeState([regularAccount]);
         setupDuplicateMock();

@@ -74,7 +74,7 @@ Unknown methods never leave the content script (`PAGE_RPC_METHODS.has` guard).
 
 ## Channel 3: Extension UI to background
 
-Popup, side panel, and auxiliary windows send:
+Popup, side panel, tab, and auxiliary windows send:
 
 ```
 {

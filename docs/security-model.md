@@ -83,7 +83,7 @@ To configure auto-lock, see [Security settings](./settings/security.md#adjust-au
 
 The wallet supports passkey (WebAuthn) as an alternative unlock method. The implementation uses the PRF (pseudo-random function) extension to derive a wrapping key from the authenticator. This wrapping key encrypts the vault session material, which is then stored alongside passkey metadata in `chrome.storage.local`.
 
-On unlock, the PRF output is used to decrypt the stored session, bypassing password entry. The device verifies its owner each time. The popup and the side panel ask for the passkey by themselves when you open them locked; a window that a site opens waits for your press.
+On unlock, the PRF output is used to decrypt the stored session, bypassing password entry. The device verifies its owner each time. The popup, the side panel and the wallet's own tab ask for the passkey by themselves when you open them locked; a window that a site opens waits for your press.
 
 ## Data categories
 

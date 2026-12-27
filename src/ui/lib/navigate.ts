@@ -1,7 +1,7 @@
 /**
  * Popup client utilities: navigate.
  */
-import { signal, computed } from '@preact/signals';
+import { batch, signal, computed } from '@preact/signals';
 
 export type ScreenName =
     | 'loading'
@@ -91,6 +91,18 @@ export function isRootScreen(screen: ScreenName): boolean {
 export function push(screen: ScreenName): void {
     navDirection.value = 'forward';
     screenStack.value = [...screenStack.value, screen];
+}
+
+/** Counts what the home has opened, so that the same screen opened again keeps nothing of the former. */
+export const homeVisits = signal(0);
+
+/** The home can stay in sight beside a screen: what it opens takes that screen's place. */
+export function openFromHome(open: () => void): void {
+    batch(() => {
+        homeVisits.value += 1;
+        screenStack.value = ['home'];
+        open();
+    });
 }
 
 export function pop(): void {

@@ -3,9 +3,9 @@
 @import './utilities.css';
 
 /* When opened in a full browser tab (via ?screen= param), override popup sizing.
-   Exclude side panel: body flex + center would pillarbox when the user widens the panel. */
+   Exclude the side panel and the wallet's own tab: body flex + center would pillarbox them. */
 @media (min-width: 500px) {
-    html:not([data-ui-mode='sidepanel']) body {
+    html:not([data-ui-mode='sidepanel'], [data-ui-mode='tab']) body {
         width: 100% !important;
         height: 100vh !important;
         overflow: auto !important;
@@ -26,7 +26,8 @@
     overflow: hidden;
 }
 
-[data-ui-mode='sidepanel'] {
+[data-ui-mode='sidepanel'],
+[data-ui-mode='tab'] {
     --ali-h: 60px;
     --seg-h: 44px;
 }
@@ -37,6 +38,55 @@
 
 [data-ui-mode='sidepanel'] body {
     min-width: 320px;
+}
+
+/* ── The wallet in a tab: a column, or the home beside the screen in use where there is room ── */
+[data-ui-mode='tab'] {
+    --aside-w: 0px;
+    --column-w: 560px;
+}
+
+[data-ui-mode='tab'] .app-shell {
+    max-width: none;
+}
+
+[data-ui-mode='tab'] .screen-area > .screen {
+    --_pad-x: max(var(--sp-2), calc((100vw - var(--aside-w) - var(--column-w)) / 2));
+}
+
+[data-ui-mode='tab'] .app-shell > nav {
+    padding-inline: max(0px, calc((100vw - var(--column-w)) / 2));
+}
+
+[data-ui-mode='tab'] :is(.unlock-screen, .welcome-screen) {
+    margin-inline: calc(-1 * var(--_pad-x));
+    padding-inline: var(--sp-4);
+}
+
+[data-ui-mode='tab'] :is(.welcome-screen > :not(canvas), .unlock-screen__pending-slot) {
+    width: 100%;
+    max-width: var(--column-w);
+    margin-inline: auto;
+}
+
+[data-ui-mode='tab'] .app-shell[data-split] {
+    --aside-w: 380px;
+    --column-w: 720px;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto auto / var(--aside-w) minmax(0, 1fr);
+}
+
+.wallet-aside {
+    position: relative;
+}
+
+[data-ui-mode='tab'] .app-shell[data-split] > nav {
+    padding-inline: 0;
+}
+
+.app-shell[data-split] > .screen-area {
+    grid-area: 1 / 2 / -1 / 3;
+    box-shadow: inset 1px 0 0 var(--separator);
 }
 
 .screen-area {
@@ -562,6 +612,13 @@
     }
 }
 
+@keyframes dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--sp-4));
+    }
+}
+
 @keyframes sheet-up {
     from {
         transform: translateY(100%);
@@ -608,6 +665,23 @@
     height: 4px;
     border-radius: var(--r-pill);
     background: var(--indicator-strong);
+}
+
+[data-ui-mode='tab'] .bottom-sheet-wrapper {
+    --_pad-x: var(--sp-2);
+    align-items: center;
+    justify-content: center;
+}
+
+[data-ui-mode='tab'] .bottom-sheet-panel {
+    width: min(100% - var(--sp-4), 440px);
+    max-height: min(90vh, 720px);
+    border-radius: var(--r-lg);
+    animation-name: dialog-in;
+}
+
+[data-ui-mode='tab'] .bottom-sheet-handle {
+    visibility: hidden;
 }
 
 /* ── Product Tour ── */
@@ -1611,7 +1685,8 @@ button.stake-form-account-picker {
    with children carrying the inset) and this rule outranks .list-row--compound by specificity,
    so it must exclude them: 8px of row padding shrank the stretched badges of the switcher
    sheet's account rows to 46px while every other screen rendered them at full row height. */
-[data-screen='home'] .list-row:not(.list-row--compound) {
+[data-screen='home']:not([data-split]) .list-row:not(.list-row--compound),
+.wallet-aside .list-row:not(.list-row--compound) {
     padding: var(--sp-2);
 }
 
@@ -1991,7 +2066,8 @@ button.stake-form-account-picker {
     z-index: var(--z-above);
     pointer-events: auto;
 }
-[data-ui-mode='sidepanel'] .signed-check-overlay {
+[data-ui-mode='sidepanel'] .signed-check-overlay,
+[data-ui-mode='tab'] .signed-check-overlay {
     left: 38px;
 }
 .signed-check-dot {
@@ -4787,7 +4863,7 @@ button.stake-form-account-picker {
     position: fixed;
     width: max-content;
     min-width: 0;
-    max-width: calc(var(--popup-w) - (var(--_pad-x) * 2));
+    max-width: calc(var(--popup-w) - var(--sp-4));
     overflow-x: auto;
 }
 

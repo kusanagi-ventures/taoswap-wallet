@@ -126,6 +126,35 @@ describe('openOrFocusTab', () => {
         expect(debugMock).toHaveBeenCalledWith('[tabs]', 'create tab failed', 'boom');
     });
 
+    describe('for a page that leads back once done', () => {
+        const url = 'chrome-extension://x/ui/ledger-auth/index.html';
+
+        it('names the tab it leads to, and none for a popup', async () => {
+            await openOrFocusTab({ url, openerTabId: 4 });
+            expect(webextMock.tabs.create).toHaveBeenLastCalledWith({ url, active: true, openerTabId: 4 });
+            await openOrFocusTab({ url, openerTabId: null });
+            expect(webextMock.tabs.create).toHaveBeenLastCalledWith({ url, active: true });
+        });
+
+        it.each([
+            ['the popup, opened by it', undefined, null, true],
+            ['the same tab', 4, 4, true],
+            ['the popup, opened by the wallet tab', 4, null, false],
+            ['the wallet tab, opened by the popup', undefined, 4, false],
+        ])('asked again by %s', async (_from, opener, openerTabId, isReused) => {
+            webextMock.tabs.query.mockResolvedValue([{ id: 7, windowId: 3, url, openerTabId: opener }]);
+            await expect(openOrFocusTab({ url, openerTabId })).resolves.toBe(true);
+            expect(webextMock.tabs.update).toHaveBeenCalledTimes(isReused ? 1 : 0);
+            expect(webextMock.tabs.create).toHaveBeenCalledTimes(isReused ? 0 : 1);
+        });
+    });
+
+    it('reuses any other page whatever opened it', async () => {
+        webextMock.tabs.query.mockResolvedValue([{ id: 7, windowId: 3, url: 'https://taoswap.org/', openerTabId: 2 }]);
+        await openOrFocusTab({ url: 'https://taoswap.org/' });
+        expect(webextMock.tabs.update).toHaveBeenCalledWith(7, { active: true });
+    });
+
     it('logs failures under the caller-provided logTag', async () => {
         webextMock.tabs.query.mockRejectedValue(new Error('restricted'));
 

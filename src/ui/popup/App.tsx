@@ -2,8 +2,17 @@
  * Root React tree for the popup.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { currentScreen, isRootScreen, replace, replaceStack, switchTab, type ScreenName } from '../lib/navigate';
+import {
+    currentScreen,
+    homeVisits,
+    isRootScreen,
+    replace,
+    replaceStack,
+    switchTab,
+    type ScreenName,
+} from '../lib/navigate';
 import { openedLocked, walletState, updateState } from '../lib/store';
+import { useSplitView } from '../lib/ui-mode';
 import { sendMessage } from '../lib/api';
 import { pollWhileVisible } from '../lib/poll-while-visible';
 import { consumePendingReturnRoute, subscribeToPendingReturnRoute } from './lib/pendingReturnRoute';
@@ -187,11 +196,20 @@ const SCREEN_MAP: Record<ScreenName, () => preact.JSX.Element | null> = {
 const ONBOARDING_SCREENS = EXTERNAL_ROUTE_GUARD_BYPASS_SCREENS;
 const LOCKED_SCREEN: ScreenName = 'unlock';
 
+/** An opened wallet with an account to show, on a screen that is not a step of its setup. */
+function canSplit(screen: ScreenName): boolean {
+    const { hasVault, isLocked, accounts } = walletState.value;
+    const setup = screen === 'loading' || screen === LOCKED_SCREEN || ONBOARDING_SCREENS.includes(screen);
+    return hasVault && !isLocked && accounts.length > 0 && !setup;
+}
+
 export function App() {
     useActivityHeartbeat();
     const screen = currentScreen.value;
     const state = walletState.value;
     const [devNoticeLoading, setDevNoticeLoading] = useState(false);
+    const wide = useSplitView();
+    const split = wide && canSplit(screen);
     const needsNetworkSwitch =
         state.devModeExpiredNotice && !state.developerMode && endpointRequiresDevMode(state.network.rpcEndpoint);
     const [matrixRain, setMatrixRain] = useState(false);
@@ -255,6 +273,7 @@ export function App() {
     const wasUnlocked = useRef(false);
     useEffect(() => {
         // A wallet that locks leaves every screen: restoring a backup or creating an account keeps a secret typed.
+        // One left while it worked can still open its result: that leads back here too.
         const locks = wasUnlocked.current && state.hasVault && state.isLocked;
         wasUnlocked.current = state.hasVault && !state.isLocked;
         if (locks) clearOnboarding();
@@ -269,7 +288,7 @@ export function App() {
         ) {
             replace('unlock');
         }
-    }, [state.hasVault, state.isLocked]);
+    }, [state.hasVault, state.isLocked, screen]);
 
     const network = useRef<string | null>(null);
     useEffect(() => {
@@ -307,13 +326,23 @@ export function App() {
         );
     }, [state.developerMode, state.verboseLogging]);
 
-    const showNav = isRootScreen(screen);
-    const ScreenComponent = SCREEN_MAP[screen];
+    const showNav = split || isRootScreen(screen);
+    // The home is already beside: where it would be, the positions of its account.
+    const ScreenComponent = SCREEN_MAP[split && screen === 'home' ? 'stakes' : screen];
 
     return (
-        <div class="app-shell" data-screen={screen}>
+        <div class="app-shell" data-screen={screen} data-split={split || undefined}>
+            {split && (
+                <aside class="wallet-aside" aria-label={i18n.t('home:nav.home')}>
+                    <div class="screen">
+                        <Home aside />
+                    </div>
+                </aside>
+            )}
             <div class="screen-area">
-                <ScreenTransition>{ScreenComponent ? <ScreenComponent /> : <LoadingScreen />}</ScreenTransition>
+                <ScreenTransition>
+                    {ScreenComponent ? <ScreenComponent key={homeVisits.value} /> : <LoadingScreen />}
+                </ScreenTransition>
             </div>
             <ReviewPromptHost enabled={state.hasVault && !state.isLocked && !state.devModeExpiredNotice} />
             {state.hasVault && <EarlierOrderSheet />}

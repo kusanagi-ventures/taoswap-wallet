@@ -10,6 +10,7 @@ import {
 } from '../../shared/ledger-errors';
 import { debug, errDetail } from '../../shared/logger';
 import { openOrFocusTab } from './tabs';
+import { walletTabId } from './ui-mode';
 import type { LedgerCapabilities, LedgerConnectedDevice, LedgerAccountCandidate } from '../../shared/types';
 import type { LedgerFetchAccountsPayload, LedgerIsAppOpenResult } from '../../shared/messages';
 
@@ -45,7 +46,7 @@ export async function getLedgerCapabilities(): Promise<LedgerCapabilities> {
 export async function openLedgerAuthWindow(): Promise<void> {
     const { webext } = await import('../../platform/browser');
     const url = webext.runtime.getURL('ui/ledger-auth/index.html');
-    await openOrFocusTab({ url, logTag: '[ledger]' });
+    await openOrFocusTab({ url, openerTabId: await walletTabId(), logTag: '[ledger]' });
 }
 
 export async function listAuthorizedLedgerDevices(): Promise<LedgerConnectedDevice[]> {

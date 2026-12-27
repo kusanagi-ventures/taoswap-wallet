@@ -14,7 +14,7 @@
         "128": "icons/icon-128.png"
     },
     "options_ui": {
-        "page": "ui/sidepanel/index.html",
+        "page": "ui/tab/index.html",
         "open_in_tab": true
     },
     "action": {

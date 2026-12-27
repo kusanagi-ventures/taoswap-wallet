@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { push } from '../../lib/navigate';
 import { webext } from '../../../platform/browser';
-import { canUseSidePanelApi, readUiMode, switchUiMode } from '../../lib/ui-mode';
+import { canUseSidePanelApi, isTabSurface, readUiMode, switchUiMode } from '../../lib/ui-mode';
 import {
     PlusIcon,
     DownloadIcon,
@@ -47,7 +47,7 @@ export function Welcome() {
     const [langOpen, setLangOpen] = useState(false);
     const [hint, setHint] = useState<string | null>(null);
     const langRef = useRef<HTMLDivElement>(null);
-    const canSwitchView = canUseSidePanelApi();
+    const canSwitchView = canUseSidePanelApi() && !isTabSurface();
     const modeLabel = mode === 'sidepanel' ? t('viewSidePanel') : t('viewPopup');
     const themeLabel = getThemeLabel(theme);
     const currentLangLabel = SUPPORTED_LANGUAGES.find((l) => l.code === language)?.code.toUpperCase() ?? 'EN';

@@ -19,6 +19,7 @@
     "lending.unavailable": "Не удалось прочитать позиции. Повторите попытку чуть позже.",
     "switchToPopup": "Режим Popup",
     "switchToSidePanel": "Режим панели",
+    "openFullView": "Открыть на весь экран",
     "networkConnected": "Подключено",
     "networkOffline": "Не в сети",
     "networkBlockTime": "Время блока: {{ms}} мс",

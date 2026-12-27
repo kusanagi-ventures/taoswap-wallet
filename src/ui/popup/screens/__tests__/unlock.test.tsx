@@ -59,6 +59,14 @@ describe('Unlock', () => {
         expect(screen.getByTestId('auth').dataset.autoStart).toBe('false');
     });
 
+    it('has nothing left to ask once another window has opened the wallet', async () => {
+        render(<Unlock />);
+        await settled();
+        expect(mocks.replace).not.toHaveBeenCalled();
+        updateState(wallet(false));
+        await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('home'));
+    });
+
     it('offers to do without the password that has just opened the wallet', async () => {
         mocks.setup.mockResolvedValue(wallet(false));
         render(<Unlock />);

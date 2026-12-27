@@ -19,6 +19,7 @@
     "lending.unavailable": "ポジションを読み込めませんでした。しばらくしてからもう一度お試しください。",
     "switchToPopup": "ポップアップに切り替え",
     "switchToSidePanel": "サイドパネルに切り替え",
+    "openFullView": "全画面で開く",
     "networkConnected": "接続済み",
     "networkOffline": "オフライン",
     "networkBlockTime": "ブロック時間: {{ms}} ms",

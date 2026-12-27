@@ -17,6 +17,8 @@ export interface OpenOrFocusTabOptions {
     focusWindow?: boolean;
     /** Re-navigate a reused tab to `url`. Defaults to false (focus only). */
     navigateOnReuse?: boolean;
+    /** For a page that leads back once done: the tab it leads to, or null for a popup or a side panel. */
+    openerTabId?: number | null;
     /** Verbose-log tag for diagnostics, matching the caller's context. Defaults to `[tabs]`. */
     logTag?: string;
 }
@@ -27,12 +29,17 @@ export interface OpenOrFocusTabOptions {
  * verbose logging so opening a tab cannot break the calling flow.
  */
 export async function openOrFocusTab(options: OpenOrFocusTabOptions): Promise<boolean> {
-    const { url, matchUrl, focusWindow = true, navigateOnReuse = false, logTag = '[tabs]' } = options;
+    const { url, matchUrl, focusWindow = true, navigateOnReuse = false, openerTabId, logTag = '[tabs]' } = options;
+    const opener = openerTabId == null ? {} : { openerTabId };
     const { webext } = await import('../../platform/browser');
 
     try {
         const tabs = await webext.tabs.query({ url: matchUrl ?? url });
-        const existing = tabs[0];
+        // A page that leads back is reused by the window that opened it: the one of another still leads to that one.
+        const existing =
+            openerTabId === undefined
+                ? tabs[0]
+                : tabs.find((tab: { openerTabId?: number }) => (tab.openerTabId ?? null) === openerTabId);
         if (existing?.id != null) {
             await webext.tabs.update(existing.id, { active: true, ...(navigateOnReuse ? { url } : {}) });
             if (focusWindow && existing.windowId != null) {
@@ -46,7 +53,7 @@ export async function openOrFocusTab(options: OpenOrFocusTabOptions): Promise<bo
     }
 
     try {
-        await webext.tabs.create({ url, active: true });
+        await webext.tabs.create({ url, active: true, ...opener });
         return true;
     } catch (err) {
         debug(logTag, 'create tab failed', errDetail(err));

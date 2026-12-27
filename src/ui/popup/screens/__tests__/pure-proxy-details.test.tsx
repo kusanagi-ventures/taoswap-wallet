@@ -1107,6 +1107,17 @@ describe('PureProxyDetails — result completion', () => {
         expect(selectAccountMock).toHaveBeenCalledWith(controller.address);
     });
 
+    it('leads nowhere once the result has been left', async () => {
+        const { controller } = await renderDestroyResult();
+        const release = deferGetState();
+        fireEvent.click(screen.getByText('Done'));
+        cleanup();
+        release(makeState([controller]));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(switchTabMock).not.toHaveBeenCalled();
+        expect(selectAccountMock).not.toHaveBeenCalled();
+    });
+
     it('returns to the details view when the pure proxy is still present after the refresh', async () => {
         const { state } = await renderDestroyResult();
         const release = deferGetState();

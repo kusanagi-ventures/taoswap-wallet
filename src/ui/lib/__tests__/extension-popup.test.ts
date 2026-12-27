@@ -16,6 +16,8 @@ const { debugMock, sendMessageMock, webextMock } = vi.hoisted(() => ({
                 remove: vi.fn(),
             },
         },
+        runtime: { getURL: (path: string) => `chrome-extension://x/${path}` },
+        tabs: { getCurrent: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn() },
     },
 }));
 
@@ -37,6 +39,7 @@ import { returnToExtensionPopupScreen } from '../extension-popup';
 describe('extension-popup helpers', () => {
     beforeEach(() => {
         debugMock.mockReset();
+        for (const call of Object.values(webextMock.tabs)) call.mockReset();
         sendMessageMock.mockReset();
         sendMessageMock.mockResolvedValue(undefined);
         webextMock.storage.local.get.mockReset();
@@ -54,6 +57,33 @@ describe('extension-popup helpers', () => {
                 open: vi.fn(async () => undefined),
             },
         } as unknown as typeof chrome;
+    });
+
+    it('goes back to the wallet tab that opened the page, and closes the page', async () => {
+        webextMock.tabs.getCurrent.mockResolvedValue({ id: 5, openerTabId: 3 });
+        webextMock.tabs.get.mockResolvedValue({
+            id: 3,
+            url: 'chrome-extension://x/ui/tab/index.html?screen=account-ledger',
+        });
+
+        await expect(returnToExtensionPopupScreen('account-ledger')).resolves.toBe(true);
+
+        expect(webextMock.tabs.update).toHaveBeenCalledWith(3, { active: true });
+        expect(webextMock.tabs.remove).toHaveBeenCalledWith(5);
+        expect(sendMessageMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['a site', async () => ({ id: 3, url: 'https://taoswap.org/' })],
+        ['a tab closed since', async () => Promise.reject(new Error('No tab with id: 3.'))],
+    ])('opens the popup rather than go back to %s', async (_opener, get) => {
+        webextMock.tabs.getCurrent.mockResolvedValue({ id: 5, openerTabId: 3 });
+        webextMock.tabs.get.mockImplementation(get);
+
+        await expect(returnToExtensionPopupScreen('account-ledger')).resolves.toBe(true);
+
+        expect(webextMock.tabs.update).not.toHaveBeenCalled();
+        expect(sendMessageMock).toHaveBeenCalledWith('return_to_popup_screen', expect.anything());
     });
 
     it('asks the background service worker to return to the requested popup screen', async () => {

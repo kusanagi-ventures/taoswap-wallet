@@ -19,6 +19,7 @@
     "lending.unavailable": "The positions could not be read. Try again in a moment.",
     "switchToPopup": "Switch to Popup",
     "switchToSidePanel": "Switch to Side Panel",
+    "openFullView": "Open full screen",
     "networkConnected": "Connected",
     "networkOffline": "Offline",
     "networkBlockTime": "Block time: {{ms}} ms",

@@ -3,7 +3,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { POPUP_UI_PATH, SIDEPANEL_UI_PATH } from '../../../shared/constants';
+import { POPUP_UI_PATH, SIDEPANEL_UI_PATH, TAB_UI_PATH } from '../../../shared/constants';
 
 const { sendMessageMock, debugMock } = vi.hoisted(() => ({
     sendMessageMock: vi.fn(),
@@ -148,6 +148,59 @@ describe('ui-mode helpers', () => {
         expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         vi.runOnlyPendingTimers();
         expect(window.close).not.toHaveBeenCalled();
+    });
+
+    describe('the full view', () => {
+        const url = `chrome-extension://x/${TAB_UI_PATH}`;
+        const stubTabs = (open: unknown[] = []) => {
+            const tabs = {
+                query: vi.fn(async () => open),
+                create: vi.fn(async () => ({ id: 1 })),
+                update: vi.fn(async () => ({})),
+                getCurrent: vi.fn(async () => ({ id: 9 })),
+            };
+            stubChrome({
+                runtime: { getURL: (path: string) => `chrome-extension://x/${path}` },
+                windows: { WINDOW_ID_CURRENT: -2, update: vi.fn(async () => ({})) },
+                tabs,
+            });
+            return tabs;
+        };
+
+        it.each([POPUP_UI_PATH, SIDEPANEL_UI_PATH])('takes the place of %s', async (path) => {
+            window.history.replaceState(null, '', `/${path}`);
+            const tabs = stubTabs();
+            const { openFullView } = await loadUiModeModule();
+            await openFullView();
+            expect(tabs.create).toHaveBeenCalledWith({ url, active: true });
+            expect(window.close).toHaveBeenCalledOnce();
+        });
+
+        it('loads again the tab the wallet already has, for the account chosen here', async () => {
+            const tabs = stubTabs([{ id: 3, windowId: 2, url: `${url}?screen=settings` }]);
+            const { openFullView } = await loadUiModeModule();
+            await openFullView();
+            expect(tabs.query).toHaveBeenCalledWith({ url: `${url}*` });
+            expect(tabs.update).toHaveBeenCalledWith(3, { active: true, url });
+            expect(tabs.create).not.toHaveBeenCalled();
+            expect(window.close).toHaveBeenCalledOnce();
+        });
+
+        it('leaves the window open when no tab could be', async () => {
+            const tabs = stubTabs();
+            tabs.create.mockRejectedValue(new Error('no window'));
+            const { openFullView } = await loadUiModeModule();
+            await openFullView();
+            expect(window.close).not.toHaveBeenCalled();
+        });
+
+        it('is what the pages it opens lead back to, and a popup is not', async () => {
+            stubTabs();
+            const { walletTabId } = await loadUiModeModule();
+            await expect(walletTabId()).resolves.toBeNull();
+            window.history.replaceState(null, '', `/${TAB_UI_PATH}`);
+            await expect(walletTabId()).resolves.toBe(9);
+        });
     });
 
     it('changes nothing at all when the background refuses the new mode', async () => {

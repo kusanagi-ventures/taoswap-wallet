@@ -15,7 +15,7 @@ The wallet is a Manifest V3 browser extension with five isolated execution conte
 
 3. **Background service worker** (`src/background/entry.ts` imports `src/background/index.ts`) - the core of the extension. Handles vault management, signing, RPC connections, approval state, and message routing. As an MV3 service worker, it can be suspended and restarted by the browser at any time.
 
-4. **Popup and side panel UI** (`src/ui/popup/main.tsx`, `src/ui/sidepanel/main.tsx`) - the main wallet interface. Popup and side panel share the same `App.tsx` component; the entry points differ only in the HTML shell and a `uiMode` dataset attribute.
+4. **Popup, side panel and tab UI** (`src/ui/popup/main.tsx`, `src/ui/sidepanel/main.tsx`, `src/ui/tab/main.tsx`) - the main wallet interface. The three share the same `App.tsx` component; the entry points differ only in the HTML shell and a `uiMode` dataset attribute. In the tab, `useSplitView` keeps `Home` mounted beside the current screen when the window is wide enough: what `Home` opens goes through `openFromHome`, so it takes the place of that screen, and choosing an account there leaves it.
 
 5. **Auxiliary windows** - separate HTML pages for specific flows:
     - `src/ui/approval/` - dApp approval window (connect and sign requests)

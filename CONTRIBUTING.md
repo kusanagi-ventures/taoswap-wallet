@@ -29,7 +29,7 @@ Verify current behavior in the source and tests; for chain-dependent changes, ve
 relevant runtime metadata and Subtensor behavior. Reuse the existing architecture and shared
 rules, and keep wallet secrets, local credentials, and generated test evidence out of source
 control. For UI changes, trace the component, rendered classes, selectors, and tokens before
-editing, check the affected themes and window contexts (popup, side panel, approval windows),
+editing, check the affected themes and window contexts (popup, side panel, tab, approval windows),
 and follow the shared i18n and error-presentation patterns.
 
 ## Changes and verification

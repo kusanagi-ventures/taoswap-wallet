@@ -49,6 +49,7 @@ vi.mock('../../../lib/navigate', () => ({
 
 const walletStateSig = signal<{
     accounts: VaultAccountPublicInfo[];
+    network: { rpcEndpoint: string };
     hasVault: boolean;
     isLocked: boolean;
     /** The chain's InitialMinStake, as the backend reads it from runtime metadata. */
@@ -56,6 +57,7 @@ const walletStateSig = signal<{
     taoPriceInFiat: number | null;
 }>({
     accounts: [ACCOUNT],
+    network: { rpcEndpoint: 'wss://node' },
     hasVault: true,
     isLocked: false,
     minStakeRao: '2000000',

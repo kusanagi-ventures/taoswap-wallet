@@ -38,6 +38,7 @@ describe('stylesheet entry', () => {
             'operation-details',
             'popup',
             'sidepanel',
+            'tab',
             'vault-scan',
             'webauthn',
         ]);
