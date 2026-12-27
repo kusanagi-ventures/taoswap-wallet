@@ -452,12 +452,14 @@ export function MultisigInitiate() {
         .filter(({ account }) => account.address === selectedPureProxy)
         .map(({ relationship }) => relationship);
     const isPureProxySelected = pureProxyEntries.some((e) => e.account.address === selectedPureProxy);
+    /** Gone from the wallet, it asks for another: the multisig does not act in its place. */
+    const routeAddress = viaPureProxy ? selectedEntry?.account.address : undefined;
 
     useEffect(() => {
         const totalProxies = uniquePureProxies.length + regularProxyEntries.length;
         if (totalProxies === 1) {
-            if (uniquePureProxies.length === 1) setSelectedPureProxy(uniquePureProxies[0].account.address);
-            else if (regularProxyEntries.length === 1) setSelectedPureProxy(regularProxyEntries[0].account.address);
+            const [only] = [...uniquePureProxies, ...regularProxyEntries];
+            setSelectedPureProxy((picked) => picked ?? only.account.address);
         }
     }, [uniquePureProxies.length, regularProxyEntries.length]);
 
@@ -465,38 +467,38 @@ export function MultisigInitiate() {
         if (!killPureProxyTarget.value || !multisigAccount) return;
         setOperationType('kill_pure_proxy');
         setViaPureProxy(false);
-    }, [multisigAccount]);
+    }, [multisigAccount?.address]);
 
     useEffect(() => {
         if (!withdrawPureProxyTarget.value || !multisigAccount) return;
         setOperationType('transfer');
         setViaPureProxy(true);
         setSelectedPureProxy(withdrawPureProxyTarget.value);
-    }, [multisigAccount]);
+    }, [multisigAccount?.address]);
 
     useEffect(() => {
         if (!newOperationPureProxy.value || !multisigAccount) return;
         setViaPureProxy(true);
         setSelectedPureProxy(newOperationPureProxy.value);
-    }, [multisigAccount]);
+    }, [multisigAccount?.address]);
 
     useEffect(() => {
         if (!newOperationRegularProxy.value || !multisigAccount) return;
         setViaPureProxy(true);
         setSelectedPureProxy(newOperationRegularProxy.value);
-    }, [multisigAccount]);
+    }, [multisigAccount?.address]);
 
     useEffect(() => {
         if (!addProxyViaMultisig.value || !multisigAccount) return;
         setOperationType('add_proxy_type');
         setViaPureProxy(false);
-    }, [multisigAccount]);
+    }, [multisigAccount?.address]);
 
     useEffect(() => {
         if (!revokeProxyViaMultisig.value || !multisigAccount) return;
         setOperationType('revoke_proxy_type');
         setViaPureProxy(false);
-    }, [multisigAccount]);
+    }, [multisigAccount?.address]);
 
     useEffect(() => {
         if (newOperationPrefilledType.value && multisigAccount) {
@@ -507,7 +509,7 @@ export function MultisigInitiate() {
             setCallDataHex(newOperationCallData.value);
             newOperationCallData.value = null;
         }
-    }, [multisigAccount]);
+    }, [multisigAccount?.address]);
 
     useEffect(() => {
         return () => {
@@ -537,7 +539,7 @@ export function MultisigInitiate() {
     const parsedDestNetuid = destNetuid.trim() ? Number(destNetuid) : null;
     const trimmedHotkey = hotkey.trim();
     const sellsWholeStake = operationType === 'unstake' && unstakeAll;
-    const actingAddress = (hasAnyProxy && viaPureProxy && selectedPureProxy) || multisigAccount.address;
+    const actingAddress = routeAddress ?? multisigAccount.address;
     const [stakes, setStakes] = useState<StakePositionEntry[]>([]);
     useEffect(() => {
         if (!sellsWholeStake) return;
@@ -733,7 +735,7 @@ export function MultisigInitiate() {
             }
             return null;
         }
-        if (hasAnyProxy && viaPureProxy && !selectedPureProxy) return t('multisig.initiate.validationSelectProxy');
+        if (viaPureProxy && !routeAddress) return t('multisig.initiate.validationSelectProxy');
         if (operationType === 'transfer') {
             if (!toAddress.trim()) return t('multisig.initiate.validationRecipientRequired');
             if (!toAddress.trim().startsWith('tao_') && !isValidSS58(toAddress.trim()))
@@ -792,15 +794,13 @@ export function MultisigInitiate() {
         operationType,
         toAddress,
         amountTao,
+        multisigAccount.address,
         viaPureProxy,
-        selectedPureProxy,
+        routeAddress,
     ]);
+    // Read again from the form, whatever is proposed: nobody has picked what it would sign now.
     useEffect(() => {
-        if (
-            stage === 'confirm' &&
-            operationType === 'transfer' &&
-            approvedRequestKey.current !== feeRequestKey.current
-        ) {
+        if (stage === 'confirm' && approvedRequestKey.current !== feeRequestKey.current) {
             setStage('form');
             setTransferQuote(undefined);
             setPassword('');
@@ -812,8 +812,9 @@ export function MultisigInitiate() {
         operationType,
         toAddress,
         amountTao,
+        multisigAccount.address,
         viaPureProxy,
-        selectedPureProxy,
+        routeAddress,
         stage,
     ]);
 
@@ -832,12 +833,7 @@ export function MultisigInitiate() {
                 signatoryAddress: selectedSignatory,
                 operationType,
                 params: buildParams(),
-                viaPureProxy:
-                    operationType === 'kill_pure_proxy'
-                        ? killPureProxyTarget.value?.address
-                        : hasAnyProxy && viaPureProxy && selectedPureProxy
-                          ? selectedPureProxy
-                          : undefined,
+                viaPureProxy: operationType === 'kill_pure_proxy' ? killPureProxyTarget.value?.address : routeAddress,
             });
             if (requestKey !== feeRequestKey.current) return;
             approvedRequestKey.current = requestKey;
@@ -928,12 +924,7 @@ export function MultisigInitiate() {
                 operationType,
                 params: buildParams(),
                 ...(givenUp?.length ? { givenUp } : {}),
-                viaPureProxy:
-                    operationType === 'kill_pure_proxy'
-                        ? killPureProxyTarget.value?.address
-                        : hasAnyProxy && viaPureProxy && selectedPureProxy
-                          ? selectedPureProxy
-                          : undefined,
+                viaPureProxy: operationType === 'kill_pure_proxy' ? killPureProxyTarget.value?.address : routeAddress,
                 ...(isSoftware
                     ? {
                           password: auth?.password ?? password,
@@ -1858,7 +1849,7 @@ export function MultisigInitiate() {
                     </button>
                 </div>
 
-                {hasAnyProxy && (
+                {(hasAnyProxy || viaPureProxy) && (
                     <div class="section-card">
                         <div class="u-uppercase">
                             <Checkbox

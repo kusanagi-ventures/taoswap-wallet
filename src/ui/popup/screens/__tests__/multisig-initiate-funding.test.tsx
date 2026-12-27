@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import type { ComponentChildren } from 'preact';
 import { i18n, initLanguage } from '../../../../i18n';
 import frenchAccounts from '../../../../i18n/locales/fr/accounts.json';
@@ -903,6 +903,66 @@ describe('MultisigInitiate preliminary funding', () => {
         expect(announcementItem.amountRao).toBe('50');
         expect(announcementItem.excludeFromTotal).toBe(true);
         expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false');
+    });
+});
+
+describe('MultisigInitiate route', () => {
+    const [PREFILLED, PICKED] = ['Delayed Proxy', 'Other Proxy'];
+    const preview = { estimatedFeeRao: '10', operationalFreeBalanceRao: '100', signatoryFreeBalanceRao: '100' };
+    /** What the worker sends at each change: every object is a new one. */
+    const renews = (edit: (state: PopupState) => void = () => undefined) =>
+        act(async () => {
+            const state = structuredClone(walletState.value);
+            edit(state);
+            walletState.value = state;
+        });
+    const starts = async () => {
+        await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>('auth-password').disabled).toBe(false));
+        fireEvent.click(screen.getByTestId('auth-password'));
+        await waitFor(() =>
+            expect(sendMessageMock.mock.calls.some(([a]) => a === 'start_multisig_operation')).toBe(true),
+        );
+        return sendMessageMock.mock.calls.find(([action]) => action === 'start_multisig_operation')![1].viaPureProxy;
+    };
+    /** A stake proposed from the first proxy, for which the second one is picked, or none. */
+    const open = async (pick: 'other' | 'none') => {
+        const submit = await fillForm({ operation: 'stake', delayedProxy: true, preview });
+        await renews((state) => {
+            state.accounts.push({ ...state.accounts.at(-1)!, id: 'other', label: PICKED, address: OTHER_SIGNATORY });
+            const [first] = state.proxyRelationships;
+            state.proxyRelationships.push({ ...first, id: 'rel-2', realAddress: OTHER_SIGNATORY, delay: 0 });
+        });
+        if (pick === 'none') fireEvent.click(screen.getByLabelText('Execute via Proxy'));
+        else {
+            fireEvent.click(screen.getByText(PREFILLED).closest('button')!);
+            fireEvent.click(within(screen.getByTestId('bottom-sheet')).getByText(PICKED).closest('button')!);
+        }
+        fireEvent.click(submit);
+        await waitFor(() => expect(screen.getByText('Confirm Multisig Operation')).toBeDefined());
+    };
+
+    it.each([
+        ['other', OTHER_SIGNATORY],
+        ['none', undefined],
+    ] as const)('stays the one that was picked, whatever the wallet sends: %s', async (pick, address) => {
+        await open(pick);
+        await renews();
+        expect(screen.queryByText(PREFILLED)).toBeNull();
+        expect(await starts()).toBe(address);
+    });
+
+    it.each([0, 1])('asks for another once it is gone, %i left, and none is taken in its place', async (left) => {
+        await open('other');
+        await renews((state) => {
+            state.proxyRelationships.length = left;
+        });
+        await waitFor(() => expect(screen.queryByText('Confirm Multisig Operation')).toBeNull());
+        expect(screen.getByText('Select Proxy...')).toBeDefined();
+        const asked = sendMessageMock.mock.calls.length;
+        expect(screen.getByText('Continue').closest('button')!.disabled).toBe(true);
+        expect(sendMessageMock.mock.calls.length).toBe(asked);
+        fireEvent.click(screen.getByLabelText('Execute via Proxy'));
+        await waitFor(() => expect(screen.getByText('Continue').closest('button')!.disabled).toBe(false));
     });
 });
 
