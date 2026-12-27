@@ -113,6 +113,8 @@ interface StepConfirmProps {
     onDone: () => void;
     onReject: () => void;
     directReviewSlot?: ComponentChildren;
+    /** Left for another step, it stays in the page: nothing may be confirmed from it then. */
+    isShown: boolean;
 }
 
 export function StepConfirm({
@@ -132,6 +134,7 @@ export function StepConfirm({
     isLocked,
     passwordRememberedAt,
     directReviewSlot,
+    isShown,
     estimatedFee,
     multisigDepositRao,
     announcementDepositRao,
@@ -428,19 +431,21 @@ export function StepConfirm({
 
                     {needsPassword && (
                         <>
-                            <AuthConfirm
-                                onAuth={(auth) => void handleApprove(auth)}
-                                password={password}
-                                onPasswordChange={setPassword}
-                                loading={loading}
-                                disabled={awaitsOrderConfirmation}
-                                placeholder={t('sign.passwordPlaceholder')}
-                                passkeyButtonLabel={
-                                    userProxyFor
-                                        ? (method) => t('sign.confirmAnnounceWithPasskey', { method })
-                                        : undefined
-                                }
-                            />
+                            {isShown && (
+                                <AuthConfirm
+                                    onAuth={(auth) => void handleApprove(auth)}
+                                    password={password}
+                                    onPasswordChange={setPassword}
+                                    loading={loading}
+                                    disabled={awaitsOrderConfirmation}
+                                    placeholder={t('sign.passwordPlaceholder')}
+                                    passkeyButtonLabel={
+                                        userProxyFor
+                                            ? (method) => t('sign.confirmAnnounceWithPasskey', { method })
+                                            : undefined
+                                    }
+                                />
+                            )}
                             <div class="sign-remember-offset">
                                 <Checkbox
                                     id="remember-password"

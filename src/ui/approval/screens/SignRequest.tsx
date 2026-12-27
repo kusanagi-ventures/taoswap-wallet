@@ -4,7 +4,7 @@ import { Button } from '../../components/ui';
 /**
  * Popup screen: SignRequest — thin orchestrator for the signing wizard.
  */
-import { useMemo, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type {
     ApprovalRequestRecord,
     ProxyRelationship,
@@ -142,6 +142,16 @@ export function SignRequest({
     // The site numbered the call for the account it asked for: another signer takes its own number when it signs.
     const route = buildResolvePayload(request.id, proxyPlan, sel.selections);
     const ownNonce = !route.signatoryAddress && !route.delegateAddress;
+    const routeKey = JSON.stringify([route.proxyFor, route.signatoryAddress, route.delegateAddress]);
+    const readRoute = useRef('');
+    const goNext = () => {
+        readRoute.current = nav.steps[nav.stepIndex + 1] === WizardStep.CONFIRM ? routeKey : '';
+        nav.goNext();
+    };
+    // The last step signs the route that one went there with: another is read from the step before.
+    useLayoutEffect(() => {
+        if (!nav.isDirect && nav.step === WizardStep.CONFIRM && readRoute.current !== routeKey) nav.goBack();
+    }, [nav.isDirect, nav.step, routeKey]);
     const detailsRows = useMemo<DetailRowData[]>(() => {
         if (isRaw) return [];
         const req = (request.data as SignPayloadRequestData).request;
@@ -236,7 +246,7 @@ export function SignRequest({
                         isPlanPending={nav.isPlanPending}
                         calls={calls}
                         showHeading
-                        onNext={nav.goNext}
+                        onNext={goNext}
                         onReject={handleReject}
                         onShowDetails={() => setShowDetailsSheet(true)}
                     />
@@ -266,7 +276,7 @@ export function SignRequest({
                         controllerBalanceRao={sel.controllerBalanceRao}
                         estimatedFee={fee.estimatedFee}
                         multisigDepositRao={fee.multisigDepositRao}
-                        onNext={nav.goNext}
+                        onNext={goNext}
                         onReject={handleReject}
                     />
                 </div>
@@ -307,6 +317,7 @@ export function SignRequest({
                     rpcEndpoint={rpcEndpoint}
                     onDone={onDone}
                     onReject={handleReject}
+                    isShown={nav.isDirect || nav.step === WizardStep.CONFIRM}
                     directReviewSlot={
                         nav.isDirect ? (
                             <StepReview

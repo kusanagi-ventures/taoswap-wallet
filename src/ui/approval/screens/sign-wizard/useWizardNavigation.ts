@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { KIND } from '../../../../shared/types';
 import type { CallDecodeStatus } from '../../../../shared/types';
 import type { ProxySigningPlan, PureProxyEntry } from '../../../../domain/proxy-signing-plan';
@@ -53,6 +53,9 @@ export function useWizardNavigation(
         return { steps: s, hasSignAsStep: needsSignAs, isBlocked: false, isPlanPending: false, isDirect };
     }, [proxyPlan, isRaw, eligiblePureProxies.length, callDecodeStatus]);
 
+    const hadSignAsStep = useRef(false);
+    if (hasSignAsStep) hadSignAsStep.current = true;
+
     const clampedIndex = Math.min(stepIndex, steps.length - 1);
     const step = steps[clampedIndex];
 
@@ -61,7 +64,7 @@ export function useWizardNavigation(
     };
 
     const goBack = () => {
-        setStepIndex((i) => Math.max(i - 1, 0));
+        setStepIndex(Math.max(clampedIndex - 1, 0));
     };
 
     return {
@@ -74,6 +77,7 @@ export function useWizardNavigation(
         hasSignAsStep,
         isBlocked,
         isPlanPending,
-        isDirect: !hasSignAsStep && !isBlocked,
+        // Its steps stay apart once there was a pick to make: merged, it would put an approval under the finger.
+        isDirect: !hasSignAsStep && !isBlocked && !hadSignAsStep.current,
     };
 }

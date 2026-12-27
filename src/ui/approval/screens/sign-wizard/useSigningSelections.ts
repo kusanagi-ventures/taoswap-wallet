@@ -21,6 +21,16 @@ function normalizeEligible(
     return (items as ProxyRelationship[]).map((r) => ({ relationship: r, canExecute: true }));
 }
 
+/** What was picked stays picked for as long as the plan, read again while the window is open, still offers it. */
+function keepPick<T>(offered: readonly T[], idOf: (offer: T) => string, preset?: T): (picked: T | null) => T | null {
+    return (picked) => offered.find((offer) => picked && idOf(offer) === idOf(picked)) ?? preset ?? null;
+}
+
+const executable = (offers: readonly EligibleProxyRelationship[]): ProxyRelationship[] =>
+    offers.filter(({ canExecute }) => canExecute).map(({ relationship }) => relationship);
+const relationshipId = ({ id }: ProxyRelationship) => id;
+const accountAddress = ({ address }: VaultAccountPublicInfo) => address;
+
 function sortByAccountLabel(
     items: EligibleProxyRelationship[],
     accounts: readonly VaultAccountPublicInfo[],
@@ -138,33 +148,29 @@ export function useSigningSelections(proxyPlan: ProxySigningPlan | null, account
     // --- Default value effects ---
     useEffect(() => {
         if (proxyPlan?.kind !== KIND.pure && proxyPlan?.kind !== 'pure_via_multisig') return;
-        setSelectedPureProxy(eligiblePureProxies[0] ?? null);
+        setSelectedPureProxy(keepPick(eligiblePureProxies, (entry) => entry.relationshipId, eligiblePureProxies[0]));
     }, [proxyPlan?.kind, pureEligibleIds]);
 
     useEffect(() => {
         if (!isMultisigPlan) return;
         if (multisigEligibleSignatories.length > 0) {
-            setSelectedSignatory(multisigEligibleSignatories[0]);
+            setSelectedSignatory(keepPick(multisigEligibleSignatories, accountAddress, multisigEligibleSignatories[0]));
         }
     }, [isMultisigPlan, signatoryIds]);
 
     useEffect(() => {
         if (realDelegates.length === 0 && multisigDelegates.length === 0) return;
         const bestDelegate = executeViaDelegateGroup.bestDelegate;
-        if (bestDelegate) {
-            const best = realDelegates.find(
+        const offered = executable(realDelegates);
+        const best =
+            bestDelegate &&
+            offered.find(
                 (r) =>
-                    r.canExecute &&
-                    r.relationship.delegateAddress === bestDelegate.delegateAddress &&
-                    r.relationship.proxyType === bestDelegate.proxyFor.proxyType &&
-                    r.relationship.delay === bestDelegate.delay,
+                    r.delegateAddress === bestDelegate.delegateAddress &&
+                    r.proxyType === bestDelegate.proxyFor.proxyType &&
+                    r.delay === bestDelegate.delay,
             );
-            setSelectedRealDelegate(
-                best?.relationship ?? realDelegates.find((r) => r.canExecute)?.relationship ?? null,
-            );
-        } else {
-            setSelectedRealDelegate(realDelegates.find((r) => r.canExecute)?.relationship ?? null);
-        }
+        setSelectedRealDelegate(keepPick(offered, relationshipId, best ?? offered[0]));
     }, [realDelegateIds, executeViaDelegateGroup.bestDelegate, multisigDelegates.length]);
 
     useEffect(() => {
@@ -180,23 +186,23 @@ export function useSigningSelections(proxyPlan: ProxySigningPlan | null, account
             return;
         }
         const eligible = selectedMultisigDelegateEntry.eligibleSignatories;
-        setSelectedMultisigDelegateSignatory(eligible.length === 1 ? eligible[0] : null);
+        setSelectedMultisigDelegateSignatory(
+            keepPick(eligible, accountAddress, eligible.length === 1 ? eligible[0] : undefined),
+        );
     }, [selectedMultisigDelegateEntry]);
 
     useEffect(() => {
         if (proxiedAccounts.length === 0) return;
         const bestProxied = actOnBehalfGroup.bestProxied;
         if (!bestProxied) return;
-        const best = proxiedAccounts.find(
+        const offered = executable(proxiedAccounts);
+        const best = offered.find(
             (r) =>
-                r.canExecute &&
-                r.relationship.realAddress === bestProxied.realAddress &&
-                r.relationship.proxyType === bestProxied.proxyType &&
-                r.relationship.delay === bestProxied.delay,
+                r.realAddress === bestProxied.realAddress &&
+                r.proxyType === bestProxied.proxyType &&
+                r.delay === bestProxied.delay,
         );
-        setSelectedProxiedAccount(
-            best?.relationship ?? proxiedAccounts.find((r) => r.canExecute)?.relationship ?? null,
-        );
+        setSelectedProxiedAccount(keepPick(offered, relationshipId, best ?? offered[0]));
     }, [proxiedAccountIds, actOnBehalfGroup.bestProxied]);
 
     useEffect(() => {

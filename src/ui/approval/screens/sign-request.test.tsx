@@ -2150,6 +2150,99 @@ describe('SignRequest -- delegate_for_reals', () => {
     });
 });
 
+describe('SignRequest -- a plan read again on the last step', () => {
+    const relation = (id: string, realAddress: string) =>
+        ({
+            id,
+            kind: KIND.proxy,
+            delegateAddress: ADDR_DELEGATE_ACCOUNT,
+            realAddress,
+            proxyType: 'Any',
+            delay: 0,
+            createdAt: '',
+            realPaysFee: false,
+        }) as ProxyRelationship;
+    const [FIRST, SECOND] = [relation('dfr1', ADDR_REAL_EXTERNAL), relation('dfr2', ADDR_REAL_EXTERNAL_2)];
+    const approve = () => screen.queryByRole('button', { name: 'Approve' });
+    const next = () => screen.queryByRole('button', { name: 'Next' });
+    const window = (relations: ProxyRelationship[]) => (
+        <SignRequest
+            request={makeDelegateRequest(relations)}
+            accounts={delegateAccounts as any}
+            proxyRelationships={relations}
+            autoLockMinutes={10}
+            isLocked={false}
+            networkName="Latent"
+            blockTimeSeconds={12}
+            genesisHash="0xabc"
+            rpcEndpoint="ws://127.0.0.1:9944"
+            onDone={onDoneMock}
+        />
+    );
+    /** On the last step, for the second account. */
+    const openLastStep = async () => {
+        sendMessageMock.mockReset().mockResolvedValue({ status: 'approved' });
+        const { rerender } = render(window([FIRST, SECOND]));
+        await navigateToSignAs();
+        fireEvent.click(screen.getByText('Act on behalf of'));
+        await flushMicrotasks();
+        fireEvent.click(screen.getByLabelText('Open list to choose proxied account'));
+        await flushMicrotasks();
+        fireEvent.click(screen.getByText(truncateMiddle(ADDR_REAL_EXTERNAL_2, 8, 6)));
+        await flushMicrotasks();
+        fireEvent.click(next()!);
+        await flushMicrotasks();
+        expect(approve()).toBeTruthy();
+        return async (relations: ProxyRelationship[]) => {
+            rerender(window(relations));
+            for (let i = 0; i < 4; i += 1) await flushMicrotasks();
+        };
+    };
+    const approved = async () => {
+        fireEvent.input(screen.getByPlaceholderText('Password'), { target: { value: 'StrongPass1!' } });
+        fireEvent.click(approve()!);
+        await flushMicrotasks();
+        return sendMessageMock.mock.calls.find(([action]) => action === 'approve_request')?.[1].proxyFor?.realAddress;
+    };
+
+    afterEach(cleanup);
+
+    it('stays on it while the account picked is offered', async () => {
+        const read = await openLastStep();
+        await read([relation('dfr0', ADDR_DELEGATE_ACCOUNT), FIRST, SECOND]);
+        expect(await approved()).toBe(ADDR_REAL_EXTERNAL_2);
+    });
+
+    it('asks for the password or the key on that step alone, and keeps what was typed', async () => {
+        await openLastStep();
+        fireEvent.input(screen.getByPlaceholderText('Password'), { target: { value: 'StrongPass1!' } });
+        fireEvent.click(screen.getByText('← Back'));
+        await flushMicrotasks();
+        expect(screen.queryByTestId('password-input')).toBeNull();
+        fireEvent.click(next()!);
+        await flushMicrotasks();
+        expect(screen.getByPlaceholderText<HTMLInputElement>('Password').value).toBe('StrongPass1!');
+    });
+
+    it('leads back to the pick when that account is no longer offered', async () => {
+        const read = await openLastStep();
+        await read([FIRST]);
+        expect([approve(), screen.queryByText('Act on behalf of') !== null]).toEqual([null, true]);
+        fireEvent.click(next()!);
+        await flushMicrotasks();
+        expect(await approved()).toBe(ADDR_REAL_EXTERNAL);
+    });
+
+    it('leads back to the first step when there is nothing left to pick', async () => {
+        const read = await openLastStep();
+        await read([]);
+        expect(approve()).toBeNull();
+        fireEvent.click(next()!);
+        await flushMicrotasks();
+        expect(await approved()).toBeUndefined();
+    });
+});
+
 const ADDR_REAL_SIGNER = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty';
 const ADDR_DELEGATE_ALPHA = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ADDR_DELEGATE_ZULU = '5HpG9w8EBLe5XCrbczpwq5TSXvedjrBGCwqxK1iQ7qUsSWFc';
