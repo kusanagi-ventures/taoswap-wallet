@@ -813,7 +813,7 @@ export class WalletController {
             pendingVerified: state ? this.pendingVerified : false,
             pendingMultisigOps: state ? this.verifiedMultisigOps : {},
             currentBlock: state ? this.currentBlock : null,
-            unseenOrder: txOps.lastUnseenOrder(this.txOperations),
+            unseenOrders: txOps.unseenOrders(this.txOperations),
         };
     }
 

@@ -99,12 +99,12 @@ afterEach(async () => {
     invalidateChainHandle();
 });
 
-const buy = (fromAddress = address) =>
+const buy = (fromAddress = address, amountRao = '1000000000') =>
     wallet.startStake({
         fromAddress,
         hotkey: HOTKEY,
         netuid: 64,
-        amountRao: '1000000000',
+        amountRao,
         limitPrice: '27000000',
         genesisHash: network.genesisHash,
     });
@@ -247,7 +247,7 @@ it.each<[string, () => Promise<unknown>]>([
 });
 
 describe('a window opened later', () => {
-    const given = (from = wallet) => from.getPopupState().unseenOrder;
+    const given = (from = wallet) => from.getPopupState().unseenOrders?.map(({ operationId }) => operationId);
     const tell = (operationId: string, from = wallet) => from.getTxOperationStatus({ operationId });
     /** The worker that starts over what the last one kept. */
     async function nextWorker() {
@@ -259,34 +259,46 @@ describe('a window opened later', () => {
     it('is given the order that runs, until it is told how it ended', async () => {
         node.isUp = false;
         const pushed = vi.spyOn(wallet, 'broadcastState');
-        const order = { askedAt: Date.now(), operationId: (await buy()).operationId };
+        const { operationId } = await buy();
         expect(pushed).toHaveBeenCalled();
-        await tell(order.operationId);
-        expect(given()).toEqual(order);
+        await tell(operationId);
+        expect(given()).toEqual([operationId]);
         await seconds(ORDER_TIME_MS / 1_000 + 1);
-        expect(given()).toEqual(order);
-        expect(await tell(order.operationId)).toMatchObject({ phase: 'error', error: ORDER_DROPPED_ERROR });
-        expect([given(), given(await nextWorker())]).toEqual([undefined, undefined]);
+        expect(given()).toEqual([operationId]);
+        expect(await tell(operationId)).toMatchObject({ phase: 'error', error: ORDER_DROPPED_ERROR });
+        expect([given(), given(await nextWorker())]).toEqual([[], []]);
     });
 
-    it('is given the last of two orders, then the first', async () => {
+    it('is given each order that no window was told the end of, the last one first', async () => {
         node.isUp = false;
         const first = await buy();
         await seconds(1);
         const last = await buy();
+        expect(given()).toEqual([last.operationId, first.operationId]);
         await seconds(ORDER_TIME_MS / 1_000 + 1);
-        for (const { operationId } of [last, first]) {
-            expect(given()?.operationId).toBe(operationId);
-            await tell(operationId);
-        }
-        expect(given()).toBeUndefined();
+        await tell(last.operationId);
+        expect(given()).toEqual([first.operationId]);
+    });
+
+    it('is told of an order by what its own review showed and when it was asked, whatever became of a later one', async () => {
+        node.isUp = false;
+        const askedAt = Date.now();
+        const { operationId } = await buy();
+        await seconds(1);
+        const later = await buy(address, '2500000000');
+        await seconds(ORDER_TIME_MS / 1_000 + 1);
+        await tell(later.operationId);
+        const from = await nextWorker();
+        expect(from.getPopupState().unseenOrders).toEqual([{ operationId, askedAt }]);
+        const summary = { words: ['staking:tab.buy', '1 TAO', 'SN64'], party: HOTKEY };
+        expect(await tell(operationId, from)).toMatchObject({ phase: 'error', askedAt, summary });
     });
 
     it('is given an order again as long as its outcome is unknown', async () => {
         const { operationId } = await buy();
         await seconds(TX_INCLUSION_TIMEOUT_MS / 1_000 + 6);
         expect(await tell(operationId)).toMatchObject({ phase: 'error', dispatchOutcome: 'unknown' });
-        expect(given()?.operationId).toBe(operationId);
+        expect(given()).toEqual([operationId]);
     });
 
     const HOUR = 3_600;
@@ -298,9 +310,9 @@ describe('a window opened later', () => {
         const { operationId } = await buy();
         await seconds(HOUR);
         const from = await worker();
-        expect(given(from)?.operationId).toBe(operationId);
+        expect(given(from)).toEqual([operationId]);
         expect(await tell(operationId, from)).toMatchObject({ phase: 'error', error: ORDER_DROPPED_ERROR });
-        expect(given(from)).toBeUndefined();
+        expect(given(from)).toEqual([]);
         await seconds(TX_OPERATION_RESOLVED_TTL_MS / 1_000 + 1);
         expect(await tell(operationId, from)).toBeNull();
     });
@@ -310,7 +322,7 @@ describe('a window opened later', () => {
         await seconds(HOUR);
         const unknown = { phase: 'error', dispatchOutcome: 'unknown' };
         expect(await tell(operationId)).toMatchObject(unknown);
-        expect(given()).toBeUndefined();
+        expect(given()).toEqual([]);
         expect(await tell(operationId)).toMatchObject(unknown);
     });
 
@@ -330,15 +342,15 @@ describe('a window opened later', () => {
         const asked = buy(HELD);
         await seconds(1);
         const { operationId } = await asked;
-        expect(given()).toBeUndefined();
+        expect(given()).toEqual([]);
         await wallet.submitQrSignature({ requestId: operationId, signature: `0x01${'11'.repeat(64)}` });
         await seconds(1);
-        expect(given()?.operationId).toBe(operationId);
+        expect(given()).toEqual([operationId]);
     });
 
     it('is not given what a site asked for', async () => {
         await wallet.ensureRequestTxOperation('request', 'software');
-        expect(given()).toBeUndefined();
+        expect(given()).toEqual([]);
     });
 
     it.each<[string, () => void, object]>([
@@ -349,7 +361,7 @@ describe('a window opened later', () => {
         const { operationId } = await buy();
         await seconds(1);
         const next = await nextWorker();
-        expect(given(next)?.operationId).toBe(operationId);
+        expect(given(next)).toEqual([operationId]);
         expect(await tell(operationId, next)).toMatchObject(end);
     });
 

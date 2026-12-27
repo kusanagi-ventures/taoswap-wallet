@@ -577,7 +577,7 @@ describe('multisig funding pre-sign enforcement', () => {
         const { approveMultisigOperation } = await import('../multisig');
         getChainHandleMock.mockResolvedValue(makeChain({ free: 15n, reserved: 0n, frozen: 0n }));
         const { ctx } = makeContext('software');
-        await expectOwnClock(ctx, signAndSendExtrinsicMock, () =>
+        const press = () =>
             approveMultisigOperation(ctx, {
                 multisigAddress: MULTISIG,
                 signatoryAddress: SIGNATORY,
@@ -586,7 +586,12 @@ describe('multisig funding pre-sign enforcement', () => {
                 isFinalApproval: true,
                 innerCallHex: FINAL_CALL_HEX,
                 password: 'StrongPass123!',
-            }),
+            });
+        await expectOwnClock(
+            ctx,
+            signAndSendExtrinsicMock,
+            press,
+            `Execute operation · system.remark · ${FINAL_CALL_HASH}`,
         );
     });
 

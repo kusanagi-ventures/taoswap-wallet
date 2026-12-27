@@ -9,6 +9,7 @@ import type { PermissionStateStore } from '../permissions/store';
 import type { PermissionCoordinator } from '../permissions/coordinator';
 import type { SignerAdapter } from '../signing';
 import type { AnnounceMetadata } from '../proxy-chain';
+import type { OrderSummary } from '../../shared/order-summary';
 import type { TranslatableString } from '../../shared/translatable';
 import type { VaultUnlockSession } from '../../domain/crypto';
 import type {
@@ -33,6 +34,7 @@ export interface TxOperationInit {
     requestId?: string;
     phase: TxOperationPhase;
     askedAt?: number;
+    summary?: OrderSummary;
     deadlineAt?: number;
     message?: TranslatableString;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/preact';
+import { cleanup, render, screen, waitFor } from '@testing-library/preact';
 import { makePopupState } from '../../../test-helpers/popup-state';
 import { screenStack } from '../../lib/navigate';
 import { walletState } from '../../lib/store';
@@ -17,7 +17,9 @@ vi.mock('../lib/pendingReturnRoute', () => ({
     consumePendingReturnRoute: () => null,
     subscribeToPendingReturnRoute: () => () => undefined,
 }));
-vi.mock('../../components/AlertSheet', () => ({ AlertSheet: () => null }));
+vi.mock('../../components/AlertSheet', () => ({
+    AlertSheet: ({ open, title }: { open: boolean; title: string }) => (open ? title : null),
+}));
 vi.mock('../../components/MatrixRainCanvas', () => ({ MatrixRainCanvas: () => null }));
 vi.mock('../../tour/ProductTourHost', () => ({ ProductTourHost: () => null }));
 
@@ -112,12 +114,16 @@ describe('opening the popup', () => {
         await waitFor(() => expect(shown()).toBe('unlock'), { timeout: 3_000 });
     });
 
-    it('follows the order that runs since before', async () => {
-        const unseenOrder = { operationId: 'txop_earlier', askedAt: Date.now() - 1_000 };
-        sendMessageMock.mockResolvedValue({ ...makePopupState(), unseenOrder });
+    it('tells the order that ended since before, and nothing of it once the wallet is deleted elsewhere', async () => {
+        const order = { operationId: 'txop_earlier', askedAt: Date.now() - 1_000 };
+        const record = { ...order, phase: 'done', message: 'tx:status.inBlock' };
+        sendMessageMock.mockImplementation(async (action) =>
+            action === 'get_tx_operation_status' ? record : { ...makePopupState(), unseenOrders: [order] },
+        );
         render(<App />);
-        const { operationId } = unseenOrder;
-        await waitFor(() => expect(sendMessageMock).toHaveBeenCalledWith('get_tx_operation_status', { operationId }));
+        await screen.findByText('Your transaction went through');
+        walletState.value = makePopupState({ hasVault: false });
+        await waitFor(() => expect(screen.queryByText('Your transaction went through')).toBeNull());
     });
 
     it('shows Welcome once the wallet says there is none', async () => {

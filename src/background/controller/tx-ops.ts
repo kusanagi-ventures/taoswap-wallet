@@ -202,6 +202,7 @@ function buildTxOperation(params: TxOperationInit): TxOperationStatus {
         requestId: params.requestId,
         phase: params.phase,
         askedAt: params.askedAt,
+        summary: params.summary,
         deadlineAt: params.deadlineAt,
         message: params.message,
         createdAt: now,
@@ -276,12 +277,12 @@ export async function updateTxOperation(
     });
 }
 
-/** The last order that a window opened now is to be told of. */
-export function lastUnseenOrder(operations: TxOperationMap): PopupState['unseenOrder'] {
-    const [last] = Object.values(operations)
+/** The orders that a window opened now is to be told of, the last one first. */
+export function unseenOrders(operations: TxOperationMap): PopupState['unseenOrders'] {
+    return Object.values(operations)
         .filter(isUnseen)
-        .sort((a, b) => b.askedAt! - a.askedAt!);
-    return last && { operationId: last.operationId, askedAt: last.askedAt! };
+        .map(({ operationId, askedAt }) => ({ operationId, askedAt: askedAt! }))
+        .sort((a, b) => b.askedAt - a.askedAt);
 }
 
 /** A window is told how an order ended. An unknown outcome is told again for as long as a record is kept. */
@@ -577,7 +578,9 @@ export async function getTxOperationStatus(
             const outcome = result.dispatchOutcome ?? 'unknown';
             return await updateTxOperation(ctx, operation.operationId, {
                 phase: outcome === 'success' ? 'done' : 'error',
-                ...(registrationMessage ? { message: registrationMessage } : {}),
+                ...(outcome === 'success'
+                    ? { message: registrationMessage ?? 'accounts:messageAuthority.verifiedSuccess' }
+                    : {}),
                 dispatchOutcome: outcome,
                 deadlineAt: undefined,
                 ...(result.blockHash

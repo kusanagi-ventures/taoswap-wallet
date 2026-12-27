@@ -130,7 +130,8 @@ describe('explicit message authority lifecycle', () => {
     it('is awaited no longer than another order', async () => {
         const { ctx, account } = await context();
         const quote = await prepareMessageAuthority(ctx, { address: account.address, action: 'retire' });
-        await expectOwnClock(ctx, mocks.submit, () => submitMessageAuthority(ctx, { quote }));
+        const press = () => submitMessageAuthority(ctx, { quote });
+        await expectOwnClock(ctx, mocks.submit, press, `Message signing · Retire generation zero · ${quote.address}`);
     });
     it.each(['fee', 'nonce', 'network', 'generation'] as const)(
         'rejects changed %s before signing',

@@ -106,7 +106,10 @@ export async function submitMessageAuthority(
         kind: 'transfer',
         signerKind: 'software',
         phase: 'signing',
-        ...time.opened(),
+        ...time.opened({
+            words: ['accounts:messageAuthority.title', `accounts:messageAuthority.${quote.action}`],
+            party: quote.address,
+        }),
         message: messages.initial,
     });
     void (async () => {

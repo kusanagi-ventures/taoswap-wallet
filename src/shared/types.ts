@@ -4,6 +4,7 @@
 import type { CryptoProfile, Recovery } from '../domain/subtensor-crypto/types';
 import type { AuthenticatorType } from './constants';
 import type { LendingAmountName, LendingCallName, LendingSide } from './lending';
+import type { OrderSummary } from './order-summary';
 import type { TranslatableString } from './translatable';
 
 export const KIND = {
@@ -646,6 +647,7 @@ export interface TxOperationStatus {
     stepsDone?: number;
     /** When a person asked for it, in a window that was open then. */
     askedAt?: number;
+    summary?: OrderSummary;
     /** A window was told how it ended. */
     isSeen?: boolean;
 }
@@ -735,8 +737,8 @@ export interface PopupState {
     pendingMultisigOps?: Record<string, PendingMultisigOp[]>;
     /** Finalized block height from the last reconcile (countdown reference). */
     currentBlock?: number | null;
-    /** The last transaction asked for in the wallet itself, until a window is told how it ended. */
-    unseenOrder?: { operationId: string; askedAt: number };
+    /** The transactions asked for in the wallet itself that no window was told the end of, the last one first. */
+    unseenOrders?: { operationId: string; askedAt: number }[];
 }
 
 /** Cached balance + price summary for home UI. */

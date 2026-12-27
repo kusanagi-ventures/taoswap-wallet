@@ -316,7 +316,7 @@ export function App() {
                 <ScreenTransition>{ScreenComponent ? <ScreenComponent /> : <LoadingScreen />}</ScreenTransition>
             </div>
             <ReviewPromptHost enabled={state.hasVault && !state.isLocked && !state.devModeExpiredNotice} />
-            <EarlierOrderSheet />
+            {state.hasVault && <EarlierOrderSheet />}
             {showNav && <NavBar />}
             <ProductTourHost />
 

@@ -166,6 +166,7 @@ describe('explicit verification-only operation refresh', () => {
         expect(result).toMatchObject({
             phase: 'done',
             dispatchOutcome: 'success',
+            message: 'accounts:messageAuthority.verifiedSuccess',
             finalizationStatus: 'finalized',
             txHash: 'outer',
             blockHash: 'included',

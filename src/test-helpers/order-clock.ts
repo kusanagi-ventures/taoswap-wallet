@@ -1,4 +1,5 @@
 import { expect, vi, type Mock } from 'vitest';
+import { resolveTranslation } from '../i18n/resolve-translation';
 import { ORDER_TIME_MS } from '../shared/constants';
 import { REVIEW_CHANGED_ERROR, SILENT_NETWORK_ERROR } from '../shared/tx-messages';
 import { OrderTime } from '../background/signing/order-time';
@@ -8,11 +9,18 @@ export const orderTime = () => new OrderTime({ unlockedState: null, signingSessi
 
 /**
  * Presses an order over a played context and engine. No record opens when its checks last longer than it is awaited, nor when
- * the wallet is locked and unlocked, or moves to another network, under them. Then the record keeps the time of the press,
- * and the engine is handed the clock of its record, not a later one, which holds to the wallet of the press.
+ * the wallet is locked and unlocked, or moves to another network, under them. Then the record keeps the time of the press and
+ * the words that name the order, and the engine is handed the clock of its record, not a later one, which holds to the wallet
+ * of the press. It opens as soon as its signer is made: a signer that waits is taken by the next record, whichever it is.
  */
-export async function expectOwnClock(ctx: object, engine: Mock, press: () => Promise<unknown>): Promise<void> {
+export async function expectOwnClock(
+    ctx: object,
+    engine: Mock,
+    press: () => Promise<unknown>,
+    named: string,
+): Promise<void> {
     const { verifyAuthForTransaction: authenticate, createTxOperation: open } = ctx as Record<string, Mock>;
+    const { createAdapterFromUnlockedState: makeSigner } = ctx as Record<string, Mock>;
     const { vault } = ctx as { vault: { signingSessionRevision?: unknown; unlockedState?: { settings: object } } };
     const { signingSessionRevision, unlockedState } = vault;
     const passes = (ms: number) => void vi.setSystemTime(Date.now() + ms);
@@ -36,7 +44,14 @@ export async function expectOwnClock(ctx: object, engine: Mock, press: () => Pro
         expect([open.mock.calls, engine.mock.calls]).toEqual([[], []]);
 
         const played = open.getMockImplementation()!;
+        let hasWaited = false;
+        const makes = (...args: unknown[]) => {
+            queueMicrotask(() => (hasWaited = true));
+            return makeSigner(...args);
+        };
+        Object.assign(ctx, { createAdapterFromUnlockedState: makes });
         open.mockImplementationOnce(async (init) => {
+            expect(hasWaited).toBe(false);
             passes(1_000);
             return played(init);
         });
@@ -45,8 +60,9 @@ export async function expectOwnClock(ctx: object, engine: Mock, press: () => Pro
         const pressedAt = Date.now();
         await press();
         await vi.waitFor(() => expect(engine).toHaveBeenCalled());
-        const { askedAt, deadlineAt } = open.mock.lastCall![0];
+        const { askedAt, deadlineAt, summary } = open.mock.lastCall![0];
         expect(askedAt).toBe(pressedAt);
+        expect([...summary.words.map(resolveTranslation), summary.party].filter(Boolean).join(' · ')).toBe(named);
         const { time } = engine.mock.lastCall!.find((argument) => argument?.time) as { time: OrderTime };
         vi.setSystemTime(deadlineAt);
         expect(() => time.assertAwaited()).not.toThrow();
@@ -56,6 +72,7 @@ export async function expectOwnClock(ctx: object, engine: Mock, press: () => Pro
         locks();
         expect(() => time.assertAwaited()).toThrow('Signing session changed.');
     } finally {
+        Object.assign(ctx, { createAdapterFromUnlockedState: makeSigner });
         comesBack();
         vi.useRealTimers();
     }

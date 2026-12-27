@@ -57,9 +57,11 @@ import {
     prepareTransferQuote,
     prepareAnnouncementReserve,
     assertTransferQuote,
+    callInWords,
     prepareRecoveredTransferQuote,
 } from './extrinsic';
 import type { DecodedCallInfo, PreparedTransferQuote } from '../../shared/messages';
+import { inTao, rightOf, stakeMoved, subnetRoute, throughProxy, type OrderSummary } from '../../shared/order-summary';
 import { buildTxMessages, MULTISIG_FUNDING_ERROR_MESSAGES, TX_WEIGHT_ERROR_MESSAGES } from '../../shared/tx-messages';
 import {
     getOtherSignatories,
@@ -110,7 +112,7 @@ import {
     addProxyRelationship as domainAddProxyRelationship,
     removeProxyRelationship as domainRemoveProxyRelationship,
 } from '../../domain/proxy';
-import { createId, raoToTaoString } from '../../shared/utils';
+import { createId, raoToTaoString, truncateMiddle } from '../../shared/utils';
 import { catchDebug, debug, errDetail } from '../../shared/logger';
 import { fromHex, toHex } from '@polkadot-api/utils';
 import { blake2b } from '@noble/hashes/blake2b';
@@ -675,12 +677,79 @@ export async function estimateMultisigActionFee(
     return { estimatedFeeRao: fee.toString() };
 }
 
+/** What the review of each operation shows below its action. */
+const OPERATION_TERMS: Record<
+    Exclude<MultisigOperationType, 'raw'>,
+    (params: MultisigOperationParams, viaPureProxy?: string) => OrderSummary
+> = {
+    transfer: ({ amountRao = 0n, toAddress }) => ({ words: [inTao(amountRao)], party: toAddress }),
+    stake: ({ amountRao = 0n, netuid = 0, hotkey }) => ({
+        words: [inTao(amountRao), subnetRoute(netuid)],
+        party: hotkey,
+    }),
+    unstake: ({ amountRao = 0n, netuid = 0, unstakeAll, hotkey }) => ({
+        words: unstakeAll
+            ? ['accounts:multisig.initiate.amountAll', subnetRoute(netuid)]
+            : stakeMoved(amountRao, netuid),
+        party: hotkey,
+    }),
+    transferStake: ({ amountRao = 0n, origNetuid = 0, destNetuid = 0, destColdkey }) => ({
+        words: stakeMoved(amountRao, origNetuid, destNetuid),
+        party: destColdkey,
+    }),
+    swapStake: ({ amountRao = 0n, origNetuid = 0, destNetuid = 0, destinationHotkey, hotkey }) => ({
+        words: stakeMoved(amountRao, origNetuid, destNetuid),
+        party: destinationHotkey || hotkey,
+    }),
+    kill_pure_proxy: ({ pureAddress }) => ({ words: [], party: pureAddress }),
+    transfer_pure_proxy_ownership: ({ pureProxyAddress, newOwnerAddress = '' }) => ({
+        words: [truncateMiddle(newOwnerAddress, 8, 6)],
+        party: pureProxyAddress,
+    }),
+    add_proxy_type: ({ delegateAddress = '', proxyType = '', delay = 0 }, viaPureProxy) => ({
+        words: [rightOf(delegateAddress, proxyType, delay)],
+        party: viaPureProxy,
+    }),
+    revoke_proxy_type: ({ definitions = [] }, viaPureProxy) => ({
+        words: definitions.map((d) => rightOf(d.delegate, d.proxyType, d.delay)),
+        party: viaPureProxy,
+    }),
+};
+
+async function operationSummary(
+    { operationType, params, viaPureProxy }: StartMultisigOperationPayload,
+    rpcEndpoint: string,
+): Promise<OrderSummary> {
+    const { callDataHex = '' } = params;
+    const { words, party } =
+        operationType === 'raw'
+            ? {
+                  words: callInWords(await getChainHandle(rpcEndpoint), callDataHex),
+                  party: truncateMiddle(callDataHex, 8, 6),
+              }
+            : OPERATION_TERMS[operationType](params, viaPureProxy);
+    const action = `accounts:multisig.initiate.operation.${operationType}`;
+    return { words: ['common:multisigOperationTitle', action, ...words], party };
+}
+
+/** What names a decision on a call that waits: the call, as far as it is known, and its hash. */
+export async function decidedOn(
+    callHash: string,
+    callDataHex: string | null,
+    action: string,
+    rpcEndpoint: string,
+): Promise<OrderSummary> {
+    const call = callDataHex ? callInWords(await getChainHandle(rpcEndpoint), callDataHex) : [];
+    return { words: [action, ...call], party: callHash };
+}
+
 /** Builds and submits a multisig-as-multi or approval extrinsic. */
 export async function startMultisigOperation(
     ctx: ControllerContext,
     payload: StartMultisigOperationPayload,
     announcementIdToRemove?: string,
     time = new OrderTime(ctx.vault),
+    summary?: OrderSummary,
 ): Promise<StartSendTaoResult> {
     ctx.requireInitialized();
     let state = ctx.vault.requireUnlockedState();
@@ -776,6 +845,7 @@ export async function startMultisigOperation(
         );
     }
 
+    summary ??= await operationSummary(payload, state.settings.network.rpcEndpoint);
     const adapter = ctx.createAdapterFromUnlockedState(state, signatoryAddress);
     const signerKind = adapter.signerKind;
     const behavior = signerBehaviorByKind(signerKind);
@@ -784,7 +854,7 @@ export async function startMultisigOperation(
         kind: 'multisig_initiate',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(throughProxy(summary, viaPureProxyConfig?.delay)),
         message: initMsgs.initial!,
     });
 
@@ -922,6 +992,9 @@ export async function approveMultisigOperation(
               };
     await recheckCall?.();
 
+    const action = `common:multisigOp.${payload.isFinalApproval ? 'sheetTitleExecute' : 'sheetTitleApprove'}`;
+    const knownCallHex = finalCallHex ?? getCachedCallData(ctx, multisigAddress, callHash);
+    const summary = await decidedOn(callHash, knownCallHex, action, network.rpcEndpoint);
     const adapter = ctx.createAdapterFromUnlockedState(state, signatoryAddress);
     const signerKind = adapter.signerKind;
     const behavior = signerBehaviorByKind(signerKind);
@@ -932,7 +1005,7 @@ export async function approveMultisigOperation(
         kind: 'multisig_approve',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(summary),
         message: approveMsgs.initial!,
     });
 
@@ -1004,6 +1077,9 @@ export async function cancelMultisigOperation(
         state = ctx.vault.requireUnlockedState();
     }
 
+    const knownCallHex = getCachedCallData(ctx, multisigAddress, callHash);
+    const { rpcEndpoint } = state.settings.network;
+    const summary = await decidedOn(callHash, knownCallHex, 'common:multisigOp.sheetTitleCancel', rpcEndpoint);
     const adapter = ctx.createAdapterFromUnlockedState(state, signatoryAddress);
     const signerKind = adapter.signerKind;
     const behavior = signerBehaviorByKind(signerKind);
@@ -1012,7 +1088,7 @@ export async function cancelMultisigOperation(
         kind: 'multisig_cancel',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(summary),
         message: cancelMsgs.initial!,
     });
 
@@ -2015,7 +2091,7 @@ export async function addPureProxyToExistingMultisig(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened({ words: ['accounts:pureProxy.create.headerTitle'], party: multisigAddress }),
         message: buildTxMessages('twoStepSetup', { step: 1 }).initial!,
     });
 
@@ -2072,7 +2148,7 @@ export async function attachPureProxyToMultisig(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened({ words: ['accounts:pureProxy.create.msSubmitAttach'], party: pureProxyAddress }),
         message: buildTxMessages('attachProxy').initial!,
     });
 

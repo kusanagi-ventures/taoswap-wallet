@@ -22,6 +22,7 @@ import { APPROVAL_ERROR_MESSAGES, buildTxMessages } from '../../shared/tx-messag
 import type { TxProgressMessages } from '../../shared/tx-messages';
 import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import { toLedgerUserError } from '../../shared/ledger-errors';
+import { rightOf, throughProxy } from '../../shared/order-summary';
 import {
     queryChainProxies,
     queryRealPaysFee,
@@ -61,6 +62,7 @@ import {
 import {
     addProxyRelationship as domainAddProxyRelationship,
     removeProxyRelationship as domainRemoveProxyRelationship,
+    formatProxyBadge,
     getAllProxyRelationships,
     assertWalletManagedPureProxyType,
 } from '../../domain/proxy';
@@ -363,7 +365,10 @@ export async function createProxyOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened({
+            words: ['accounts:proxy.create.headerTitle', formatProxyBadge(proxyType, delay)],
+            party: delegateAddress,
+        }),
         message: behavior.initialMessage() ?? 'Creating proxy on-chain.',
     });
     void runProxyChainExecution(
@@ -466,7 +471,13 @@ export async function batchRevokeProxiesOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened({
+            words: [
+                'accounts:proxy.details.revokeSheetTitle',
+                ...defs.map((d) => rightOf(d.delegateAddress, d.proxyType, d.delay)),
+            ],
+            party: realAddress,
+        }),
         message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy(ies) on-chain.`,
     });
     void runProxyChainExecution(
@@ -702,7 +713,7 @@ export async function createPureProxyOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened({ words: ['accounts:pureProxy.create.headerTitle'], party: controllerAddress }),
         message: behavior.initialMessage() ?? 'Creating Pure Proxy on-chain.',
     });
 
@@ -920,7 +931,12 @@ export async function killPureProxyOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(
+            throughProxy(
+                { words: ['accounts:pureProxy.details.sheetTitle'], party: pureProxyAddress },
+                controllerDelay,
+            ),
+        ),
         message: behavior.initialMessage() ?? 'Destroying Pure Proxy on-chain.',
     });
     void runProxyChainExecution(
@@ -1143,7 +1159,18 @@ export async function revokePureProxyTypesOnChain(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(
+            throughProxy(
+                {
+                    words: [
+                        'accounts:pureProxy.details.revokeSheetTitle',
+                        ...defs.map((d) => rightOf(d.delegate, d.proxyType, d.delay)),
+                    ],
+                    party: pureAddr,
+                },
+                controllerDelay,
+            ),
+        ),
         message: behavior.initialMessage() ?? `Revoking ${defs.length} proxy type(s) on Pure Proxy.`,
     });
     void runProxyChainExecution(
@@ -1232,7 +1259,15 @@ export async function addProxyTypeToPureProxy(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(
+            throughProxy(
+                {
+                    words: ['accounts:multisig.initiate.operation.add_proxy_type', formatProxyBadge(proxyType, delay)],
+                    party: pureAddr,
+                },
+                controllerDelay,
+            ),
+        ),
         message: behavior.initialMessage() ?? `Adding ${proxyType} proxy type.`,
     });
     void runProxyChainExecution(

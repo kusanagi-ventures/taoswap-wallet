@@ -1133,6 +1133,8 @@ describe('how long an order is awaited', () => {
     };
     const route = { destinationColdkey: VALID_DESTINATION_COLDKEY, originNetuid: 1, destinationNetuid: 1 };
     const throughProxy = { ...route, fromAddress: '5Delegate', selectedExecutionRouteId: ROUTE_ID };
+    const position = (amountRao: string) => ({ hotkey: VALID_HOTKEY, amountRao });
+    const everyPosition = { amountRao: '0', batchEntries: [position('1000000000'), position('2000000000')] };
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -1144,17 +1146,77 @@ describe('how long an order is awaited', () => {
     });
 
     it.each([
-        ['a claim', () => startClaimRoot(mockCtx, { ...order, reviewedRao: CLAIM.claimableRao })],
-        ['a purchase', () => startStake(mockCtx, { ...order, netuid: 1 })],
-        ['a sale', () => startUnstake(mockCtx, { ...order, netuid: 1 })],
-        ['a swap', () => startSwapStake(mockCtx, { ...order, originNetuid: 1, destinationNetuid: 2 })],
-        ['a stake sent elsewhere', () => startTransferStake(mockCtx, { ...order, ...route })],
-        ['a stake sent through a proxy', () => startTransferStake(mockCtx, { ...order, ...throughProxy })],
-        ['a lock', () => startLockStake(mockCtx, { ...order, netuid: 1 })],
-        ['a lock moved', () => startMoveLock(mockCtx, { ...order, netuid: 1, destinationHotkey: VALID_HOTKEY })],
-        ['a lock kept for good', () => startSetPerpetualLock(mockCtx, { ...order, netuid: 1, enabled: true })],
-    ])('holds for %s', async (_, press) => {
-        await expectOwnClock(mockCtx, vi.mocked(signAndSendExtrinsic), press);
+        [
+            'a claim',
+            () => startClaimRoot(mockCtx, { ...order, reviewedRao: CLAIM.claimableRao }),
+            `Claim · Root dividends · ≈ 0.001 TAO · ${VALID_HOTKEY}`,
+        ],
+        ['a purchase', () => startStake(mockCtx, { ...order, netuid: 1 }), `Buy · 1 TAO · SN1 · ${VALID_HOTKEY}`],
+        ['a sale', () => startUnstake(mockCtx, { ...order, netuid: 1 }), `Sell · 1 α · SN1 · ${VALID_HOTKEY}`],
+        [
+            'a sale of every position',
+            () => startUnstake(mockCtx, { ...order, ...everyPosition, netuid: 1 }),
+            'Sell · 3 α · SN1 · All positions',
+        ],
+        [
+            'a swap',
+            () => startSwapStake(mockCtx, { ...order, originNetuid: 1, destinationNetuid: 2 }),
+            `Swap · 1 α · SN1 → SN2 · ${VALID_HOTKEY}`,
+        ],
+        [
+            'a swap to another validator',
+            () => startSwapStake(mockCtx, { ...order, ...route, destinationHotkey: VALID_DESTINATION_COLDKEY }),
+            `Swap · 1 α · SN1 → SN1 · ${VALID_DESTINATION_COLDKEY}`,
+        ],
+        [
+            'a swap of every position',
+            () => startSwapStake(mockCtx, { ...order, ...everyPosition, originNetuid: 1, destinationNetuid: 2 }),
+            'Swap · 3 α · SN1 → SN2 · All positions',
+        ],
+        [
+            'a swap of every position to another validator',
+            () =>
+                startSwapStake(mockCtx, {
+                    ...order,
+                    ...everyPosition,
+                    ...route,
+                    destinationHotkey: VALID_DESTINATION_COLDKEY,
+                }),
+            `Swap · 3 α · SN1 → SN1 · All positions · ${VALID_DESTINATION_COLDKEY}`,
+        ],
+        [
+            'a stake sent elsewhere',
+            () => startTransferStake(mockCtx, { ...order, ...route }),
+            `Transfer · 1 α · SN1 → SN1 · ${VALID_DESTINATION_COLDKEY}`,
+        ],
+        [
+            'a stake sent through a proxy',
+            () => {
+                const [route] = defaultUnlockedState.proxyRelationships;
+                const proxyRelationships = [{ ...route, delay: 0 }];
+                mockCtx.vault.requireUnlockedState.mockReturnValue({ ...defaultUnlockedState, proxyRelationships });
+                return startTransferStake(mockCtx, { ...order, ...throughProxy });
+            },
+            `Transfer · 1 α · SN1 → SN1 · ${VALID_DESTINATION_COLDKEY}`,
+        ],
+        [
+            'a stake that a proxy with a delay announces',
+            () => startTransferStake(mockCtx, { ...order, ...throughProxy }),
+            `Announcement · Transfer · 1 α · SN1 → SN1 · ${VALID_DESTINATION_COLDKEY}`,
+        ],
+        ['a lock', () => startLockStake(mockCtx, { ...order, netuid: 1 }), `Lock Stake · 1 α · SN1 · ${VALID_HOTKEY}`],
+        [
+            'a lock moved',
+            () => startMoveLock(mockCtx, { ...order, netuid: 1, destinationHotkey: VALID_HOTKEY }),
+            `Move Lock · SN1 · ${VALID_HOTKEY}`,
+        ],
+        [
+            'a lock kept for good',
+            () => startSetPerpetualLock(mockCtx, { ...order, netuid: 1, enabled: true }),
+            'Change Lock Mode · Perpetual · SN1',
+        ],
+    ])('holds for %s, under its own name', async (_, press, named) => {
+        await expectOwnClock(mockCtx, vi.mocked(signAndSendExtrinsic), press, named);
     });
 });
 
@@ -1713,6 +1775,9 @@ describe('Transfer Stake execution errors', () => {
                     'op-123',
                     expect.objectContaining({
                         phase: outcome === 'success' ? 'done' : 'error',
+                        ...(outcome === 'success' && {
+                            message: delay > 0 ? 'tx:transfer.announced' : 'tx:status.inBlock',
+                        }),
                         ...inclusion,
                         finalizationStatus:
                             outcome === 'success' ? 'in_block' : outcome === 'failed' ? 'failed' : 'submitted',

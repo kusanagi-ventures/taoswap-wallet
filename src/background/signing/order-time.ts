@@ -1,4 +1,5 @@
 import { ORDER_TIME_MS } from '../../shared/constants';
+import type { OrderSummary } from '../../shared/order-summary';
 import { SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
 import { holdSession, type OpenVault } from './session';
 import type { SignerAdapter } from './types';
@@ -24,10 +25,10 @@ export class OrderTime {
         return (this.until = Date.now() + ORDER_TIME_MS);
     }
 
-    /** The record of the order opens: the popup follows it there from now on. */
-    opened(): { askedAt: number; deadlineAt: number } {
+    /** The record of the order opens, under its name: the popup follows it there from now on. */
+    opened(summary: OrderSummary): { askedAt: number; deadlineAt: number; summary: OrderSummary } {
         this.assertAwaited();
-        return { askedAt: this.askedAt, deadlineAt: this.restart() };
+        return { askedAt: this.askedAt, deadlineAt: this.restart(), summary };
     }
 
     /**

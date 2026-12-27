@@ -454,12 +454,13 @@ describe('OrderTime', () => {
     it('ends by the clock, and starts again when the record opens or when a person acts', () => {
         const askedAt = Date.now();
         const time = orderTime();
+        const summary = { words: ['send:title', '1 TAO'], party: OTHER };
         vi.setSystemTime(Date.now() + ORDER_TIME_MS);
-        expect(time.opened()).toEqual({ askedAt, deadlineAt: Date.now() + ORDER_TIME_MS });
+        expect(time.opened(summary)).toEqual({ askedAt, deadlineAt: Date.now() + ORDER_TIME_MS, summary });
         vi.setSystemTime(Date.now() + ORDER_TIME_MS);
         expect(() => time.assertAwaited()).not.toThrow();
         vi.setSystemTime(Date.now() + 1);
-        for (const late of [() => time.assertAwaited(), () => time.opened()])
+        for (const late of [() => time.assertAwaited(), () => time.opened(summary)])
             expect(late).toThrow(expect.objectContaining({ i18nKey: SILENT_NETWORK_ERROR }));
         expect(time.restart()).toBe(Date.now() + ORDER_TIME_MS);
         expect(() => time.assertAwaited()).not.toThrow();

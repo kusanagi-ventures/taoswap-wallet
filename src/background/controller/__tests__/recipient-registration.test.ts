@@ -296,7 +296,8 @@ describe('explicit recipient registration', () => {
     });
     it('is awaited no longer than another order', async () => {
         const quote = await prepare();
-        await expectOwnClock(ctx, mocks.submit, () => submitRecipientRegistration(ctx, { quote }));
+        const press = () => submitRecipientRegistration(ctx, { quote });
+        await expectOwnClock(ctx, mocks.submit, press, `Register receiving account · ${quote.address}`);
     });
     it.each([
         ['the wallet was locked', { signingSessionRevision: 9 }, REVIEW_CHANGED_ERROR],

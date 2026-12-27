@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { expectOwnClock } from '../../../test-helpers/order-clock';
 
 vi.mock('../../../platform/browser', () => ({
@@ -169,10 +169,10 @@ vi.mock('../../../domain/vault', () => ({
     updateAnnouncementStatus: vi.fn((vault) => vault),
 }));
 
-vi.mock('../../../shared/utils', () => ({
+vi.mock('../../../shared/utils', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     createId: vi.fn(() => 'ann_discovered_1'),
     nowIso: vi.fn(() => '2026-01-15T00:00:00.000Z'),
-    raoToTaoString: vi.fn(),
 }));
 
 vi.mock('../tx-ops', () => ({
@@ -496,7 +496,21 @@ describe('executeAnnouncement — executorAddress', () => {
             updateTxOperation: vi.fn(),
         } as any;
         const order = { accountAddress: '5TestAddr', announcementId: 'ann_1', password: 'pass' };
-        await expectOwnClock(ctx, vi.mocked(signAndSendExtrinsic), () => executeAnnouncement(ctx, order));
+        const [announcement] = state.pendingAnnouncements;
+        const press = () => executeAnnouncement(ctx, order);
+        const paid = {
+            palletName: 'balances',
+            methodName: 'transferKeepAlive',
+            args: { dest: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty', value: 1_500_000_000n },
+        };
+        mockChainHandle.decodeCallRecursive.mockReturnValue(paid);
+        onTestFinished(() => void mockChainHandle.decodeCallRecursive.mockReset());
+        announcement.decodedArgs = [
+            { name: 'dest', value: paid.args.dest },
+            { name: 'value', value: String(paid.args.value) },
+        ];
+        const named = `Execute Announcement · Transfer TAO · 1.5 TAO · 5FHneW46...M694ty · ${announcement.callHash}`;
+        await expectOwnClock(ctx, vi.mocked(signAndSendExtrinsic), press, named);
     });
 
     it('signs nothing when the announced call would destroy a pure proxy still holding something', async () => {

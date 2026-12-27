@@ -44,7 +44,7 @@ import {
     prepareRecoveredTransferQuote,
     assertTransferQuote,
 } from './extrinsic';
-import { findMultisigCallData, startMultisigOperation, assertCallDataMatchesHash } from './multisig';
+import { decidedOn, findMultisigCallData, startMultisigOperation, assertCallDataMatchesHash } from './multisig';
 import {
     addPendingAnnouncement,
     removePendingAnnouncement,
@@ -569,8 +569,10 @@ export async function executeAnnouncement(
     ).transferQuote;
     if (payload.transferQuote && !transferQuote) throw new Error('accounts:messageAuthority.changed');
     if (transferQuote) assertTransferQuote(transferQuote, payload.transferQuote);
-    await assertNothingLost(state.settings.network.rpcEndpoint, ann.callDataHex, payload.givenUp);
+    const { rpcEndpoint } = state.settings.network;
+    await assertNothingLost(rpcEndpoint, ann.callDataHex, payload.givenUp);
 
+    const summary = await decidedOn(ann.callHash, ann.callDataHex, 'common:announcement.executeTitle', rpcEndpoint);
     const adapter = ctx.createAdapterFromUnlockedState(state, signerAddress);
     const signerKind = adapter.signerKind;
     const executeMsgs = buildTxMessages('announcementExecute');
@@ -578,7 +580,7 @@ export async function executeAnnouncement(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(summary),
         message: behavior.initialMessage(executeMsgs.initialDevice) ?? executeMsgs.initial!,
     });
 
@@ -884,6 +886,9 @@ export async function cancelAnnouncement(
     }
 
     const cancelBehavior = signerBehaviorByKind(resolveSignerKind(signerAccount));
+    const { rpcEndpoint } = state.settings.network;
+    const action = 'common:announcement.withdrawAnnouncementLabel';
+    const summary = await decidedOn(ann.callHash, ann.callDataHex, action, rpcEndpoint);
     const adapter = ctx.createAdapterFromUnlockedState(state, signerAddress);
     const signerKind = adapter.signerKind;
     const cancelMsgs = buildTxMessages('announcementCancel');
@@ -891,7 +896,7 @@ export async function cancelAnnouncement(
         kind: 'transfer',
         signerKind,
         phase: cancelBehavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(summary),
         message: cancelBehavior.initialMessage(cancelMsgs.initialDevice) ?? cancelMsgs.initial!,
     });
 
@@ -952,13 +957,16 @@ export async function rejectAnnouncement(
     }
 
     const rejectBehavior = signerBehaviorByKind(resolveSignerKind(signerAccount));
+    const { rpcEndpoint } = state.settings.network;
+    const action = 'common:announcement.rejectAnnouncementLabel';
+    const summary = await decidedOn(ann.callHash, ann.callDataHex, action, rpcEndpoint);
     const adapter = ctx.createAdapterFromUnlockedState(state, signerAddress);
     const rejectMsgs = buildTxMessages('announcementCancel');
     const operation = await ctx.createTxOperation({
         kind: 'transfer',
         signerKind: adapter.signerKind,
         phase: rejectBehavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(summary),
         message: rejectBehavior.initialMessage(rejectMsgs.initialDevice) ?? rejectMsgs.initial!,
     });
 
@@ -1120,11 +1128,13 @@ export async function cancelAnnouncementMultisig(
     const ann = state.pendingAnnouncements.find((a) => a.id === announcementId);
     if (!ann) throw new Error('Announcement not found.');
 
-    const chain = await getChainHandle(state.settings.network.rpcEndpoint);
+    const { rpcEndpoint } = state.settings.network;
+    const chain = await getChainHandle(rpcEndpoint);
     const innerCallData = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.remove_announcement, {
         real: { Id: pureAccount.address },
         call_hash: ann.callHash,
     });
+    const action = 'common:announcement.withdrawAnnouncementLabel';
 
     return startMultisigOperation(
         ctx,
@@ -1138,6 +1148,7 @@ export async function cancelAnnouncementMultisig(
         },
         announcementId,
         time,
+        await decidedOn(ann.callHash, ann.callDataHex, action, rpcEndpoint),
     );
 }
 

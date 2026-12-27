@@ -42,6 +42,7 @@ import type { PendingAnnouncement } from '../../../shared/types';
 import type { ControllerContext } from '../context';
 import type { EstimateFeePayload } from '../../../shared/messages';
 import { TRANSFER_ANNOUNCED_MESSAGE, WALLET_LOCKED_ERROR } from '../../../shared/tx-messages';
+import { inTao } from '../../../shared/order-summary';
 import { expectOwnClock } from '../../../test-helpers/order-clock';
 const mocks = vi.hoisted(() => ({
     chain: undefined as any,
@@ -730,27 +731,42 @@ describe('prepared transfer runtime487 contract', () => {
         );
         expect(mocks.submit).not.toHaveBeenCalled();
     });
+    const OPERATION = 'Multisig operation · Transfer';
+    const ofMultisig = () => ({
+        multisigAddress: multi,
+        signatoryAddress: sender,
+        operationType: 'transfer',
+        params: { toAddress: receivers.get('ed25519-hashed')!.input, amountRao: '1000' },
+    });
     it.each([
-        ['an account', () => [input('ed25519-hashed'), estimateFee, startSendTao] as const],
+        ['an account', () => [input('ed25519-hashed'), estimateFee, startSendTao] as const, 'Send'],
         [
-            'a multisig',
-            () =>
-                [
-                    {
-                        multisigAddress: multi,
-                        signatoryAddress: sender,
-                        operationType: 'transfer',
-                        params: { toAddress: receivers.get('ed25519-hashed')!.input, amountRao: '1000' },
-                    },
-                    estimateMultisigFee,
-                    startMultisigOperation,
-                ] as const,
+            'all that an account holds',
+            () => [{ ...input('ed25519-hashed'), isMaxSend: true }, estimateFee, startSendTao] as const,
+            'Send · ≈',
         ],
-    ])('awaits the transfer of %s no longer than another order', async (_, order) => {
+        [
+            'an account that a proxy with a delay acts for',
+            () => [{ ...input('ed25519-hashed'), viaPureProxy: proxy(true) }, estimateFee, startSendTao] as const,
+            'Announcement · Send',
+        ],
+        ['a multisig', () => [ofMultisig(), estimateMultisigFee, startMultisigOperation] as const, OPERATION],
+        [
+            'an account that a multisig acts for with a delay',
+            () => {
+                const viaPureProxy = proxy(true, true).pureAddress;
+                return [{ ...ofMultisig(), viaPureProxy }, estimateMultisigFee, startMultisigOperation] as const;
+            },
+            `Announcement · ${OPERATION}`,
+        ],
+    ])('awaits the transfer of %s no longer than another order', async (_, order, action) => {
         const [request, estimate, start] = order() as [object, typeof estimateFee, typeof startSendTao];
         const { transferQuote } = await estimate(ctx, request as never);
         const press = () => start(ctx, { ...request, transferQuote, password: 'x' } as never);
-        await expectOwnClock(ctx, mocks.submit, press);
+        const recipient = receivers.get('ed25519-hashed')!.input;
+        const amount = inTao(transferQuote!.estimatedAmountRao!);
+        const named = `${action}${action.endsWith('≈') ? ' ' : ' · '}${amount} · ${recipient}`;
+        await expectOwnClock(ctx, mocks.submit, press, named);
     });
     it('rechecks asynchronous signing and does not report success if terms change', async () => {
         const request = input('ed25519-hashed'),

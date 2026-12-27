@@ -47,7 +47,8 @@ import {
     WALLET_LOCKED_ERROR,
 } from '../../shared/tx-messages';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
-import { CALL_ARGS } from '../../shared/call-labels';
+import { CALL_ARGS, collectPreviewCalls, summarizeCall } from '../../shared/call-labels';
+import { inTao, throughProxy } from '../../shared/order-summary';
 import { partsOf, serializeArgValue } from '../call-args';
 import { callsRunBy } from '../chain-utils';
 import { limitOrderTerms } from '../limit-orders';
@@ -67,7 +68,7 @@ import {
     assertNoDuplicateAnnouncement,
     withGenesisHash,
 } from '../../domain/vault';
-import { createId, nowIso } from '../../shared/utils';
+import { createId, nowIso, truncateMiddle } from '../../shared/utils';
 import { buildAsMultiExtrinsic, calculateMultisigDeposit, getMultisigDepositInfo } from '../multisig-service';
 import type {
     EstimateFeePayload,
@@ -559,11 +560,12 @@ async function prepareSendTaoExecution(ctx: ControllerContext, payload: SendTaoP
     const signerKind = adapter.signerKind;
     const behavior = signerBehaviorByKind(signerKind);
     const msgs = buildTxMessages('transfer');
+    const amount = `${quote.isMaxSend ? '≈ ' : ''}${inTao(quote.estimatedAmountRao ?? amountRao)}`;
     const operation = await ctx.createTxOperation({
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(throughProxy({ words: ['send:title', amount], party: toAddress }, proxyDelay)),
         message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
     });
 
@@ -886,6 +888,18 @@ export function decodeAnnouncementDescription(
     return { description: `${decoded.section}.${decoded.method}`, decodedArgs };
 }
 
+/** A call and those that it carries, as the lists of calls show them: behind a proxy, the one that it runs. */
+export function callInWords(chain: ChainHandle, callDataHex: string): string[] {
+    const { info } = decodeCallInfo(chain, callDataHex);
+    if (!info) return [];
+    const call = (info.section === 'proxy' && info.innerCalls?.[0]) || info;
+    return [summarizeCall(call), ...collectPreviewCalls(call)].flatMap(({ label, detail, party }) => [
+        label,
+        detail ?? '',
+        truncateMiddle(party ?? '', 8, 6),
+    ]);
+}
+
 /** Decodes extrinsic call bytes for the dev extrinsic screen. */
 export async function decodeCallData(ctx: ControllerContext, hex: string): Promise<DecodedCallInfo | undefined> {
     ctx.requireInitialized();
@@ -1098,6 +1112,7 @@ export async function submitCustomExtrinsic(
         state = requireDeveloperMode(ctx);
     }
 
+    const call = callInWords(await getChainHandle(state.settings.network.rpcEndpoint), callDataHex);
     const adapter = ctx.createAdapterFromUnlockedState(state, fromAddress);
     const signerKind = adapter.signerKind;
     const behavior = signerBehaviorByKind(signerKind);
@@ -1106,7 +1121,10 @@ export async function submitCustomExtrinsic(
         kind: 'transfer',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened({
+            words: ['settings:devExtrinsic.screenTitle', ...call],
+            party: truncateMiddle(callDataHex, 8, 6),
+        }),
         message: behavior.initialMessage(customMsgs.initialDevice) ?? customMsgs.initial!,
     });
 

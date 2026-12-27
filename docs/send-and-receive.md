@@ -58,4 +58,4 @@ If a pure proxy is controlled by a multisig, the wallet directs you to the multi
 
 A successful result shows the transferred amount, recipient, and transaction hash. Use the explorer link when you need to inspect the finalized chain result.
 
-An error result means the transfer did not complete through this flow. Read the message, correct the problem, and start again. Do not assume a transfer failed solely because the interface was closed: open the wallet again, and it shows your last transaction until you have seen how it ended. Check the transaction hash or recipient balance when a submission may already have reached the network.
+An error result means the transfer did not complete through this flow. Read the message, correct the problem, and start again. Do not assume a transfer failed solely because the interface was closed: open the wallet again, and it tells you of each transaction that you have not seen the end of, with its amount, its recipient and its time. Check the transaction hash or recipient balance when a submission may already have reached the network.

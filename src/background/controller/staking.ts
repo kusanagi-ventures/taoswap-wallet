@@ -59,6 +59,7 @@ import type {
     CheckSubtokenEnabledResult,
     GetSweptRestsPayload,
 } from '../../shared/messages';
+import { inTao, stakeMoved, subnetRoute, throughProxy, type OrderSummary } from '../../shared/order-summary';
 import { raoToTaoString } from '../../shared/utils';
 import { debug, errDetail } from '../../shared/logger';
 import { CLAIM_TOLERANCE_PERCENT, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
@@ -85,7 +86,7 @@ import {
     ROOT_SUBNET,
     ALPHA_SYMBOL,
 } from '../../shared/constants';
-import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../shared/tx-messages';
+import { TRANSFER_ANNOUNCED_MESSAGE, WRAPPER_RETRY_SESSION_EXPIRED } from '../../shared/tx-messages';
 import { verifyInnerTx } from './mev-utils';
 import { verifyInnerTransaction } from '../mev-verify';
 import {
@@ -815,9 +816,16 @@ export async function estimateTransferStakeFee(
     return { ...fees, callJson };
 }
 
+/** What the review shows of an order that moves every position of a subnet. */
+function everyPosition(action: string, entries: { amountRao: string }[], ...netuids: number[]): OrderSummary {
+    const amountRao = entries.reduce((sum, entry) => sum + BigInt(entry.amountRao), 0n);
+    return { words: [action, ...stakeMoved(amountRao, ...netuids), 'staking:form.allPositionsLabel'] };
+}
+
 async function prepareStakingExecution(
     ctx: ControllerContext,
     time: OrderTime,
+    summary: OrderSummary,
     fromAddress: string,
     stakingAccountAddress: string,
     proxyFor: { realAddress: string; proxyType: string; delay: number } | undefined,
@@ -845,7 +853,7 @@ async function prepareStakingExecution(
         kind: 'stake',
         signerKind,
         phase: behavior.initialPhase,
-        ...time.opened(),
+        ...time.opened(throughProxy(summary, proxyFor?.delay)),
         message: behavior.initialMessage(msgs.initialDevice) ?? msgs.initial!,
     });
     const pendingAnnouncements: AnnounceMetadata[] = [];
@@ -1009,7 +1017,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 txHash: result.txHash,
                 blockHash: result.blockHash,
                 blockNumber: result.blockNumber,
-                message: exec.msgs.done!,
+                message: exec.pendingAnnouncements.length > 0 ? TRANSFER_ANNOUNCED_MESSAGE : exec.msgs.done!,
                 finalizationStatus: 'in_block',
                 error: undefined,
             });
@@ -1232,6 +1240,7 @@ export async function startStake(ctx: ControllerContext, payload: StartStakePayl
     const exec = await prepareStakingExecution(
         ctx,
         time,
+        { words: ['staking:tab.buy', inTao(amountRao), subnetRoute(payload.netuid)], party: hotkey },
         normalized.executionSignerAddress,
         normalized.stakingAccountAddress,
         normalized.proxyFor,
@@ -1283,6 +1292,7 @@ export async function startUnstake(ctx: ControllerContext, payload: StartUnstake
         exec = await prepareStakingExecution(
             ctx,
             time,
+            everyPosition('staking:tab.sell', payload.batchEntries, payload.netuid),
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1306,6 +1316,7 @@ export async function startUnstake(ctx: ControllerContext, payload: StartUnstake
         exec = await prepareStakingExecution(
             ctx,
             time,
+            { words: ['staking:tab.sell', ...stakeMoved(amountRao, payload.netuid)], party: hotkey },
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1370,6 +1381,15 @@ export async function startSwapStake(
         exec = await prepareStakingExecution(
             ctx,
             time,
+            {
+                ...everyPosition(
+                    'staking:tab.swap',
+                    payload.batchEntries,
+                    payload.originNetuid,
+                    payload.destinationNetuid,
+                ),
+                party: payload.destinationHotkey,
+            },
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1419,6 +1439,10 @@ export async function startSwapStake(
         exec = await prepareStakingExecution(
             ctx,
             time,
+            {
+                words: ['staking:tab.swap', ...stakeMoved(amountRao, payload.originNetuid, payload.destinationNetuid)],
+                party: payload.destinationHotkey ?? hotkey,
+            },
             normalized.executionSignerAddress,
             normalized.stakingAccountAddress,
             normalized.proxyFor,
@@ -1499,6 +1523,10 @@ export async function startTransferStake(
     const exec = await prepareStakingExecution(
         ctx,
         time,
+        {
+            words: ['staking:tab.transfer', ...stakeMoved(amountRao, payload.originNetuid, payload.destinationNetuid)],
+            party: destinationColdkey,
+        },
         normalized.executionSignerAddress,
         normalized.stakingAccountAddress,
         normalized.proxyFor,
@@ -1840,6 +1868,10 @@ export async function startClaimRoot(
     const exec = await prepareStakingExecution(
         ctx,
         time,
+        {
+            words: ['staking:claim.action', 'home:tokenRewards', `≈ ${inTao(payload.reviewedRao)}`],
+            party: hotkey,
+        },
         executionSignerAddress,
         normalized.stakingAccountAddress,
         proxyFor,
@@ -1883,6 +1915,7 @@ export async function startLockStake(
     const exec = await prepareStakingExecution(
         ctx,
         time,
+        { words: ['lock:lockTitle', ...stakeMoved(amountRao, payload.netuid)], party: hotkey },
         fromAddress,
         fromAddress,
         undefined,
@@ -1906,6 +1939,7 @@ export async function startMoveLock(ctx: ControllerContext, payload: StartMoveLo
     const exec = await prepareStakingExecution(
         ctx,
         time,
+        { words: ['lock:moveTitle', subnetRoute(payload.netuid)], party: destinationHotkey },
         fromAddress,
         fromAddress,
         undefined,
@@ -1926,10 +1960,12 @@ export async function startSetPerpetualLock(
     const fromAddress = assertString(payload.fromAddress, 'Sender address');
 
     const buildCallData = (chain: ChainHandle) => buildSetPerpetualLockCallData(chain, payload.netuid, payload.enabled);
+    const mode = payload.enabled ? 'lock:modePerpetual' : 'lock:modeDecaying';
 
     const exec = await prepareStakingExecution(
         ctx,
         time,
+        { words: ['lock:togglePerpetualTitle', mode, subnetRoute(payload.netuid)] },
         fromAddress,
         fromAddress,
         undefined,
