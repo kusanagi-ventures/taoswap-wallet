@@ -18,11 +18,12 @@ beforeAll(async () => void (await initLanguage()));
 afterEach(cleanup);
 
 it.each([
-    ['waiting_user', true],
-    ['submitting', false],
-    ['in_block', false],
-    ['error', true],
-] as const)('is given up until it is signed: %s', (phase, canLeave) => {
+    ['waiting_user', false, true],
+    ['waiting_user', true, false],
+    ['submitting', false, false],
+    ['in_block', false, false],
+    ['error', true, true],
+] as const)('is given up until the device is asked, or once it fails: %s, asked %s', (phase, isAsked, canLeave) => {
     const wrapperAccount = {
         id: 'ledger',
         label: 'Ledger',
@@ -31,7 +32,7 @@ it.each([
         signer: { kind: KIND.ledger },
     };
     wizard.current = {
-        state: { activeOperationId: 'op', relaySignStarted: true },
+        state: { activeOperationId: 'op', relaySignStarted: isAsked },
         data: {},
         derived: { wrapperTitle: 'Sign', isWrapperLedger: true, wizardSteps: [], wizardIndex: 0, wrapperAccount },
         submit: {},
