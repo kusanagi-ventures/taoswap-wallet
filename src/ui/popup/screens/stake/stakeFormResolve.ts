@@ -510,10 +510,8 @@ export function resolveStakeFormPatch(input: ResolveStakeFormPatchInput): StakeF
     const allPositionsMode = isAllPositionsMode(operation, allPositions, eligiblePositionCount);
     const isSale = operation === 'unstake' || operation === 'swap';
     if (isSale && input.positionsLoaded && !hotkey && !allPositionsMode && !isAmountTyped) {
-        // An amount that nobody typed is that of a position, and none is picked.
+        // The amount to sell that nobody typed is that of a position, and none is picked.
         amountStr = '';
-        outputAmountStr = '';
-        lastEditedField = 'input';
         unstakeAll = false;
     }
 

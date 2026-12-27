@@ -260,26 +260,49 @@ describe('a sale that holds the whole of a position', () => {
 });
 
 describe('a purchase that the arrow turns into a sale and back', () => {
-    it.each([
-        ['an empty box', '', ''],
-        ['the amount typed for it', '0.5', '0.5'],
-    ])('holds %s', async (_, typed, kept) => {
-        const flips = async (token: RegExp) => {
-            const arrow = await screen.findByRole<HTMLButtonElement>('button', { name: 'Flip source and destination' });
-            await waitFor(() => expect(arrow.disabled).toBe(false));
-            fireEvent.click(arrow);
-            const card = within(pays().closest('.card') as HTMLElement);
-            await waitFor(() => card.getByRole('button', { name: token }));
-        };
-        await openRead('stake');
-        empty(pays());
-        type(pays(), typed);
+    const flips = async (token: RegExp) => {
+        const arrow = await screen.findByRole<HTMLButtonElement>('button', { name: 'Flip source and destination' });
+        await waitFor(() => expect(arrow.disabled).toBe(false));
+        fireEvent.click(arrow);
+        const card = within(pays().closest('.card') as HTMLElement);
+        await waitFor(() => card.getByRole('button', { name: token }));
+    };
+    const flipsTwice = async () => {
         await flips(/SN9/);
         sendMessageMock.mockClear();
         await flips(/Available TAO/);
         await waitFor(() => expect(sent('estimate_stake_fee')).not.toHaveLength(0), { timeout: 3_000 });
         await act(async () => {});
+    };
+
+    it.each([
+        ['an empty box', '', ''],
+        ['the amount typed for it', '0.5', '0.5'],
+    ])('holds %s', async (_, typed, kept) => {
+        await openRead('stake');
+        empty(pays());
+        type(pays(), typed);
+        await flipsTwice();
         expect(pays().value).toBe(kept);
+    });
+
+    it('holds its maximum, with two validators held and none picked for the sale', async () => {
+        held[SAVINGS.address] = [
+            [9, FIRST, 20],
+            [9, SECOND, 30],
+        ];
+        // An amount typed for the sale is for one of them: the form no longer sells both.
+        open('unstake');
+        await settles();
+        type(pays(), '7');
+        await answer();
+        await waitFor(() => expect(gets().value).not.toBe(''));
+        await flips(/Available TAO/);
+        await press('Max');
+        const maximum = pays().value;
+        expect(Number(maximum)).toBeGreaterThan(4);
+        await flipsTwice();
+        expect(pays().value).toBe(maximum);
     });
 });
 

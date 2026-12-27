@@ -1314,6 +1314,37 @@ describe('resolveAfterFlip', () => {
             const back = { source: FREE_TAO_SIDE, outputAmountStr: '7', lastEditedField: 'output' };
             expect(press(sale, positions)).toMatchObject(back);
         });
+
+        it.each([
+            ['a purchase at its maximum', { hotkey: TAO, amountStr: '4.9', buyMaxAutofilled: true }],
+            [
+                'a swap of a whole position',
+                { entryIntent: 'swap', source: netuidSide(5), hotkey: '5C', amountStr: '75.000000000' },
+            ],
+        ] as const)('so that %s comes back whole from a subnet where none is picked', (_, set) => {
+            const positions = [pos(5, '5C', 75), pos(9, '5A', 20), pos(9, '5B', 30)];
+            const settled = (state: StakeFormResolveState): StakeFormResolveState => ({
+                ...state,
+                ...resolveStakeFormPatch({
+                    state,
+                    reason: 'positions',
+                    positions,
+                    positionsLoaded: true,
+                    minStakeRao: null,
+                    isFinney: true,
+                    validatorNames: {},
+                    buyMaxReady: state.source.kind === 'freeTao',
+                    buyMaxAmountStr: '4.9',
+                    lastBuyMaxAmountStr: '4.9',
+                }),
+            });
+            const before = settled(baseState({ dest: netuidSide(9), allPositions: false, ...set }));
+            expect(before).toMatchObject({ amountStr: set.amountStr, lastEditedField: 'input' });
+            const sale = settled(press(before, positions));
+            expect(sale).toMatchObject({ source: netuidSide(9), hotkey: '', amountStr: '' });
+            const { source, dest, amountStr, lastEditedField } = before;
+            expect(settled(press(sale, positions))).toMatchObject({ source, dest, amountStr, lastEditedField });
+        });
     });
 
     it('returns null when smart flip is a no-op', () => {
