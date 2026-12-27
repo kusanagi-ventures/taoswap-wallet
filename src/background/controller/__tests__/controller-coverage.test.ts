@@ -1775,6 +1775,10 @@ describe('WalletController.lock', () => {
             ['5Addr1', { address: '5Addr1', publicKey, secretKey, cryptoType: 'sr25519' as const }],
         ]);
 
+        const told = vi.spyOn(controller, 'broadcastState').mockImplementation(() => {
+            expect(controller.getPopupState().isLocked).toBe(true);
+        });
+
         const state = await controller.lock();
 
         expect(state.isLocked).toBe(true);
@@ -1782,6 +1786,7 @@ describe('WalletController.lock', () => {
         expect(state.accounts[0].address).toBe('5Addr1');
         expect(secretKey.every((b) => b === 0)).toBe(true);
         expect(publicKey.every((b) => b === 0)).toBe(true);
+        expect(told).toHaveBeenCalledTimes(1);
     });
 });
 

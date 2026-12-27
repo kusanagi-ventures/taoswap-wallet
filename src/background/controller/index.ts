@@ -2148,6 +2148,7 @@ export class WalletController {
             return await walletOps.lock(this);
         } finally {
             devOps.clearDevAccountRuntime(this);
+            this.broadcastState();
         }
     }
     async addImportedAccount(payload: AddAccountImportPayload): Promise<PopupState> {

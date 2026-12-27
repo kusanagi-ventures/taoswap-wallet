@@ -14,6 +14,7 @@
 - A request that is already closed says so in your language, and so do the tab of a passkey, the checks of a proxy and of an address, and the QR codes.
 - The review says when your order alone moves the price past the limit you typed, and whether the network will refuse it or make only part of it.
 - The announcement or the new Pure Proxy of an order that goes through after the wallet has locked is there once you unlock it.
+- Locking the wallet locks every window that shows it, at once.
 - A lock holds, whatever the wallet was writing when it fell: a change that it cuts short is found whole at the next unlock, or not made at all.
 - The unit of a limit price reads in its order with every subnet's symbol, those written from right to left included.
 
