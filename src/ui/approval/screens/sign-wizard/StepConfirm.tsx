@@ -435,7 +435,11 @@ export function StepConfirm({
                                 loading={loading}
                                 disabled={awaitsOrderConfirmation}
                                 placeholder={t('sign.passwordPlaceholder')}
-                                passkeyButtonLabel={userProxyFor ? t('sign.confirmAnnounceWithPasskey') : undefined}
+                                passkeyButtonLabel={
+                                    userProxyFor
+                                        ? (method) => t('sign.confirmAnnounceWithPasskey', { method })
+                                        : undefined
+                                }
                             />
                             <div class="sign-remember-offset">
                                 <Checkbox

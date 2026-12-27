@@ -54,13 +54,13 @@ Coming from TAOApp Wallet? See [Coming from TAOApp Wallet](./settings/backup-and
 
 ## Unlock the wallet
 
-Enter the wallet password or use an enrolled passkey. After repeated failed attempts, wait for the lockout timer before trying again.
+Enter the wallet password, or use Touch ID, Windows Hello or a security key once you have [enabled it](./settings/security.md#unlock-with-touch-id-windows-hello-or-a-security-key). After repeated failed attempts, wait for the lockout timer before trying again.
 
 Pending dApp requests can appear on the lock screen. Unlocking lets you review them; it does not approve them automatically.
 
 ## Use popup or side panel
 
-Popup opens from the browser toolbar and closes when focus moves away. Side panel stays beside the current browser page. Wallet features are available in both modes, but passkey enrollment requires side panel.
+Popup opens from the browser toolbar and closes when focus moves away. Side panel stays beside the current browser page. Wallet features are available in both modes.
 
 Change the mode from the welcome screen, lock screen, or **Settings** > **Appearance**.
 

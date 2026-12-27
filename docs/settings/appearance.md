@@ -20,7 +20,7 @@ Choose how the wallet opens:
 
 If your browser does not support the side panel API, the wallet shows a not supported message.
 
-Switching from popup to side panel closes the current popup window. Some features, such as passkey enrollment, may ask you to use the side panel.
+Switching from popup to side panel closes the current popup window.
 
 ## Choose a language
 

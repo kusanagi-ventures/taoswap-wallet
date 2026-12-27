@@ -11,12 +11,13 @@ import { PasswordInput } from '../../components/PasswordInput';
 import { FingerprintIcon, KeyIcon } from '../../components/icons';
 import { BottomSheet } from '../../components/BottomSheet';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
-import { isPasskeyAvailable, isPasskeyDismissed } from '../../../platform/passkey';
+import { acceptsGooglePasskeys, isPasskeyAvailable, isPasskeyDismissed } from '../../../platform/passkey';
 import { performPasskeySetup, PrfUnsupportedError } from '../../lib/passkey-setup';
 import { PrfUnsupportedSheet } from '../../components/PrfUnsupportedSheet';
 import { isPasskeyUiAllowed } from '../../lib/passkey-host';
+import { closePasskeyOffer } from '../../lib/passkey-offer';
 import { canUseSidePanelApi, switchUiMode } from '../../lib/ui-mode';
-import { PASSKEY_TYPE_LABEL, AUTHENTICATOR_TYPE, AUTH_COPY, type AuthenticatorType } from '../../../shared/constants';
+import { AUTHENTICATOR_TYPE, AUTH_COPY, passkeyMethodName, type AuthenticatorType } from '../../../shared/constants';
 import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { i18n } from '../../../i18n';
@@ -41,7 +42,10 @@ export function SettingsSecurityPasskey() {
     const [reconfigureError, setReconfigureError] = useState('');
     const [reconfigureLoading, setReconfigureLoading] = useState(false);
 
+    const method = passkeyMethodName(state.passkeyAuthenticatorType);
+    const title = t('auth:unlockPasskeyLabel', { method });
     const isPopup = !isPasskeyUiAllowed();
+    const google = <li>{t('passkey.google')}</li>;
     const canSwitchView = canUseSidePanelApi();
     const [switching, setSwitching] = useState(false);
 
@@ -169,6 +173,7 @@ export function SettingsSecurityPasskey() {
     const executeDisable = async () => {
         const prevAuthType = state.passkeyAuthenticatorType;
         const result = await sendMessage('disable_passkey');
+        closePasskeyOffer();
         updateState(result);
         setShowDisableSheet(false);
         setDisabledAuthType(prevAuthType);
@@ -238,7 +243,7 @@ export function SettingsSecurityPasskey() {
     if (state.passkeyEnabled || showKeychainHint) {
         return (
             <div class="screen-body">
-                <Header title={t('passkey.title')} />
+                <Header title={title} />
                 {state.passkeyEnabled && (
                     <>
                         <div class="screen-content">
@@ -250,13 +255,9 @@ export function SettingsSecurityPasskey() {
                                     <FingerprintIcon size={48} color="var(--success)" />
                                 )}
                                 <div class="u-text-center">
-                                    <div class="u-text-sm u-role-medium">{t('passkey.enabled')}</div>
+                                    <div class="u-text-sm u-role-medium">{t('security.passkeyEnabled')}</div>
                                     <div class="u-text-xs u-color-3 u-mt-1">
-                                        {t('passkey.using', {
-                                            type: PASSKEY_TYPE_LABEL[
-                                                state.passkeyAuthenticatorType ?? AUTHENTICATOR_TYPE.PLATFORM
-                                            ],
-                                        })}
+                                        {t('auth:passkeySetup.description', { method })}
                                     </div>
                                 </div>
                             </div>
@@ -268,7 +269,7 @@ export function SettingsSecurityPasskey() {
                                 </Button>
                             )}
                             <Button variant="ghost-danger" fullWidth onClick={() => setShowDisableSheet(true)}>
-                                {t('passkey.disableButton')}
+                                {t('passkey.disableButton', { method })}
                             </Button>
                         </div>
                         <BottomSheet
@@ -403,7 +404,7 @@ export function SettingsSecurityPasskey() {
     if (!passkeyAvailable) {
         return (
             <div class="screen-body">
-                <Header title={t('passkey.title')} />
+                <Header title={title} />
                 <div class="screen-content">
                     {popupWarning}
                     <div class="u-flex u-flex-col u-items-center u-gap-4 u-py-4">
@@ -421,7 +422,7 @@ export function SettingsSecurityPasskey() {
     if (isPopup) {
         return (
             <div class="screen-body">
-                <Header title={t('passkey.title')} />
+                <Header title={title} />
                 <div class="screen-content u-items-center u-justify-center">
                     <FingerprintIcon size={48} color="var(--text-3)" />
                     <div class="u-text-center">
@@ -447,13 +448,12 @@ export function SettingsSecurityPasskey() {
 
     return (
         <div class="screen-body">
-            <Header title={t('passkey.title')} />
+            <Header title={title} />
             <div class="screen-content">
                 <div class="u-flex u-flex-col u-items-center u-gap-3 u-py-3">
                     <FingerprintIcon size={40} color="var(--text-2)" />
                     <div class="u-text-center">
-                        <div class="u-text-sm u-role-medium">{t('passkey.enable')}</div>
-                        <div class="u-text-xs u-color-3 u-mt-1">{t('passkey.enableDescription')}</div>
+                        <div class="u-text-xs u-color-3">{t('auth:passkeySetup.description', { method })}</div>
                     </div>
                 </div>
                 <PasswordInput
@@ -472,13 +472,14 @@ export function SettingsSecurityPasskey() {
                         <strong>{t('passkey.supported')}</strong>
                         <ul style={{ margin: '2px 0 0', paddingLeft: '18px', listStyle: 'disc' }}>
                             <li>{i18n.t('settings:passkey.supportedIcloud')}</li>
+                            {acceptsGooglePasskeys() && google}
                             <li>{i18n.t('settings:passkey.supportedHardware')}</li>
                         </ul>
                     </div>
                     <div class="u-color-3" style={{ marginTop: '6px' }}>
                         <strong>{t('passkey.notCompatible')}</strong>
                         <ul style={{ margin: '2px 0 0', paddingLeft: '18px', listStyle: 'disc' }}>
-                            <li>{i18n.t('settings:passkey.notCompatibleGoogle')}</li>
+                            {!acceptsGooglePasskeys() && google}
                             <li>{i18n.t('settings:passkey.notCompatibleChrome')}</li>
                             <li>{i18n.t('settings:passkey.notCompatiblePhone')}</li>
                             <li>{i18n.t('settings:passkey.notCompatibleOlder')}</li>
@@ -488,7 +489,7 @@ export function SettingsSecurityPasskey() {
             </div>
             <div class="screen-footer">
                 <Button variant="primary" fullWidth onClick={() => void handleSetup()} disabled={!password || loading}>
-                    {loading ? t('passkey.settingUp') : t('passkey.enableButton')}
+                    {loading ? t('passkey.settingUp') : t('passkey.enableButton', { method })}
                 </Button>
             </div>
             <PrfUnsupportedSheet

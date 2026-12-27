@@ -14,7 +14,7 @@
         },
         "preferences": {
             "title": "Adjust your wallet view",
-            "body": "Switch modes, theme, or language here. We recommend Side Panel for more room, flexible resizing, and smoother passkey or fingerprint approval flows."
+            "body": "Switch modes, theme, or language here. We recommend Side Panel for more room and flexible resizing."
         },
         "create": {
             "title": "Create your account",

@@ -4,11 +4,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { push, replace } from '../../lib/navigate';
 import { sendMessage } from '../../lib/api';
-import { walletState, updateState } from '../../lib/store';
+import { openedLocked, walletState, updateState } from '../../lib/store';
+import { shouldOfferPasskey } from '../../lib/passkey-offer';
 import { canUseSidePanelApi, readUiMode, switchUiMode } from '../../lib/ui-mode';
 import { formatFiat } from '../../lib/format';
 import { LockIcon, PopupWindowIcon, SidePanelIcon } from '../../components/icons';
 import { AuthConfirm, type AuthResult } from '../../components/AuthConfirm';
+import { PasskeyOffer } from '../../components/PasskeyOffer';
 import { Badge, TaoPrice, Tooltip } from '../../components/ui';
 import { ParticleNetwork } from '../../components/ParticleNetwork';
 import { ThemeIcon } from '../../components/ThemeIcon';
@@ -35,12 +37,22 @@ export function Unlock() {
     const [mode, setMode] = useState<UiMode>('popup');
     const [switchingMode, setSwitchingMode] = useState(false);
     const [theme, setTheme] = useState<ThemePreference>('dark');
+    const [offerPassword, setOfferPassword] = useState('');
+    const [justOpened] = useState(() => openedLocked.value);
 
     const state = walletState.value;
     const pendingCount = state.pendingRequests.length;
     const isFinney = state.network.genesisHash === FINNEY_GENESIS_HASH;
     const networkName = getNetworkDisplayName(state.network.rpcEndpoint);
     const canSwitchView = canUseSidePanelApi();
+
+    useEffect(() => {
+        openedLocked.value = false;
+    }, []);
+
+    useEffect(() => {
+        if (state.isLocked) setOfferPassword('');
+    }, [state.isLocked]);
 
     useEffect(() => {
         void getStoredThemePreference()
@@ -105,6 +117,14 @@ export function Unlock() {
                 return;
             }
             updateState(state);
+            const offers = auth.password && (await shouldOfferPasskey(state.passkeyEnabled));
+            // A lock may have fallen meanwhile: this screen is then the one to stay on.
+            if (walletState.value.isLocked) return;
+            if (offers) {
+                setPassword('');
+                setOfferPassword(auth.password!);
+                return;
+            }
             replace('home');
         } catch (err) {
             debug('[Unlock]', 'unlock failed', errDetail(err));
@@ -192,7 +212,8 @@ export function Unlock() {
                     placeholder={AUTH_COPY.unlockPlaceholder}
                     disabled={isThrottled}
                     hidePasskey={hidePasskey}
-                    passkeyButtonLabel={isThrottled ? waitLabel : AUTH_COPY.unlockPasskeyLabel}
+                    passkeyButtonLabel={(method) => (isThrottled ? waitLabel : t('unlockPasskeyLabel', { method }))}
+                    autoStart={justOpened}
                     submitLabel={isThrottled ? waitLabel : t('common:unlock')}
                     submitLoadingLabel={t('unlock.unlocking')}
                     autoFocus
@@ -225,6 +246,8 @@ export function Unlock() {
                     </button>
                 )}
             </div>
+
+            <PasskeyOffer password={offerPassword} onDone={() => replace('home')} />
         </div>
     );
 }

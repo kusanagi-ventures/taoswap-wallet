@@ -1,6 +1,6 @@
 ---
 title: 'Security Settings'
-description: 'Change your wallet password, configure passkey unlock, and control Taoswap Wallet auto-lock behavior.'
+description: 'Change your wallet password, unlock with Touch ID, Windows Hello or a security key, and control Taoswap Wallet auto-lock behavior.'
 ---
 
 # Security Settings
@@ -12,28 +12,33 @@ description: 'Change your wallet password, configure passkey unlock, and control
 3. Confirm the new password
 4. Tap "Change Password"
 
-After a successful change, you're optionally prompted to set up or update passkey unlock.
+The change turns your passkey off, and the wallet offers to set up a new one.
 
 A copy of the wallet made before the change, such as a backup or one left in the browser's own files, still opens with the password of its time. If someone may know that password, move your funds to a new wallet.
 
-## Set up or turn off passkey unlock
+## Unlock with Touch ID, Windows Hello or a security key
 
-Passkey uses your device's biometric sensor (fingerprint, face) or a hardware security key to unlock the wallet without typing a password.
+A passkey does the work of your password: your fingerprint, your face, or a hardware security key opens the wallet and confirms your transactions. Your password keeps working.
 
 This option appears only when the browser supports WebAuthn with the PRF extension.
 
-**Enabling passkey:**
+**Enabling it:**
 
-- Requires the side panel display mode (the wallet will prompt you to switch if you're in popup mode)
-- Enter your wallet password to authorize the enrollment
-- Complete the biometric/device prompt
+- The wallet offers it once, after you unlock with your password. You can also enable it here at any time, with your wallet password.
+- Give your fingerprint once. A security key may ask for a second touch.
+- On a Mac, keep the passkey in iCloud Keychain. A sheet tells you when the wallet cannot use the place you chose.
 
-**Disabling passkey:**
+**Using it:**
 
-- Authenticate with password or passkey
+- Open the locked wallet: Touch ID or Windows Hello asks by itself. Dismiss it to type your password instead.
+- When the wallet locks in a window that stays open, press the button. A security key always waits for the button.
+
+**Disabling it:**
+
+- Authenticate with your password or your passkey
 - Confirm in the dialog
 
-If the browser supports WebAuthn but not the PRF extension, a sheet explains the limitation.
+The popup needs Chrome 132, or a browser built on it, or later. With an earlier one, use the side panel.
 
 ## Adjust auto-lock and lock now
 

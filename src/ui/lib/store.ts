@@ -282,6 +282,9 @@ export function updateState(state: PopupState): void {
     walletState.value = state;
 }
 
+/** From the opening of a locked wallet to its first lock screen, the only one that asks for a passkey by itself. */
+export const openedLocked = signal(false);
+
 export function updatePortfolio(data: PortfolioSummary): void {
     const last = portfolio.value;
     const { accounts, fetchedAt } = keepLastFigures(

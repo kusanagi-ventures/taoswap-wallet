@@ -1,7 +1,7 @@
 /**
  * Reusable popup/approval UI: AuthConfirm.
  */
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import { PasswordInput } from './PasswordInput';
 import { Button } from './ui';
 import { FingerprintIcon, KeyIcon } from './icons';
@@ -12,8 +12,15 @@ import {
     canRouteToWebAuthnTab,
 } from '../../platform/passkey';
 import { toBase64, fromBase64 } from '../../shared/base64';
+import { isSidePanelSurface } from '../lib/ui-mode';
 import { usePasskeyReady } from '../lib/usePasskeyReady';
-import { SHAKE_DURATION_MS, PASSKEY_AUTH_TIMEOUT_MS, AUTHENTICATOR_TYPE } from '../../shared/constants';
+import {
+    SHAKE_DURATION_MS,
+    PASSKEY_AUTH_TIMEOUT_MS,
+    PASSKEY_PROMPT_UP_KEY,
+    AUTHENTICATOR_TYPE,
+    passkeyMethodName,
+} from '../../shared/constants';
 import { useTranslation } from '../../i18n/useTranslation';
 import { debug, errDetail } from '../../shared/logger';
 
@@ -31,8 +38,10 @@ interface AuthConfirmProps {
     placeholder?: string;
     hint?: string;
     autoFocus?: boolean;
-    /** Overrides default "Confirm with passkey" (e.g. delayed proxy announce). */
-    passkeyButtonLabel?: string;
+    /** Overrides default "Confirm with Touch ID" (e.g. delayed proxy announce). */
+    passkeyButtonLabel?: string | ((method: string) => string);
+    /** Asks for the passkey without a press, once: for a window that the user has just opened. */
+    autoStart?: boolean;
     disabled?: boolean;
     hidePasskey?: boolean;
     submitLabel?: string;
@@ -49,6 +58,7 @@ export function AuthConfirm({
     hint,
     autoFocus = true,
     passkeyButtonLabel,
+    autoStart = false,
     disabled = false,
     hidePasskey = false,
     submitLabel,
@@ -56,12 +66,18 @@ export function AuthConfirm({
 }: AuthConfirmProps) {
     const { t } = useTranslation('auth');
     const resolvedPlaceholder = placeholder ?? t('defaultPlaceholder');
-    const resolvedPasskeyLabel = passkeyButtonLabel ?? t('defaultPasskeyLabel');
     const passkey = usePasskeyReady();
+    const method = passkeyMethodName(passkey.authenticatorType);
+    const resolvedPasskeyLabel =
+        typeof passkeyButtonLabel === 'function'
+            ? passkeyButtonLabel(method)
+            : (passkeyButtonLabel ?? t('defaultPasskeyLabel', { method }));
     const [passkeyLoading, setPasskeyLoading] = useState(false);
     const [localError, setLocalError] = useState('');
     const [shaking, setShaking] = useState(false);
     const [countdown, setCountdown] = useState(0);
+    const [turnedDown, setTurnedDown] = useState(false);
+    const autoStarted = useRef(false);
 
     useEffect(() => {
         return () => abortPendingPasskey();
@@ -101,11 +117,12 @@ export function AuthConfirm({
         onAuth({ password });
     };
 
-    const handlePasskey = async () => {
+    const handlePasskey = async (byItself = false) => {
         if (!passkey.credentialId || !passkey.prfSalt || passkeyLoading || loading || disabled) return;
         setPasskeyLoading(true);
         setCountdown(isCrossPlatform && canRouteToWebAuthnTab() ? 0 : Math.ceil(PASSKEY_AUTH_TIMEOUT_MS / 1000));
         setLocalError('');
+        localStorage.setItem(PASSKEY_PROMPT_UP_KEY, '1');
         try {
             const salt = fromBase64(passkey.prfSalt!);
             const prfOutput = await getPasskeyPrfKey(
@@ -116,16 +133,35 @@ export function AuthConfirm({
             onAuth({ passkeyPrfOutput: toBase64(prfOutput) });
         } catch (err) {
             debug('[AuthConfirm]', 'getPasskeyPrfKey failed', errDetail(err));
-            if (isPasskeyDismissed(err)) {
+            setTurnedDown(true);
+            if (byItself || isPasskeyDismissed(err)) {
                 setLocalError('');
             } else {
                 setLocalError((err as Error).message || t('passkeyFailed'));
             }
         } finally {
+            localStorage.removeItem(PASSKEY_PROMPT_UP_KEY);
             setPasskeyLoading(false);
             setCountdown(0);
         }
     };
+
+    const typed = password !== '';
+    useEffect(() => {
+        if (typed) autoStarted.current = true;
+        // A security key is not at hand as a finger is, and the side panel opens a tab for it.
+        if (!autoStart || !showPasskey || isCrossPlatform) return;
+        const start = () => {
+            // The side panel opens without the focus: waiting for it would ask as the user goes to type.
+            if (autoStarted.current || !(document.hasFocus() || isSidePanelSurface())) return;
+            autoStarted.current = true;
+            // The last prompt took its window with it: asking again by itself could close this one too.
+            if (!localStorage.getItem(PASSKEY_PROMPT_UP_KEY)) void handlePasskey(true);
+        };
+        start();
+        window.addEventListener('focus', start);
+        return () => window.removeEventListener('focus', start);
+    }, [autoStart, showPasskey, isCrossPlatform, typed]);
 
     return (
         <div class={`u-flex-col u-gap-1 u-w-full${shaking ? ' shake' : ''}`}>
@@ -158,7 +194,7 @@ export function AuthConfirm({
                 placeholder={resolvedPlaceholder}
                 hint={hint}
                 error={displayError}
-                autoFocus={autoFocus && (hidePasskey || !passkey.ready)}
+                autoFocus={autoFocus && (hidePasskey || !passkey.ready || turnedDown)}
                 onEnter={handlePasswordSubmit}
             />
             {submitLabel && (

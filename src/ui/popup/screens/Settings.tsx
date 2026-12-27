@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks';
 import { push, replace } from '../../lib/navigate';
 import { activeAccount, pendingTabVisible, walletState } from '../../lib/store';
-import { APP_VERSION } from '../../../shared/constants';
+import { APP_VERSION, passkeyMethodName } from '../../../shared/constants';
 import {
     ShieldIcon,
     ShieldCheckIcon,
@@ -75,7 +75,12 @@ export function Settings() {
                 <EcosystemIcon name="backup" size={size} color={color} strokeWidth={2} />
             ),
         },
-        { id: 'settings-security', label: t('menu.security'), desc: t('menu.securityDesc'), icon: ShieldIcon },
+        {
+            id: 'settings-security',
+            label: t('menu.security'),
+            desc: t('menu.securityDesc', { method: passkeyMethodName(walletState.value.passkeyAuthenticatorType) }),
+            icon: ShieldIcon,
+        },
         {
             id: 'settings-network',
             label: t('menu.network'),

@@ -48,17 +48,31 @@ export function KeyIcon({ size = 20, color = 'currentColor', class: cls, style: 
     );
 }
 
-/** Passkey authentication. */
+/** The device's own passkey. Lucide "fingerprint". */
 export function FingerprintIcon({ size = 20, color = 'currentColor', class: cls, style: s }: IconProps) {
     return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" class={cls} style={s}>
-            <path
-                d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"
-                stroke={color}
-                stroke-width={ICON_STROKE_WIDTH}
-                stroke-linecap="round"
-                stroke-linejoin="round"
-            />
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={color}
+            stroke-width={ICON_STROKE_WIDTH}
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            class={cls}
+            style={s}
+        >
+            <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+            <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+            <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+            <path d="M2 12a10 10 0 0 1 18-6" />
+            <path d="M2 16h.01" />
+            <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+            <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+            <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+            <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
         </svg>
     );
 }

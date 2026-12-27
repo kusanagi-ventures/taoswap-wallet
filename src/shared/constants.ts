@@ -9,6 +9,8 @@ export { STORAGE_KEYS } from './storage-keys';
 
 /** UI-only review invitation preferences in extension-origin localStorage. */
 export const REVIEW_PROMPT_STORAGE_KEY = 'tao_wallet_review_prompt';
+export const PASSKEY_OFFER_CLOSED_KEY = 'tao_wallet_passkey_offer_closed';
+export const PASSKEY_PROMPT_UP_KEY = 'tao_wallet_passkey_prompt_up';
 export const REVIEW_PROMPT_SUCCESS_INTERVAL = 3;
 
 // Session storage keys: memory-backed, not written to disk, cleared on browser close.
@@ -381,19 +383,14 @@ export const AUTHENTICATOR_TYPE = {
 
 export type AuthenticatorType = (typeof AUTHENTICATOR_TYPE)[keyof typeof AUTHENTICATOR_TYPE];
 
-export function detectPlatformAuthLabel(): string {
-    if (typeof navigator === 'undefined') return 'Device unlock';
-    const ua = navigator.userAgent;
+/** What stands for the password, under the name that the user's device gives it. */
+export function passkeyMethodName(type?: AuthenticatorType | null): string {
+    if (type === AUTHENTICATOR_TYPE.CROSS_PLATFORM) return i18n.t('auth:method.securityKey');
+    const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
     if (ua.includes('Mac')) return 'Touch ID';
     if (ua.includes('Windows')) return 'Windows Hello';
-    if (ua.includes('CrOS')) return 'ChromeOS';
-    return 'Device unlock';
+    return i18n.t('auth:method.passkey');
 }
-
-export const PASSKEY_TYPE_LABEL: Record<AuthenticatorType, string> = {
-    [AUTHENTICATOR_TYPE.PLATFORM]: detectPlatformAuthLabel(),
-    [AUTHENTICATOR_TYPE.CROSS_PLATFORM]: 'Security key',
-};
 
 export const AUTH_COPY = {
     get divider() {
@@ -417,14 +414,8 @@ export const AUTH_COPY = {
     get passkeyFailed() {
         return i18n.t('auth:passkeyFailed');
     },
-    get defaultPasskeyLabel() {
-        return i18n.t('auth:defaultPasskeyLabel');
-    },
     get defaultPlaceholder() {
         return i18n.t('auth:defaultPlaceholder');
-    },
-    get unlockPasskeyLabel() {
-        return i18n.t('auth:unlockPasskeyLabel');
     },
     get unlockPlaceholder() {
         return i18n.t('auth:unlockPlaceholder');

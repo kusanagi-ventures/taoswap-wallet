@@ -195,7 +195,7 @@ describe('SettingsSecurityPasskey', () => {
         expect(screen.getByText('Not available in popup')).toBeTruthy();
         expect(screen.getByText(/Passkey setup requires the side panel/)).toBeTruthy();
         expect(screen.getByText('Open Side Panel')).toBeTruthy();
-        expect(screen.queryByText('Enable Passkey Unlock')).toBeNull();
+        expect(screen.queryByText('Enable passkey')).toBeNull();
     });
 
     it('renders enable form in side panel mode', async () => {
@@ -205,7 +205,8 @@ describe('SettingsSecurityPasskey', () => {
         render(<SettingsSecurityPasskey />);
 
         expect(screen.queryByText('Not available in popup')).toBeNull();
-        expect(screen.queryByText('Enable passkey unlock')).toBeTruthy();
+        expect(screen.getByText('Unlock with passkey')).toBeTruthy();
+        expect(screen.getByText('Enable passkey')).toBeTruthy();
     });
 
     it('shows KeyIcon when passkey is enabled with cross-platform authenticator', () => {
@@ -244,7 +245,7 @@ describe('SettingsSecurityPasskey', () => {
         sendMessageMock.mockResolvedValue(makeState({ passkeyEnabled: false }));
         render(<SettingsSecurityPasskey />);
 
-        fireEvent.click(screen.getByText('Disable Passkey Unlock'));
+        fireEvent.click(screen.getByText('Disable security key'));
 
         await waitFor(() => {
             expect(screen.getByTestId('bottom-sheet')).toBeTruthy();
@@ -265,7 +266,7 @@ describe('SettingsSecurityPasskey', () => {
         const passwordInput = screen.getByTestId('password-input');
         fireEvent.input(passwordInput, { target: { value: 'testpassword' } });
 
-        const enableButton = screen.getByText('Enable Passkey Unlock');
+        const enableButton = screen.getByText('Enable passkey');
         fireEvent.click(enableButton);
 
         await waitFor(() => {
@@ -274,13 +275,13 @@ describe('SettingsSecurityPasskey', () => {
         });
     });
 
-    it('shows passkey type label on enabled view', () => {
+    it('names the security key that unlocks the wallet', () => {
         walletState.value = makeState({
             passkeyEnabled: true,
             passkeyAuthenticatorType: AUTHENTICATOR_TYPE.CROSS_PLATFORM,
         });
         render(<SettingsSecurityPasskey />);
-        expect(screen.getByText(/Security key/)).toBeTruthy();
+        expect(screen.getByText('Unlock with security key')).toBeTruthy();
     });
 });
 
@@ -310,7 +311,7 @@ describe('reconfigure flow', () => {
         walletState.value = makeState({ passkeyEnabled: true, passkeyAuthenticatorType: AUTHENTICATOR_TYPE.PLATFORM });
         render(<SettingsSecurityPasskey />);
         expect(screen.queryByText('Reconfigure Passkey')).toBeNull();
-        expect(screen.getByText('Disable Passkey Unlock')).toBeTruthy();
+        expect(screen.getByText('Disable passkey')).toBeTruthy();
     });
 
     it('clicking Reconfigure opens BottomSheet with AuthConfirm', () => {
@@ -337,7 +338,7 @@ describe('reconfigure flow', () => {
         fireEvent.click(screen.getByText('Cancel'));
 
         expect(screen.queryByTestId('bottom-sheet')).toBeNull();
-        expect(screen.getByText('Passkey unlock is enabled')).toBeTruthy();
+        expect(screen.getByText('Enabled')).toBeTruthy();
     });
 
     it('reconfigure via passkey calls performPasskeySetup without password', async () => {
@@ -401,7 +402,7 @@ describe('reconfigure flow', () => {
         fireEvent.click(screen.getByTestId('auth-passkey-btn'));
 
         await waitFor(() => {
-            expect(screen.getByText('Passkey unlock is enabled')).toBeTruthy();
+            expect(screen.getByText('Enabled')).toBeTruthy();
         });
 
         expect(popMock).not.toHaveBeenCalled();
@@ -444,7 +445,7 @@ describe('reconfigure flow', () => {
         fireEvent.click(screen.getByText('Done'));
 
         await waitFor(() => {
-            expect(screen.getByText('Passkey unlock is enabled')).toBeTruthy();
+            expect(screen.getByText('Enabled')).toBeTruthy();
         });
 
         expect(popMock).not.toHaveBeenCalled();
@@ -466,7 +467,7 @@ describe('reconfigure flow', () => {
         fireEvent.click(screen.getByTestId('auth-passkey-btn'));
 
         await waitFor(() => {
-            expect(screen.getByText('Passkey unlock is enabled')).toBeTruthy();
+            expect(screen.getByText('Enabled')).toBeTruthy();
         });
 
         expect(screen.queryByTestId('bottom-sheet')).toBeNull();

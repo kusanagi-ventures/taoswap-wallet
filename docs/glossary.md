@@ -223,7 +223,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
   </div>
   <div class="glossary-entry">
     <dt id="passkey"><a class="glossary-term-link" href="#passkey">Passkey</a></dt>
-    <dd>A biometric or hardware-backed unlock method based on WebAuthn. Taoswap Wallet uses it as an alternative to entering the wallet password.</dd>
+    <dd>An unlock method based on WebAuthn: Touch ID, Windows Hello or a hardware security key. Taoswap Wallet uses it as an alternative to entering the wallet password.</dd>
   </div>
   <div class="glossary-entry">
     <dt id="pending-operation"><a class="glossary-term-link" href="#pending-operation">Pending operation</a></dt>
@@ -295,7 +295,7 @@ Terms are listed alphabetically. Use your browser's page search when you need a 
   </div>
   <div class="glossary-entry">
     <dt id="side-panel"><a class="glossary-term-link" href="#side-panel">Side Panel</a></dt>
-    <dd>The wallet mode that stays open beside the current browser page. Passkey enrollment requires this mode.</dd>
+    <dd>The wallet mode that stays open beside the current browser page.</dd>
   </div>
   <div class="glossary-entry">
     <dt id="signatory"><a class="glossary-term-link" href="#signatory">Signatory</a></dt>

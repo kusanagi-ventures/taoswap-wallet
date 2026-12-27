@@ -14,7 +14,7 @@
         },
         "preferences": {
             "title": "Ajustez l'affichage du wallet",
-            "body": "Changez ici le mode, le thème ou la langue. Nous recommandons le panneau latéral : plus d'espace, redimensionnement flexible et validations passkey ou empreinte plus fluides."
+            "body": "Changez ici le mode, le thème ou la langue. Nous recommandons le panneau latéral : plus d'espace et redimensionnement flexible."
         },
         "create": {
             "title": "Créez votre compte",

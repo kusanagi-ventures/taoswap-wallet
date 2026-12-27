@@ -12,6 +12,7 @@ import {
     base64UrlToBuffer,
     isPrfEnabledForCredential,
     extractPrfOutput,
+    readPrfOutput,
     isProviderCompatible,
 } from '../../platform/passkey';
 import { i18n } from '../../i18n';
@@ -65,7 +66,13 @@ function sendResult(data: Record<string, unknown>) {
 
 async function doCreate(
     params: CreateParams,
-): Promise<{ credentialId: string; prfSupported: boolean; authenticatorType: AuthenticatorType }> {
+    salt?: Uint8Array,
+): Promise<{
+    credentialId: string;
+    prfSupported: boolean;
+    prfOutput: Uint8Array | null;
+    authenticatorType: AuthenticatorType;
+}> {
     const userId = base64UrlToBuffer(params.userId);
     const userName = getWebAuthnUserName();
 
@@ -100,7 +107,9 @@ async function doCreate(
                     userVerification: 'required',
                     residentKey: 'discouraged',
                 },
-                extensions: { prf: {} } as AuthenticationExtensionsClientInputs,
+                extensions: {
+                    prf: salt ? { eval: { first: new Uint8Array(salt) } } : {},
+                } as AuthenticationExtensionsClientInputs,
             },
             signal: controller.signal,
         })) as PublicKeyCredential | null;
@@ -116,7 +125,12 @@ async function doCreate(
                 : AUTHENTICATOR_TYPE.PLATFORM;
 
         const rawId = new Uint8Array(credential.rawId);
-        return { credentialId: bufferToBase64Url(rawId), prfSupported, authenticatorType };
+        return {
+            credentialId: bufferToBase64Url(rawId),
+            prfSupported,
+            prfOutput: readPrfOutput(credential),
+            authenticatorType,
+        };
     } finally {
         clearTimeout(timeoutId);
     }
@@ -168,24 +182,29 @@ async function doSetup(params: SetupParams): Promise<
           authenticatorType: AuthenticatorType;
       }
 > {
-    const createResult = await doCreate({
-        op: 'create',
-        userId: params.userId,
-        excludeCredentialId: params.excludeCredentialId,
-    });
+    const prfSaltBytes = crypto.getRandomValues(new Uint8Array(32));
+    const createResult = await doCreate(
+        {
+            op: 'create',
+            userId: params.userId,
+            excludeCredentialId: params.excludeCredentialId,
+        },
+        prfSaltBytes,
+    );
 
     if (!createResult.prfSupported) {
         return { prfUnsupported: true };
     }
 
-    const prfSaltBytes = crypto.getRandomValues(new Uint8Array(32));
     const prfSalt = toBase64(prfSaltBytes);
-    const prfOutput = await Promise.race([
-        doGet(createResult.credentialId, prfSalt, createResult.authenticatorType),
-        new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error(i18n.t('auth:passkey.tab.timedOut'))), PASSKEY_TAB_EVAL_TIMEOUT_MS),
-        ),
-    ]);
+    const prfOutput = createResult.prfOutput
+        ? toBase64(createResult.prfOutput)
+        : await Promise.race([
+              doGet(createResult.credentialId, prfSalt, createResult.authenticatorType),
+              new Promise<never>((_, reject) =>
+                  setTimeout(() => reject(new Error(i18n.t('auth:passkey.tab.timedOut'))), PASSKEY_TAB_EVAL_TIMEOUT_MS),
+              ),
+          ]);
 
     return {
         credentialId: createResult.credentialId,

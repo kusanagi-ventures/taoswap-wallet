@@ -51,6 +51,11 @@ async function getWebext() {
     return webext;
 }
 
+/** The major version of Chromium under this browser, or NaN. */
+export function chromiumVersion(): number {
+    return Number(/\bChrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent)?.[1]);
+}
+
 function detectBrowserName(): string {
     const ua = navigator.userAgent;
     if (/\bEdg\//i.test(ua)) return 'Edge';
@@ -172,24 +177,33 @@ export function isPrfEnabledForCredential(credential: PublicKeyCredential): bool
     return prfResult?.enabled === true;
 }
 
-/** Extracts the PRF evaluation output from a get (authentication) assertion. */
-export function extractPrfOutput(assertion: PublicKeyCredential): Uint8Array {
-    const prfResults = (
-        assertion.getClientExtensionResults() as {
+/** The PRF output, which some authenticators give as they create the passkey and others only when they use it. */
+export function readPrfOutput(credential: PublicKeyCredential): Uint8Array | null {
+    const first = (
+        credential.getClientExtensionResults() as {
             prf?: { results?: { first?: ArrayBuffer } };
         }
-    ).prf?.results;
+    ).prf?.results?.first;
+    return first instanceof ArrayBuffer ? new Uint8Array(first) : null;
+}
 
-    if (!prfResults?.first || !(prfResults.first instanceof ArrayBuffer)) {
+/** Extracts the PRF evaluation output from a get (authentication) assertion. */
+export function extractPrfOutput(assertion: PublicKeyCredential): Uint8Array {
+    const output = readPrfOutput(assertion);
+    if (!output) {
         throw new Error('PRF extension did not return a result. Passkey unlock is not supported on this device.');
     }
-
-    return new Uint8Array(prfResults.first);
+    return output;
 }
 
 const AAGUID_GOOGLE_PASSWORD_MANAGER = 'ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4';
 const AAGUID_CHROME_PROFILE = 'adce0002-35bc-c60a-648b-0b25f1f05503';
-const BLOCKED_AAGUIDS = new Set([AAGUID_GOOGLE_PASSWORD_MANAGER, AAGUID_CHROME_PROFILE]);
+/** Before this version, a side panel shows no dialog of Chromium's own: a passkey kept by Google times out unseen. */
+const GOOGLE_PASSKEY_CHROMIUM = 153;
+
+export function acceptsGooglePasskeys(): boolean {
+    return chromiumVersion() >= GOOGLE_PASSKEY_CHROMIUM;
+}
 
 const AAGUID_OFFSET = 37;
 const AAGUID_LENGTH = 16;
@@ -216,14 +230,20 @@ export function isProviderCompatible(credential: PublicKeyCredential): boolean {
             return false;
     }
     const aaguid = extractAaguid(credential);
-    if (aaguid && BLOCKED_AAGUIDS.has(aaguid)) return false;
-    return true;
+    if (aaguid === AAGUID_GOOGLE_PASSWORD_MANAGER) return acceptsGooglePasskeys();
+    return aaguid !== AAGUID_CHROME_PROFILE;
 }
 
 async function createDirect(
     userId: Uint8Array,
+    salt: Uint8Array,
     excludeCredentialId?: string,
-): Promise<{ credentialId: string; prfSupported: boolean; authenticatorType: AuthenticatorType }> {
+): Promise<{
+    credentialId: string;
+    prfSupported: boolean;
+    prfOutput: Uint8Array | null;
+    authenticatorType: AuthenticatorType;
+}> {
     abortPendingPasskey();
 
     const controller = new AbortController();
@@ -264,7 +284,9 @@ async function createDirect(
                     userVerification: 'required',
                     residentKey: 'discouraged',
                 },
-                extensions: { prf: {} } as AuthenticationExtensionsClientInputs,
+                extensions: {
+                    prf: { eval: { first: new Uint8Array(salt) } },
+                } as AuthenticationExtensionsClientInputs,
             },
             signal: controller.signal,
         })) as PublicKeyCredential | null;
@@ -282,7 +304,7 @@ async function createDirect(
         const rawId = new Uint8Array(credential.rawId);
         const credentialId = bufferToBase64Url(rawId);
 
-        return { credentialId, prfSupported, authenticatorType };
+        return { credentialId, prfSupported, prfOutput: readPrfOutput(credential), authenticatorType };
     } catch (err) {
         debug('[passkey]', 'createDirect failed', errDetail(err));
         if (timedOut) {
@@ -376,12 +398,13 @@ async function setupDirect(
     prfSalt: string;
     authenticatorType: AuthenticatorType;
 }> {
-    const credential = await createDirect(userId, excludeCredentialId);
+    const prfSaltBytes = crypto.getRandomValues(new Uint8Array(32));
+    const credential = await createDirect(userId, prfSaltBytes, excludeCredentialId);
     if (!credential.prfSupported) {
         throw new PrfUnsupportedError();
     }
-    const prfSaltBytes = crypto.getRandomValues(new Uint8Array(32));
-    const prfOutput = await getDirect(credential.credentialId, prfSaltBytes, credential.authenticatorType);
+    const prfOutput =
+        credential.prfOutput ?? (await getDirect(credential.credentialId, prfSaltBytes, credential.authenticatorType));
     return {
         credentialId: credential.credentialId,
         prfOutput: toBase64(prfOutput),

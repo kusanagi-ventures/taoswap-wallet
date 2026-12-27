@@ -27,8 +27,8 @@ The original copyright and permission notices remain in the source and
 [src/public/icons/TAOAPP-ECO-LICENSE.txt](src/public/icons/TAOAPP-ECO-LICENSE.txt).
 The latter is included in the extension's public assets.
 
-`src/ui/components/icons.tsx` also identifies its key-round variant as a
-[Lucide](https://github.com/lucide-icons/lucide) design. The upstream
+`src/ui/components/icons.tsx` also identifies its key-round variant and its
+fingerprint as [Lucide](https://github.com/lucide-icons/lucide) designs. The upstream
 [ISC license and inherited Feather notices](LICENSES/Lucide-ISC.txt) are retained
 separately. These source adaptations and compositions do not remove the
 original notices.

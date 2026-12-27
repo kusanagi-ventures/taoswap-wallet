@@ -193,7 +193,7 @@ export function ConnectRequest({
                                 error={unlockError}
                                 placeholder={t('connect.unlockPlaceholder')}
                                 hint={t('connect.passwordHint')}
-                                passkeyButtonLabel={t('connect.unlockPasskeyLabel')}
+                                passkeyButtonLabel={(method) => t('auth:unlockPasskeyLabel', { method })}
                             />
                         </div>
                     ) : (

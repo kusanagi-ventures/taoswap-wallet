@@ -8,7 +8,7 @@ import { Header } from '../../components/Header';
 import { ChevronRightIcon } from '../../components/icons';
 
 import { isPasskeyAvailable } from '../../../platform/passkey';
-import { PASSKEY_TYPE_LABEL, AUTHENTICATOR_TYPE } from '../../../shared/constants';
+import { passkeyMethodName } from '../../../shared/constants';
 import { useTranslation } from '../../../i18n/useTranslation';
 
 import { ListRowButton } from '../../components/SurfaceButton';
@@ -39,12 +39,14 @@ export function SettingsSecurity() {
                     {showPasskey && (
                         <ListRowButton onClick={() => push('settings-security-passkey')}>
                             <div class="u-flex-1 u-min-w-0">
-                                <div class="account-label">{t('security.passkeyUnlock')}</div>
+                                <div class="account-label">
+                                    {t('auth:unlockPasskeyLabel', {
+                                        method: passkeyMethodName(state.passkeyAuthenticatorType),
+                                    })}
+                                </div>
                                 <div class="option-desc">
                                     {state.passkeyEnabled
-                                        ? PASSKEY_TYPE_LABEL[
-                                              state.passkeyAuthenticatorType ?? AUTHENTICATOR_TYPE.PLATFORM
-                                          ]
+                                        ? t('security.passkeyEnabled')
                                         : t('security.passkeyDisabled')}
                                 </div>
                             </div>

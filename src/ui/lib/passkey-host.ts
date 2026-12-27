@@ -1,15 +1,18 @@
+import { chromiumVersion } from '../../platform/passkey';
+
+/** From this version on, Chromium keeps the toolbar popup open under a passkey dialog, but on Linux. */
+const POPUP_PASSKEY_CHROMIUM = 132;
+
 /**
- * Passkey (WebAuthn) UI is only usable in hosts whose window survives focus
- * loss — side panel and approval windows.  The action popup closes on blur,
- * which breaks the WebAuthn ceremony.
+ * Whether this window outlives the passkey dialog.
  *
  * popup/main.tsx     sets dataset.uiMode = 'popup'
  * sidepanel/main.tsx sets dataset.uiMode = 'sidepanel'
  * approval/main.tsx  sets dataset.uiMode = 'approval'
  * webauthn/main.tsx  leaves dataset.uiMode undefined in its standalone tab
- *
- * So `!== 'popup'` is true for sidepanel, approval, and the webauthn tab.
  */
 export function isPasskeyUiAllowed(): boolean {
-    return typeof document !== 'undefined' && document.documentElement.dataset.uiMode !== 'popup';
+    if (typeof document === 'undefined') return false;
+    if (document.documentElement.dataset.uiMode !== 'popup') return true;
+    return /Mac|Windows/.test(navigator.userAgent) && chromiumVersion() >= POPUP_PASSKEY_CHROMIUM;
 }

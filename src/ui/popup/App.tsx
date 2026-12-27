@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { currentScreen, isRootScreen, replace, replaceStack, switchTab, type ScreenName } from '../lib/navigate';
-import { walletState, updateState } from '../lib/store';
+import { openedLocked, walletState, updateState } from '../lib/store';
 import { sendMessage } from '../lib/api';
 import { pollWhileVisible } from '../lib/poll-while-visible';
 import { consumePendingReturnRoute, subscribeToPendingReturnRoute } from './lib/pendingReturnRoute';
@@ -202,6 +202,7 @@ export function App() {
             try {
                 const s = await sendMessage('get_state');
                 updateState(s);
+                openedLocked.value = s.hasVault && s.isLocked;
 
                 const pendingReturnScreen = await consumePendingReturnRoute();
                 if (pendingReturnScreen) {
