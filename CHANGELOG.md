@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.8
+## 0.6.8 (2026-12-27)
 
 - Touch ID or Windows Hello opens the wallet and confirms your transactions, in the popup too: one touch turns it on, and it asks by itself when you open the wallet. The wallet offers it once, after your password, and Settings, Security has it at any time.
 - A passkey can be kept in Google Password Manager, from Chrome 153.
