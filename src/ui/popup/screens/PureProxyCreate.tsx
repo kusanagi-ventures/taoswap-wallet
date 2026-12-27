@@ -6,6 +6,7 @@ import type { PureProxyCreationQuote } from '../../../shared/messages';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { pop, push, swap, switchTab } from '../../lib/navigate';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
 import {
     activeAccount,
@@ -92,6 +93,7 @@ function pureProxyHasAnyZeroDelay(
 }
 
 export function PureProxyCreate() {
+    const isMounted = useIsMounted();
     const { t } = useTranslation('accounts');
     const [stage, setStage] = useState<Stage>('form');
     const [controllerAddress, setControllerAddress] = useState('');
@@ -645,6 +647,7 @@ export function PureProxyCreate() {
             } catch (err) {
                 debug('[PureProxyCreate]', 'get_state on result done failed', errDetail(err));
             }
+            if (!isMounted()) return;
             const newPure = latestAccounts
                 .filter((a) => isPureProxy(a) && getPureProxyMeta(a, pureProxyMetas)?.spawner === controllerAddress)
                 .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { pop, push, switchTab } from '../../lib/navigate';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
 import {
     walletState,
@@ -60,6 +61,7 @@ type Stage = 'form' | 'result';
 const NO_RESERVES: MultisigReserves = {};
 
 export function PureProxyAddType() {
+    const isMounted = useIsMounted();
     const { t } = useTranslation('accounts');
     const [stage, setStage] = useState<Stage>('form');
     const [proxyType, setProxyType] = useState<string>('Any');
@@ -475,7 +477,7 @@ export function PureProxyAddType() {
         } catch (err) {
             debug('[PureProxyAddType]', 'get_state in handleDone failed', errDetail(err));
         }
-        pop();
+        if (isMounted()) pop();
     };
 
     const submitLabel = loading

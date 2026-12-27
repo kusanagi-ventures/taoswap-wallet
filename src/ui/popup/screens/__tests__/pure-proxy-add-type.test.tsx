@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { KIND, type ProxyRelationship, type VaultAccountPublicInfo } from '../../../../shared/types';
 import { makePopupState } from '../../../../test-helpers/popup-state';
 import { initLanguage } from '../../../../i18n';
+import { push, replaceStack, screenStack } from '../../../lib/navigate';
 import { selectedProxyDetailId, walletState } from '../../../lib/store';
 
 const { sendMessageMock } = vi.hoisted(() => ({ sendMessageMock: vi.fn() }));
@@ -172,6 +173,32 @@ describe('PureProxyAddType signature', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
         await vi.waitFor(() => expect(submit().disabled).toBe(false));
         expect(screen.queryByText("Couldn't estimate fee")).toBeNull();
+    });
+
+    it.each([
+        ['back to the details', false],
+        ['nowhere once its screen is left', true],
+    ])('leads %s when it is done', async (_, isLeft) => {
+        replaceStack(['home', 'pure-proxy-details', 'pure-proxy-add-type']);
+        await chooseType(LEDGER, { balances: {}, estimate: {} });
+        await vi.waitFor(() => expect(submit().disabled).toBe(false));
+        fireEvent.click(submit());
+        const done = await screen.findByRole('button', { name: 'Done' });
+        let endSync!: () => void;
+        const sync = new Promise<void>((resolve) => (endSync = resolve));
+        sendMessageMock.mockImplementation(async (action: string) => {
+            if (action === 'sync_pure_proxy_delegates') await sync;
+            return walletState.value;
+        });
+        fireEvent.click(done);
+        if (isLeft) {
+            cleanup();
+            push('receive');
+        }
+        const before = screenStack.value;
+        endSync();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(screenStack.value).toEqual(isLeft ? before : ['home', 'pure-proxy-details']);
     });
 
     // The chain only records a first approval: "added" sent its signer away while the others had nothing to approve in mind.

@@ -113,8 +113,12 @@ vi.mock('../../../components/TxProgressInline', () => ({
     TxProgressInline: () => <div data-testid="tx-progress" />,
 }));
 
+const DONE = { phase: 'done', txHash: '0xdead' };
 vi.mock('../../../lib/useTxOperationStatus', () => ({
-    useTxOperationStatus: () => ({ status: null, countdownSec: 0 }),
+    useTxOperationStatus: ({ operationId }: { operationId?: string }) => ({
+        status: operationId === 'done' ? DONE : null,
+        countdownSec: 0,
+    }),
 }));
 
 vi.mock('../../../lib/useDeviceError', () => ({
@@ -453,6 +457,34 @@ describe('PureProxyCreate — locked SegmentedControl', () => {
         await waitFor(() => {
             expect(screen.getByTestId('segmented-control')).toBeDefined();
         });
+    });
+});
+
+describe('PureProxyCreate — result', () => {
+    it.each([
+        ['leads on', false],
+        ['leads nowhere once its screen is left', true],
+    ])('%s when it is done', async (_, isLeft) => {
+        walletState.value = makeState([regularAccount]);
+        readyMock.mockReturnValue(true);
+        let endRead!: () => void;
+        const read = new Promise<void>((resolve) => (endRead = resolve));
+        sendMessageMock.mockImplementation(async (action: string) => {
+            if (action === 'estimate_pure_proxy_fee') return { estimatedFeeRao: '100', depositRao: '200' };
+            if (action === 'create_pure_proxy_onchain') return { operationId: 'done' };
+            if (action === 'get_state') await read;
+            return action === 'get_account_balances' ? {} : walletState.value;
+        });
+        render(<PureProxyCreate />);
+        fireEvent.click(screen.getByText('Select delegate account...'));
+        fireEvent.click(screen.getByTestId(`account-item-${ADDR_REGULAR}`));
+        await waitFor(() => expect(screen.getByTestId('fee-breakdown').textContent).toContain('200'));
+        fireEvent.click(screen.getByTestId('auth-confirm'));
+        fireEvent.click(await screen.findByText('Done'));
+        if (isLeft) cleanup();
+        endRead();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(popMock).toHaveBeenCalledTimes(isLeft ? 0 : 1);
     });
 });
 
