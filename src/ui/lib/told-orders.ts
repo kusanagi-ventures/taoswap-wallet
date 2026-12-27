@@ -5,6 +5,9 @@ import { signal } from '@preact/signals';
 
 export const toldOrders = signal<readonly string[]>([]);
 
-export function markTold(operationId: string): void {
-    if (!toldOrders.value.includes(operationId)) toldOrders.value = [...toldOrders.value, operationId];
+/** An order signed again under its id is to be told again. */
+export function markTold(operationId: string, isTold = true): void {
+    const { value } = toldOrders;
+    if (value.includes(operationId) === isTold) return;
+    toldOrders.value = isTold ? [...value, operationId] : value.filter((id) => id !== operationId);
 }

@@ -29,12 +29,18 @@ export function StakeRelaySignStep() {
         retryFetchPayload,
     } = useStakeWizard();
 
+    // Signed, it is on its way: back on the review, it could be confirmed once more.
+    const isSent = txOperation?.phase === 'submitting' || txOperation?.phase === 'in_block';
     const wrapperAccountLabel = derived.isWrapperRelay ? COPY.relayAccountLabel : COPY.signerLabel;
     const wrapperBalanceRao = derived.isWrapperRelay ? data.personalRelayBalanceRao : data.senderBalanceRao;
 
     return (
         <div class="screen-body">
-            <Header title={derived.wrapperTitle} onBack={submit.handleRelaySignBack} />
+            <Header
+                title={derived.wrapperTitle}
+                showBack={isSent ? false : undefined}
+                onBack={submit.handleRelaySignBack}
+            />
             <div class="screen-content u-flex-col u-gap-3">
                 <WizardSteps steps={derived.wizardSteps} currentIndex={derived.wizardIndex} />
 
@@ -79,7 +85,7 @@ export function StakeRelaySignStep() {
                         {signerButtonIcon(derived.wrapperAccount)}
                         {resolveTranslation(BUTTON_LABEL_SIGN_LEDGER)}
                     </Button>
-                    <Button fullWidth variant="secondary" onClick={submit.handleRelaySignBack}>
+                    <Button fullWidth variant="secondary" onClick={submit.handleRelaySignBack} disabled={isSent}>
                         {COPY.back}
                     </Button>
                 </div>

@@ -339,6 +339,28 @@ it.each(['done', 'error'] as const)('says nothing of an order whose own screen h
     expect(title()).toBeNull();
 });
 
+it('tells of an order that failed and was signed again before its screen was left', async () => {
+    const OwnScreen = () => <p>{useTxOperationStatus({ operationId: 'own', stopOnTerminal: false }).status?.phase}</p>;
+    records.own = { phase: 'error', error: 'tx:error.orderDropped' };
+    const view = (own: boolean) => (
+        <>
+            {own && <OwnScreen />}
+            <EarlierOrderSheet />
+        </>
+    );
+    const { rerender } = render(view(true));
+    await polled();
+    expect(screen.getByText('error')).toBeTruthy();
+    records.own = running;
+    gives('own', -500);
+    await polled();
+    expect([screen.queryByText('submitting') !== null, title()]).toEqual([true, null]);
+    act(() => push('receive'));
+    rerender(view(false));
+    await polled();
+    expect(title()).toBe(RUNNING);
+});
+
 it('waits for the offer of the unlock screen to be answered, and reads nothing before', async () => {
     replace('unlock');
     records.first = running;

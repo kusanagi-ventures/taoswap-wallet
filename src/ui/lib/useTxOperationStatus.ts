@@ -62,8 +62,10 @@ export function useTxOperationStatus({
                 if (cancelled) return;
                 setStatus(next);
                 setRefreshError('');
-                if (!next || !isTerminalTxOperationPhase(next.phase)) return;
-                markTold(next.operationId);
+                if (!next) return;
+                const isOver = isTerminalTxOperationPhase(next.phase);
+                markTold(next.operationId, isOver);
+                if (!isOver) return;
                 if (stopOnTerminal && timer !== null) {
                     clearInterval(timer);
                     timer = null;

@@ -561,6 +561,8 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
     const { status: txOperation, countdownSec } = useTxOperationStatus({
         operationId: wizardState.activeOperationId ?? undefined,
         enabled: Boolean(wizardState.activeOperationId),
+        // Its second signature can be asked again after an error, under the same id.
+        stopOnTerminal: wizardState.stage !== 'relay-sign',
     });
     const {
         showQrFlow,

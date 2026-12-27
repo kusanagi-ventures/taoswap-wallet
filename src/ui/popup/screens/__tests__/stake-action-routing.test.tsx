@@ -353,8 +353,12 @@ vi.mock('../../../lib/signer-ui', () => ({ signerButtonVariant: () => 'primary',
 vi.mock('../../../lib/useDeviceError', () => ({
     useDeviceError: () => ({ error: null, errorCode: null, setDeviceError: vi.fn(), clearDeviceError: vi.fn() }),
 }));
+const { followed } = vi.hoisted(() => ({ followed: vi.fn() }));
 vi.mock('../../../lib/useTxOperationStatus', () => ({
-    useTxOperationStatus: () => ({ status: txOperationSig.value, countdownSec: 0 }),
+    useTxOperationStatus: (params: object) => {
+        followed(params);
+        return { status: txOperationSig.value, countdownSec: 0 };
+    },
 }));
 vi.mock('../../../lib/useQrSigningFlow', () => ({
     useQrSigningFlow: () => ({
@@ -2279,6 +2283,7 @@ describe('Transfer Stake review route reconciliation', () => {
         expect(current().derived.needsWrapperSign).toBe(true);
         change({ type: 'SET_LOADING', loading: true });
         change({ type: 'SET_OPERATION_ID', id: 'wrapper-op' });
+        expect(followed.mock.lastCall![0]).toMatchObject({ operationId: 'wrapper-op', stopOnTerminal: true });
         act(() => {
             txOperationSig.value = {
                 operationId: 'wrapper-op',
@@ -2296,6 +2301,7 @@ describe('Transfer Stake review route reconciliation', () => {
             activeOperationId: 'wrapper-op',
             confirmQuote: snapshot,
         });
+        expect(followed.mock.lastCall![0]).toMatchObject({ stopOnTerminal: false });
         act(() => current().submit.handleRelaySignBack());
         expect(current().state).toMatchObject({
             stage: 'confirm',
