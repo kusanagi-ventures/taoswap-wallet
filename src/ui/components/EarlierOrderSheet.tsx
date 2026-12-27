@@ -1,6 +1,6 @@
 /**
- * The transactions started before this window opened or was unlocked, told one after the other: they go on without the
- * screens that asked for them.
+ * The transactions started before this window opened, was unlocked or changed screen, told one after the other: they go
+ * on without the screens that asked for them.
  */
 import type { ComponentProps } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -9,7 +9,9 @@ import { truncateMiddle } from '../../shared/utils';
 import { i18n } from '../../i18n';
 import { useTranslation } from '../../i18n/useTranslation';
 import { resolveTranslation } from '../../i18n/resolve-translation';
+import { currentScreen, homeVisits } from '../lib/navigate';
 import { walletState } from '../lib/store';
+import { markTold, toldOrders } from '../lib/told-orders';
 import { useTxOperationStatus } from '../lib/useTxOperationStatus';
 import { AlertSheet } from './AlertSheet';
 import { TxProgressInline } from './TxProgressInline';
@@ -37,37 +39,43 @@ export function EarlierOrderSheet() {
     const openedAt = useRef(0);
     const saidAt = useRef(0);
     const [operationId, setOperationId] = useState('');
-    const [closed, setClosed] = useState<string[]>([]);
     const [verified, setVerified] = useState<TxOperationStatus | null>(null);
     const { accounts, isLocked, unseenOrders } = walletState.value;
-    // An order read is one told, and a locked wallet shows none.
-    const { status } = useTxOperationStatus({ operationId: isLocked ? '' : operationId });
+    const screen = currentScreen.value;
+    const visit = homeVisits.value;
+    // Unlocked, that screen still holds an offer of its own, which a press meant for the sheet would answer.
+    const isHidden = isLocked || screen === 'unlock';
+    // An order read is one told: hidden, none is.
+    const { status } = useTxOperationStatus({ operationId: isHidden ? '' : operationId });
     const operation = [verified, status].find((known) => known?.operationId === operationId);
     const isUnseen = unseenOrders?.some((order) => order.operationId === operationId);
 
-    // An unlock opens the window again: the lock took away the screens that followed the orders.
     useEffect(() => {
-        openedAt.current = Date.now();
-        setClosed([]);
+        toldOrders.value = [];
     }, [isLocked]);
+
+    // Each screen is a window opened anew: it follows nothing of what another one started.
+    useLayoutEffect(() => {
+        openedAt.current = Date.now();
+    }, [isLocked, screen, visit]);
 
     useEffect(() => {
         if (operation || isUnseen) return;
         const next = unseenOrders?.find(
-            (order) => order.askedAt < openedAt.current && !closed.includes(order.operationId),
+            (order) => order.askedAt < openedAt.current && !toldOrders.value.includes(order.operationId),
         );
         if (next) setOperationId(next.operationId);
-    }, [unseenOrders, operation, closed, isLocked]);
+    }, [unseenOrders, operation, toldOrders.value, isLocked, screen, visit]);
 
     useLayoutEffect(() => {
         saidAt.current = performance.now();
     }, [operation && stageOf(operation)]);
 
-    if (!operation || isLocked) return null;
+    if (!operation || isHidden) return null;
 
     const close = () => {
         if (performance.now() - saidAt.current < UNREAD_MS) return;
-        setClosed([...closed, operationId]);
+        markTold(operationId);
         setOperationId('');
     };
     const states: Record<ReturnType<typeof stageOf>, StateWords> = {

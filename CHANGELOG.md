@@ -6,7 +6,7 @@
 - A passkey can be kept in Google Password Manager, from Chrome 153.
 - The wallet opens full screen, in a tab of its own, from the button beside the menu of the home screen or from the lock screen: your account and its actions stay on the left, what you open shows on the right.
 - Root dividends are claimed from the wallet: on the home screen, their row opens your validators with what a claim would pay now for each, and a claim stakes it on root with the same validator. The review says when it costs more than it pays, and what it leaves to the basket's other holders. The wallet does not sign a claim that would take nothing, or that pays over 1% less than you reviewed. A proxy or a multisig can claim too, without that last check when the claim is executed later.
-- The wallet, opened or unlocked again, tells you of each transaction that you have not seen the end of, by what you reviewed and when you started it: still running, done or failed. One whose outcome is not known can be checked from there.
+- The wallet, opened or unlocked again, or as you leave the screen that sent it, tells you of each transaction that you have not seen the end of, by what you reviewed and when you started it: still running, done or failed. One whose outcome is not known can be checked from there.
 - An amount that you type to sell or to swap stays as you typed it, as it does for a purchase: while your positions are read, when you pick another validator, and once you empty the box.
 - The flip arrow of the staking form exchanges the two amounts only when it changes what you sell, and brings a purchase back as you set it when you press it twice.
 - Opened by Swap, the staking form takes an amount as soon as it knows what you hold.

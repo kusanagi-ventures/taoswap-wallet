@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { isTerminalTxOperationPhase } from '../../shared/types';
 import type { TxOperationStatus } from '../../shared/types';
 import { sendMessage } from './api';
+import { markTold } from './told-orders';
 import { debug, errDetail } from '../../shared/logger';
 
 const DEFAULT_POLL_MS = 1_000;
@@ -61,7 +62,9 @@ export function useTxOperationStatus({
                 if (cancelled) return;
                 setStatus(next);
                 setRefreshError('');
-                if (stopOnTerminal && next?.phase && isTerminalTxOperationPhase(next.phase) && timer !== null) {
+                if (!next || !isTerminalTxOperationPhase(next.phase)) return;
+                markTold(next.operationId);
+                if (stopOnTerminal && timer !== null) {
                     clearInterval(timer);
                     timer = null;
                 }

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { makePopupState } from '../../../test-helpers/popup-state';
 import type { PopupState, TxOperationStatus } from '../../../shared/types';
+import { openFromHome, push, replace } from '../../lib/navigate';
 import { walletState } from '../../lib/store';
+import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
 
 const { sendMessage } = vi.hoisted(() => ({ sendMessage: vi.fn() }));
 vi.mock('../../lib/api', () => ({ sendMessage }));
@@ -44,6 +46,7 @@ const close = () => fireEvent.click(screen.getByRole('button', { name: 'Close' }
 
 beforeEach(() => {
     vi.useFakeTimers({ now: OPENED_AT });
+    replace('home');
     for (const id of Object.keys(records)) delete records[id];
     gives();
     sendMessage.mockReset().mockImplementation(async (_, { operationId }) => {
@@ -294,6 +297,56 @@ it('shows nothing of an order that the wallet no longer keeps, and goes on to th
     await polled();
     expect(title()).toBeNull();
     gives('first');
+    await polled();
+    expect(title()).toBe(RUNNING);
+});
+
+it.each([
+    ['another screen', () => push('receive')],
+    ['the same one, opened again from the home', () => openFromHome(() => push('send'))],
+])('tells of an order that %s has left on its way', async (_, leave) => {
+    push('send');
+    records.own = running;
+    render(<EarlierOrderSheet />);
+    await polled();
+    gives('own', -500);
+    await polled();
+    expect(title()).toBeNull();
+    act(leave);
+    await polled();
+    expect(title()).toBe(RUNNING);
+    close();
+    act(() => replace('home'));
+    await polled();
+    expect(title()).toBeNull();
+});
+
+it.each(['done', 'error'] as const)('says nothing of an order whose own screen has told its end: %s', async (phase) => {
+    const OwnScreen = () => <p>{useTxOperationStatus({ operationId: 'own' }).status?.phase}</p>;
+    records.own = { phase, error: 'tx:error.orderDropped' };
+    render(
+        <>
+            <OwnScreen />
+            <EarlierOrderSheet />
+        </>,
+    );
+    gives('own', -500);
+    await polled();
+    expect(screen.getByText(phase)).toBeTruthy();
+    act(() => replace('home'));
+    act(() => push('receive'));
+    await polled();
+    expect(title()).toBeNull();
+});
+
+it('waits for the offer of the unlock screen to be answered, and reads nothing before', async () => {
+    replace('unlock');
+    records.first = running;
+    gives('first');
+    render(<EarlierOrderSheet />);
+    await polled();
+    expect([title(), sendMessage.mock.calls]).toEqual([null, []]);
+    act(() => replace('home'));
     await polled();
     expect(title()).toBe(RUNNING);
 });
