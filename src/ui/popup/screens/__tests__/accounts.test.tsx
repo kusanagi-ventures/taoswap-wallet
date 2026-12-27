@@ -9,7 +9,7 @@ beforeAll(async () => {
     await initLanguage();
 });
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { Accounts } from '../Accounts';
 import {
     walletState,
@@ -415,6 +415,29 @@ describe('Accounts — export seed phrase', () => {
             await screen.findByTestId('mnemonic-grid');
         }
     }
+
+    it('shows nothing under one account of what was asked for another', async () => {
+        let answer!: (result: object) => void;
+        sendMessageMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        const reveals = () => {
+            fireEvent.input(screen.getByPlaceholderText('Enter your wallet password'), { target: { value: 'pw' } });
+            fireEvent.click(screen.getByText('Reveal'));
+        };
+        render(<Accounts />);
+        openMenuAndClickExport();
+        reveals();
+        fireEvent.click(screen.getByTestId('sheet-backdrop'));
+        fireEvent.click(screen.getAllByLabelText('More actions')[1]);
+        openMenuAndClickExport();
+        await act(async () => answer({ mnemonic: MNEMONIC }));
+        expect(screen.queryByTestId('mnemonic-grid')).toBeNull();
+
+        sendMessageMock.mockResolvedValue({ mnemonic: MNEMONIC });
+        reveals();
+        expect(await screen.findByTestId('mnemonic-grid')).toBeDefined();
+        const asked = sendMessageMock.mock.calls.filter(([action]) => action === 'export_mnemonic');
+        expect(asked.map(([, { address }]) => address)).toEqual([ADDR_1, ADDR_2]);
+    });
 
     it('reveals and copies complete typed recovery without dropping its passphrase', async () => {
         const typed = {

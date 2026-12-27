@@ -84,6 +84,8 @@ export function Accounts() {
     const activeRowRef = useRef<HTMLDivElement>(null);
     const confirmBarRef = useRef<HTMLDivElement>(null);
     const exportActionsRef = useRef<HTMLDivElement>(null);
+    /** Counts openings: an answer that arrives after its sheet closed belongs to no sheet. */
+    const exportOpening = useRef(0);
     const exportCopyWarning = useSecretCopyWarningSession({
         revision: exportSecretRevision,
         acknowledgedRevision: acknowledgedExportRevision,
@@ -105,6 +107,7 @@ export function Accounts() {
     }, [confirmDelete]);
 
     const closeExport = () => {
+        exportOpening.current += 1;
         exportCopyWarning.invalidatePendingCopies();
         setAcknowledgedExportRevision(null);
         setExportAddress(null);
@@ -112,6 +115,7 @@ export function Accounts() {
     };
 
     const openExport = (address: string) => {
+        exportOpening.current += 1;
         exportCopyWarning.invalidatePendingCopies();
         setAcknowledgedExportRevision(null);
         setExportMnemonic(null);
@@ -126,11 +130,13 @@ export function Accounts() {
 
     const handleExport = async (auth: AuthResult) => {
         if (!exportAddress) return;
+        const requested = exportOpening.current;
         const result = await sendMessage('export_mnemonic', {
             address: exportAddress,
             password: auth.password,
             passkeyPrfOutput: auth.passkeyPrfOutput,
         });
+        if (exportOpening.current !== requested) return;
         setExportMnemonic(
             result.recovery
                 ? [JSON.stringify({ cryptoType: result.cryptoType, recovery: result.recovery }, null, 2)]
