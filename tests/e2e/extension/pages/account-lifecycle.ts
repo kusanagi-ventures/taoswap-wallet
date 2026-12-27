@@ -1,6 +1,12 @@
 import { expect, type Page } from '@playwright/test';
-import { E2E_PASSWORD, E2E_UI_SETTLE_TIMEOUT_MS } from '../fixtures/config';
-import { dismissPasskeyPromptIfShown, getPopupState, importIntoCurrentImportScreen, UI_TEXT } from './popup';
+import { E2E_UI_SETTLE_TIMEOUT_MS } from '../fixtures/config';
+import {
+    dismissPasskeyPromptIfShown,
+    fillPasswordPair,
+    getPopupState,
+    importIntoCurrentImportScreen,
+    UI_TEXT,
+} from './popup';
 
 export const ACCOUNT_UI_TEXT = {
     accountName: 'Account Name',
@@ -46,9 +52,7 @@ async function accountAddressByLabel(page: Page, label: string): Promise<string>
 
 export async function createGeneratedWallet(page: Page, label: string): Promise<string> {
     await page.getByRole('button', { name: ACCOUNT_UI_TEXT.generatedWalletLabel, exact: true }).click();
-    const passwordInputs = page.locator('input[type="password"]');
-    await passwordInputs.nth(0).fill(E2E_PASSWORD);
-    await passwordInputs.nth(1).fill(E2E_PASSWORD);
+    await fillPasswordPair(page);
     await page.getByRole('button', { name: UI_TEXT.continue, exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Recovery phrase' })).toBeVisible({

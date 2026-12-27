@@ -51,10 +51,14 @@ export const UI_TEXT = {
     goBack: 'Go back',
 } as const;
 
-async function fillPasswordPair(page: Page, password = E2E_PASSWORD): Promise<void> {
+export async function fillPasswordPair(page: Page, password = E2E_PASSWORD): Promise<void> {
     const inputs = page.locator('input[type="password"]');
-    await inputs.nth(0).fill(password);
-    await inputs.nth(1).fill(password);
+    // The screen gives the first box the focus once it is drawn: the second password typed at that moment lands there.
+    await expect(inputs.nth(0)).toBeFocused();
+    for (const input of [inputs.nth(0), inputs.nth(1)]) {
+        await input.fill(password);
+        await expect(input).toHaveValue(password, { timeout: E2E_UI_SETTLE_TIMEOUT_MS });
+    }
 }
 
 export async function sendPopupAction<A extends PopupAction>(

@@ -3,11 +3,16 @@ import {
     E2E_DUPLICATE_SOURCE_LABEL,
     E2E_FIRST_RUN_LABEL_PREFIX,
     E2E_IMPORT_DERIVE_TIMEOUT_MS,
-    E2E_PASSWORD,
     E2E_UI_SETTLE_TIMEOUT_MS,
 } from '../fixtures/config';
 import { buildImportCases, deriveAddressForImportSecret, NEGATIVE_IMPORT_CASES } from '../fixtures/import-fixtures';
-import { createWalletFromImport, fillImportFormWithoutSubmitting, getPopupState, UI_TEXT } from '../pages/popup';
+import {
+    createWalletFromImport,
+    fillImportFormWithoutSubmitting,
+    fillPasswordPair,
+    getPopupState,
+    UI_TEXT,
+} from '../pages/popup';
 
 test.describe('Import Account matrix', () => {
     test.describe.configure({ mode: 'parallel' });
@@ -63,11 +68,7 @@ test.describe('Import Account matrix', () => {
         const page = await extension.openPopup();
         await page.getByRole('button', { name: UI_TEXT.importExisting }).click();
         await expect(page.getByRole('heading', { name: UI_TEXT.passwordTitle })).toBeVisible();
-        const passwordInputs = page.locator('input[type="password"]');
-        await passwordInputs.nth(0).fill(E2E_PASSWORD);
-        await expect(passwordInputs.nth(0)).toHaveValue(E2E_PASSWORD, { timeout: E2E_UI_SETTLE_TIMEOUT_MS });
-        await passwordInputs.nth(1).fill(E2E_PASSWORD);
-        await expect(passwordInputs.nth(1)).toHaveValue(E2E_PASSWORD, { timeout: E2E_UI_SETTLE_TIMEOUT_MS });
+        await fillPasswordPair(page);
         const continueButton = page.getByRole('button', { name: UI_TEXT.continue });
         await expect(continueButton).toBeEnabled({ timeout: E2E_UI_SETTLE_TIMEOUT_MS });
         await continueButton.click({ timeout: E2E_UI_SETTLE_TIMEOUT_MS });
