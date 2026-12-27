@@ -28,6 +28,8 @@ A row shows a dash when its amount could not be read. The large amount shows one
 
 Select **Staked positions** to open [Staked Positions](./staked-positions.md). This only opens a view; it does not submit a transaction.
 
+Select **Root dividends** to claim them, one validator at a time. See [Claim root dividends](./staking.md#claim-root-dividends).
+
 Select **Lending positions** to list them by subnet. Opening a position moves its collateral out of **Available TAO** or **Staked positions**, so the wallet counts here what closing it now would return, as the network itself quotes it, interest and trade against the pool included: TAO for a short, alpha for a long, priced like the alpha you stake. A position that no longer pays for its own closing counts for nothing. A lock on the alpha of a long can keep you from closing it yourself: it then counts for what the network would leave of it at its end. The root stake behind a short stays in **Staked positions**, and only the short's gain or loss appears here. The row shows a dash when the positions could not be read.
 
 ## Start an action

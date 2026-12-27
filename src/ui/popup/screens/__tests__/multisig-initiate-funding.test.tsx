@@ -12,6 +12,7 @@ import {
     activeAccount,
     addProxyViaMultisig,
     killPureProxyTarget,
+    newOperationCallData,
     newOperationPrefilledType,
     newOperationPureProxy,
     newOperationRegularProxy,
@@ -557,6 +558,20 @@ describe('MultisigInitiate preliminary funding', () => {
         } finally {
             await i18n.changeLanguage('en');
         }
+    });
+
+    it('opens on the call that another screen proposes, once', async () => {
+        walletState.value = makeState(2, 'software');
+        selectedAddress.value = MULTISIG;
+        newOperationPrefilledType.value = 'raw';
+        newOperationCallData.value = '0x0794ab';
+
+        const { unmount } = render(<MultisigInitiate />);
+        await waitFor(() => expect(screen.getByDisplayValue('0x0794ab')).toBeDefined());
+        unmount();
+        render(<MultisigInitiate />);
+        await waitFor(() => expect(activeAccount.value?.address).toBe(MULTISIG));
+        expect(screen.queryByDisplayValue('0x0794ab')).toBeNull();
     });
 
     it('requires an exact amount and rejects a canonical self destination for stake transfer', async () => {

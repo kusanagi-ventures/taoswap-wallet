@@ -1,6 +1,8 @@
 import { ROOT_SUBNET } from './constants';
 
-export type StakingRouteOperation = 'stake' | 'unstake' | 'swap' | 'transfer';
+/** What the staking form does. A claim of root dividends has a screen of its own. */
+export type StakingFormOperation = 'stake' | 'unstake' | 'swap' | 'transfer';
+export type StakingRouteOperation = StakingFormOperation | 'claim';
 export type StakingChainCall =
     | 'addStake'
     | 'addStakeLimit'
@@ -10,7 +12,8 @@ export type StakingChainCall =
     | 'swapStakeLimit'
     | 'moveStake'
     | 'moveStakeLimit'
-    | 'transferStake';
+    | 'transferStake'
+    | 'claimRootWithHotkey';
 
 export interface StakingRoute {
     operation: StakingRouteOperation;
@@ -65,6 +68,7 @@ export function routeCanMovePrice(route: StakingRoute): boolean {
 }
 
 function resolveChainCall(route: StakingRoute): StakingChainCall | null {
+    if (route.operation === 'claim') return 'claimRootWithHotkey';
     if (route.selectedNetuid === null) return null;
 
     if (route.operation === 'stake') {

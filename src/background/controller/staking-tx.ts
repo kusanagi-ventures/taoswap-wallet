@@ -158,6 +158,11 @@ export function buildLockStakeCallData(
     return chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.lock_stake, [hotkey, netuid, amountRao]);
 }
 
+/** Sells what the account holds in the basket of `hotkey`, and stakes the TAO on root with it. */
+export function buildClaimRootCallData(chain: ChainHandle, hotkey: string): Uint8Array {
+    return chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.claim_root_with_hotkey, [hotkey]);
+}
+
 export function buildMoveLockCallData(chain: ChainHandle, destinationHotkey: string, netuid: number): Uint8Array {
     return chain.buildCall(PALLETS.SubtensorModule, CALLS.SubtensorModule.move_lock, [destinationHotkey, netuid]);
 }

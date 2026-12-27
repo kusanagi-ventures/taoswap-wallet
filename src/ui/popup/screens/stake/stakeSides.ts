@@ -1,9 +1,9 @@
 import { ROOT_SUBNET } from '../../../../shared/constants';
-import type { StakingRouteOperation } from '../../../../shared/staking-transaction-routes';
+import type { StakingFormOperation } from '../../../../shared/staking-transaction-routes';
 import type { StakingWizardRouteInput } from './stakeLimitPrice';
 
 /** Derived staking operation — same axis as StakingRoute.operation. */
-export type StakingOperation = StakingRouteOperation;
+export type StakingOperation = StakingFormOperation;
 
 /**
  * One side of the unified From/To staking form.

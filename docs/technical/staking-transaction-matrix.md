@@ -47,6 +47,16 @@ Current implementation sources:
 | Batch move stake      | `moveStakeLimit` or `moveStake` per entry         | Per entry       | Per entry     | `proxy.proxy(real, proxyType, batchAll(...calls))`   | `batchAll(announce(callN))`; execute each pending announcement | Across subnets                | Personal only, across subnets                  |
 | Transfer same subnet  | `transferStake`                                   | No              | No            | `proxy.proxy(real, proxyType, transferStake)`        | `announce` then `proxyAnnounced`                               | No                            | No                                             |
 | Transfer cross subnet | `transferStake`                                   | Unavailable     | No            | `proxy.proxy(real, proxyType, transferStake)`        | `announce` then `proxyAnnounced`                               | Yes, without price protection | External or personal; compensation direct only |
+| Claim root dividends  | `claimRootWithHotkey`                             | No              | No            | `proxy.proxy(real, proxyType, claimRootWithHotkey)`  | `announce` then `proxyAnnounced`                               | No                            | No                                             |
+
+## Root Claim Semantics
+
+- `claimRootWithHotkey` sells the pro-rata alpha of one validator's basket and stakes the TAO on root with that validator. The call takes no minimum: the review shows what `BetaBasketRuntimeApi.get_root_basket_claim_previews` answers, and `startClaimRoot` refuses to sign once that has fallen by more than `CLAIM_TOLERANCE_PERCENT`.
+- Dividends and purchased basket shares are one balance on chain. A claim sells both, and nothing the wallet can read tells them apart.
+- Under `RootClaimableThreshold` the call succeeds, takes nothing and charges its fee: `startClaimRoot` reads the preview again and refuses to sign, and a `RootClaimed` event with no TAO ends as an error. The execution of an announced or multisig claim does neither.
+- A claim burns the whole entitlement. The slices too small to sell stay with the basket's other holders (`forfeited_tao_est` of the preview, `BasketClaimDustSkipped` of the claim), and their share falls as the claim grows.
+- The fee is taken from free TAO. The runtime has no alpha fallback for this call. Through a proxy with a delay, `estimateClaimRootFee` adds the one of `proxyAnnounced`.
+- `RootClaimTooHeavy` and `BasketDepositPending` are the refusals the wallet words itself. The first charges the fee at every attempt.
 
 ## Stake Transfer Semantics
 

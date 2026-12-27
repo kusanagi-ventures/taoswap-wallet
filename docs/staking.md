@@ -133,6 +133,21 @@ Use **Swap** when you want to move stake from one subnet or validator to another
 
 Choose the source position, destination subnet or validator, and amount. Between two subnets, the price protection below applies whether or not the validator changes. Within one subnet, the stake changes validator without a trade, so it has no price to protect.
 
+## Claim root dividends
+
+TAO staked on root earns a share of the basket of subnet tokens that its validator holds. **Root dividends** on [Wallet Home](./wallet-home.md) is what those shares are worth, and opens the list of your validators with what a claim would pay now for each.
+
+A claim uses up all the shares that the account holds in that validator's basket and stakes the TAO on root with the same validator. It pays nothing to your available balance. Shares that you bought in the basket go with the others: the network keeps them and your dividends as one balance.
+
+- **Too little to claim yet**: the network takes nothing under its minimum, so the wallet offers no claim there. The amount beside it is what the shares are worth, and it keeps adding up.
+- **Costs more than it pays for now**: the network fee is higher than what you would receive. You can still claim, and the review says it again.
+
+The network does not sell the positions of a basket that are too small: your part of them stays with its other holders, and the review says about how much that is. It can be a third of a small claim and next to nothing of a large one.
+
+The fee is paid from available TAO, never from what is claimed. Just before signing, the wallet asks the network again what the claim would pay. It does not sign one that would take nothing, nor one that pays over 1% less than you reviewed.
+
+A watch-only account signs its claims through a proxy whose type allows them, when this wallet holds the delegate. With a proxy that has a delay, the review also shows the fee to execute the claim later. A multisig, or a Pure Proxy that one controls, creates an operation with the claim already filled in. What such a claim pays is not checked again when it is executed.
+
 ## Set price protection
 
 For market-sensitive actions, open the advanced price control and choose either a slippage tolerance or a custom limit price.

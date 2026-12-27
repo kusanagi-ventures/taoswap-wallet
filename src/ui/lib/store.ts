@@ -3,7 +3,7 @@
  */
 import { signal, computed } from '@preact/signals';
 import type { PopupState, PortfolioSummary, VaultAccountPublicInfo, MultisigOperationType } from '../../shared/types';
-import type { StakingRouteOperation } from '../../shared/staking-transaction-routes';
+import type { StakingFormOperation } from '../../shared/staking-transaction-routes';
 import type { SubnetPricePeriod } from '../../shared/subnet-discover';
 import {
     DEFAULT_BLOCK_TIME_SECONDS,
@@ -198,7 +198,7 @@ export const showThemeShortcut = signal<boolean>(loadShowThemeShortcut());
 export const showViewModeShortcut = signal<boolean>(loadShowViewModeShortcut());
 /** Which proxy relationship row is expanded in details screens. */
 export const selectedProxyDetailId = signal<string | null>(null);
-export const stakingEntryIntentPrefill = signal<StakingRouteOperation | null>(null);
+export const stakingEntryIntentPrefill = signal<StakingFormOperation | null>(null);
 export const stakingNetuidPrefill = signal<number | null>(null);
 export const stakingHotkeyPrefill = signal<string | null>(null);
 export const lockActionMode = signal<'lock' | 'move' | 'toggle-perpetual' | null>(null);
@@ -455,3 +455,5 @@ export const pendingTabVisible = computed(() => showPendingTab.value && pendingB
 
 /** Pre-selected operation type when redirecting to multisig-initiate from staking/other flows. */
 export const newOperationPrefilledType = signal<MultisigOperationType | null>(null);
+/** The call that a prefilled `raw` operation proposes. */
+export const newOperationCallData = signal<string | null>(null);

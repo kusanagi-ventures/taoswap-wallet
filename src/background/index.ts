@@ -91,6 +91,9 @@ import type {
     CreatePureProxyPayload,
     GetDestroyedHoldingsPayload,
     GetOrderValidatorNamePayload,
+    GetRootClaimsPayload,
+    ClaimRootPayload,
+    StartClaimRootPayload,
     GetSweptRestsPayload,
     KillPureProxyPayload,
     TransferPureProxyOwnershipPayload,
@@ -411,6 +414,8 @@ const PASSIVE_ACTIONS = new Set([
     'estimate_lock_stake_fee',
     'estimate_move_lock_fee',
     'estimate_set_perpetual_lock_fee',
+    'get_root_claims',
+    'estimate_claim_root_fee',
     'get_unlock_rate',
     'get_locks_with_hotkeys',
     'ledger_get_capabilities',
@@ -492,6 +497,9 @@ const POPUP_ROUTES: Partial<Record<PopupAction, PopupRouteHandler>> = {
     start_lock_stake: (p) => controller.startLockStake(p as any),
     start_move_lock: (p) => controller.startMoveLock(p as any),
     start_set_perpetual_lock: (p) => controller.startSetPerpetualLock(p as any),
+    get_root_claims: (p) => controller.getRootClaims(p as GetRootClaimsPayload),
+    estimate_claim_root_fee: (p) => controller.estimateClaimRootFee(p as ClaimRootPayload),
+    start_claim_root: (p) => controller.startClaimRoot(p as StartClaimRootPayload),
     estimate_lock_stake_fee: (p) => controller.estimateLockStakeFee(p as any),
     estimate_move_lock_fee: (p) => controller.estimateMoveLockFee(p as any),
     estimate_set_perpetual_lock_fee: (p) => controller.estimateSetPerpetualLockFee(p as any),
@@ -703,6 +711,7 @@ const SIGNS_ON_SHOWN_NETWORK: Record<PopupSigningAction, true> = {
     start_lock_stake: true,
     start_move_lock: true,
     start_set_perpetual_lock: true,
+    start_claim_root: true,
 };
 
 async function handlePopupMessage(

@@ -85,6 +85,7 @@ import { Portfolio } from './screens/Portfolio';
 import { Stakes } from './screens/Stakes';
 import { StakeAction } from './screens/StakeAction';
 import { LockedStake } from './screens/LockedStake';
+import { ClaimRoot } from './screens/ClaimRoot';
 import { LockAction } from './screens/LockAction';
 import { Pending } from './screens/Pending';
 import { Discover } from './screens/Discover';
@@ -150,6 +151,7 @@ const SCREEN_MAP: Record<ScreenName, () => preact.JSX.Element | null> = {
     stakes: Stakes,
     swap: StakeAction,
     'locked-stake': LockedStake,
+    'claim-root': ClaimRoot,
     'lock-action': LockAction,
     announcements: Pending,
     sites: Sites,

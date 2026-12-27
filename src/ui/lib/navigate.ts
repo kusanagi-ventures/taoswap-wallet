@@ -66,6 +66,7 @@ export type ScreenName =
     | 'proxy-discover'
     | 'vault-metadata-setup'
     | 'locked-stake'
+    | 'claim-root'
     | 'lock-action'
     | 'settings-staking'
     | 'swap'

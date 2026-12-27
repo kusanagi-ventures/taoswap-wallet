@@ -9,6 +9,19 @@ import {
 } from '../staking-transaction-routes';
 
 describe('staking transaction route capabilities', () => {
+    it('claims root dividends by one call, which names no price and is not shielded', () => {
+        const route = { operation: 'claim' as const, selectedNetuid: 0 };
+        const caps = getStakingRouteCapabilities(route, { viaProxy: true });
+
+        expect(caps).toMatchObject({
+            chainCall: 'claimRootWithHotkey',
+            supportsProxy: true,
+            supportsLimitPrice: false,
+            supportsMevShield: false,
+        });
+        expect(getPotentialStakingChainCalls(route)).toEqual(['claimRootWithHotkey']);
+    });
+
     it('keeps root stake unpriced while allowing proxy execution', () => {
         const route = { operation: 'stake' as const, selectedNetuid: 0 };
         const caps = getStakingRouteCapabilities(route, { viaProxy: true });

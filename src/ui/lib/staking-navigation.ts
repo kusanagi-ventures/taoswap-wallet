@@ -1,11 +1,11 @@
-import type { StakingRouteOperation } from '../../shared/staking-transaction-routes';
+import type { StakingFormOperation } from '../../shared/staking-transaction-routes';
 import { push, switchTab } from './navigate';
 import { stakingEntryIntentPrefill, stakingHotkeyPrefill, stakingNetuidPrefill } from './store';
 
 export type StakingEntryNavigation = 'preserve-history' | 'replace-history';
 
 export interface StakingEntryOptions {
-    operation: StakingRouteOperation;
+    operation: StakingFormOperation;
     netuid?: number | null;
     hotkey?: string | null;
     navigation: StakingEntryNavigation;

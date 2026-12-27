@@ -10,8 +10,13 @@ import {
     startLockStake,
     startMoveLock,
     startSetPerpetualLock,
+    estimateClaimRootFee,
+    getRootClaims,
+    startClaimRoot,
     getAlphaPrices,
 } from '../staking';
+import { fetchRootClaims } from '../../root-rewards';
+import { getValidatorNames } from '../../validator-data';
 import { getProxyFilterData } from '../../proxy-filter';
 import { fetchStakePositions, invalidateStakePositions } from '../../balance';
 import { fetchStakeAvailability } from '../../lock-state';
@@ -46,6 +51,7 @@ vi.mock('../../../shared/constants', async (importOriginal) => ({
 const VALID_HOTKEY = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
 const VALID_DESTINATION_COLDKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const ROUTE_ID = 'proxy-route-1';
+const CLAIM = { hotkey: VALID_HOTKEY, accruedRao: '2000000', claimableRao: '1000000', forfeitedRao: '900000' };
 
 const { mockChainHandle } = vi.hoisted(() => {
     const ch: any = {
@@ -108,7 +114,7 @@ vi.mock('../../chain', () => ({
             move_stake_limit: 'move_stake_limit',
             transfer_stake: 'transfer_stake',
         },
-        Proxy: { proxy: 'proxy', announce: 'announce' },
+        Proxy: { proxy: 'proxy', announce: 'announce', proxy_announced: 'proxy_announced' },
         MevShield: { submit_encrypted: 'submit_encrypted' },
     },
     STORAGE: {
@@ -157,6 +163,7 @@ vi.mock('../tx-ops', () => ({
 }));
 
 vi.mock('../../balance', () => ({
+    assertColdkey: vi.fn(),
     invalidateStakePositions: vi.fn(),
     fetchAlphaPrices: vi.fn().mockResolvedValue({ '1': 0.5, '2': 1.0 }),
     fetchStakePositions: vi.fn().mockResolvedValue([
@@ -177,6 +184,9 @@ vi.mock('../../balance', () => ({
     ]),
     fetchBalances: vi.fn().mockResolvedValue({}),
 }));
+
+vi.mock('../../root-rewards', () => ({ fetchRootClaims: vi.fn() }));
+vi.mock('../../validator-data', () => ({ getValidatorNames: vi.fn() }));
 
 vi.mock('../../lock-state', () => ({
     fetchStakeAvailability: vi.fn().mockResolvedValue({
@@ -251,7 +261,7 @@ const mockCtx: any = {
     createTxOperation: vi.fn().mockResolvedValue({ operationId: 'op-123' }),
     updateTxOperation: vi.fn().mockResolvedValue(undefined),
 };
-const defaultUnlockedState = mockCtx.vault.requireUnlockedState();
+const defaultUnlockedState = { ...mockCtx.vault.requireUnlockedState(), pendingAnnouncements: [] };
 
 describe('estimateStakeFee', () => {
     beforeEach(() => {
@@ -1130,9 +1140,11 @@ describe('how long an order is awaited', () => {
         mockChainHandle.getStorage.mockImplementation(async (_pallet: string, storage: string) =>
             storage === 'TransferToggle' ? true : undefined,
         );
+        vi.mocked(fetchRootClaims).mockResolvedValue([CLAIM]);
     });
 
     it.each([
+        ['a claim', () => startClaimRoot(mockCtx, { ...order, reviewedRao: CLAIM.claimableRao })],
         ['a purchase', () => startStake(mockCtx, { ...order, netuid: 1 })],
         ['a sale', () => startUnstake(mockCtx, { ...order, netuid: 1 })],
         ['a swap', () => startSwapStake(mockCtx, { ...order, originNetuid: 1, destinationNetuid: 2 })],
@@ -1143,6 +1155,193 @@ describe('how long an order is awaited', () => {
         ['a lock kept for good', () => startSetPerpetualLock(mockCtx, { ...order, netuid: 1, enabled: true })],
     ])('holds for %s', async (_, press) => {
         await expectOwnClock(mockCtx, vi.mocked(signAndSendExtrinsic), press);
+    });
+});
+
+describe('a claim of root dividends', () => {
+    const claim = {
+        genesisHash: GENESIS,
+        fromAddress: '5Test',
+        hotkey: VALID_HOTKEY,
+        reviewedRao: CLAIM.claimableRao,
+        password: 'pass',
+    };
+    const throughProxy = { ...claim, fromAddress: '5Delegate', selectedExecutionRouteId: ROUTE_ID };
+    const builtCalls = () =>
+        mockChainHandle.buildCall.mock.calls.map(([pallet, call, args]: any[]) => [pallet, call, args]);
+    const claimCall = ['SubtensorModule', 'claim_root_with_hotkey', [VALID_HOTKEY]];
+    const sent = () => vi.mocked(signAndSendExtrinsic).mock.calls;
+    const proxied = (relationship: object) =>
+        mockCtx.vault.requireUnlockedState.mockReturnValue({
+            ...defaultUnlockedState,
+            proxyRelationships: [{ ...defaultUnlockedState.proxyRelationships[0], ...relationship }],
+        });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockCtx.vault.requireUnlockedState.mockReturnValue(defaultUnlockedState);
+        vi.mocked(fetchRootClaims).mockResolvedValue([CLAIM]);
+        vi.mocked(signAndSendExtrinsic).mockResolvedValue({ txHash: '0xabc' } as never);
+    });
+
+    it('is listed with the name of its validator, asked for all at once, and its call', async () => {
+        const other = { ...CLAIM, hotkey: VALID_DESTINATION_COLDKEY };
+        vi.mocked(fetchRootClaims).mockResolvedValue([CLAIM, other]);
+        vi.mocked(getValidatorNames).mockResolvedValue({ [VALID_HOTKEY]: 'tao.bot', [other.hotkey]: '' });
+        mockChainHandle.buildCall.mockReturnValueOnce(new Uint8Array([7, 148]));
+        const claims = await getRootClaims(mockCtx, { address: VALID_HOTKEY });
+        expect(claims.map(({ name }) => name)).toEqual(['tao.bot', '']);
+        expect(claims[0]).toMatchObject({ ...CLAIM, callDataHex: '0x0794' });
+        expect(getValidatorNames).toHaveBeenCalledExactlyOnceWith([VALID_HOTKEY, other.hotkey], 'wss://test.com');
+        expect(builtCalls()[0]).toEqual(claimCall);
+    });
+
+    it('is signed by the account itself, unshielded', async () => {
+        await startClaimRoot(mockCtx, claim);
+        await vi.waitFor(() => expect(sent()).toHaveLength(1));
+        expect(sent()[0][1]).toBe('5Test');
+        expect(builtCalls()).toEqual([claimCall]);
+        expect(signAndSubmitEncrypted).not.toHaveBeenCalled();
+        expect(mockCtx.verifyAuthForTransaction).toHaveBeenCalledWith('pass', undefined);
+    });
+
+    it('is signed by a proxy, once the claim of the account it acts for is read again', async () => {
+        proxied({ delay: 0 });
+        await startClaimRoot(mockCtx, throughProxy);
+        await vi.waitFor(() => expect(sent()).toHaveLength(1));
+        expect(sent()[0][1]).toBe('5Delegate');
+        expect(fetchRootClaims).toHaveBeenCalledWith('5Real', 'wss://test.com');
+        expect(builtCalls()).toEqual([claimCall, ['Proxy', 'proxy', ['5Real', 'Staking', expect.any(Uint8Array)]]]);
+    });
+
+    it('is announced by a proxy with a delay, which keeps it to execute it later', async () => {
+        await startClaimRoot(mockCtx, throughProxy);
+        await vi.waitFor(() => expect(persistAnnouncementFromApproval).toHaveBeenCalledOnce());
+        expect(builtCalls().slice(-2)).toEqual([
+            claimCall,
+            ['Proxy', 'announce', ['5Real', expect.stringMatching(/^0x/)]],
+        ]);
+        expect(vi.mocked(persistAnnouncementFromApproval).mock.calls[0][2]).toMatchObject({
+            realAddress: '5Real',
+            delegateAddress: '5Delegate',
+            delay: 5,
+        });
+    });
+
+    it('is not announced twice', async () => {
+        await startClaimRoot(mockCtx, throughProxy);
+        await vi.waitFor(() => expect(persistAnnouncementFromApproval).toHaveBeenCalledOnce());
+        const { callHash } = vi.mocked(persistAnnouncementFromApproval).mock.calls[0][2];
+        vi.clearAllMocks();
+        mockCtx.vault.requireUnlockedState.mockReturnValue({
+            ...defaultUnlockedState,
+            pendingAnnouncements: [{ realAddress: '5Real', delegateAddress: '5Delegate', callHash }],
+        });
+        await expect(startClaimRoot(mockCtx, throughProxy)).rejects.toThrow('identical pending announcement');
+        expect(mockCtx.verifyAuthForTransaction).not.toHaveBeenCalled();
+        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['0', { phase: 'error', error: 'staking:claim.tookNothing', txHash: '0xabc' }],
+        ['36574596', { phase: 'done', error: undefined, txHash: '0xabc' }],
+    ])('ends as the chain says, once it took %s rao', async (tao, end) => {
+        const claimed = {
+            section: 'subtensorModule',
+            method: 'RootClaimed',
+            data: { coldkey: '5Test', tao: BigInt(tao) },
+        };
+        vi.mocked(signAndSendExtrinsic).mockResolvedValue({ txHash: '0xabc', events: [{ event: claimed }] } as never);
+        await startClaimRoot(mockCtx, claim);
+        await vi.waitFor(() =>
+            expect(mockCtx.updateTxOperation).toHaveBeenCalledExactlyOnceWith('op-123', expect.objectContaining(end)),
+        );
+    });
+
+    it.each([
+        ['would take nothing', [{ ...CLAIM, claimableRao: '0' }]],
+        ['was made meanwhile', []],
+        ['is of another validator', [{ ...CLAIM, hotkey: VALID_DESTINATION_COLDKEY }]],
+    ])('is not signed when it %s', async (_, claims) => {
+        vi.mocked(fetchRootClaims).mockResolvedValue(claims);
+        await expect(startClaimRoot(mockCtx, claim)).rejects.toThrow('staking:claim.nothing');
+        expect(mockCtx.verifyAuthForTransaction).not.toHaveBeenCalled();
+        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
+    });
+
+    it('is signed while it pays about what was reviewed, and not once it pays less', async () => {
+        vi.mocked(fetchRootClaims).mockResolvedValue([{ ...CLAIM, claimableRao: '989999' }]);
+        await expect(startClaimRoot(mockCtx, claim)).rejects.toThrow('staking:claim.fell');
+        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
+
+        vi.mocked(fetchRootClaims).mockResolvedValue([{ ...CLAIM, claimableRao: '990000' }]);
+        await startClaimRoot(mockCtx, claim);
+        await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    });
+
+    it('is not signed when the node does not say what it pays', async () => {
+        vi.mocked(fetchRootClaims).mockRejectedValue(new Error('timeout'));
+        await expect(startClaimRoot(mockCtx, claim)).rejects.toThrow('timeout');
+        expect(mockCtx.createTxOperation).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['SubtensorModule.RootClaimTooHeavy', 'staking:claim.tooHeavy'],
+        ['SubtensorModule.BasketDepositPending', 'staking:claim.settling'],
+        ['Another refusal', 'Another refusal'],
+    ])('says why the chain refused it: %s', async (refusal, error) => {
+        vi.mocked(signAndSendExtrinsic).mockRejectedValueOnce(new Error(refusal));
+        await startClaimRoot(mockCtx, claim);
+        await vi.waitFor(() =>
+            expect(mockCtx.updateTxOperation).toHaveBeenCalledWith(
+                'op-123',
+                expect.objectContaining({ phase: 'error', error }),
+            ),
+        );
+    });
+
+    it('is priced with its later execution when a proxy announces it', async () => {
+        mockChainHandle.getFeeEstimate.mockResolvedValueOnce(100000n).mockResolvedValueOnce(7600000n);
+        const fees = await estimateClaimRootFee(mockCtx, throughProxy);
+        expect(fees).toMatchObject({ estimatedFeeRao: '100000', executionFeeRao: '7600000' });
+        expect(builtCalls()).toEqual([
+            claimCall,
+            ['Proxy', 'announce', ['5Real', expect.stringMatching(/^0x/)]],
+            [
+                'Proxy',
+                'proxy_announced',
+                {
+                    delegate: { Id: '5Delegate' },
+                    real: { Id: '5Real' },
+                    force_proxy_type: 'Staking',
+                    call: expect.any(Uint8Array),
+                },
+            ],
+        ]);
+        expect(await estimateClaimRootFee(mockCtx, claim)).not.toHaveProperty('executionFeeRao');
+    });
+
+    it('is priced as it is signed, and never through a proxy that may not make it', async () => {
+        proxied({ delay: 0 });
+        const { estimatedFeeRao } = await estimateClaimRootFee(mockCtx, throughProxy);
+        expect(estimatedFeeRao).toBe('100000');
+        expect(mockChainHandle.getSignerPayload).toHaveBeenCalledWith(expect.any(Uint8Array), '5Delegate');
+        expect(builtCalls()).toEqual([claimCall, ['Proxy', 'proxy', ['5Real', 'Staking', expect.any(Uint8Array)]]]);
+
+        vi.mocked(getProxyFilterData).mockResolvedValueOnce({
+            specVersion: 1,
+            types: [{ name: 'Staking', index: 8, deprecated: false }],
+            filters: [
+                {
+                    proxyType: 'Staking',
+                    mode: 'Allow',
+                    calls: [{ palletName: 'subtensorModule', callName: 'addStake' }],
+                },
+            ],
+        } as never);
+        await expect(estimateClaimRootFee(mockCtx, throughProxy)).rejects.toThrow(
+            'Proxy type "Staking" cannot execute claimRootWithHotkey.',
+        );
     });
 });
 

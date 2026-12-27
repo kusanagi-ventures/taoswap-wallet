@@ -113,6 +113,7 @@ import type {
     PopupState,
     PendingAnnouncement,
     PureProxyHoldings,
+    RootClaim,
     SweptRest,
     PendingMultisigOp,
     TxOperationStatus,
@@ -228,6 +229,9 @@ import type {
     CreatePureProxyPayload,
     GetDestroyedHoldingsPayload,
     GetOrderValidatorNamePayload,
+    GetRootClaimsPayload,
+    ClaimRootPayload,
+    StartClaimRootPayload,
     GetSweptRestsPayload,
     KillPureProxyPayload,
     TransferPureProxyOwnershipPayload,
@@ -1476,6 +1480,15 @@ export class WalletController {
     }
     async retryWrapperSigning(operationId: string): Promise<{ ok: boolean; fallbackToConfirm?: boolean }> {
         return stakingOps.retryWrapperSigning(this, operationId);
+    }
+    async getRootClaims(payload: GetRootClaimsPayload): Promise<RootClaim[]> {
+        return stakingOps.getRootClaims(this, payload);
+    }
+    async estimateClaimRootFee(payload: ClaimRootPayload) {
+        return stakingOps.estimateClaimRootFee(this, payload);
+    }
+    async startClaimRoot(payload: StartClaimRootPayload) {
+        return stakingOps.startClaimRoot(this, payload);
     }
     async startLockStake(payload: any) {
         return stakingOps.startLockStake(this, payload);

@@ -35,7 +35,7 @@ import { pollWhileVisible } from '../../lib/poll-while-visible';
 import { openStakingEntry } from '../../lib/staking-navigation';
 import { truncateMiddle } from '../../lib/format';
 import { isWatchOnly, type VaultAccountPublicInfo, type ProxyRelationship } from '../../../shared/types';
-import type { StakingRouteOperation } from '../../../shared/staking-transaction-routes';
+import type { StakingFormOperation } from '../../../shared/staking-transaction-routes';
 import { hasCapability } from '../../../domain/capabilities';
 import { maskedValue } from '../../lib/balance-display';
 import {
@@ -58,6 +58,7 @@ import {
     Button,
     Identicon,
     AccountListItem,
+    Badge,
     CopyButton,
     Tooltip,
 } from '../../components/ui';
@@ -171,12 +172,10 @@ export function Home() {
             4,
         );
     /** What the total counts beside the free TAO and the stake: hidden at zero, not when it could not be read. */
-    const otherParts = [
-        { label: t('tokenReserved'), tao: portfolio.value?.reserved },
-        { label: t('tokenRewards'), tao: portfolio.value?.rewards },
-    ].filter(({ tao }) => tao !== undefined && tao !== 0);
+    const reserved = portfolio.value?.reserved;
+    const rewards = portfolio.value?.rewards;
 
-    const handleStakingActionClick = (operation: StakingRouteOperation) =>
+    const handleStakingActionClick = (operation: StakingFormOperation) =>
         openStakingEntry({ operation, navigation: 'preserve-history' });
 
     return (
@@ -341,15 +340,25 @@ export function Home() {
                         {amount(portfolio.value?.staked)}
                     </div>
                 </ListRowButton>
-                {otherParts.map(({ label, tao }) => (
-                    <ListRow key={label} style={{ padding: 'var(--sp-2)' }}>
+                {reserved !== undefined && reserved !== 0 && (
+                    <ListRow style={{ padding: 'var(--sp-2)' }}>
                         <CurrencyIcon kind="tau" />
                         <div class="u-flex-1 u-min-w-0">
-                            <div class="u-text-base u-role-display">{label}</div>
+                            <div class="u-text-base u-role-display">{t('tokenReserved')}</div>
                         </div>
-                        <div class="u-text-base u-role-display u-text-right u-nowrap">{amount(tao)}</div>
+                        <div class="u-text-base u-role-display u-text-right u-nowrap">{amount(reserved)}</div>
                     </ListRow>
-                ))}
+                )}
+                {rewards !== undefined && rewards !== 0 && (
+                    <ListRowButton onClick={() => push('claim-root')} aria-label={t('tokenRewards')}>
+                        <CurrencyIcon kind="tau" />
+                        <div class="u-flex-1 u-min-w-0 u-flex u-items-center u-gap-2">
+                            <div class="u-text-base u-role-display">{t('tokenRewards')}</div>
+                            {!isWatchOnlyAcc && <Badge variant="accent">{t('staking:claim.action')}</Badge>}
+                        </div>
+                        <div class="u-text-base u-role-display u-text-right u-nowrap">{amount(rewards)}</div>
+                    </ListRowButton>
+                )}
                 {holdsLending && (
                     <ListRowButton onClick={() => setShowLendingSheet(true)} aria-label={t('tokenLending')}>
                         <CurrencyIcon kind="alpha" />

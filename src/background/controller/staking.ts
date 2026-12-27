@@ -2,11 +2,12 @@ import { getFeeAuthorizationProfile, withFeeAuthorization } from './context';
 /**
  * Background controller: staking operations (stake, unstake, swap).
  */
+import { u8aToHex } from '@polkadot/util';
 import type { WrapperRetryData, ControllerContext } from './context';
 import { assertString } from '../../shared/guards';
-import type { NetworkConfig, SweptRest } from '../../shared/types';
+import type { NetworkConfig, RootClaim, SweptRest } from '../../shared/types';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
-import { getChainHandle, type ChainHandle, PALLETS, CALLS, STORAGE } from '../chain';
+import { getChainHandle, type ChainHandle, type InclusionEvent, PALLETS, CALLS, STORAGE } from '../chain';
 import { RPC_METHODS } from '../chain/consts';
 import type { SignerAdapter } from '../signing';
 import { QrSignerAdapter } from '../signing';
@@ -24,7 +25,13 @@ import { buildProgressCallback } from './tx-ops';
 import type { TxProgressRoute } from './tx-ops';
 import { buildTxMessages } from '../../shared/tx-messages';
 import type { TxProgressMessages } from '../../shared/tx-messages';
-import { fetchAlphaPrices, fetchBalances, fetchStakePositions, invalidateStakePositions } from '../balance';
+import {
+    assertColdkey,
+    fetchAlphaPrices,
+    fetchBalances,
+    fetchStakePositions,
+    invalidateStakePositions,
+} from '../balance';
 import type {
     EstimateStakeFeePayload,
     EstimateStakeFeeResult,
@@ -38,6 +45,9 @@ import type {
     StartTransferStakePayload,
     TransferStakePayload,
     StartStakeResult,
+    ClaimRootPayload,
+    GetRootClaimsPayload,
+    StartClaimRootPayload,
     StartLockStakePayload,
     StartMoveLockPayload,
     StartSetPerpetualLockPayload,
@@ -51,7 +61,7 @@ import type {
 } from '../../shared/messages';
 import { raoToTaoString } from '../../shared/utils';
 import { debug, errDetail } from '../../shared/logger';
-import { SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
+import { CLAIM_TOLERANCE_PERCENT, SUBTENSOR_MODULE_PALLET } from '../../shared/constants';
 import {
     EMPTY_PROXY_FILTERS,
     evaluateProxyCallCapability,
@@ -61,6 +71,7 @@ import {
     type ProxyFilterInfo,
 } from '../proxy-filter';
 import { buildStakingExecutionModel, findStakingProxyRouteById } from '../../domain/staking-proxy-routes';
+import { assertNoDuplicateAnnouncement } from '../../domain/vault';
 import { normalizeStakingMevRelayFields } from '../../domain/relay-policy';
 import type { StakingRoute } from '../../shared/staking-transaction-routes';
 import { accountAddressesEqual, isValidSS58Address } from '../../shared/identity';
@@ -92,11 +103,15 @@ import {
     shouldUseMoveStakeForSwap,
     shouldUseMoveStakeForSwapBatch,
     buildLockStakeBatchCallData,
+    buildClaimRootCallData,
     buildMoveLockCallData,
     buildSetPerpetualLockCallData,
+    callDataHash,
     type BatchEntry,
 } from './staking-tx';
 import type { AnnounceMetadata } from '../proxy-chain';
+import { fetchRootClaims } from '../root-rewards';
+import { getValidatorNames } from '../validator-data';
 import { persistAnnouncementFromApproval, prepareAnnouncementReserve } from './extrinsic';
 import { serializeArgValue } from '../call-args';
 
@@ -139,6 +154,7 @@ interface StakingExecution {
     pendingAnnouncements: AnnounceMetadata[];
     announcementMevShield?: boolean;
     isStakeTransfer?: boolean;
+    isRootClaim?: boolean;
     msgs: TxProgressMessages;
 }
 
@@ -873,6 +889,18 @@ function mapTransferStakeError(message: string): string {
     return message;
 }
 
+function mapRootClaimError(message: string): string {
+    if (message.includes('RootClaimTooHeavy')) return 'staking:claim.tooHeavy';
+    if (message.includes('BasketDepositPending')) return 'staking:claim.settling';
+    return message;
+}
+
+/** A claim with nothing left to take succeeds and is charged: only its event tells. */
+function claimTookNothing(events: InclusionEvent[] = []): boolean {
+    const claimed = events.find(({ event }) => event.section === 'subtensorModule' && event.method === 'RootClaimed');
+    return claimed !== undefined && String(claimed.event.data['tao']) === '0';
+}
+
 async function runStakingExecution(ctx: ControllerContext, exec: StakingExecution): Promise<void> {
     const { operationId, time, fromAddress, adapter, network, buildCallData, mevShield, useRelay } = exec;
     const wrapperAdapter = exec.relayAdapter ?? (mevShield ? adapter : undefined);
@@ -960,6 +988,18 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 if (exec.pendingAnnouncements.length === 0) {
                     invalidateStakePositions(exec.stakingAccountAddress, network.rpcEndpoint);
                 }
+            }
+            if (exec.isRootClaim && claimTookNothing(result.events)) {
+                await ctx.updateTxOperation(operationId, {
+                    phase: 'error',
+                    deadlineAt: undefined,
+                    txHash: result.txHash,
+                    blockHash: result.blockHash,
+                    blockNumber: result.blockNumber,
+                    finalizationStatus: 'in_block',
+                    error: 'staking:claim.tookNothing',
+                });
+                return;
             }
             await persistPendingProxyAnnouncements(ctx, exec);
             await ctx.vault.touchActivity();
@@ -1163,6 +1203,8 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 : 'Staking failed.';
         if (exec.isStakeTransfer) {
             message = mapTransferStakeError(message);
+        } else if (exec.isRootClaim) {
+            message = mapRootClaimError(message);
         } else if (message.includes('StakeUnavailable')) {
             message = 'Stake is locked and cannot be unstaked. Check lock details on the position.';
         }
@@ -1714,6 +1756,106 @@ export async function checkSubtokenEnabled(
         debug('[staking]', 'SubtokenEnabled query failed', errDetail(err));
         return { enabled: false };
     }
+}
+
+// --- Root dividends ---
+
+/** What each validator's basket owes an account, with the call that claims it. */
+export async function getRootClaims(ctx: ControllerContext, payload: GetRootClaimsPayload): Promise<RootClaim[]> {
+    ctx.requireInitialized();
+    const { rpcEndpoint } = ctx.vault.requireUnlockedState().settings.network;
+    const address = assertString(payload.address, 'Address');
+    assertColdkey(address);
+    const claims = await fetchRootClaims(address, rpcEndpoint);
+    const chain = await getChainHandle(rpcEndpoint);
+    const names = await getValidatorNames(
+        claims.map(({ hotkey }) => hotkey),
+        rpcEndpoint,
+    );
+    return claims.map((claim) => ({
+        ...claim,
+        name: names[claim.hotkey],
+        callDataHex: u8aToHex(buildClaimRootCallData(chain, claim.hotkey)),
+    }));
+}
+
+function claimRootOf(ctx: ControllerContext, payload: ClaimRootPayload) {
+    assertString(payload.fromAddress, 'Sender address');
+    const hotkey = assertString(payload.hotkey, 'Hotkey');
+    if (!isValidSS58Address(hotkey)) throw new Error('Invalid validator address format.');
+    const state = ctx.vault.requireUnlockedState();
+    const normalized = normalizeStakingExecutionPayload(payload, getStakingExecutionValidationState(ctx, state));
+    return { hotkey, normalized, state, rpcEndpoint: state.settings.network.rpcEndpoint };
+}
+
+export async function estimateClaimRootFee(
+    ctx: ControllerContext,
+    payload: ClaimRootPayload,
+): Promise<EstimateStakeFeeResult> {
+    ctx.requireInitialized();
+    const { hotkey, normalized, rpcEndpoint } = claimRootOf(ctx, payload);
+    const { proxyFor, executionSignerAddress } = normalized;
+    await assertProxyCanPerformStakingCall(rpcEndpoint, proxyFor, 'claimRootWithHotkey');
+    const chain = await getChainHandle(rpcEndpoint);
+    const claim = buildClaimRootCallData(chain, hotkey);
+    const callData = buildMaybeProxyCallData(chain, claim, proxyFor, executionSignerAddress);
+    const unshielded = { mevShield: false, useRelay: false };
+    const fees = await estimateStakingCallFee(ctx, chain, rpcEndpoint, callData, normalized, unshielded);
+    if (proxyFor && proxyFor.delay > 0) {
+        const execution = chain.buildCall(PALLETS.Proxy, CALLS.Proxy.proxy_announced, {
+            delegate: { Id: executionSignerAddress },
+            real: { Id: proxyFor.realAddress },
+            force_proxy_type: proxyFor.proxyType,
+            call: claim,
+        });
+        const { payload: signed } = await chain.getSignerPayload(execution, executionSignerAddress);
+        fees.executionFeeRao = String(await chain.getFeeEstimate(withFeeAuthorization(ctx, signed)));
+    }
+    return { ...fees, callJson: callJsonOf(chain, callData) };
+}
+
+export async function startClaimRoot(
+    ctx: ControllerContext,
+    payload: StartClaimRootPayload,
+): Promise<StartStakeResult> {
+    const time = new OrderTime(ctx.vault);
+    const { hotkey, normalized, state, rpcEndpoint } = claimRootOf(ctx, payload);
+    const { proxyFor, executionSignerAddress } = normalized;
+    // The chain charges a claim that takes nothing, and says it succeeded.
+    const claims = await fetchRootClaims(normalized.stakingAccountAddress, rpcEndpoint);
+    const claim = claims.find((candidate) => candidate.hotkey === hotkey);
+    if (!claim || claim.claimableRao === '0') throw new Error('staking:claim.nothing');
+    const least = BigInt(payload.reviewedRao) * BigInt(100 - CLAIM_TOLERANCE_PERCENT);
+    if (BigInt(claim.claimableRao) * 100n < least) throw new Error('staking:claim.fell');
+    if (proxyFor && proxyFor.delay > 0) {
+        const chain = await getChainHandle(rpcEndpoint);
+        assertNoDuplicateAnnouncement(
+            state.pendingAnnouncements,
+            proxyFor.realAddress,
+            executionSignerAddress,
+            callDataHash(buildClaimRootCallData(chain, hotkey)),
+        );
+    }
+
+    const exec = await prepareStakingExecution(
+        ctx,
+        time,
+        executionSignerAddress,
+        normalized.stakingAccountAddress,
+        proxyFor,
+        payload,
+        (chain, collectAnnouncement) =>
+            buildMaybeProxyCallData(
+                chain,
+                buildClaimRootCallData(chain, hotkey),
+                proxyFor,
+                executionSignerAddress,
+                collectAnnouncement,
+            ),
+    );
+    exec.isRootClaim = true;
+    void runStakingExecution(ctx, exec);
+    return { operationId: exec.operationId };
 }
 
 // --- Lock operations ---

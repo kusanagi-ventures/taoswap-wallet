@@ -365,6 +365,24 @@ describe('Home — lending positions', () => {
         expect(figure('Available TAO')).toContain('1.0000 τ');
     });
 
+    it('opens the claims from the root dividends, and offers none to an account that is only watched', () => {
+        const dividends = () => {
+            show([]);
+            act(() => {
+                portfolioSig.value = { ...summary, rewards: 0.5 };
+            });
+            return screen.getByRole('button', { name: 'Root dividends' });
+        };
+        const row = dividends();
+        expect(row.textContent).toBe('τRoot dividendsClaim0.5000 τ');
+        fireEvent.click(row);
+        expect(pushMock).toHaveBeenCalledExactlyOnceWith('claim-root');
+
+        cleanup();
+        activeAccountSig.value = { ...ACCOUNT, signer: { kind: KIND.watch_only } };
+        expect(dividends().textContent).not.toContain('Claim');
+    });
+
     it('has no row for an account without a position', () => {
         expect(show([])).toBeNull();
     });

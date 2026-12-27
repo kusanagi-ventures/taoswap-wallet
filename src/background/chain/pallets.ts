@@ -46,6 +46,7 @@ export const CALLS = {
         lock_stake: 'lock_stake',
         move_lock: 'move_lock',
         set_perpetual_lock: 'set_perpetual_lock',
+        claim_root_with_hotkey: 'claim_root_with_hotkey',
     },
     Utility: {
         batch_all: 'batch_all',
@@ -179,6 +180,7 @@ export const RUNTIME_API_METHODS = {
     },
     BetaBasketRuntimeApi: {
         getRootBasketPositions: 'get_root_basket_positions',
+        getRootBasketClaimPreviews: 'get_root_basket_claim_previews',
     },
 } as const;
 

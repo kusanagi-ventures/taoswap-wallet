@@ -33,7 +33,7 @@ import type {
     SubnetStakeAvailability,
     PortfolioAccountEntry,
 } from '../../../shared/types';
-import type { StakingRouteOperation } from '../../../shared/staking-transaction-routes';
+import type { StakingFormOperation } from '../../../shared/staking-transaction-routes';
 import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { i18n } from '../../../i18n';
@@ -253,7 +253,7 @@ export function Stakes() {
     }, [aggregated, search, skipDust, positionIsDust]);
 
     const navigateToStakeAction = useCallback(
-        (operation: StakingRouteOperation, netuid?: number, hotkey?: string) =>
+        (operation: StakingFormOperation, netuid?: number, hotkey?: string) =>
             openStakingEntry({ operation, netuid, hotkey, navigation: 'preserve-history' }),
         [],
     );

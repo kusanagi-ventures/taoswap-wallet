@@ -506,6 +506,9 @@ export const APPROVAL_INCOMPLETE_PLAN_REFRESH_MIN_MS = 10_000;
 /** Default slippage tolerance for staking operations (%). */
 export const DEFAULT_SLIPPAGE_PERCENT = 0.1;
 
+/** How much less than reviewed a claim of root dividends may pay when it is signed (%): the chain takes no minimum. */
+export const CLAIM_TOLERANCE_PERCENT = 1;
+
 /** Minimum allowed custom slippage tolerance (%). */
 export const MIN_SLIPPAGE_PERCENT = 0.1;
 

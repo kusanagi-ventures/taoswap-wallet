@@ -8,6 +8,7 @@ import type {
     LedgerCapabilities,
     LedgerConnectedDevice,
     LockInfo,
+    RootClaim,
     SubnetStakeAvailability,
     PendingAnnouncement,
     PendingMultisigOp,
@@ -195,6 +196,9 @@ export type PopupAction =
     | 'estimate_lock_stake_fee'
     | 'estimate_move_lock_fee'
     | 'estimate_set_perpetual_lock_fee'
+    | 'get_root_claims'
+    | 'estimate_claim_root_fee'
+    | 'start_claim_root'
     | 'get_unlock_rate'
     | 'get_locks_with_hotkeys'
     | 'get_subnet_discover'
@@ -523,6 +527,8 @@ export interface EstimateStakeFeeResult {
     estimatedWrapperFeeRao?: string;
     /** What a proxy with a delay reserves to announce the operation. */
     announcementDepositRao?: string;
+    /** The fee to come of the claim that a proxy with a delay announces. */
+    executionFeeRao?: string;
     callJson?: Record<string, unknown>;
 }
 
@@ -685,6 +691,25 @@ export interface RetryWrapperSigningPayload {
 /** Async tx handle for staking operations. */
 export interface StartStakeResult {
     operationId: string;
+}
+
+/** Input for `get_root_claims`. */
+export interface GetRootClaimsPayload {
+    address: string;
+}
+
+/** Input for `estimate_claim_root_fee`: one validator, whose whole basket the claim sells. */
+export interface ClaimRootPayload {
+    fromAddress: string;
+    selectedExecutionRouteId?: string;
+    hotkey: string;
+}
+
+export interface StartClaimRootPayload extends ClaimRootPayload, ReviewedOrder {
+    /** What the claim paid when it was reviewed. */
+    reviewedRao: string;
+    password?: string;
+    passkeyPrfOutput?: string;
 }
 
 export interface StartLockStakePayload extends ReviewedOrder {
@@ -1791,6 +1816,9 @@ export type PopupActionResultMap = {
     estimate_lock_stake_fee: EstimateFeeResult;
     estimate_move_lock_fee: EstimateFeeResult;
     estimate_set_perpetual_lock_fee: EstimateFeeResult;
+    get_root_claims: RootClaim[];
+    estimate_claim_root_fee: EstimateStakeFeeResult;
+    start_claim_root: StartStakeResult;
     get_unlock_rate: { unlockRate: number };
     get_locks_with_hotkeys: Array<{ netuid: number; lock: LockInfo }>;
     get_subnet_discover: SubnetDiscoverEntry[];

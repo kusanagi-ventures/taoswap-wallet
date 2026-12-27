@@ -758,6 +758,21 @@ export interface LockInfo {
     hotkey?: string; // resolved from Lock storage key
 }
 
+/** What a claim of root dividends would do with one validator, as the chain simulates it (rao as strings). */
+export interface RootClaim {
+    hotkey: string;
+    /** As its owner wrote it on chain, or empty. */
+    name: string;
+    /** The value of what the account holds in the validator's basket. */
+    accruedRao: string;
+    /** What a claim would stake on root, '0' while it would take nothing. */
+    claimableRao: string;
+    /** The value it would leave to the basket's other holders, in positions too small to sell. */
+    forfeitedRao: string;
+    /** The claim as a call, for a multisig to propose. */
+    callDataHex: string;
+}
+
 /** Per-subnet stake availability breakdown (all values in rao as string). */
 export interface SubnetStakeAvailability {
     totalRao: string;

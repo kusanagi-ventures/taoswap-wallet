@@ -36,6 +36,8 @@ This is the canonical capability summary for the wallet. **Via route** means the
 | Multisig       | Yes     | Via approvals | Via approvals | Via approvals | View only    | No          | Yes              | No                 |
 | Dev            | Yes     | Yes           | No            | Yes           | Yes          | No          | Yes              | Yes                |
 
+**Stake** includes [claiming root dividends](/staking#claim-root-dividends).
+
 A proxy relationship does not replace the underlying account type. Its available actions depend on the proxy type, delay, imported relationship, and whether the wallet has a valid signer or multisig route.
 
 ## Search and filter

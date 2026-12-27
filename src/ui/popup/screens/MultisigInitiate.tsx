@@ -24,6 +24,7 @@ import {
     newOperationRegularProxy,
     addProxyViaMultisig,
     revokeProxyViaMultisig,
+    newOperationCallData,
     newOperationPrefilledType,
 } from '../../lib/store';
 import { pop, push, switchTab } from '../../lib/navigate';
@@ -502,6 +503,10 @@ export function MultisigInitiate() {
             setOperationType(newOperationPrefilledType.value);
             newOperationPrefilledType.value = null;
         }
+        if (newOperationCallData.value && multisigAccount) {
+            setCallDataHex(newOperationCallData.value);
+            newOperationCallData.value = null;
+        }
     }, [multisigAccount]);
 
     useEffect(() => {
@@ -513,6 +518,7 @@ export function MultisigInitiate() {
             addProxyViaMultisig.value = null;
             revokeProxyViaMultisig.value = null;
             newOperationPrefilledType.value = null;
+            newOperationCallData.value = null;
         };
     }, []);
 
