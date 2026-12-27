@@ -180,6 +180,20 @@ describe('PureProxyAddType signature', () => {
         expect(screen.queryByText("Couldn't estimate fee")).toBeNull();
     });
 
+    it('takes no key for a type that the proxy already has', async () => {
+        await chooseType({ kind: KIND.software }, { balances: {}, estimate: {} });
+        const password = await screen.findByPlaceholderText<HTMLInputElement>(/password/i);
+        const [relation] = walletState.value.proxyRelationships;
+        const same = { ...relation, id: 'same', proxyType: 'Staking' };
+        await act(
+            async () => void (walletState.value = { ...walletState.value, proxyRelationships: [relation, same] }),
+        );
+        fireEvent.input(password, { target: { value: 'pw' } });
+        fireEvent.keyDown(password, { key: 'Enter' });
+        expect(submit().disabled).toBe(true);
+        expect(sendMessageMock.mock.calls.some(([action]) => action === 'add_proxy_type_to_pure_proxy')).toBe(false);
+    });
+
     it('keeps its screen, and ends on the type that was sent though another is picked', async () => {
         isOver.value = false;
         replaceStack(['home', 'pure-proxy-details', 'pure-proxy-add-type']);

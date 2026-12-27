@@ -1134,6 +1134,7 @@ export function MultisigDetails() {
                                                 password={transferPassword}
                                                 onPasswordChange={setTransferPassword}
                                                 loading={transferLoading}
+                                                disabled={!transferCosts}
                                                 placeholder={t('multisig.details.passwordPlaceholder')}
                                             />
                                         )}

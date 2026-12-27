@@ -155,17 +155,16 @@ describe('MultisigDetails mount request sequencing', () => {
         });
         walletState.value = state;
         selectedAddress.value = MULTISIG_ADDRESS;
+        const costs = {
+            estimatedFeeRao: '1000',
+            multisigDepositRao: '196000000',
+            depositRao: '33000000',
+            operationalFreeBalanceRao: '0',
+        };
+        let tellCosts!: () => void;
+        const told = new Promise<object>((resolve) => (tellCosts = () => resolve(costs)));
         sendMessageMock.mockImplementation((action: string) =>
-            Promise.resolve(
-                action === 'estimate_multisig_fee'
-                    ? {
-                          estimatedFeeRao: '1000',
-                          multisigDepositRao: '196000000',
-                          depositRao: '33000000',
-                          operationalFreeBalanceRao: '0',
-                      }
-                    : state,
-            ),
+            action === 'estimate_multisig_fee' ? told : Promise.resolve(state),
         );
 
         render(<MultisigDetails />);
@@ -174,6 +173,11 @@ describe('MultisigDetails mount request sequencing', () => {
         // Who signs, then who receives.
         for (let step = 0; step < 2; step++) fireEvent.click((await screen.findAllByText('Main')).at(-1)!);
 
+        const password = await screen.findByPlaceholderText('Enter wallet password');
+        fireEvent.input(password, { target: { value: 'pw' } });
+        fireEvent.keyDown(password, { key: 'Enter' });
+        expect(calledActions()).not.toContain('transfer_pure_proxy_ownership');
+        tellCosts();
         expect(
             await screen.findByText(/These accounts keep their own access to this Pure Proxy: Former\./),
         ).toBeDefined();

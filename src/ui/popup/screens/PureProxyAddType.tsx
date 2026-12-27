@@ -795,6 +795,7 @@ export function PureProxyAddType() {
                         password={password}
                         onPasswordChange={(v) => setPassword(v)}
                         loading={loading}
+                        disabled={!!duplicateError || !!announcementDuplicate}
                         placeholder={t('pureProxy.addType.passwordPlaceholder')}
                     />
                 )}
