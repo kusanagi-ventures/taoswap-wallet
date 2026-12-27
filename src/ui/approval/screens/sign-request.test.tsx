@@ -14,7 +14,11 @@ import {
 } from '../../../shared/types';
 import { formatProxyBadge } from '../../../domain/proxy';
 import { truncateMiddle } from '../../lib/format';
-import { buildProxySigningPlan, PROXY_ELIGIBILITY_ERRORS } from '../../../domain/proxy-signing-plan';
+import {
+    buildProxySigningPlan,
+    getActOnBehalfGroup,
+    PROXY_ELIGIBILITY_ERRORS,
+} from '../../../domain/proxy-signing-plan';
 import { LEDGER_ERROR } from '../../../shared/ledger-errors';
 import { APPROVAL_ERROR_MESSAGES } from '../../../shared/tx-messages';
 import { setupI18nForTests } from '../../../i18n/test-setup';
@@ -2165,9 +2169,14 @@ describe('SignRequest -- a plan read again on the last step', () => {
     const [FIRST, SECOND] = [relation('dfr1', ADDR_REAL_EXTERNAL), relation('dfr2', ADDR_REAL_EXTERNAL_2)];
     const approve = () => screen.queryByRole('button', { name: 'Approve' });
     const next = () => screen.queryByRole('button', { name: 'Next' });
-    const window = (relations: ProxyRelationship[]) => (
+    const ask = (relations: ProxyRelationship[], isAble: boolean) => {
+        const request = makeDelegateRequest(relations);
+        for (const offer of getActOnBehalfGroup(request.proxyPlan!).proxiedAccounts) offer.canExecute = isAble;
+        return request;
+    };
+    const window = (relations: ProxyRelationship[], isAble = true) => (
         <SignRequest
-            request={makeDelegateRequest(relations)}
+            request={ask(relations, isAble)}
             accounts={delegateAccounts as any}
             proxyRelationships={relations}
             autoLockMinutes={10}
@@ -2193,16 +2202,21 @@ describe('SignRequest -- a plan read again on the last step', () => {
         fireEvent.click(next()!);
         await flushMicrotasks();
         expect(approve()).toBeTruthy();
-        return async (relations: ProxyRelationship[]) => {
-            rerender(window(relations));
+        return async (relations: ProxyRelationship[], isAble?: boolean) => {
+            rerender(window(relations, isAble));
             for (let i = 0; i < 4; i += 1) await flushMicrotasks();
         };
     };
+    const password = () => screen.getByPlaceholderText<HTMLInputElement>('Password');
+    const sent = () => sendMessageMock.mock.calls.filter(([action]) => action === 'approve_request');
+    /** For whom the last step, which says what it signs, approves it. */
     const approved = async () => {
-        fireEvent.input(screen.getByPlaceholderText('Password'), { target: { value: 'StrongPass1!' } });
+        expect(password().closest('.wizard-step')!.textContent).toMatch(/Unknown call.*Roman Proxy/);
+        fireEvent.input(password(), { target: { value: 'StrongPass1!' } });
         fireEvent.click(approve()!);
         await flushMicrotasks();
-        return sendMessageMock.mock.calls.find(([action]) => action === 'approve_request')?.[1].proxyFor?.realAddress;
+        expect(sent()).toHaveLength(1);
+        return sent()[0][1].proxyFor?.realAddress;
     };
 
     afterEach(cleanup);
@@ -2240,6 +2254,36 @@ describe('SignRequest -- a plan read again on the last step', () => {
         fireEvent.click(next()!);
         await flushMicrotasks();
         expect(await approved()).toBeUndefined();
+    });
+
+    it('approves nothing from a last step that was gone back from', async () => {
+        const read = await openLastStep();
+        fireEvent.click(screen.getByText('← Back'));
+        await flushMicrotasks();
+        fireEvent.click(screen.getByText('Act on behalf of'));
+        await flushMicrotasks();
+        fireEvent.click(next()!);
+        await flushMicrotasks();
+        fireEvent.input(password(), { target: { value: 'StrongPass1!' } });
+        fireEvent.click(screen.getByText('← Back'));
+        await flushMicrotasks();
+        fireEvent.click(screen.getByText('Act on behalf of'));
+        await flushMicrotasks();
+        await read([]);
+        expect([approve(), next() !== null]).toEqual([null, true]);
+    });
+
+    it('does not sign for the account itself when nobody is left to act for', async () => {
+        const read = await openLastStep();
+        await read([FIRST], false);
+        expect(approve()).toBeNull();
+        fireEvent.click(next()!);
+        await flushMicrotasks();
+        fireEvent.input(password(), { target: { value: 'StrongPass1!' } });
+        fireEvent.keyDown(password(), { key: 'Enter' });
+        await flushMicrotasks();
+        expect(sent()).toEqual([]);
+        expect(approve()!.hasAttribute('disabled')).toBe(true);
     });
 });
 

@@ -183,10 +183,23 @@ export function StepConfirm({
     const isRememberedActive = sessionCountdown !== null;
     const needsPassword = !effectiveIsDevice && (!isRememberedActive || sessionExpired);
 
-    const awaitsOrderConfirmation = Boolean(limitOrder && !limitOrder.confirmed);
+    /** A route was asked for and nobody is there to take it: the account does not sign for itself instead. */
+    const isRouteMissing =
+        (selections.realDelegateEnabled && !selections.selectedRealDelegate) ||
+        (selections.realDelegateEnabled &&
+            selections.selectedMultisigDelegateEntry != null &&
+            !selections.selectedMultisigDelegateSignatory) ||
+        (selections.delegateForRealEnabled && !selections.selectedProxiedAccount) ||
+        (selections.multisigSigningMode === 'delegate' && !selections.selectedMultisigDelegate) ||
+        (selections.multisigSigningMode === 'pure_proxy' && !selections.selectedMultisigPureProxy) ||
+        (selections.multisigSigningMode === 'proxy' && !selections.selectedMultisigProxy) ||
+        proxyPlan?.kind === 'pure_incomplete' ||
+        proxyPlan?.kind === 'multisig_incomplete';
+    /** What the button waits for, a key and the Enter key wait for too. */
+    const isHeld = isRouteMissing || Boolean(limitOrder && !limitOrder.confirmed);
 
     const handleApprove = async (auth?: AuthResult) => {
-        if (awaitsOrderConfirmation) return;
+        if (isHeld) return;
         if (approveInProgressRef.current && isQrSignerFlag) {
             const isTerminal = !txOperation || isTerminalTxOperationPhase(txOperation.phase);
             if (isTerminal) {
@@ -285,20 +298,7 @@ export function StepConfirm({
         }
     };
 
-    const isApproveDisabled =
-        loading ||
-        awaitsOrderConfirmation ||
-        (needsPassword && !password) ||
-        (selections.realDelegateEnabled && !selections.selectedRealDelegate) ||
-        (selections.realDelegateEnabled &&
-            selections.selectedMultisigDelegateEntry != null &&
-            !selections.selectedMultisigDelegateSignatory) ||
-        (selections.delegateForRealEnabled && !selections.selectedProxiedAccount) ||
-        (selections.multisigSigningMode === 'delegate' && !selections.selectedMultisigDelegate) ||
-        (selections.multisigSigningMode === 'pure_proxy' && !selections.selectedMultisigPureProxy) ||
-        (selections.multisigSigningMode === 'proxy' && !selections.selectedMultisigProxy) ||
-        proxyPlan?.kind === 'pure_incomplete' ||
-        proxyPlan?.kind === 'multisig_incomplete';
+    const isApproveDisabled = loading || isHeld || (needsPassword && !password);
 
     // Fee breakdown items (fix UX-3, UX-4, UX-9)
     const feeItems: FeeLineItem[] = [];
@@ -437,7 +437,7 @@ export function StepConfirm({
                                     password={password}
                                     onPasswordChange={setPassword}
                                     loading={loading}
-                                    disabled={awaitsOrderConfirmation}
+                                    disabled={isHeld}
                                     placeholder={t('sign.passwordPlaceholder')}
                                     passkeyButtonLabel={
                                         userProxyFor

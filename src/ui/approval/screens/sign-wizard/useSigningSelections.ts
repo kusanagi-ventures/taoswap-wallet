@@ -29,6 +29,7 @@ function keepPick<T>(offered: readonly T[], idOf: (offer: T) => string, preset?:
 const executable = (offers: readonly EligibleProxyRelationship[]): ProxyRelationship[] =>
     offers.filter(({ canExecute }) => canExecute).map(({ relationship }) => relationship);
 const relationshipId = ({ id }: ProxyRelationship) => id;
+const pureProxyId = ({ relationshipId }: PureProxyEntry) => relationshipId;
 const accountAddress = ({ address }: VaultAccountPublicInfo) => address;
 
 function sortByAccountLabel(
@@ -144,11 +145,15 @@ export function useSigningSelections(proxyPlan: ProxySigningPlan | null, account
     const pureEligibleIds = eligiblePureProxies.map((p) => p.relationshipId).join();
     const signatoryIds = multisigEligibleSignatories.map((s) => s.address).join();
     const realDelegateIds = realDelegates.map((r) => r.relationship.id).join();
+    const multisigOfferIds = [
+        ...executable([...multisigProxies, ...multisigOwnDelegates]).map(relationshipId),
+        ...multisigPureProxies.map(pureProxyId),
+    ].join();
 
     // --- Default value effects ---
     useEffect(() => {
         if (proxyPlan?.kind !== KIND.pure && proxyPlan?.kind !== 'pure_via_multisig') return;
-        setSelectedPureProxy(keepPick(eligiblePureProxies, (entry) => entry.relationshipId, eligiblePureProxies[0]));
+        setSelectedPureProxy(keepPick(eligiblePureProxies, pureProxyId, eligiblePureProxies[0]));
     }, [proxyPlan?.kind, pureEligibleIds]);
 
     useEffect(() => {
@@ -221,15 +226,18 @@ export function useSigningSelections(proxyPlan: ProxySigningPlan | null, account
         }
     }, [proxyPlan?.kind]);
 
-    // Reset mode when options disappear (fix QA-4)
     useEffect(() => {
-        if (multisigSigningMode === 'proxy' && !multisigProxies.some((r) => r.canExecute))
-            _setMultisigSigningMode('signatory');
-        if (multisigSigningMode === 'pure_proxy' && multisigPureProxies.length === 0)
-            _setMultisigSigningMode('signatory');
-        if (multisigSigningMode === 'delegate' && !multisigOwnDelegates.some((r) => r.canExecute))
-            _setMultisigSigningMode('signatory');
-    }, [multisigSigningMode, multisigProxies.length, multisigPureProxies.length, multisigOwnDelegates.length]);
+        const keep = <T>(
+            offers: readonly T[],
+            idOf: (offer: T) => string,
+            set: (update: (picked: T | null) => T | null) => void,
+        ) => (offers.length > 0 ? set(keepPick(offers, idOf, offers[0])) : _setMultisigSigningMode('signatory'));
+        if (multisigSigningMode === 'proxy')
+            keep(executable(multisigProxies), relationshipId, setSelectedMultisigProxy);
+        if (multisigSigningMode === 'delegate')
+            keep(executable(multisigOwnDelegates), relationshipId, setSelectedMultisigDelegate);
+        if (multisigSigningMode === 'pure_proxy') keep(multisigPureProxies, pureProxyId, setSelectedMultisigPureProxy);
+    }, [multisigSigningMode, multisigOfferIds]);
 
     // --- Balance fetching ---
     const [signatoryBalances, setSignatoryBalances] = useState<Map<string, string | null>>(new Map());

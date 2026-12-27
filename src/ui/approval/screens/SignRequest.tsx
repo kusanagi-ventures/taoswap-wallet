@@ -145,12 +145,13 @@ export function SignRequest({
     const routeKey = JSON.stringify([route.proxyFor, route.signatoryAddress, route.delegateAddress]);
     const readRoute = useRef('');
     const goNext = () => {
-        readRoute.current = nav.steps[nav.stepIndex + 1] === WizardStep.CONFIRM ? routeKey : '';
+        readRoute.current = routeKey;
         nav.goNext();
     };
-    // The last step signs the route that one went there with: another is read from the step before.
+    // The last step signs the route that one went there with: another is read from the step before, as is one gone back from.
     useLayoutEffect(() => {
-        if (!nav.isDirect && nav.step === WizardStep.CONFIRM && readRoute.current !== routeKey) nav.goBack();
+        if (nav.step !== WizardStep.CONFIRM) readRoute.current = '';
+        else if (!nav.isDirect && readRoute.current !== routeKey) nav.goBack();
     }, [nav.isDirect, nav.step, routeKey]);
     const detailsRows = useMemo<DetailRowData[]>(() => {
         if (isRaw) return [];
@@ -319,7 +320,7 @@ export function SignRequest({
                     onReject={handleReject}
                     isShown={nav.isDirect || nav.step === WizardStep.CONFIRM}
                     directReviewSlot={
-                        nav.isDirect ? (
+                        nav.isDirect || (proxyPlan?.kind === KIND.direct && !nav.isBlocked) ? (
                             <StepReview
                                 request={request}
                                 accounts={accounts}

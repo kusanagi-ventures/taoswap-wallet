@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/preact';
 import { KIND, type VaultAccountPublicInfo } from '../../../../../shared/types';
 import type { ProxySigningPlan } from '../../../../../domain/proxy-signing-plan';
-import type { WizardSelections } from '../types';
+import type { MultisigSigningMode, WizardSelections } from '../types';
 import { useSigningSelections } from '../useSigningSelections';
 
 vi.mock('../../../../lib/api', () => ({ sendMessage: vi.fn(async () => ({})) }));
@@ -34,13 +34,30 @@ const relation = (delegateAddress: string, realAddress: string) => ({
 });
 const proxyFor = (realAddress: string) => ({ realAddress, proxyType: 'Any', delay: 0 });
 
-/** The offers of each sort of pick, the plan that makes them, and what names the one picked. */
+const pureProxy = (name: string) => ({
+    relationshipId: name,
+    controllerAddress: 'signer',
+    proxyFor: proxyFor(name),
+    delay: 0,
+});
+const ofMultisig = (offers: object) => ({
+    kind: KIND.multisig,
+    multisigAddress: 'multisig',
+    eligibleSignatories: [account('signer')],
+    pureProxies: [],
+    ownDelegates: [],
+    proxies: [],
+    ...offers,
+});
+
+/** The offers of each sort of pick, the plan that makes them, what names the one picked, and the mode that asks for it. */
 const PICKS: [
     string,
     keyof WizardSelections,
     (names: string[]) => object,
     (offer: string) => unknown,
     (picked: any) => string,
+    MultisigSigningMode?,
 ][] = [
     [
         'a pure proxy',
@@ -49,27 +66,15 @@ const PICKS: [
             kind: KIND.pure,
             controllerAddress: 'signer',
             proxyFor: proxyFor(names[0]),
-            eligiblePureProxies: names.map((name) => ({
-                relationshipId: name,
-                controllerAddress: 'signer',
-                proxyFor: proxyFor(name),
-                delay: 0,
-            })),
+            eligiblePureProxies: names.map(pureProxy),
         }),
-        (name) => ({ relationshipId: name, controllerAddress: 'signer', proxyFor: proxyFor(name), delay: 0 }),
+        pureProxy,
         (picked) => picked.relationshipId,
     ],
     [
         'a signatory',
         'selectedSignatory',
-        (names) => ({
-            kind: KIND.multisig,
-            multisigAddress: 'multisig',
-            eligibleSignatories: names.map(account),
-            pureProxies: [],
-            ownDelegates: [],
-            proxies: [],
-        }),
+        (names) => ofMultisig({ eligibleSignatories: names.map(account) }),
         account,
         (picked) => picked.address,
     ],
@@ -108,15 +113,40 @@ const PICKS: [
         (name) => relation('signer', name).relationship,
         (picked) => picked.realAddress,
     ],
+    [
+        'the pure proxy of a multisig',
+        'selectedMultisigPureProxy',
+        (names) => ofMultisig({ pureProxies: names.map(pureProxy) }),
+        pureProxy,
+        (picked) => picked.relationshipId,
+        'pure_proxy',
+    ],
+    [
+        'the account a multisig acts for',
+        'selectedMultisigProxy',
+        (names) => ofMultisig({ proxies: names.map((name) => relation('multisig', name)) }),
+        (name) => relation('multisig', name).relationship,
+        (picked) => picked.realAddress,
+        'proxy',
+    ],
+    [
+        'the delegate of a multisig',
+        'selectedMultisigDelegate',
+        (names) => ofMultisig({ ownDelegates: names.map((name) => relation(name, 'multisig')) }),
+        (name) => relation(name, 'multisig').relationship,
+        (picked) => picked.delegateAddress,
+        'delegate',
+    ],
 ];
 
-it.each(PICKS)('keeps %s that was picked for as long as it is offered', async (_, key, plan, offer, nameOf) => {
+it.each(PICKS)('keeps %s that was picked for as long as it is offered', async (_, key, plan, offer, nameOf, mode) => {
     const read = (names: string[]) => plan(names) as ProxySigningPlan;
     const { result, rerender } = renderHook(({ names }) => useSigningSelections(names, []), {
         initialProps: { names: read(['alpha', 'beta']) },
     });
     await act(async () => undefined);
-    act(() => result.current.updateSelection('realDelegateEnabled', key.includes('Delegate')));
+    act(() => (mode ? result.current.setMultisigSigningMode(mode) : undefined));
+    act(() => result.current.updateSelection('realDelegateEnabled', !mode && key.includes('Delegate')));
     act(() => result.current.updateSelection(key, offer('beta') as never));
     const picked = () => nameOf(result.current.selections[key]);
     expect(picked()).toBe('beta');
@@ -133,4 +163,8 @@ it.each(PICKS)('keeps %s that was picked for as long as it is offered', async (_
     rerender({ names: read(['gamma']) });
     await act(async () => undefined);
     expect(picked()).toBe('gamma');
+    if (!mode) return;
+    rerender({ names: read([]) });
+    await act(async () => undefined);
+    expect(result.current.selections.multisigSigningMode).toBe('signatory');
 });
