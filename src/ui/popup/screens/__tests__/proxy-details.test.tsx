@@ -640,6 +640,26 @@ describe('ProxyDetails — verification on mount', () => {
         expect(sendMessageMock).toHaveBeenCalledWith('verify_proxy_relationships', { relationshipIds: [rel.id] });
     });
 
+    it('verifies them once, though the answer renews the list', async () => {
+        const verified = () => sendMessageMock.mock.calls.filter(([action]) => action === 'verify_proxy_relationships');
+        /** Long enough to ask again, with a render each time. */
+        const waits = async () => {
+            for (let i = 0; i < 8; i += 1) await act(async () => void (await vi.advanceTimersByTimeAsync(2_500)));
+        };
+        selectedProxyDetailId.value = ADDR_REAL;
+        walletState.value = makeState([makeRel()]);
+        sendMessageMock.mockImplementation(async () => structuredClone(walletState.value));
+        render(<ProxyDetails />);
+        await waits();
+        expect(verified()).toHaveLength(1);
+
+        await act(async () => {
+            walletState.value = makeState([makeRel(), makeRel({ id: 'rel-added' })]);
+        });
+        await waits();
+        expect(verified()).toHaveLength(2);
+    });
+
     it('does not render top-level Verifying text when status is checking', () => {
         const rel = makeRel();
         selectedProxyDetailId.value = ADDR_REAL;

@@ -162,6 +162,8 @@ export function ProxyDetails() {
         });
     }, [accountDefs]);
 
+    const accountDefIds = accountDefs.map(({ id }) => id).join();
+    // By their ids: the state that answers renews the list, and would ask again without end.
     useEffect(() => {
         if (accountDefs.length === 0) return;
         let cancelled = false;
@@ -182,7 +184,7 @@ export function ProxyDetails() {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [accountDefs]);
+    }, [accountDefIds]);
 
     useEffect(() => {
         if (!realAccount) {
