@@ -39,6 +39,15 @@ vi.mock('../../../platform/storage', () => ({
     setSessionStorageValues: vi.fn(async () => undefined),
 }));
 
+// No node answers here: what reaches the chain fails there at once, not at the end of a connection's ten seconds.
+const NO_NODE = 'No node in these tests.';
+vi.mock('../../chain', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    getChainHandle: vi.fn(async () => {
+        throw new Error(NO_NODE);
+    }),
+}));
+
 vi.mock('../../proxy-chain', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
@@ -184,7 +193,8 @@ describe('multisig controller methods', () => {
                 operationType: 'transfer',
                 params: { toAddress: `0x${'11'.repeat(32)}`, amountRao: '1000000000' },
             }),
-        ).rejects.toBeDefined();
+            'past the authentication, down to the chain',
+        ).rejects.toThrow(NO_NODE);
         expect(verifySpy).not.toHaveBeenCalled();
     });
 

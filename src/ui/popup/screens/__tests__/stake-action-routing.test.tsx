@@ -22,6 +22,12 @@ import { buildStakingExecutionModel } from '../../../../domain/staking-proxy-rou
 import { ADDR_DELEGATE, delegateAccount } from '../stake/__tests__/staking-action-proxy-fixtures';
 import { orderKey, type StakingConfirmQuote } from '../stake/stakeReducer';
 
+/**
+ * Waits for a state that is one render away, looked for every 5 ms, not 50. A test that something stays keeps vi.waitFor:
+ * its slower look lets the effects run, which could have changed it.
+ */
+const reaches = (look: () => void) => vi.waitFor(look, { interval: 5 });
+
 const ADDR_SOFTWARE = '5Fxune7f71ZbpP2FoY3mhYcmM596Erhv1gRue4nsPwkxMR4n';
 const ADDR_MULTISIG = '5HGjWAeFDfFCWPsjFQdVV2Msvz2XtMktvgocEZcCj68kUMaw';
 const ADDR_PURE_PROXY = '5CT5jwBEAhveEjgiSCQbkaKcKcUyF3VJ8qNXM9rXsuQyn3Kd';
@@ -1294,7 +1300,7 @@ describe('the least an order may be', () => {
             [accepted, false],
         ] as const) {
             act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount }));
-            await vi.waitFor(() => expect(ctx.quote.isCurrent).toBe(true));
+            await reaches(() => expect(ctx.quote.isCurrent).toBe(true));
             expect(ctx.derived.belowMinStake).toBe(below);
         }
         act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount: refused }));
@@ -1352,7 +1358,7 @@ describe('the least an order may be', () => {
             expect(ctx.state.amountStr).toBe(opensOn(source));
         });
         act(() => ctx.dispatch({ type: 'SET_INPUT_AMOUNT', amount }));
-        await vi.waitFor(() => expect(ctx.quote.isCurrent).toBe(true));
+        await reaches(() => expect(ctx.quote.isCurrent).toBe(true));
         expect(ctx.derived.belowMinStake).toBe(below);
     });
 });
@@ -1901,7 +1907,7 @@ describe('Transfer Stake relay execution transitions', () => {
         walletStateSig.value = { ...walletStateSig.value, stakingPreferences: DEFAULT_STAKING_PREFERENCES };
         render(<Harness />);
         act(() => ctx.dispatch({ type: 'SET_SENDER', account: SOFTWARE_ACCOUNT }));
-        await vi.waitFor(() => expect(ctx.executionModelStatus).toBe('ready'));
+        await reaches(() => expect(ctx.executionModelStatus).toBe('ready'));
         act(() => {
             ctx.dispatch({
                 type: 'APPLY_FORM_PATCH',
@@ -1915,7 +1921,7 @@ describe('Transfer Stake relay execution transitions', () => {
             ctx.dispatch({ type: 'SET_RELAY_ENABLED', enabled: true });
             ctx.dispatch({ type: 'SET_RELAY_ADDRESS', address: relay.address });
         });
-        await vi.waitFor(() => expect(ctx.executionModelStatus).toBe('ready'));
+        await reaches(() => expect(ctx.executionModelStatus).toBe('ready'));
         return {
             current: () => ctx,
             change: (action: Parameters<typeof ctx.dispatch>[0]) => act(() => ctx.dispatch(action)),
@@ -2079,7 +2085,7 @@ describe('Transfer Stake review route reconciliation', () => {
         walletStateSig.value = { ...walletStateSig.value, stakingPreferences: DEFAULT_STAKING_PREFERENCES };
         render(<Harness />);
         act(() => ctx.dispatch({ type: 'SET_SENDER', account: selected }));
-        await vi.waitFor(() => expect(ctx.executionModelStatus).toBe('ready'));
+        await reaches(() => expect(ctx.executionModelStatus).toBe('ready'));
         if (kind === 'proxy' || kind === 'act_on_behalf') {
             const routes = kind === 'proxy' ? ctx.derived.availableProxyRoutes : ctx.derived.availableActOnBehalfRoutes;
             act(() => ctx.dispatch({ type: 'SET_EXECUTION_KIND', kind, routeId: routes[0]!.id }));
@@ -2100,7 +2106,7 @@ describe('Transfer Stake review route reconciliation', () => {
                 },
             }),
         );
-        await vi.waitFor(() => {
+        await reaches(() => {
             expect(ctx.executionModelStatus).toBe('ready');
             if (kind !== 'direct') expect(ctx.state.selectedExecutionRouteId).toBeTruthy();
         });
