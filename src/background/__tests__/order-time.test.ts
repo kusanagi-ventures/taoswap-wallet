@@ -8,6 +8,7 @@ import { encodeAddress } from '@polkadot/util-crypto';
 import {
     DEFAULT_ARCHIVE_ENDPOINT,
     FINNEY_GENESIS_HASH,
+    DEFAULT_BLOCK_TIME_SECONDS,
     INNER_ERA_PERIOD,
     INNER_TX_LOOK_MS,
     ORDER_TIME_MS,
@@ -378,16 +379,41 @@ describe('a shielded purchase whose envelope is in a block', () => {
         expect([nonces, last().error]).toEqual([[6, 5], EARLIER_MAY_BE_DONE_ERROR]);
     });
 
-    it('did not go through once no block of its time holds it, and leaves its nonce to the next one', async () => {
-        await sendEnvelope();
-        await ask(orders[0][1]);
-        expect(last().error, 'as long as it is looked for').toBe(EARLIER_SETTLING_ERROR);
-        blocksPass(INNER_ERA_PERIOD);
+    it.each([
+        ['a transfer', orders[0][1], [6]],
+        ['a shielded purchase', shielded, [7, 6]],
+    ])(
+        'did not go through once no block of its time holds it, and leaves its nonce at once to %s',
+        async (_, next, taken) => {
+            await sendEnvelope();
+            blocksPass(INNER_ERA_PERIOD);
+            await seconds(INNER_ERA_PERIOD * DEFAULT_BLOCK_TIME_SECONDS - 10);
+            await ask(next);
+            expect([nonces, last().error], 'while the clock leaves it some time').toEqual([
+                [6, 5],
+                EARLIER_SETTLING_ERROR,
+            ]);
+            await seconds(10);
+            const [order] = records();
+            expect(order).toMatchObject({
+                phase: 'error',
+                dispatchOutcome: 'failure',
+                error: INNER_NOT_INCLUDED_ERROR,
+            });
+            await ask(next);
+            expect([nonces, last().phase]).toEqual([[6, 5, ...taken], 'submitting']);
+        },
+    );
+
+    it('has its time counted by the clock of the wallet, whichever block its envelope is said to be in', async () => {
+        await ask(shielded);
+        blocksPass(INNER_ERA_PERIOD - 2);
+        closeBlock({ on: [0] });
+        blocksPass(3);
         await seconds(INNER_TX_LOOK_MS / 1_000 + 1);
-        const [order] = records();
-        expect(order).toMatchObject({ phase: 'error', dispatchOutcome: 'failure', error: INNER_NOT_INCLUDED_ERROR });
+        Object.assign(node, { nonce: 5, spent: 5 });
         await ask(orders[0][1]);
-        expect([nonces, last().phase]).toEqual([[6, 5, 6], 'submitting']);
+        expect([nonces, last().error]).toEqual([[6, 5], EARLIER_SETTLING_ERROR]);
     });
 });
 

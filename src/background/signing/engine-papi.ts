@@ -640,6 +640,7 @@ export async function signAndSubmitEncrypted(
             era: INNER_ERA_PERIOD,
             nonce: innerNonce,
         });
+        const since = Date.now();
 
         const innerRequest = payloadToSignRequest(innerPayload, metadataRpc, network);
         if (adapter.signerKind === 'ledger') {
@@ -653,7 +654,7 @@ export async function signAndSubmitEncrypted(
 
         const innerAssembled = await assembleResult(chain, innerPayload, innerResult);
         const innerTxHash = innerAssembled.txHash;
-        const innerOrder = sentOrder(chain, innerPayload, innerTxHash, INNER_ERA_PERIOD);
+        const innerOrder = { ...sentOrder(chain, innerPayload, innerTxHash, INNER_ERA_PERIOD), since };
 
         await onPhaseChange?.({ phase: 'encrypting', innerTxHash });
         await chain.ensureAlive();

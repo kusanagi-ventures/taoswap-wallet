@@ -25,6 +25,8 @@ export interface SentOrder {
     /** For how many blocks it may go through, and the last of them. */
     era: number;
     lastBlock: number;
+    /** When it was written, by the clock of the wallet, or else as it leaves: its blocks count from there. */
+    since?: number;
     /** Of an envelope: the transaction that it opens on, at the next nonce. */
     inner?: string;
     isSealed?: boolean;
@@ -77,8 +79,10 @@ const signerOf = (genesisHash: string, address: string): string =>
 /** They are about to leave: from here they may go through, whatever is answered. */
 export function ordersOpened(sent: SentOrder[]): Promise<void> {
     return change(() => {
-        for (const { genesisHash, address, era, ...order } of sent)
-            orders.open(signerOf(genesisHash, address), { ...order, until: Date.now() + era * LANDING_MS_PER_BLOCK });
+        for (const { genesisHash, address, era, since = Date.now(), ...order } of sent) {
+            const time = era * LANDING_MS_PER_BLOCK;
+            orders.open(signerOf(genesisHash, address), { ...order, by: since + time / 2, until: since + time });
+        }
     });
 }
 
@@ -126,6 +130,16 @@ export async function orderRan(
         .catch((err: unknown) => debug('[open-orders]', 'another node did not answer', errDetail(err)))
         .finally(() => readings.delete(reading));
     readings.add(reading);
+}
+
+/**
+ * Each block that could hold the content of an envelope is final without it, says the node in use. Once the clock of the
+ * wallet leaves it no time either, which is waited for, the next order of either kind takes its nonce.
+ */
+export async function orderAbsent(hash: string): Promise<void> {
+    await restore();
+    await sleep(orders.msLeft(hash));
+    await change(() => orders.expire(hash));
 }
 
 /** What another node is asked of the signers whose orders ended. */

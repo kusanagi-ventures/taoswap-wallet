@@ -4,7 +4,7 @@ import { verifyRecipientRegistration } from '../chain/recipient-registration';
  */
 import { withPinnedChainHandle } from '../chain';
 import { DEFAULT_ERA_PERIOD } from '../chain/consts';
-import { orderRan } from '../chain/open-orders';
+import { orderAbsent, orderRan } from '../chain/open-orders';
 import { verifyInnerTransaction, scanRecentBlocks, type InnerTxVerifyResult } from '../mev-verify';
 import { debug, errDetail } from '../../shared/logger';
 import { pruneBlockedPlanTracking } from './approval';
@@ -566,7 +566,8 @@ export async function getTxOperationStatus(
                 const inner: InnerTxVerifyResult = isAbsent
                     ? { ...found, dispatchOutcome: 'failure', error: INNER_NOT_INCLUDED_ERROR }
                     : found;
-                await orderRan(chain, operation.innerTxHash, found);
+                if (isAbsent) void orderAbsent(operation.innerTxHash);
+                else await orderRan(chain, operation.innerTxHash, found);
                 return {
                     ...outer,
                     success: inner.success,

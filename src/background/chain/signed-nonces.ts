@@ -10,7 +10,9 @@ export interface SignedOrder {
     hash: string;
     nonce: number;
     until: number;
-    /** The last block that can hold it. */
+    /** When its blocks are over by the clock, each counted once: no node tells its end before. */
+    by: number;
+    /** The last block that can hold it, by the node it was sent to. */
     lastBlock: number;
     /** Of an envelope at `nonce`: the transaction that it opens on, at the next one. */
     inner?: string;
@@ -40,8 +42,11 @@ export interface HeldChain {
 }
 
 /** Whether the order can go through no more: its last block is final, and its nonce was not spent. */
-export const isExpired = ({ nonce, lastBlock }: Pick<SignedOrder, 'nonce' | 'lastBlock'>, chain: HeldChain): boolean =>
-    chain.nonce <= nonce && chain.finalized > lastBlock;
+const isExpired = ({ nonce, lastBlock, by }: SignedOrder, chain: HeldChain): boolean =>
+    chain.nonce <= nonce && chain.finalized > lastBlock && Date.now() >= by;
+
+const expiredWhen = (isOver: (order: SignedOrder) => boolean, orders: SignedOrder[]): SignedOrder[] =>
+    orders.map((order) => (mayLand(order) && isOver(order) ? { ...order, until: 0 } : order));
 
 /** What is left of it once the chain spent the nonces below `next`: of an envelope, spent alone, what it opens on. */
 function afterSpending(order: SignedOrder, next: number): SignedOrder[] {
@@ -141,10 +146,21 @@ export class SignedNonces {
     /** Frees the nonces of the orders of `signer` that expired. Whether there was one. */
     release(signer: string, chain: HeldChain): boolean {
         const before = this.orders;
-        this.change(signer, (orders) =>
-            orders.map((order) => (mayLand(order) && isExpired(order, chain) ? { ...order, until: 0 } : order)),
-        );
+        this.change(signer, (orders) => expiredWhen((order) => isExpired(order, chain), orders));
         return this.orders !== before;
+    }
+
+    /** What the clock leaves to the transaction `hash`. */
+    msLeft(hash: string): number {
+        const order = Object.values(this.orders)
+            .flat()
+            .find((order) => hashesOf(order).includes(hash));
+        return order ? Math.max(0, order.by - Date.now()) : 0;
+    }
+
+    /** No block of its time took the content `hash` of an envelope: an order of either kind may take its nonce. */
+    expire(hash: string): void {
+        this.changeAll((orders) => expiredWhen((order) => hashesOf(order).includes(hash), orders));
     }
 
     /** Whether the signer has an order that ended without its block. */
@@ -237,7 +253,7 @@ function readOrders(saved: unknown): SignedOrders {
     if (typeof saved !== 'object' || saved === null) return {};
     const isOrder = (order: SignedOrder | null) =>
         typeof order?.hash === 'string' &&
-        [order.nonce, order.until, order.lastBlock].every((value) => Number.isSafeInteger(value));
+        [order.nonce, order.until, order.by, order.lastBlock].every((value) => Number.isSafeInteger(value));
     return Object.fromEntries(
         Object.entries(saved)
             .map(([signer, orders]) => [signer, Array.isArray(orders) ? orders.filter(isOrder) : []] as const)

@@ -18,6 +18,7 @@ const order = (nonce: number, more: Partial<SignedOrder> = {}): SignedOrder => (
     hash: `0x${nonce}`,
     nonce,
     until: Date.now() + 10 * MINUTE,
+    by: Date.now(),
     lastBlock: 1_000,
     ...more,
 });
@@ -177,6 +178,15 @@ it('knows an order that shares its nonce with another, whose block took one of t
     ]);
 });
 
+it('frees no nonce before the time of its order is over by the clock, whichever block a node calls its last one', () => {
+    lost(5, { by: Date.now() + MINUTE });
+    const ends = () => nonces.release(ALICE, { finalized: 1_001, nonce: 5 });
+    vi.advanceTimersByTime(MINUTE - 1);
+    expect([ends(), envelope(5)]).toEqual([false, SETTLING]);
+    vi.advanceTimersByTime(1);
+    expect([ends(), envelope(5)]).toEqual([true, 5]);
+});
+
 it('frees for either kind the nonce of an order that expired, and of none that may still go through', () => {
     lost(5, { lastBlock: 1_000 });
     lost(5, { hash: '0xlater', lastBlock: 1_010 });
@@ -184,6 +194,27 @@ it('frees for either kind the nonce of an order that expired, and of none that m
     expect([nonces.release(ALICE, { finalized: 1_011, nonce: 6 }), envelope(5)], 'spent').toEqual([false, SETTLING]);
     expect([nonces.release(ALICE, { finalized: 1_011, nonce: 5 }), envelope(5)]).toEqual([true, 5]);
     expect(nonces.release(ALICE, { finalized: 1_011, nonce: 5 }), 'nothing is left to free').toBe(false);
+});
+
+it.each([
+    ['alone', (times: Partial<SignedOrder>) => lost(6, { hash: '0xinner', isSealed: true, ...times })],
+    [
+        'beside another order at the nonce of its envelope',
+        (times: Partial<SignedOrder>) => {
+            lost(5, { hash: '0xother', inner: '0xelse', until: Date.now() + 1 });
+            lost(5, { hash: '0xenvelope', inner: '0xinner', ...times });
+        },
+    ],
+])('frees for either kind the nonce of what an envelope hid, once no block took it: %s', (_, loses) => {
+    const time = 16 * 12_000;
+    loses({ by: Date.now() + time, until: Date.now() + 2 * time });
+    expect([nonces.msLeft('0xinner'), nonces.msLeft('0xnone')]).toEqual([time, 0]);
+    vi.advanceTimersByTime(time - 1);
+    expect(nonces.msLeft('0xinner')).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(nonces.msLeft('0xinner')).toBe(0);
+    nonces.expire('0xinner');
+    expect([lone(6, 6), envelope(6, 6)]).toEqual([6, 6]);
 });
 
 it('tells once, before any order of another account, of one that a node says refused', () => {
@@ -262,9 +293,9 @@ it('lets one order at most through of those asked again, unless its owner heard 
             const [age, above] = [world.block - order.at, world.count - order.nonce];
             const to = (state: Placed['state']) => changed(world, order, { state }, { count: world.count + 1 });
             if (order.state === 'done') return [];
-            if (order.way !== 'sealed') return above === 0 && age <= eraOf[order.way] ? [to('done')] : [];
-            const opens = order.state === 'open' && above === 0 && age <= 8;
-            return [...(opens ? [to('opened')] : []), ...(above === 1 && age <= eraOf.sealed ? [to('done')] : [])];
+            if (order.way !== 'sealed') return above === 0 && age < eraOf[order.way] ? [to('done')] : [];
+            const opens = order.state === 'open' && above === 0 && age < 8;
+            return [...(opens ? [to('opened')] : []), ...(above === 1 && age < eraOf.sealed ? [to('done')] : [])];
         });
     const endings = (world: World): World[] =>
         world.placed.flatMap((order) => {
@@ -282,6 +313,17 @@ it('lets one order at most through of those asked again, unless its owner heard 
             nonces.seen(isOpened || order.way !== 'sealed' ? order.hash : innerOf(order.hash));
             const change = isOpened ? { isShown: true } : { isTold: true, isFollowed: false };
             return [changed(world, order, change, { saved: nonces.saved() })];
+        });
+    /** Each block of its time was read without what an envelope hid. */
+    const absences = (world: World): World[] =>
+        world.placed.flatMap((order) => {
+            const isOver = world.block - order.at >= eraOf.sealed;
+            if (order.state !== 'opened' || !order.isShown || !order.isFollowed || !isOver) return [];
+            const nonces = at(world);
+            expect(nonces.msLeft(innerOf(order.hash))).toBe(0);
+            nonces.expire(innerOf(order.hash));
+            nonces.end(innerOf(order.hash));
+            return [changed(world, order, { isFollowed: false }, { saved: nonces.saved() })];
         });
     const asked = (world: World, wish: number, way: Way, next: number, spent: number, isNextStep = false): World[] => {
         const nonces = at(world);
@@ -303,7 +345,9 @@ it('lets one order at most through of those asked again, unless its owner heard 
             hash,
             nonce,
             until: Date.now() + eraOf[way] * LANDING_MS_PER_BLOCK,
-            lastBlock: world.block + eraOf[way],
+            by: Date.now() + eraOf[way] * 12_000,
+            // The node in use may call any block its last one.
+            lastBlock: world.block,
             ...(way === 'sealed' ? { inner: innerOf(hash) } : {}),
             ...(way === 'relayed' ? { isSealed: true } : {}),
         });
@@ -338,11 +382,12 @@ it('lets one order at most through of those asked again, unless its owner heard 
                 ),
             ),
         );
-        const later = [1, 9, 17, 130].map((blocks) => ({ ...world, block: world.block + blocks }));
+        const later = [1, 8, 16, 130].map((blocks) => ({ ...world, block: world.block + blocks }));
         return [
             ...landings(world),
             ...endings(world),
             ...shown(world),
+            ...absences(world),
             ...(world.placed.length > 0 ? later : []),
             ...(world.placed.length < 3 ? asks : []),
         ];

@@ -238,6 +238,7 @@ describe('another node of the chain', () => {
         );
         otherNode.getStorage.mockResolvedValue({ nonce });
         await lose();
+        vi.setSystemTime(Date.now() + 64 * 12_000);
         const shielded = { ...order, isEnvelope: true };
         const taken = worker.nextNonce(beside(chain(5)), ALICE, shielded).catch(({ i18nKey }) => i18nKey);
         expect(await taken).toBe(expected);
@@ -251,6 +252,7 @@ describe('another node of the chain', () => {
         });
         otherNode.getStorage.mockResolvedValue({ nonce: 5 });
         await lose();
+        vi.setSystemTime(Date.now() + 64 * 12_000);
         const node = beside(chain(5));
         const ask = () => worker.nextNonce(node, ALICE, { ...order, isEnvelope: true }).catch(({ i18nKey }) => i18nKey);
         const first = ask();
@@ -292,6 +294,24 @@ it('gives its nonce to the next step of what was pressed, and keeps what there i
     await expect(worker.nextNonce(takesAll, BOB, order)).rejects.toMatchObject({
         i18nKey: OTHER_ACCOUNT_SETTLING_ERROR,
     });
+});
+
+it('counts the time of an order from when it was written, and says that no block took it only past that time', async () => {
+    vi.useFakeTimers();
+    const [since, blocks] = [Date.now(), 16];
+    vi.setSystemTime(since + 60_000);
+    const inner = { hash: '0xinner', nonce: 6, era: blocks, isSealed: true };
+    await lose({ ...inner, since });
+    const open = () =>
+        Object.values(disk.held.get(STORAGE_KEYS.signedOrders) as Record<string, { until: number }[]>).flat();
+    expect(open()[0].until).toBe(since + blocks * 24_000);
+    const absent = worker.orderAbsent('0xinner');
+    await vi.advanceTimersByTimeAsync(blocks * 12_000 - 60_000 - 1);
+    expect(open()[0].until).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await absent;
+    expect(open()[0].until).toBe(0);
+    vi.useRealTimers();
 });
 
 it('reads what the account spent only when an earlier order is open', async () => {

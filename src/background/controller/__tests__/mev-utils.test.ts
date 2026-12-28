@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../chain', () => ({ getChainHandle: vi.fn(async () => 'mock-chain') }));
 vi.mock('../../mev-verify', () => ({ followTransaction: vi.fn() }));
-const records = vi.hoisted(() => ({ orderFollowed: vi.fn(), orderRan: vi.fn(), ordersEnded: vi.fn() }));
+const records = vi.hoisted(() => ({
+    orderAbsent: vi.fn(),
+    orderFollowed: vi.fn(),
+    orderRan: vi.fn(),
+    ordersEnded: vi.fn(),
+}));
 vi.mock('../../chain/open-orders', () => records);
 
 import { INNER_NOT_INCLUDED_ERROR } from '../../../shared/tx-messages';
@@ -49,6 +54,7 @@ describe('verifyInnerTx', () => {
         await expect(verify()).rejects.toThrow(reason);
         expect(outcomes()).toEqual(['unknown', outcome]);
         expect(records.orderRan).toHaveBeenCalledTimes(result.found ? 1 : 0);
+        expect(records.orderAbsent).toHaveBeenCalledTimes(reason === INNER_NOT_INCLUDED_ERROR ? 1 : 0);
         expect(records.ordersEnded).toHaveBeenCalledOnce();
     });
 
