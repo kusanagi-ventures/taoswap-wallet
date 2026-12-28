@@ -6,6 +6,7 @@ import { Header } from '../../components/Header';
 import { Badge, Button, Checkbox, Identicon, Input, Tooltip } from '../../components/ui';
 import { pop, push, switchTab } from '../../lib/navigate';
 import { sendMessage } from '../../lib/api';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { activeAccount, pureProxySetupMultisigAddress, selectAccount, walletState } from '../../lib/store';
 import { isValidSS58Address } from '../../../shared/identity';
@@ -17,6 +18,7 @@ import { useTranslation } from '../../../i18n/useTranslation';
 
 export function MultisigCreate() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const accounts = walletState.value.accounts;
     const [step, setStep] = useState<'setup' | 'preview'>('setup');
     const [signatories, setSignatories] = useState<string[]>(['', '']);
@@ -82,6 +84,7 @@ export function MultisigCreate() {
                 label: label.trim() || undefined,
             });
             walletState.value = nextState;
+            if (!isMounted()) return;
             if (withPureProxy) {
                 pureProxySetupMultisigAddress.value = derivedAddress;
                 push('multisig-proxy-setup');

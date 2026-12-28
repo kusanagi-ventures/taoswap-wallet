@@ -25,6 +25,7 @@ import { i18n } from '../../../i18n';
 import { defaultSoftwareAccountLabel } from '../../lib/account-labels';
 import { markHomeFirstAccountTourPendingIfNeeded } from '../../tour/tourTriggers';
 import { useSecretCopyWarningSession } from '../../lib/useSecretCopyWarningSession';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { SecretClipboardWarningSheet } from '../../components/SecretClipboardWarning';
 
 interface AccountPreview {
@@ -34,6 +35,7 @@ interface AccountPreview {
 
 export function GenerateAccount() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const [preview, setPreview] = useState<AccountPreview | null>(null);
     const [accountName, setAccountName] = useState(() =>
         defaultSoftwareAccountLabel(walletState.value.accounts.length),
@@ -137,6 +139,7 @@ export function GenerateAccount() {
             });
             walletState.value = state;
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
+            if (!isMounted()) return;
             selectAccount(preview.address);
             replace('home');
         } catch (err) {

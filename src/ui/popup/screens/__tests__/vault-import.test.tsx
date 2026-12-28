@@ -3,7 +3,7 @@
  */
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { truncateMiddle } from '../../../../shared/utils';
 import { initLanguage } from '../../../../i18n';
 
@@ -193,6 +193,20 @@ describe('VaultImport', () => {
         await vi.waitFor(() => {
             expect(screen.getByText(/Could not parse Vault account QR code/)).toBeTruthy();
         });
+    });
+
+    it('adds the account and moves nothing once it was left', async () => {
+        let answer!: (state: unknown) => void;
+        sendMessageMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        parseAddressQrMock.mockReturnValue({ address: '5Grw', publicKeyHex: '0xabcd', cryptoType: 'sr25519' });
+        const { unmount } = render(<VaultImport />);
+        fireEvent.click(screen.getByText('Add Polkadot Vault Account'));
+        cameraCallback?.({ getText: () => 'substrate:5Grw:0x1234' }, null, { stop: vi.fn() });
+        fireEvent.click(await screen.findByText('Add vault account'));
+        unmount();
+        await act(async () => answer({ accounts: [{ address: '5Grw' }], network: null }));
+        expect(sendMessageMock).toHaveBeenCalledWith('add_qr_signer_account', expect.anything());
+        expect(navigateToAccountByAddressMock).not.toHaveBeenCalled();
     });
 
     it('save calls add_qr_signer_account with correct payload', async () => {

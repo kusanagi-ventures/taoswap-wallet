@@ -11,11 +11,13 @@ import { useLedgerFlow } from '../hooks/useLedgerFlow';
 import { useLedgerRename, useLedgerScreenState } from '../hooks/useLedgerScreenState';
 import { LedgerAuthorizeFooter, LedgerChooseAccountsPanel, LedgerSetupPanel } from '../components/LedgerFlowPanels';
 import { defaultLedgerAccountLabel } from '../../lib/account-labels';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { i18n } from '../../../i18n';
 import { debug, errDetail } from '../../../shared/logger';
 import { markHomeFirstAccountTourPendingIfNeeded } from '../../tour/tourTriggers';
 
 export function LedgerConnect() {
+    const isMounted = useIsMounted();
     const {
         capabilities,
         devices,
@@ -80,7 +82,7 @@ export function LedgerConnect() {
             }
             const { accounts: held } = walletState.value;
             markHomeFirstAccountTourPendingIfNeeded(accountsBeforeRef.current, held);
-            navigateToAccountByAddress(held, selectedAccounts[0]?.address);
+            if (isMounted()) navigateToAccountByAddress(held, selectedAccounts[0]?.address);
         } catch (err) {
             debug('[LedgerConnect]', 'add ledger accounts failed', errDetail(err));
             setError((err as Error).message);

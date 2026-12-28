@@ -26,12 +26,14 @@ import { defaultSoftwareAccountLabel } from '../../lib/account-labels';
 import { WORD_COUNTS } from '../../components/WordCountSelector';
 import { markHomeFirstAccountTourPendingIfNeeded } from '../../tour/tourTriggers';
 import { resolveUiErrorMessage } from '../../lib/error-message';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { KEY_JSON_MAX_FILE_BYTES } from '../../../domain/key-json';
 
 type ImportMode = 'seed' | 'json';
 
 export function ImportAccount() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const [importMode, setImportMode] = useState<ImportMode>('seed');
     const [importMnemonic, setImportMnemonic] = useState('');
     const [accountName, setAccountName] = useState(() =>
@@ -138,7 +140,7 @@ export function ImportAccount() {
             });
             walletState.value = state;
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
-            navigateToAccountByAddress(state.accounts, derivedAddress);
+            if (isMounted()) navigateToAccountByAddress(state.accounts, derivedAddress);
         } catch (err) {
             debug('[ImportAccount]', 'import account failed', errDetail(err));
             setError(resolveUiErrorMessage(err));
@@ -196,7 +198,7 @@ export function ImportAccount() {
             walletState.value = state;
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
             clearJsonInput();
-            navigateToAccountByAddress(state.accounts, importedAddress);
+            if (isMounted()) navigateToAccountByAddress(state.accounts, importedAddress);
         } catch (err) {
             debug('[ImportAccount]', 'key JSON account import failed', 'import_failed');
             setError(resolveUiErrorMessage(err));

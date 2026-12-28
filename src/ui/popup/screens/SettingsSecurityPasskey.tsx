@@ -18,6 +18,7 @@ import { isPasskeyUiAllowed } from '../../lib/passkey-host';
 import { closePasskeyOffer } from '../../lib/passkey-offer';
 import { passkeyPlaces } from '../../lib/passkey-places';
 import { canUseSidePanelApi, switchUiMode } from '../../lib/ui-mode';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { AUTHENTICATOR_TYPE, AUTH_COPY, passkeyMethodName, type AuthenticatorType } from '../../../shared/constants';
 import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
@@ -25,6 +26,7 @@ import { i18n } from '../../../i18n';
 
 export function SettingsSecurityPasskey() {
     const { t } = useTranslation('settings');
+    const isMounted = useIsMounted();
     const state = walletState.value;
     const [passkeyAvailable, setPasskeyAvailable] = useState(true);
     const [unavailableReason, setUnavailableReason] = useState('');
@@ -103,7 +105,7 @@ export function SettingsSecurityPasskey() {
         try {
             const result = await performPasskeySetup(password);
             updateState(result);
-            pop();
+            if (isMounted()) pop();
         } catch (err) {
             debug('[SettingsPasskey]', 'passkey setup failed', errDetail(err));
             if (err instanceof PrfUnsupportedError) {

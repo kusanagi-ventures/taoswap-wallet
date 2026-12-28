@@ -18,6 +18,7 @@ import { parseAddressQr, type ParsedAddressQr } from '../../../background/qr-sig
 import { debug, errDetail, error as logError } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { defaultVaultAccountLabel } from '../../lib/account-labels';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { markHomeFirstAccountTourPendingIfNeeded } from '../../tour/tourTriggers';
 import { ListRowButton } from '../../components/SurfaceButton';
 
@@ -25,6 +26,7 @@ type Stage = 'hub' | 'scan' | 'confirm' | 'saving' | 'error' | 'camera-error';
 
 export function VaultImport() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const [stage, setStage] = useState<Stage>('hub');
     const [parsed, setParsed] = useState<ParsedAddressQr | null>(null);
     const [label, setLabel] = useState('');
@@ -80,7 +82,7 @@ export function VaultImport() {
             });
             walletState.value = state;
             markHomeFirstAccountTourPendingIfNeeded(previousAccountCount, state.accounts);
-            navigateToAccountByAddress(state.accounts, parsed.address);
+            if (isMounted()) navigateToAccountByAddress(state.accounts, parsed.address);
         } catch (err) {
             debug('[VaultImport]', 'add QR signer account failed', errDetail(err));
             logError('[vault-import]', err);

@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STAKING_PREFERENCES } from '../../../../shared/staking-preferences';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { initLanguage } from '../../../../i18n';
 import { SettingsSecurityPasskey } from '../SettingsSecurityPasskey';
 import { walletState } from '../../../lib/store';
@@ -271,6 +271,20 @@ describe('SettingsSecurityPasskey', () => {
 
         const authConfirm = screen.getByTestId('auth-confirm');
         expect(authConfirm).toBeTruthy();
+    });
+
+    it('enables the passkey and leaves the screen opened since as it is', async () => {
+        let answer!: (state: PopupState) => void;
+        sendMessageMock.mockResolvedValue(makeState());
+        vi.mocked(performPasskeySetup).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        const { unmount } = render(<SettingsSecurityPasskey />);
+        fireEvent.input(screen.getByTestId('password-input'), { target: { value: 'testpassword' } });
+        fireEvent.click(screen.getByText('Enable passkey'));
+        await vi.waitFor(() => expect(performPasskeySetup).toHaveBeenCalled());
+        unmount();
+        await act(async () => answer(makeState({ passkeyEnabled: true })));
+        expect(walletState.value.passkeyEnabled).toBe(true);
+        expect(popMock).not.toHaveBeenCalled();
     });
 
     it('shows PrfUnsupportedSheet when performPasskeySetup throws PrfUnsupportedError', async () => {

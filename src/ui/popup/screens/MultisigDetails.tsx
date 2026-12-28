@@ -31,6 +31,7 @@ import { pop, push, switchTab } from '../../lib/navigate';
 import { navigateToAccount } from '../../lib/account-navigation';
 import { sendMessage } from '../../lib/api';
 import { useBalances } from '../../lib/useBalances';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { debug, errDetail } from '../../../shared/logger';
 import type { PopupActionResultMap } from '../../../shared/messages';
@@ -78,6 +79,7 @@ import { useTranslation } from '../../../i18n/useTranslation';
 import { i18n } from '../../../i18n';
 export function MultisigDetails() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const state = walletState.value;
     const selectedAccount = activeAccount.value;
     const multisigAccount = useMemo<VaultAccountPublicInfo | null>(() => {
@@ -387,6 +389,7 @@ export function MultisigDetails() {
         try {
             const newState = await sendMessage('remove_account', { address: multisigAccount.address });
             walletState.value = newState;
+            if (!isMounted()) return;
             if (newState.accounts.length > 0) {
                 selectAccount(newState.accounts[0].address);
             }

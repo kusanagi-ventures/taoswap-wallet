@@ -53,11 +53,13 @@ import { Header } from '../../components/Header';
 import { useTranslation } from '../../../i18n/useTranslation';
 import { i18n } from '../../../i18n';
 import { useSecretCopyWarningSession } from '../../lib/useSecretCopyWarningSession';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { SecretClipboardWarningContent } from '../../components/SecretClipboardWarning';
 import { focusFirstElement } from '../../lib/focusTrap';
 
 export function Accounts() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const state = walletState.value;
     const isFinney = state.network.genesisHash === FINNEY_GENESIS_HASH;
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -151,9 +153,7 @@ export function Accounts() {
             const newState = await sendMessage('remove_account', { address, forceIgnorePureProxy });
             walletState.value = newState;
             setConfirmDelete(null);
-            if (isLast) {
-                push('add-account');
-            }
+            if (isLast && isMounted()) push('add-account');
         } catch (err) {
             debug('[Accounts]', 'remove account failed', errDetail(err));
             const msg = (err as Error).message;

@@ -9,6 +9,7 @@ import { WarningCallout } from '../../components/WarningCallout';
 import { sendMessage } from '../../lib/api';
 import { pop, push, switchTab } from '../../lib/navigate';
 import { selectAccount, updateState } from '../../lib/store';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { PREFIX } from '../../../background/multisig-sharing';
 import { getNetworkChainLabel } from '../../../shared/constants';
 import type { ImportMultisigSetupResult, LeftOutPureProxy } from '../../../shared/messages';
@@ -60,6 +61,7 @@ function ImportNotes({ state, importedForNetwork, leftOut = [], otherControllers
 
 export function MultisigImportSetup() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const [encryptedData, setEncryptedData] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -79,6 +81,7 @@ export function MultisigImportSetup() {
                 passphrase: passphrase.trim(),
             });
             updateState(result.state);
+            if (!isMounted()) return;
 
             if (result.importedForNetwork || result.leftOut || result.otherControllers) {
                 setNoted(result);

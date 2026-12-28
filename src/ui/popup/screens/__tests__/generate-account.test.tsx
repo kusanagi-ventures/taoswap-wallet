@@ -236,8 +236,7 @@ describe('GenerateAccount seed verification flow', () => {
         });
     });
 
-    it('calls add_account_import and navigates back after correct verification', async () => {
-        render(<GenerateAccount />);
+    async function verifyPhrase() {
         await waitFor(() => {
             expect(screen.getByText('Confirm & Add Account')).toBeTruthy();
         });
@@ -262,6 +261,11 @@ describe('GenerateAccount seed verification flow', () => {
 
         const verifyButton = screen.getByText('Verify & Add Account');
         fireEvent.click(verifyButton);
+    }
+
+    it('calls add_account_import and navigates back after correct verification', async () => {
+        render(<GenerateAccount />);
+        await verifyPhrase();
 
         await waitFor(() => {
             expect(sendMessageMock).toHaveBeenCalledWith(
@@ -276,6 +280,18 @@ describe('GenerateAccount seed verification flow', () => {
             expect(selectAccountMock).toHaveBeenCalledWith(TEST_ADDRESS);
             expect(replaceMock).toHaveBeenCalledWith('home');
         });
+    });
+
+    it('adds the account and moves nothing once it was left', async () => {
+        const added = createDeferred<PopupState>();
+        const { unmount } = render(<GenerateAccount />);
+        await waitFor(() => expect(screen.getByText('Confirm & Add Account')).toBeTruthy());
+        sendMessageMock.mockReturnValue(added.promise);
+        await verifyPhrase();
+        unmount();
+        await act(async () => added.resolve(makeState()));
+        expect(sendMessageMock).toHaveBeenLastCalledWith('add_account_import', expect.anything());
+        expect([selectAccountMock, replaceMock].flatMap((move) => move.mock.calls)).toEqual([]);
     });
 
     it('shows error for incorrect word entries', async () => {

@@ -6,6 +6,7 @@ import { pop } from '../../lib/navigate';
 import { sendMessage } from '../../lib/api';
 import { walletState } from '../../lib/store';
 import { navigateToAccountByAddress } from '../../lib/account-navigation';
+import { useIsMounted } from '../../lib/useIsMounted';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { isValidSS58Address } from '../../../shared/identity';
 import { Header } from '../../components/Header';
@@ -16,6 +17,7 @@ import { useTranslation } from '../../../i18n/useTranslation';
 
 export function WatchAdd() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const [address, setAddress] = useState('');
     const [label, setLabel] = useState('');
     const [loading, setLoading] = useState(false);
@@ -35,7 +37,7 @@ export function WatchAdd() {
                 label: label.trim() || undefined,
             });
             walletState.value = newState;
-            navigateToAccountByAddress(newState.accounts, trimmed);
+            if (isMounted()) navigateToAccountByAddress(newState.accounts, trimmed);
         } catch (err) {
             debug('[WatchAdd]', 'add watch-only account failed', errDetail(err));
             setError((err as Error).message);

@@ -3,7 +3,7 @@
  */
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { initLanguage } from '../../../../i18n';
 
 const LEDGER_ADDRESS = '5LedgerAddrXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
@@ -174,6 +174,16 @@ describe('LedgerConnect', () => {
         await vi.waitFor(() =>
             expect(navigateToAccountByAddressMock).toHaveBeenCalledWith([{ address: LEDGER_ADDRESS }], LEDGER_ADDRESS),
         );
+    });
+
+    it('adds the account and moves nothing once it was left', async () => {
+        let answer!: (state: unknown) => void;
+        sendMessageMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+        const { unmount } = render(<LedgerConnect />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Add 1 account(s)' }));
+        unmount();
+        await act(async () => answer({ accounts: [{ address: LEDGER_ADDRESS }] }));
+        expect(navigateToAccountByAddressMock).not.toHaveBeenCalled();
     });
 
     it('activates the first selected ledger account and routes home after adding', async () => {

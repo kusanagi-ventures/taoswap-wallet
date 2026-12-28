@@ -10,9 +10,11 @@ import { openTaoswapPortfolio } from './external-links';
 import { pop, push } from './navigate';
 import { requestPortfolioRefresh, walletState } from './store';
 import { useBalance } from './useBalances';
+import { useIsMounted } from './useIsMounted';
 
 export function useAccountCardActions(account: VaultAccountPublicInfo | null | undefined, logTag: string) {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const state = walletState.value;
 
     const [menuOpen, setMenuOpen] = useState(false);
@@ -48,6 +50,7 @@ export function useAccountCardActions(account: VaultAccountPublicInfo | null | u
             const newState = await sendMessage('remove_account', { address: account.address });
             walletState.value = newState;
             setConfirmDelete(false);
+            if (!isMounted()) return;
             if (isLast) {
                 push('add-account');
             } else {

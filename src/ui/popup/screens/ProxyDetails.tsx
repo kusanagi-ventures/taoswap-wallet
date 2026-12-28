@@ -7,6 +7,7 @@ import { pop, push } from '../../lib/navigate';
 import { navigateToAccount } from '../../lib/account-navigation';
 import { sendMessage } from '../../lib/api';
 import { useBalance } from '../../lib/useBalances';
+import { useIsMounted } from '../../lib/useIsMounted';
 import {
     walletState,
     selectedProxyDetailId,
@@ -73,6 +74,7 @@ interface RevokeResult {
 
 export function ProxyDetails() {
     const { t } = useTranslation('accounts');
+    const isMounted = useIsMounted();
     const [stage, setStage] = useState<Stage>('details');
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [showForgetConfirm, setShowForgetConfirm] = useState(false);
@@ -368,7 +370,7 @@ export function ProxyDetails() {
             const remaining = (latestState.proxyRelationships ?? []).filter(
                 (r) => r.realAddress === detailId && r.kind === KIND.proxy,
             );
-            if (remaining.length === 0) pop();
+            if (remaining.length === 0 && isMounted()) pop();
         } catch (err) {
             debug('[ProxyDetails]', 'batch forget / remove_proxy_relationship failed', errDetail(err));
             setError((err as Error).message);
@@ -459,6 +461,7 @@ export function ProxyDetails() {
         } catch (err) {
             debug('[ProxyDetails]', 'get_state in handleRevokeDone failed', errDetail(err));
         }
+        if (!isMounted()) return;
 
         const remaining = (latestState.proxyRelationships ?? []).filter(
             (r) => r.realAddress === detailId && r.kind === KIND.proxy,
@@ -518,7 +521,7 @@ export function ProxyDetails() {
                                     })) as PopupState;
                                 }
                                 walletState.value = latest;
-                                pop();
+                                if (isMounted()) pop();
                             } catch (err) {
                                 debug(
                                     '[ProxyDetails]',
