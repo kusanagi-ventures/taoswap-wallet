@@ -260,7 +260,7 @@ export function DevCustomExtrinsic() {
 
     return (
         <div class="screen-body">
-            <Header title={t('devExtrinsic.screenTitle')} />
+            <Header title={t('devExtrinsic.screenTitle')} showBack={loading && estimatedFee ? false : undefined} />
             <div class="screen-content">
                 <div>
                     <label class="form-label">{t('devExtrinsic.signerAccount')}</label>

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { DEFAULT_STAKING_PREFERENCES } from '../../../shared/staking-preferences';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { DevCustomExtrinsic } from './DevCustomExtrinsic';
+import { screenStack } from '../../lib/navigate';
 import { walletState, selectedAddress } from '../../lib/store';
 import { KIND } from '../../../shared/types';
 import { DEFAULT_NETWORK, DEFAULT_AUTO_LOCK_MINUTES } from '../../../shared/constants';
@@ -143,6 +144,30 @@ describe('DevCustomExtrinsic', () => {
         });
         fireEvent.click(screen.getByText('Back'));
         expect(popMock).toHaveBeenCalled();
+    });
+
+    it('keeps its way back until its order starts, and has it again if the order is refused', async () => {
+        setup();
+        screenStack.value = ['home', 'dev-custom-extrinsic'];
+        const baseMock = sendMessageMock.getMockImplementation()!;
+        let refuse!: (error: Error) => void;
+        sendMessageMock.mockImplementation((action: string, payload?: unknown) => {
+            if (action === 'estimate_custom_extrinsic_fee') return Promise.resolve({ estimatedFeeRao: '1000' });
+            if (action === 'submit_custom_extrinsic') return new Promise((_, reject) => (refuse = reject));
+            return baseMock(action, payload);
+        });
+        render(<DevCustomExtrinsic />);
+        const back = () => screen.queryByRole('button', { name: 'Go back' }) !== null;
+        fireEvent.input(screen.getByPlaceholderText('0x...'), { target: { value: '0x1234abcd' } });
+        fireEvent.click(screen.getByText('Estimate Fee'));
+        expect(back()).toBe(true);
+        await vi.waitFor(() => expect(document.querySelector('input[type=password]')).not.toBeNull());
+        const password = document.querySelector('input[type=password]')!;
+        fireEvent.input(password, { target: { value: 'x' } });
+        fireEvent.keyDown(password, { key: 'Enter' });
+        await vi.waitFor(() => expect(back()).toBe(false));
+        refuse(new Error('Wrong password.'));
+        await vi.waitFor(() => expect(back()).toBe(true));
     });
 
     it('says what the network unstakes with a partial sale, once the call is priced', async () => {
