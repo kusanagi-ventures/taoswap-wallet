@@ -1629,8 +1629,8 @@ export async function retryWrapperSigning(
     const chain = await getChainHandle(rpcEndpoint);
     const assertOriginalPayload = () => assertInnerExecutable(chain, data.sourcePayload);
     await assertOriginalPayload();
-    const currentNonce = await chain.getNonce(data.wrapperAddress);
     const sameSigner = accountAddressesEqual(data.wrapperAddress, data.fromAddress);
+    const currentNonce = await chain.getNonce(data.wrapperAddress, { isEnvelope: sameSigner });
     const retryNonce = sameSigner ? data.wrapperNonce : currentNonce;
     if (
         (await chain.getNonce(data.fromAddress)) !== data.sourceNonce ||

@@ -1,5 +1,5 @@
 import { sendMessage } from '../../../lib/api';
-import { errorName } from '../../../lib/error-message';
+import { NOT_RESPONDING_ERROR, errorName } from '../../../lib/error-message';
 import { goBackOrHome } from '../../../lib/navigate';
 import { resetReviewPromptProgress } from '../../../lib/review-prompt';
 import { updateState } from '../../../lib/store';
@@ -731,6 +731,8 @@ export function useStakeSubmit(params: UseStakeSubmitParams): StakeSubmitActions
                 return;
             }
             debug('[useStakeSubmit]', 'retry_wrapper_signing failed', errDetail(err));
+            // A device and two final blocks can outlast the wait of the window: the status of the order tells its end.
+            if (errorName(err) !== NOT_RESPONDING_ERROR) setDeviceError(err, derived.isWrapperLedger);
         }
     };
 

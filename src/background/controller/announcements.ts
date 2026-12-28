@@ -586,7 +586,7 @@ export async function executeAnnouncement(
 
     void runExecuteAnnouncement(ctx, operation.operationId, {
         time,
-        transferQuote,
+        transferQuote: payload.transferQuote,
         rpcEndpoint: state.settings.network.rpcEndpoint,
         signerAddress,
         accountAddress,

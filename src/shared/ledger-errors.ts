@@ -358,8 +358,10 @@ export function ledgerConnectSetupWaitMessage(errorCode: LedgerErrorCode | null)
     return mapLedgerError({ code: LEDGER_ERROR.APP_NOT_OPEN });
 }
 
-/** Wraps unknown errors as `LedgerError` with mapped message when possible. */
+/** Wraps unknown errors as `LedgerError` with mapped message when possible. One that carries a key of the catalogs is the
+ *  wallet's own word on the node or the chain, whatever its English message holds. */
 export function toLedgerUserError(error: unknown): Error {
+    if (error instanceof Error && (error as { i18nKey?: string }).i18nKey) return error;
     const code = classifyLedgerError(error);
     if (code === LEDGER_ERROR.UNKNOWN) {
         return error instanceof Error ? error : new Error(extractErrorMessage(error));

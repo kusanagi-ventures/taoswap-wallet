@@ -6,10 +6,9 @@ import { resolveTranslation } from '../../i18n/resolve-translation';
 import { webext } from '../../platform/browser';
 import type { ApiResponse, PopupAction, PopupActionResultMap } from '../../shared/messages';
 import { POPUP_ANSWER_TIMEOUT_MS } from '../../shared/constants';
+import { NOT_RESPONDING_ERROR } from './error-message';
 import { visitId } from './navigate';
 import { walletState } from './store';
-
-const NOT_RESPONDING_ERROR = 'Extension is not responding. Please reload the extension.';
 
 function sendRuntimeMessage(message: unknown): Promise<unknown> {
     return new Promise((resolve, reject) => {

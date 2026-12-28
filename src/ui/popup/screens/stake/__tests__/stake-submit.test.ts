@@ -5,7 +5,8 @@ import type { SlippageSetting } from '../slippage';
 import { orderKey, stakeReducer } from '../stakeReducer';
 import { beforeAll, describe, expect, it, vi, beforeEach } from 'vitest';
 import { i18n, initLanguage } from '../../../../../i18n';
-import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../../../../shared/tx-messages';
+import { EARLIER_MAY_BE_DONE_ERROR, WRAPPER_RETRY_SESSION_EXPIRED } from '../../../../../shared/tx-messages';
+import { NOT_RESPONDING_ERROR } from '../../../../lib/error-message';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
 
 beforeAll(async () => {
@@ -1482,6 +1483,18 @@ describe('useStakeSubmit', () => {
             expect(dispatch).toHaveBeenCalledWith({ type: 'SET_OPERATION_ID', id: null });
             expect(dispatch).toHaveBeenCalledWith({ type: 'SET_STAGE', stage: 'confirm' });
         });
+    });
+
+    it('says why a wrapper is not signed again, and nothing of one that outlasts the wait of the window', async () => {
+        const refused = Object.assign(new Error('Check your balance first.'), { i18nKey: EARLIER_MAY_BE_DONE_ERROR });
+        const dispatch = vi.fn();
+        const params = makeSubmitParams({ dispatch, state: makeState({ activeOperationId: 'op-1' }) });
+        for (const error of [refused, new Error(NOT_RESPONDING_ERROR)]) {
+            sendMessageMock.mockRejectedValue(error);
+            await useStakeSubmit(params).handleRelaySignRetry();
+            expect(params.setDeviceError).toHaveBeenCalledExactlyOnceWith(refused, params.derived.isWrapperLedger);
+        }
+        expect(dispatch).not.toHaveBeenCalledWith({ type: 'SET_STAGE', stage: 'confirm' });
     });
 
     describe('handleRelaySignDismiss', () => {

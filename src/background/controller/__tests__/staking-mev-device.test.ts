@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { startStake, retryWrapperSigning } from '../staking';
 
 const VALID_HOTKEY = '5CoZxgtfhcJKX2HmkwnsN18KbaT9aih9eF3b6qVPTgAUbifj';
-import { WRAPPER_RETRY_SESSION_EXPIRED } from '../../../shared/tx-messages';
+import { EARLIER_MAY_BE_DONE_ERROR, WRAPPER_RETRY_SESSION_EXPIRED } from '../../../shared/tx-messages';
 import { RPC_METHODS } from '../../chain/consts';
 import { INNER_ERA_PERIOD, ORDER_TIME_MS } from '../../../shared/constants';
 
@@ -361,11 +361,26 @@ describe('retryWrapperSigning', () => {
         const { signAndSubmitWrapperOnly } = await import('../../signing/engine-papi');
         const args = vi.mocked(signAndSubmitWrapperOnly).mock.calls[0];
         expect(args[4]).toBe(6);
+        const order = { isEnvelope: false };
+        expect(mockChainHandle.getNonce.mock.calls[0], 'as any order takes it').toEqual([data.wrapperAddress, order]);
         expect(data.innerSigner.recheck).toHaveBeenCalledOnce();
         expect(args[6].innerSigner).toBe(data.innerSigner);
         await args[6].preSubmitCheck!();
         mockChainHandle.getNonce.mockResolvedValue(6);
         await expect(args[6].preSubmitCheck!()).rejects.toThrow(WRAPPER_RETRY_SESSION_EXPIRED);
+    });
+
+    it('signs no second envelope while its signer has something to hear of the first one', async () => {
+        const ctx = makeMockCtx();
+        ctx.getWrapperRetryData.mockReturnValue(validRetryData);
+        ctx.getTxOperationStatus.mockResolvedValue({ txHash: '0xfailed', dispatchOutcome: 'failure' });
+        const told = Object.assign(new Error('Told.'), { i18nKey: EARLIER_MAY_BE_DONE_ERROR });
+        mockChainHandle.getNonce.mockImplementation(async (_address: string, order?: { isEnvelope?: boolean }) => {
+            if (order?.isEnvelope) throw told;
+            return 5;
+        });
+        await expect(retryWrapperSigning(ctx, 'failed')).rejects.toBe(told);
+        expect(ctx.createAdapterFromUnlockedState).not.toHaveBeenCalled();
     });
 
     it('rejects same-signer ciphertext after its failed outer transaction consumed the nonce', async () => {

@@ -36,7 +36,7 @@ import {
     assertCallDataMatchesHash,
     getCachedCallData,
 } from '../multisig';
-import { assertAnnouncedCallReady, estimateExecuteAnnouncementFee } from '../announcements';
+import { assertAnnouncedCallReady, estimateExecuteAnnouncementFee, executeAnnouncement } from '../announcements';
 import { estimateProxyFee } from '../proxy';
 import type { PendingAnnouncement } from '../../../shared/types';
 import type { ControllerContext } from '../context';
@@ -1135,6 +1135,50 @@ describe('prepared transfer runtime487 contract', () => {
             expect(second.estimatedFeeRao).toBe('200');
             expect(second.estimatedFeeRao).toBe(second.transferQuote!.feeRao);
             expect(() => assertTransferQuote(second.transferQuote!, first.transferQuote)).toThrow('changed');
+        },
+    );
+    it.each([
+        ['signs', 110n, 'done'],
+        ['does not sign', 111n, 'error'],
+    ])(
+        '%s an announced transfer once its fee is %s for 100 reviewed, whatever it was at the press',
+        async (_, at, phase) => {
+            const { innerCallHex, innerCallHash } = await prepareTransferQuote(ctx, input('ed25519-hashed'));
+            const { value: descriptor } = decodeCallRecursive(parsed, innerCallHex).innerCalls![0].args
+                .descriptor as any;
+            const ordinary = mocks.chain.getStorage.getMockImplementation();
+            mocks.chain.getStorage.mockImplementation((p: string, n: string, args: string[]) => {
+                if (p === 'HashedAccounts') return { descriptor, generation: 9n };
+                if (n === 'Announcements') return [[{ real, call_hash: innerCallHash, height: 10 }], 0n];
+                return ordinary(p, n, args);
+            });
+            state.pendingAnnouncements = [
+                {
+                    id: 'ann',
+                    realAddress: real,
+                    delegateAddress: sender,
+                    callDataHex: innerCallHex,
+                    callHash: innerCallHash,
+                    ...decodeAnnouncementDescription(mocks.chain, innerCallHex),
+                    proxyType: 'Any',
+                },
+            ];
+            const request = { accountAddress: sender, announcementId: 'ann', executorAddress: sender };
+            mocks.chain.getFeeEstimate.mockReset().mockResolvedValue(100n);
+            const { transferQuote } = await estimateExecuteAnnouncementFee(ctx, { ...request, kind: 'execute' });
+            mocks.chain.getFeeEstimate.mockResolvedValue(108n);
+            const send = vi.fn();
+            mocks.submit.mockImplementation(async (_rpc, _from, _bytes, _adapter, _network, progress) => {
+                mocks.chain.getFeeEstimate.mockResolvedValue(at);
+                await progress({ phase: 'submitting' });
+                send();
+                return { txHash: 'sent', events: [] };
+            });
+            await executeAnnouncement(ctx, { ...request, transferQuote, password: 'x' });
+            await vi.waitFor(() =>
+                expect(ctx.updateTxOperation).toHaveBeenLastCalledWith('transfer', expect.objectContaining({ phase })),
+            );
+            expect(send).toHaveBeenCalledTimes(phase === 'done' ? 1 : 0);
         },
     );
     it.each(profiles)('checks multisig preview limits against the full %s authorization', async (profile) => {

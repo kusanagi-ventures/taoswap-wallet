@@ -22,7 +22,7 @@ import {
     ledgerErrorTitle,
     type LedgerErrorCode,
 } from '../ledger-errors';
-import { WALLET_LOCKED_ERROR } from '../tx-messages';
+import { NODE_REFUSED_ERROR, WALLET_LOCKED_ERROR } from '../tx-messages';
 
 /** Regression: canonical wire strings must not change silently. */
 const LEGACY_LEDGER_ERROR_CODES_SORTED: LedgerErrorCode[] = [
@@ -312,6 +312,13 @@ describe('toLedgerUserError', () => {
         const original = new Error('Something went wrong');
         const err = toLedgerUserError(original);
         expect(err).toBe(original);
+    });
+
+    it('leaves alone what the wallet says of its node, though its English holds a word of the device', () => {
+        const refused = new Error('Transaction rejected as invalid by the node (nonce 5).');
+        expect((toLedgerUserError(refused) as LedgerError).code).toBe(LEDGER_ERROR.USER_REJECTED);
+        const told = Object.assign(refused, { i18nKey: NODE_REFUSED_ERROR });
+        expect(toLedgerUserError(told)).toBe(told);
     });
 
     it('creates new Error for UNKNOWN non-Error input', () => {

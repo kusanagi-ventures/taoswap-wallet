@@ -6,6 +6,9 @@ interface UiErrorLike {
     i18nKey?: unknown;
 }
 
+/** The window waited `POPUP_ANSWER_TIMEOUT_MS`: what it asked may still be under way. */
+export const NOT_RESPONDING_ERROR = 'Extension is not responding. Please reload the extension.';
+
 /** What tells one refusal from another: its key in the catalogs, or its text. */
 export function errorName(error: unknown): string | undefined {
     const { i18nKey, message } = (error ?? {}) as { i18nKey?: string; message?: string };
