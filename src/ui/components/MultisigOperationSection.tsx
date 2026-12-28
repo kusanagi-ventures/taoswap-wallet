@@ -737,6 +737,14 @@ export function MultisigOperationSection({
         return BigInt(signatoryBalanceRao) < BigInt(fundingFeeRao) ? 'insufficient' : 'ready';
     })();
     const fundingSubmitBlocked = fundingActionKind !== null && fundingGate !== 'ready' && fundingGate !== 'undecodable';
+    const isActionBlocked =
+        !selectedSignatory ||
+        (fundingActionKind
+            ? fundingSubmitBlocked
+            : signatoryBalanceRao === undefined || signatoryBalanceRao === null || signatoryBalanceRao === '0') ||
+        (pendingAction?.kind === 'execute' &&
+            !pendingAction.operation.callDataHex &&
+            !isPlausibleCallDataHex(manualCallDataHex.trim()));
     const displayedActionFeeRao = fundingActionKind ? fundingFeeRao : actionFeeRao;
     const fundingFeeLoading =
         fundingFeeKey !== null && !fundingFeeError && !fundingCallDataUndecodable && fundingFeeRao === null;
@@ -1137,7 +1145,7 @@ export function MultisigOperationSection({
                                     password={password}
                                     onPasswordChange={setPassword}
                                     loading={submittingAction}
-                                    disabled={fundingSubmitBlocked}
+                                    disabled={isActionBlocked}
                                     placeholder={MULTISIG_OP_COPY.passwordPlaceholder}
                                 />
                             )}
@@ -1177,19 +1185,7 @@ export function MultisigOperationSection({
                                               : 'primary'
                                     }
                                     fullWidth
-                                    disabled={
-                                        submittingAction ||
-                                        !selectedSignatory ||
-                                        (fundingActionKind
-                                            ? fundingSubmitBlocked
-                                            : signatoryBalanceRao === undefined ||
-                                              signatoryBalanceRao === null ||
-                                              signatoryBalanceRao === '0') ||
-                                        (pendingAction.kind === 'execute' &&
-                                            !pendingAction.operation.callDataHex &&
-                                            !isPlausibleCallDataHex(manualCallDataHex.trim())) ||
-                                        (!sigIsDevice && !password.trim())
-                                    }
+                                    disabled={submittingAction || isActionBlocked || (!sigIsDevice && !password.trim())}
                                     onClick={() => void handleSubmitAction()}
                                 >
                                     {signerButtonIcon(signatoryAcc)}

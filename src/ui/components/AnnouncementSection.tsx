@@ -818,6 +818,12 @@ export function AnnouncementSection({
                             actionFeeRao,
                             totalCostRao,
                         );
+                        const isActionBlocked =
+                            !signerAcct ||
+                            actionFeeRao == null ||
+                            executorBalanceRao == null ||
+                            executorBalanceRao === '0' ||
+                            insufficientBalance;
                         const showCancelSignatoryPicker =
                             pendingAction.kind === 'cancel' &&
                             pendingAction.action === 'withdraw' &&
@@ -948,7 +954,7 @@ export function AnnouncementSection({
                                                 password={authPassword}
                                                 onPasswordChange={(v) => setAuthPassword(v)}
                                                 loading={submittingAction}
-                                                disabled={insufficientBalance || actionFeeRao == null}
+                                                disabled={isActionBlocked}
                                                 placeholder={i18n.t('common:announcement.passwordPlaceholder')}
                                             />
                                         )}
@@ -990,11 +996,7 @@ export function AnnouncementSection({
                                         fullWidth
                                         disabled={
                                             submittingAction ||
-                                            !signerAcct ||
-                                            actionFeeRao == null ||
-                                            executorBalanceRao == null ||
-                                            executorBalanceRao === '0' ||
-                                            insufficientBalance ||
+                                            isActionBlocked ||
                                             (!sigIsDevice && !authPassword.trim())
                                         }
                                         onClick={() => handleSubmitAction()}

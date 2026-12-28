@@ -520,6 +520,17 @@ describe('MultisigOperationSection non-final Approve funding gate', () => {
         await waitFor(() => expect(screen.getByTestId('auth-confirm').getAttribute('data-disabled')).toBe('false'));
     });
 
+    it('takes no cancellation from a signer whose balance is not known, by any way', async () => {
+        queueBalance(SOFTWARE).resolve({ [SOFTWARE]: null });
+        const late = queueBalance(SOFTWARE);
+        renderSection(makeOp({ callHash: '0xcancel', depositor: SOFTWARE }));
+        fireEvent.click(screen.getByText(i18n.t('common:multisigOp.cancelAction')));
+        fireEvent.click(screen.getByText(i18n.t('common:multisigOp.cancelAlertConfirm')));
+        expect((await screen.findByTestId('auth-confirm')).dataset.disabled).toBe('true');
+        late.resolve({ [SOFTWARE]: '5000' });
+        await waitFor(() => expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false'));
+    });
+
     it('does not apply the funding gate to Cancel', async () => {
         renderSection(makeOp({ callHash: '0xcancel', depositor: SOFTWARE }));
         fireEvent.click(screen.getByText(i18n.t('common:multisigOp.cancelAction')));

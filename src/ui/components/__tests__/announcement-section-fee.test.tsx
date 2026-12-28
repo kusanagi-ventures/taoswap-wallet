@@ -42,7 +42,9 @@ vi.mock('../DeviceErrorSheet', () => ({
 }));
 
 vi.mock('../AuthConfirm', () => ({
-    AuthConfirm: () => <div data-testid="auth-confirm" />,
+    AuthConfirm: ({ disabled }: { disabled?: boolean }) => (
+        <div data-testid="auth-confirm" data-disabled={String(!!disabled)} />
+    ),
 }));
 
 vi.mock('../BottomSheet', () => ({
@@ -440,6 +442,26 @@ describe('AnnouncementSection — fee estimate failure', () => {
 });
 
 describe('AnnouncementSection — insufficient signer balance', () => {
+    it('takes no password for a signer whose balance is not known, as its button', async () => {
+        walletState.value = makeState([makeAccount('software')], [makeAnnouncement()]);
+        const answers = sendMessageMock.getMockImplementation()!;
+        sendMessageMock.mockImplementation(async (action: string, payload: unknown) =>
+            action === 'get_account_balances' ? { [DELEGATE]: null } : answers(action, payload),
+        );
+        render(
+            <AnnouncementSection
+                accountAddress={DELEGATE}
+                cancelMode="direct"
+                announcementIds={[ANN_ID]}
+                initialCurrentBlock={1011}
+                onResult={vi.fn()}
+            />,
+        );
+        fireEvent.click(await screen.findByTestId('do-execute'));
+        await waitFor(() => expect(screen.getByTestId('fee-breakdown').dataset.fees).toBe('1000'));
+        expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('true');
+    });
+
     it('marks the signer balance danger and disables Execute when balance < total (fee + wrapper)', async () => {
         walletState.value = makeState([makeAccount('qr_signer')], [makeAnnouncement()]);
         sendMessageMock.mockImplementation(async (action: string) => {
