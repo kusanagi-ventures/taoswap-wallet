@@ -52,6 +52,8 @@ export interface SignAndSendPreSignContext {
 
 export interface SignAndSendOptions {
     time: OrderTime;
+    /** See `OrderToSign`. */
+    isNextStep?: true;
     signingQueueHeld?: true;
     preSignCheck?: (context: SignAndSendPreSignContext) => Promise<void>;
     preSubmitCheck?: (context: SignAndSendPreSignContext & { signedTxBytes: Uint8Array }) => Promise<void>;
@@ -287,7 +289,9 @@ export async function signAndSendExtrinsic(
         const chain = await getChainHandle(rpcEndpoint);
         const metadataRpc = chain.getMetadataHex();
 
-        const { payload } = await chain.getSignerPayload(callData, fromAddress, { isOrder: true });
+        const { payload } = await chain.getSignerPayload(callData, fromAddress, {
+            order: { isNextStep: options.isNextStep },
+        });
         if (adapter.authorizationProfile) payload.authorizationProfile = adapter.authorizationProfile;
         const request = payloadToSignRequest(payload, metadataRpc, network);
 

@@ -32,12 +32,22 @@ export interface SentOrder {
 }
 
 const orders = new SignedNonces();
-let restored: Promise<void> | null = null;
+let restored: Promise<boolean> | null = null;
+/** Something is not on disk yet. */
+let isUnsaved = false;
 
-function restore(): Promise<void> {
+/** Whether what a former worker left is known. A read that failed is made again by the next call. */
+function restore(): Promise<boolean> {
     restored ??= getLocalStorageValue<unknown>(STORAGE_KEYS.signedOrders)
-        .then((saved) => orders.restore(saved))
-        .catch((err: unknown) => debug('[open-orders]', 'read failed', errDetail(err)));
+        .then((saved) => {
+            orders.restore(saved);
+            return true;
+        })
+        .catch((err: unknown) => {
+            debug('[open-orders]', 'read failed', errDetail(err));
+            restored = null;
+            return false;
+        });
     return restored;
 }
 
@@ -48,13 +58,16 @@ function save(): Promise<void> {
         : removeLocalStorageValue(STORAGE_KEYS.signedOrders);
 }
 
-/** Changes them, on disk too: without it, they are known until the worker ends. */
+/** Changes them, on disk too: without it, they are known until the worker ends. Nothing is written over what was not read. */
 async function change<T>(to: () => T): Promise<T> {
-    await restore();
+    const isKnown = await restore();
     const before = orders.saved();
     const result = to();
-    if (orders.saved() !== before)
-        await save().catch((err: unknown) => debug('[open-orders]', 'write failed', errDetail(err)));
+    isUnsaved ||= orders.saved() !== before;
+    if (isUnsaved && isKnown)
+        await save()
+            .then(() => void (isUnsaved = false))
+            .catch((err: unknown) => debug('[open-orders]', 'write failed', errDetail(err)));
     return result;
 }
 
@@ -97,6 +110,7 @@ export async function orderRan(
     { dispatchOutcome: outcome = 'unknown', blockHash }: Pick<InnerTxVerifyResult, 'dispatchOutcome' | 'blockHash'>,
 ): Promise<void> {
     if (outcome === 'unknown' || !blockHash) return;
+    await restore();
     const isSure = outcome === 'success' && !orders.hasRival(hash);
     if (isSure || !chain.otherNode) return change(() => orders.seen(hash));
     if (outcome === 'failure') await change(() => orders.doubt(hash));
@@ -137,7 +151,7 @@ async function release(chain: AskedChain, signer: string, address: string): Prom
 /** With the wallet that signed them. */
 export function forgetOrders(): Promise<void> {
     readings.clear();
-    return change(() => orders.restore(null));
+    return change(() => orders.forget());
 }
 
 /** The calls that take all that is there as they run, whatever was reviewed. */
@@ -176,15 +190,17 @@ export async function nextNonce(chain: AskedChain, address: string, order?: Orde
         chain.request(RPC_METHODS.system_accountNextIndex, [address]) as Promise<number>,
         restore(),
     ]);
-    const isAll = !!order?.callData && takesAll(chain.decodeCallRecursive(toHex(order.callData)));
-    if (order && (await change(() => orders.otherMayLand(signer, isAll)))) throw refusal(OTHER_ACCOUNT_SETTLING_ERROR);
+    const isPressed = !!order && !order.isNextStep;
+    const isAll = isPressed && !!order.callData && takesAll(chain.decodeCallRecursive(toHex(order.callData)));
+    if (isPressed && (await change(() => orders.otherMayLand(signer, isAll))))
+        throw refusal(OTHER_ACCOUNT_SETTLING_ERROR);
     let spent = 0;
     if (orders.hasEnded(signer)) {
         const account = await chain.getStorage(PALLETS.System, STORAGE.System.Account, [address]);
         spent = Number((account as { nonce: number }).nonce);
     }
     if (!order) return orders.review(signer, next, spent);
-    const take = () => change(() => orders.take(signer, next, spent, !!order.isEnvelope));
+    const take = () => change(() => orders.take(signer, next, spent, order));
     let taken = await take();
     if (taken === EARLIER_SETTLING_ERROR && (await release(chain, signer, address))) taken = await take();
     if (typeof taken === 'string') throw refusal(taken);

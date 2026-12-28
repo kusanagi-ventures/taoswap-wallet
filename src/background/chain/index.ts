@@ -236,7 +236,7 @@ function createChainHandle(
                 info.transactionVersion,
                 callData,
                 address,
-                () => nextNonce(handle, address, opts?.isOrder ? { callData } : undefined),
+                () => nextNonce(handle, address, opts?.order && { ...opts.order, callData }),
                 opts,
             );
         },

@@ -116,6 +116,22 @@ describe('an order that left', () => {
         expect(await worker.nextNonce(chain(6, 5), ALICE, order)).toBe(5);
     });
 
+    it('is known again once the disk that failed the first time answers, and is not written over meanwhile', async () => {
+        await lose();
+        worker = await startWorker();
+        disk.isThere = false;
+        const early = sent({ hash: '0xearly', address: BOB });
+        await worker.ordersOpened([early]);
+        disk.isThere = true;
+        expect(await worker.nextNonce(chain(6, 5), ALICE, order)).toBe(5);
+        await worker.ordersEnded([early]);
+        worker = await startWorker();
+        expect([
+            await worker.nextNonce(chain(6, 5), ALICE, order),
+            await worker.nextNonce(chain(6, 5), BOB, order),
+        ]).toEqual([5, 5]);
+    });
+
     it('is read of an account by any of its addresses', async () => {
         await lose({ address: encodeAddress(new Uint8Array(32).fill(1), 0) });
         expect(await worker.nextNonce(chain(6, 5), ALICE, order)).toBe(5);
@@ -181,6 +197,18 @@ describe('another node of the chain', () => {
         expect([await next(chain(6)), await next(chain(6))]).toEqual([EARLIER_MAY_BE_DONE_ERROR, 6]);
     });
 
+    it('is asked so by a new worker whose first word on orders is that one of them was done', async () => {
+        said.mockResolvedValue({ found: false, success: false });
+        await lose();
+        await lose({ hash: '0xagain' });
+        worker = await startWorker();
+        const node = beside(chain(6));
+        await worker.orderRan(node, '0xagain', inBlock('success'));
+        await seconds(18);
+        expect(node.onOtherNode).toHaveBeenCalledOnce();
+        expect(await next(chain(6))).toBe(EARLIER_MAY_BE_DONE_ERROR);
+    });
+
     it('is waited for by the next order, for 5 s at most', async () => {
         const answers = async (ms: number) => {
             await sleep(ms);
@@ -232,6 +260,19 @@ describe('another node of the chain', () => {
         await expect(worker.nextNonce(beside(chain(5), other), ALICE, shielded)).rejects.toMatchObject({
             i18nKey: EARLIER_SETTLING_ERROR,
         });
+    });
+});
+
+it('gives its nonce to the next step of what was pressed, and keeps what there is to say for the next press', async () => {
+    const step = { ...order, isNextStep: true };
+    const [node, takesAll] = [chain(6), chain(3, 3, call('Balances', 'transfer_all'))];
+    await lose({ paysOthers: true });
+    expect([await worker.nextNonce(node, ALICE, step), await worker.nextNonce(takesAll, BOB, step)]).toEqual([6, 3]);
+    await expect(worker.nextNonce(node, ALICE, order)).rejects.toMatchObject({ i18nKey: EARLIER_MAY_BE_DONE_ERROR });
+    await lose({ paysOthers: true });
+    await worker.nextNonce(takesAll, BOB, step);
+    await expect(worker.nextNonce(takesAll, BOB, order)).rejects.toMatchObject({
+        i18nKey: OTHER_ACCOUNT_SETTLING_ERROR,
     });
 });
 

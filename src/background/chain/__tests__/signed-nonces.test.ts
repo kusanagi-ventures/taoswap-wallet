@@ -27,8 +27,9 @@ function lost(nonce: number, more: Partial<SignedOrder> = {}, signer = ALICE) {
     nonces.open(signer, sent);
     nonces.end(sent.hash);
 }
-const lone = (next: number, spent = 5) => nonces.take(ALICE, next, spent, false);
-const envelope = (next: number, spent = 5) => nonces.take(ALICE, next, spent, true);
+const lone = (next: number, spent = 5) => nonces.take(ALICE, next, spent);
+const envelope = (next: number, spent = 5) => nonces.take(ALICE, next, spent, { isEnvelope: true });
+const step = (next: number, spent = 5) => nonces.take(ALICE, next, spent, { isNextStep: true });
 
 describe('the nonce of the next order', () => {
     it.each(pendingGuard)('$name', ({ nonce, deadline: lastBlock, chain_nonce: spent, finalized, verdict }) => {
@@ -42,8 +43,8 @@ describe('the nonce of the next order', () => {
         expect(lone(5)).toBe(5);
         lost(5);
         expect([lone(5), lone(6), lone(7), nonces.review(ALICE, 6, 5)]).toEqual([5, 5, 5, 5]);
-        expect(nonces.take(BOB, 6, 6, false), 'of another account').toBe(6);
-        expect(nonces.take(ELSEWHERE, 6, 6, false), 'on another chain').toBe(6);
+        expect(nonces.take(BOB, 6, 6), 'of another account').toBe(6);
+        expect(nonces.take(ELSEWHERE, 6, 6), 'on another chain').toBe(6);
         expect(nonces.review(ALICE, 6, 6), 'as it will be, once its owner knows').toBe(6);
         expect([lone(6, 6), lone(6, 6)], 'it may be done, which is said once').toEqual([OVER, 6]);
     });
@@ -54,9 +55,9 @@ describe('the nonce of the next order', () => {
         nonces.open(ALICE, order(6, { inner: '0xinner' }));
         expect([lone(7), envelope(7)]).toEqual([SETTLING, SETTLING]);
         nonces.seen('0x5');
-        nonces.follow('0xinner');
         nonces.seen('0x6');
-        expect(lone(7), 'its envelope is in a block').toBe(SETTLING);
+        nonces.end('0x6');
+        expect(lone(7), 'its envelope is in a block, what it opens on is followed next').toBe(SETTLING);
         nonces.seen('0xinner');
         expect([lone(8), nonces.saved()]).toEqual([8, {}]);
         nonces.open(ALICE, order(8, { isSealed: true }));
@@ -71,6 +72,19 @@ describe('the nonce of the next order', () => {
         expect(lone(6)).toBe(5);
         nonces.seen('0xagain');
         expect([lone(6, 6), nonces.saved()], 'the first one cannot go through any more').toEqual([6, {}]);
+    });
+
+    it('is given to the next step of what was pressed, which leaves what there is to say to the next press', () => {
+        lost(5);
+        expect([step(6), step(6, 6), step(7, 7)]).toEqual([5, 6, 7]);
+        expect([lone(7, 7), lone(7, 7)]).toEqual([OVER, 7]);
+        lost(7);
+        lost(9);
+        expect([step(8, 8), lone(8, 8), step(8, 8)], 'one above it may still follow it').toEqual([
+            SETTLING,
+            OVER,
+            SETTLING,
+        ]);
     });
 
     it('waits while one kept above it may follow it', () => {
@@ -130,12 +144,24 @@ describe('the nonce of the next order', () => {
         nonces.open(ALICE, order(5));
         const next = new SignedNonces();
         next.restore(JSON.parse(JSON.stringify(nonces.saved())));
-        expect(next.take(ALICE, 6, 5, false)).toBe(5);
+        expect(next.take(ALICE, 6, 5)).toBe(5);
         const strange = [null, 7, 'x', { a: null }, { a: 7 }, { a: [null] }, { a: [{ hash: '0x', nonce: '5' }] }];
         for (const saved of strange) {
-            next.restore(saved);
-            expect(next.saved(), JSON.stringify(saved)).toEqual({});
+            const from = new SignedNonces();
+            from.restore(saved);
+            expect(from.saved(), JSON.stringify(saved)).toEqual({});
         }
+    });
+
+    it('is read beside those of the orders opened before the disk answered', () => {
+        lost(5);
+        const next = new SignedNonces();
+        next.open(ALICE, order(6));
+        next.restore(nonces.saved());
+        expect(next.saved()[ALICE].map(({ nonce }) => nonce)).toEqual([5, 6]);
+        expect(next.take(ALICE, 7, 5), 'the one opened is still followed').toBe(5);
+        next.forget();
+        expect(next.saved()).toEqual({});
     });
 });
 
@@ -257,12 +283,13 @@ it('lets one order at most through of those asked again, unless its owner heard 
             const change = isOpened ? { isShown: true } : { isTold: true, isFollowed: false };
             return [changed(world, order, change, { saved: nonces.saved() })];
         });
-    const asked = (world: World, wish: number, way: Way, next: number, spent: number): World[] => {
+    const asked = (world: World, wish: number, way: Way, next: number, spent: number, isNextStep = false): World[] => {
         const nonces = at(world);
-        let nonce = nonces.take(ALICE, next, spent, way === 'sealed');
+        const order = { isEnvelope: way === 'sealed', isNextStep };
+        let nonce = nonces.take(ALICE, next, spent, order);
         // Another node, which tells what is.
         if (nonce === SETTLING && nonces.release(ALICE, { finalized: world.block, nonce: world.count }))
-            nonce = nonces.take(ALICE, next, spent, way === 'sealed');
+            nonce = nonces.take(ALICE, next, spent, order);
         if (nonce === SETTLING) return [];
         if (nonce === OVER) {
             const left = Object.values(nonces.saved()).flat();
@@ -301,7 +328,13 @@ it('lets one order at most through of those asked again, unless its owner heard 
         const asks = wishes.flatMap((wish) =>
             (['clear', 'relayed', 'sealed'] as const).flatMap((way) =>
                 [0, 1, 2].flatMap((above) =>
-                    [0, world.count].flatMap((spent) => asked(world, wish, way, world.count + above, spent)),
+                    [0, world.count].flatMap((spent) => [
+                        ...asked(world, wish, way, world.count + above, spent),
+                        // The wallet sends by itself what was not asked before.
+                        ...(way === 'clear' && !world.placed.some((order) => order.wish === wish)
+                            ? asked(world, wish, way, world.count + above, spent, true)
+                            : []),
+                    ]),
                 ),
             ),
         );

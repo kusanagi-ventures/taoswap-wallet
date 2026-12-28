@@ -2644,7 +2644,7 @@ async function runTwoStepPureProxySetup(
             params.adapter,
             params.network,
             buildProgressCallback(ctx, operationId, buildTxMessages('twoStepSetup', { step: 2 })),
-            { time: params.time },
+            { time: params.time, isNextStep: true },
         );
 
         // Done on chain, where a wallet that has locked since reads it once open (`recoverPureProxySetups`).

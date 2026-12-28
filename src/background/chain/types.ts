@@ -49,8 +49,8 @@ export interface SignerPayloadOpts {
     era?: number;
     nonce?: number;
     tip?: bigint;
-    /** The payload is about to be signed, and not only priced: see `OrderToSign`. */
-    isOrder?: boolean;
+    /** The payload is about to be signed, and not only priced. */
+    order?: Pick<OrderToSign, 'isNextStep'>;
 }
 
 /** An order about to be signed. Its nonce is not given while an earlier one leaves something to tell its signer. */
@@ -58,6 +58,9 @@ export interface OrderToSign {
     callData?: Uint8Array;
     /** It hides another transaction of the same signer, at the next nonce. */
     isEnvelope?: boolean;
+    /** The wallet sends it by itself, after the first step of what was pressed: nobody hears what is said before it, so that
+     *  what an earlier order leaves to tell is kept for the next press. */
+    isNextStep?: boolean;
 }
 
 export interface SignerPayloadResult {

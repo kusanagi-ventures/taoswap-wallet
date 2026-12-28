@@ -338,6 +338,9 @@ describe('two-step protected setup', () => {
                 expect(shapeOf(execution.submit.mock.calls[1][2] as Uint8Array)).toBe(
                     'batch_all(transfer_keep_alive, proxy(batch(add_proxy, remove_proxy)))',
                 );
+                const [pressed, next] = execution.submit.mock.calls.map((call) => call[6]);
+                expect(pressed).not.toHaveProperty('isNextStep');
+                expect(next).toMatchObject({ isNextStep: true });
                 // Step two failed: the account stays in reach of its controller, and another setup under way keeps its record.
                 expect(vault.accounts).toEqual([
                     expect.objectContaining({ address: pure, signer: { kind: 'pure_proxy' } }),

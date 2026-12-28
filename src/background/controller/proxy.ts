@@ -773,7 +773,7 @@ export async function createPureProxyOnChain(
                         adapter,
                         network,
                         undefined,
-                        { time },
+                        { time, isNextStep: true },
                     );
                     await ctx.updateTxOperation(operation.operationId, {
                         phase: 'done',

@@ -1,5 +1,6 @@
 import { DEFAULT_BLOCK_TIME_SECONDS } from '../../shared/constants';
 import { EARLIER_MAY_BE_DONE_ERROR, EARLIER_SETTLING_ERROR } from '../../shared/tx-messages';
+import type { OrderToSign } from './types';
 
 /** Twice the time of a block: an era counted with it is over by any clock. */
 export const LANDING_MS_PER_BLOCK = 2 * DEFAULT_BLOCK_TIME_SECONDS * 1_000;
@@ -65,8 +66,18 @@ export class SignedNonces {
         return this.orders;
     }
 
+    /** Those of a former worker, before the ones that this one opened meanwhile. */
     restore(saved: unknown): void {
-        this.orders = readOrders(saved);
+        const former = readOrders(saved);
+        const signers = new Set([...Object.keys(former), ...Object.keys(this.orders)]);
+        this.orders = Object.fromEntries(
+            [...signers].map((signer) => [signer, [...(former[signer] ?? []), ...(this.orders[signer] ?? [])]]),
+        );
+    }
+
+    /** With the wallet that signed them. */
+    forget(): void {
+        this.orders = {};
         this.followed.clear();
     }
 
@@ -103,6 +114,8 @@ export class SignedNonces {
         this.changeAll((orders) => {
             const own = orders.find((order) => hashesOf(order).includes(hash));
             if (!own) return orders;
+            // Who follows an envelope follows what it opens on.
+            if (own.inner && this.followed.has(own.hash)) this.followed.add(own.inner);
             const next = own.nonce + (own.hash === hash ? 1 : 2);
             return orders.flatMap((order) => (order.nonce < own.nonce ? [order] : afterSpending(order, next)));
         });
@@ -136,7 +149,7 @@ export class SignedNonces {
 
     /** Whether the signer has an order that ended without its block. */
     hasEnded(signer: string): boolean {
-        return this.ended(this.orders[signer]).length > 0;
+        return this.ended(this.orders[signer] ?? []).length > 0;
     }
 
     /**
@@ -144,11 +157,17 @@ export class SignedNonces {
      * the chain itself spent. While an envelope is followed, another order would take the nonce of what it opens on, or go
      * after it once the key of the shield has changed. One kept above the nonce given could follow the new order while it may
      * go through, and one kept at the nonce of an order still followed may go through in its place. One kept below what is
-     * spent may have gone through, which its owner hears once, however long ago it was signed.
+     * spent may have gone through, which its owner hears once, however long ago it was signed: a next step leaves it there.
      */
-    take(signer: string, next: number, spent: number, isEnvelope: boolean): number | NonceRefusal {
-        const kept = this.ended(this.orders[signer]);
-        const followed = (this.orders[signer] ?? []).filter(this.isFollowed);
+    take(
+        signer: string,
+        next: number,
+        spent: number,
+        { isEnvelope = false, isNextStep = false }: Pick<OrderToSign, 'isEnvelope' | 'isNextStep'> = {},
+    ): number | NonceRefusal {
+        const own = this.orders[signer] ?? [];
+        const kept = this.ended(isNextStep ? this.unspent(own, spent) : own);
+        const followed = own.filter(this.isFollowed);
         if (followed.some(({ inner, isSealed }) => inner || isSealed)) return EARLIER_SETTLING_ERROR;
         if (kept.length === 0) return next;
         if (kept.some((order) => followed.some(({ nonce }) => nonce === order.nonce))) return EARLIER_SETTLING_ERROR;
@@ -159,7 +178,7 @@ export class SignedNonces {
             const before = this.orders[signer].length;
             this.change(signer, (orders) => this.unspent(orders, spent));
             const isOver = (this.orders[signer]?.length ?? 0) < before;
-            return isOver ? EARLIER_MAY_BE_DONE_ERROR : this.take(signer, next, spent, isEnvelope);
+            return isOver ? EARLIER_MAY_BE_DONE_ERROR : this.take(signer, next, spent, { isEnvelope });
         }
         // For an envelope, one that the node counts may have gone through: the nonce of what it opens on would then be free.
         const holds = (order: SignedOrder) =>
@@ -193,7 +212,7 @@ export class SignedNonces {
     private isFollowed = ({ hash }: SignedOrder): boolean => this.followed.has(hash);
 
     /** Those that nobody follows any more. */
-    private ended(orders: SignedOrder[] = []): SignedOrder[] {
+    private ended(orders: SignedOrder[]): SignedOrder[] {
         return orders.filter((order) => !this.isFollowed(order));
     }
 
