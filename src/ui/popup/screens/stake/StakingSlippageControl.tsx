@@ -100,6 +100,7 @@ export function StakingSlippageControl({ setting, onSlippageChange, descriptor }
                         }
                         value={isPrice ? setting.price : (percentDraft ?? customPercent)}
                         inputMode="decimal"
+                        autocomplete="off"
                         disabled={isLocked}
                         onFocus={() => {
                             if (!isPrice) setPercentDraft(customPercent);

@@ -89,6 +89,7 @@ export function Input({ label, error, class: cls, style, id, suffix, startIcon, 
             data-interactive="true"
             class={`field-control${error ? ' field-control--error' : ''} u-py-3 u-px-4 u-r-md u-text-base u-color-1${inputClass ? ` ${inputClass}` : ''}`}
             style={inputStyle}
+            autocomplete="off"
             {...rest}
         />
     );

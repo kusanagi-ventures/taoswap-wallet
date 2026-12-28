@@ -356,6 +356,7 @@ export function AddressField({
                         id={inputId}
                         value={value}
                         placeholder={placeholder}
+                        autocomplete="off"
                         class="msig-signatory-input"
                         {...comboboxAria}
                         onInput={(e) => {

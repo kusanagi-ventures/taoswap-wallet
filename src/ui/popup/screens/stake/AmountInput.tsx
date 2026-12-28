@@ -84,6 +84,7 @@ export function AmountInput({
                             inputMode="decimal"
                             name="amount"
                             placeholder="0.0"
+                            autocomplete="off"
                             value={value}
                             disabled={disabled}
                             onInput={(e: Event) => filterDecimalInput(e, onInput, TAO_DECIMALS)}

@@ -25,6 +25,7 @@ export function RenameInput({ value, onInput, onSave, onCancel, class: cls }: Re
             ref={inputRef}
             id={inputId}
             type="text"
+            autocomplete="off"
             value={value}
             onInput={(e) => onInput((e.target as HTMLInputElement).value)}
             onBlur={onSave}

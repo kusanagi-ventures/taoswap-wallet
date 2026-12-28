@@ -50,6 +50,7 @@ export function AmountEntryCard({
                     name={name}
                     inputMode="decimal"
                     placeholder="0.00"
+                    autocomplete="off"
                     value={value}
                     onInput={(event: Event) => filterDecimalInput(event, onInput)}
                     onKeyDown={(event: KeyboardEvent) => {
