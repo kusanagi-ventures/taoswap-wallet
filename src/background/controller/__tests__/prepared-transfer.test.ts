@@ -704,7 +704,7 @@ describe('prepared transfer runtime487 contract', () => {
             recipient: other,
             innerCallHex: '0x00',
             innerCallHash: '0x00',
-            feeRao: '101',
+            feeRao: '111',
             registrationDepositRao: '1',
             nonce: '5',
             proxyType: 'NonTransfer',
@@ -713,6 +713,32 @@ describe('prepared transfer runtime487 contract', () => {
             authority: '3',
         }))
             expect(() => assertTransferQuote({ ...q, [field]: value }, q)).toThrow('changed');
+    });
+    it.each([
+        ['a fixed amount', false, false, 0n],
+        ['all that is held, less the fee of now', true, false, 1n],
+        ['all that another account holds, whose delegate pays', true, true, 0n],
+    ] as const)('sends %s at a fee up to a tenth over the one reviewed', async (_, isMaxSend, isDelegated, share) => {
+        const request = {
+            ...input('ed25519-hashed'),
+            isMaxSend,
+            viaPureProxy: isDelegated ? proxy() : undefined,
+        };
+        const reviewed = await prepareTransferQuote(ctx, request);
+        const send = () => startSendTao(ctx, { ...request, transferQuote: reviewed, password: 'x' });
+        expect([reviewed.feeRao, reviewed.isMaxSend]).toEqual(['100', isMaxSend]);
+        for (const feeNow of [110n, 100n, 1n]) {
+            fee = feeNow;
+            const now = await prepareTransferQuote(ctx, request);
+            const rise = (feeNow - 100n) * share;
+            expect(BigInt(now.estimatedAmountRao!)).toBe(BigInt(reviewed.estimatedAmountRao!) - rise);
+            await expect(send()).resolves.toBeDefined();
+            const other = { ...now, estimatedAmountRao: String(BigInt(now.estimatedAmountRao!) - 1n) };
+            expect(() => assertTransferQuote(other, reviewed)).toThrow('changed');
+        }
+        await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(3));
+        fee = 111n;
+        await expect(send()).rejects.toThrow('changed');
     });
     it('signs the exact backend quote and rejects a registration race before signing/submission', async () => {
         const request = input('ed25519-hashed');
@@ -773,7 +799,7 @@ describe('prepared transfer runtime487 contract', () => {
             quote = await prepareTransferQuote(ctx, request);
         mocks.submit.mockImplementation(async (_rpc, _from, bytes, _adapter, _network, progress, options) => {
             await options.preSignCheck({ payload: (await mocks.chain.getSignerPayload(bytes, sender)).payload });
-            fee++;
+            fee *= 2n;
             await progress({ phase: 'submitting' });
             return { txHash: 'bad' };
         });
@@ -983,10 +1009,10 @@ describe('prepared transfer runtime487 contract', () => {
         expect(quote.multisigDepositRao).toBe('0');
         expect(decodeCallRecursive(parsed, quote.callDataHex).innerCalls![0].methodName).toBe('announce');
         const approval = { ...request, isFinalApproval: true, transferQuote: quote, password: 'x' };
-        fee++;
+        fee *= 2n;
         await expect(approveMultisigOperation(ctx, approval)).rejects.toThrow('changed');
         expect(mocks.submit).not.toHaveBeenCalled();
-        fee--;
+        fee /= 2n;
         delete state.multisigCallDataCache[`${multi}:${initial.innerCallHash}`];
         await expect(approveMultisigOperation(ctx, approval)).rejects.toThrow('changed');
         state.multisigCallDataCache[`${multi}:${initial.innerCallHash}`] = initial.wrappedCallHex;

@@ -815,7 +815,7 @@ export async function startMultisigOperation(
     if (transferQuote) assertTransferQuote(transferQuote, payload.transferQuote);
     const recheckCall = transferQuote
         ? async () => {
-              assertTransferQuote(await prepareMultisigTransferQuote(ctx, payload), transferQuote);
+              assertTransferQuote(await prepareMultisigTransferQuote(ctx, payload), payload.transferQuote);
           }
         : undefined;
 
@@ -987,7 +987,7 @@ export async function approveMultisigOperation(
                           })
                       ).transferQuote;
                       if (!current) throw new Error('accounts:messageAuthority.changed');
-                      assertTransferQuote(current, transferQuote);
+                      assertTransferQuote(current, payload.transferQuote);
                   }
               };
     await recheckCall?.();
@@ -2557,7 +2557,10 @@ async function runTwoStepPureProxySetup(
         const prepared = await prepare();
         assertPureCreationQuote(prepared.pureCreationQuote, params.pureCreationQuote);
         const recheck = async () =>
-            assertPureCreationQuote((await prepare()).pureCreationQuote, prepared.pureCreationQuote);
+            assertPureCreationQuote(
+                (await prepare()).pureCreationQuote,
+                params.pureCreationQuote ?? prepared.pureCreationQuote,
+            );
         const createPureCallData = fromHex(prepared.pureCreationQuote.callDataHex);
         const step1Progress = buildProgressCallback(ctx, operationId, buildTxMessages('twoStepSetup', { step: 1 }));
         const step1Result = await signAndSendExtrinsic(

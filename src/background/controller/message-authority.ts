@@ -12,6 +12,7 @@ import type {
 import { debug, errDetail } from '../../shared/logger';
 import { PALLETS, CALLS } from '../chain/pallets';
 import { getChainHandle } from '../chain';
+import { sameTerms } from '../reviewed-terms';
 import { readCryptoAuthority } from '../signing/authority';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
 import { OrderTime } from '../signing/order-time';
@@ -70,6 +71,10 @@ export async function prepareMessageAuthority(
     };
 }
 
+function assertReviewed(actual: MessageAuthorityQuote, expected: MessageAuthorityQuote): void {
+    if (!sameTerms(actual, expected)) throw new Error('Setup terms changed. Review and approve the fee again.');
+}
+
 export async function submitMessageAuthority(
     ctx: ControllerContext,
     payload: SubmitMessageAuthorityPayload,
@@ -84,20 +89,7 @@ export async function submitMessageAuthority(
         address: expected.address,
         action: expected.action,
     });
-    for (const key of [
-        'address',
-        'profile',
-        'genesisHash',
-        'rpcEndpoint',
-        'status',
-        'action',
-        'callDataHex',
-        'feeRao',
-        'generation',
-        'nonce',
-    ] as const) {
-        if (quote[key] !== expected[key]) throw new Error('Setup terms changed. Review and approve the fee again.');
-    }
+    assertReviewed(quote, expected);
     const state = ctx.vault.requireUnlockedState();
     const network = state.settings.network;
     const adapter = ctx.createAdapterFromUnlockedState(state, quote.address);
@@ -128,16 +120,7 @@ export async function submitMessageAuthority(
                             address: quote.address,
                             action: quote.action,
                         });
-                        for (const key of [
-                            'genesisHash',
-                            'rpcEndpoint',
-                            'callDataHex',
-                            'feeRao',
-                            'generation',
-                            'nonce',
-                        ] as const)
-                            if (current[key] !== quote[key])
-                                throw new Error('Setup terms changed. Review and approve the fee again.');
+                        assertReviewed(current, expected);
                     },
                 },
             );

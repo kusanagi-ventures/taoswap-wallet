@@ -515,6 +515,9 @@ export const DEFAULT_SLIPPAGE_PERCENT = 0.1;
 /** How much less than reviewed a claim of root dividends may pay when it is signed (%): the chain takes no minimum. */
 export const CLAIM_TOLERANCE_PERCENT = 1;
 
+/** How far the network fee may rise between a review and its signature (%): the chain moves it by less than 0.4% a block. */
+export const FEE_RISE_PERCENT = 10;
+
 /** Minimum allowed custom slippage tolerance (%). */
 export const MIN_SLIPPAGE_PERCENT = 0.1;
 

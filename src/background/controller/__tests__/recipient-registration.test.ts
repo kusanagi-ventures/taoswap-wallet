@@ -273,11 +273,22 @@ describe('explicit recipient registration', () => {
         free = 100n;
         await expect(prepare()).rejects.toThrow('cannot afford');
     });
+    it('registers at a fee a tenth over the one reviewed', async () => {
+        const quote = await prepare();
+        fee += fee / 10n;
+        await expect(submitRecipientRegistration(ctx, { quote })).resolves.toBeDefined();
+        await vi.waitFor(() =>
+            expect(ctx.updateTxOperation).toHaveBeenCalledWith(
+                'registration',
+                expect.objectContaining({ phase: 'done' }),
+            ),
+        );
+    });
     it.each(['fee', 'deposit', 'nonce', 'registered', 'network', 'revision', 'call'] as const)(
         'rejects stale %s terms before dispatch',
         async (change) => {
             const quote = await prepare();
-            if (change === 'fee') fee++;
+            if (change === 'fee') fee *= 2n;
             if (change === 'deposit') deposit++;
             if (change === 'nonce') nonce++;
             if (change === 'registered') raw = registeredRaw();

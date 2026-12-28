@@ -115,7 +115,9 @@ describe('protected pure creation policy and costs', () => {
     it('rejects changed fee or deposit and permits unchanged ordinary legacy requests', async () => {
         const { pureCreationQuote: quote } = await estimateCreatePureProxyFee('rpc', owner, 'Any', 0);
         expect(() => assertPureCreationQuote(quote)).not.toThrow();
-        expect(() => assertPureCreationQuote({ ...quote, feeRao: '11' }, quote)).toThrow();
+        expect(quote.feeRao).toBe('10');
+        expect(() => assertPureCreationQuote({ ...quote, feeRao: '11' }, quote)).not.toThrow();
+        expect(() => assertPureCreationQuote({ ...quote, feeRao: '12' }, quote)).toThrow();
         expect(() => assertPureCreationQuote({ ...quote, depositRao: '121' }, quote)).toThrow();
     });
     it('quotes what its controller signs after the creation one generation later', async () => {

@@ -141,6 +141,9 @@ These extension-only actions do not add page RPC methods:
   explicitly reviewed quote. The controller rebuilds the allowlisted call from the
   actual account and finalized state, compares terms, and returns only an operation ID.
   Changed terms require a new quote and confirmation. It cannot approve a raw request.
+- Every quote is held to what was reviewed by `sameTerms` (`src/background/reviewed-terms.ts`): all terms are
+  equal, except a network fee up to `FEE_RISE_PERCENT` over the reviewed one, since the chain moves it by less
+  than 0.4% a block. The estimated amount of a **Max** transfer whose sender pays the fee follows that fee.
 - `get_tx_operation_status` accepts optional `refresh: true` for bounded, coalesced,
   verification-only recovery using the saved context. Ordinary polling remains a read,
   which marks an order as seen once it answers how the order ended (`isSeen`).

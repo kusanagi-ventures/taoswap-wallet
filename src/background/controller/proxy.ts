@@ -705,7 +705,10 @@ export async function createPureProxyOnChain(
     const prepared = await prepare();
     assertPureCreationQuote(prepared.pureCreationQuote, payload.pureCreationQuote);
     const recheck = async () =>
-        assertPureCreationQuote((await prepare()).pureCreationQuote, prepared.pureCreationQuote);
+        assertPureCreationQuote(
+            (await prepare()).pureCreationQuote,
+            payload.pureCreationQuote ?? prepared.pureCreationQuote,
+        );
     const createPureCallData = fromHex(prepared.pureCreationQuote.callDataHex);
 
     const adapter = ctx.createAdapterFromUnlockedState(state, controllerAddress);

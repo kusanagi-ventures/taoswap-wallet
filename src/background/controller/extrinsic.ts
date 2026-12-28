@@ -54,6 +54,7 @@ import { callsRunBy } from '../chain-utils';
 import { limitOrderTerms } from '../limit-orders';
 import { wrapCallForProxyOrAnnounce, buildProxyCallDataOrAnnounce, queryChainProxies } from '../proxy-chain';
 import type { AnnounceMetadata } from '../proxy-chain';
+import { sameTerms } from '../reviewed-terms';
 import {
     createProxyCapabilityChecker,
     evaluateProxyCallCapability,
@@ -510,14 +511,17 @@ export async function prepareRecoveredTransferQuote(
 }
 
 export function assertTransferQuote(actual: PreparedTransferQuote, expected?: PreparedTransferQuote): void {
+    let reviewed = expected;
+    // All that an account holds is sent less the fee, when that account pays it.
     if (
-        !expected ||
-        actual.requiredRegistration ||
-        !actual.callDataHex ||
-        [...new Set([...Object.keys(actual), ...Object.keys(expected)])].some(
-            (key) => actual[key as keyof PreparedTransferQuote] !== expected[key as keyof PreparedTransferQuote],
-        )
-    )
+        reviewed?.isMaxSend &&
+        reviewed.estimatedAmountRao !== undefined &&
+        accountAddressesEqual(reviewed.feePayer, reviewed.fundsOwner)
+    ) {
+        const beforeFee = BigInt(reviewed.estimatedAmountRao) + BigInt(reviewed.feeRao);
+        reviewed = { ...reviewed, estimatedAmountRao: (beforeFee - BigInt(actual.feeRao)).toString() };
+    }
+    if (!reviewed || actual.requiredRegistration || !actual.callDataHex || !sameTerms(actual, reviewed))
         throw new Error('accounts:messageAuthority.changed');
 }
 

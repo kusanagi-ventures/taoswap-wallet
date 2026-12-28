@@ -19,6 +19,7 @@ import {
     buildRecipientRegistrationCall,
 } from '../chain/recipient-registration';
 import { verifyInnerTransaction } from '../mev-verify';
+import { sameTerms } from '../reviewed-terms';
 import { PALLETS, CALLS, STORAGE, CONSTANTS } from '../chain/pallets';
 import { readCryptoAuthority } from '../signing/authority';
 import { signAndSendExtrinsic } from '../signing/engine-papi';
@@ -136,10 +137,7 @@ export async function prepareRecipientRegistration(
 }
 
 function compareQuote(actual: RecipientRegistrationQuote, expected: RecipientRegistrationQuote) {
-    for (const key of Object.keys(actual) as (keyof RecipientRegistrationQuote)[])
-        if (actual[key] !== expected[key]) throw new Error('Registration terms changed. Review and approve again.');
-    for (const key of Object.keys(expected) as (keyof RecipientRegistrationQuote)[])
-        if (actual[key] !== expected[key]) throw new Error('Registration terms changed. Review and approve again.');
+    if (!sameTerms(actual, expected)) throw new Error('Registration terms changed. Review and approve again.');
 }
 
 export async function submitRecipientRegistration(

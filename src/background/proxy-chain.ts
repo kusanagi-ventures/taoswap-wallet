@@ -12,6 +12,7 @@ import { parseExtrinsicIndexFromEventValue } from '../shared/utils';
 import type { SignPayloadRequest, PureProxyChainDelegate, PureProxyHoldings, PureProxyMeta } from '../shared/types';
 import { trackCallStart, trackCallEnd } from './chain/transport';
 import { getProxyFilterData, getProxyTypeIndex } from './proxy-filter';
+import { sameTerms } from './reviewed-terms';
 import { withTimeout } from './utils';
 import { debug, errDetail } from '../shared/logger';
 import type { TxSubmitResult } from './signing';
@@ -161,12 +162,7 @@ export async function assertPureProxySetupCompatible(
 export function assertPureCreationQuote(actual: PureProxyCreationQuote, expected?: PureProxyCreationQuote): void {
     // Existing callers without a quote retain ordinary creation; a new permanent charge needs explicit review.
     if (!expected && !actual.protected) return;
-    if (
-        !expected ||
-        Object.keys(actual).some(
-            (key) => actual[key as keyof PureProxyCreationQuote] !== expected[key as keyof PureProxyCreationQuote],
-        )
-    )
+    if (!expected || !sameTerms(actual, expected))
         throw Object.assign(new Error('Pure Proxy costs changed.'), {
             i18nKey: 'accounts:pureProxy.create.termsChanged',
         });

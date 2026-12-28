@@ -133,12 +133,19 @@ describe('explicit message authority lifecycle', () => {
         const press = () => submitMessageAuthority(ctx, { quote });
         await expectOwnClock(ctx, mocks.submit, press, `Message signing · Retire generation zero · ${quote.address}`);
     });
+    it('signs at a fee a tenth over the one reviewed', async () => {
+        const { ctx, account } = await context();
+        const quote = await prepareMessageAuthority(ctx, { address: account.address, action: 'retire' });
+        fee += fee / 10n;
+        await expect(submitMessageAuthority(ctx, { quote })).resolves.toBeDefined();
+        await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalledOnce());
+    });
     it.each(['fee', 'nonce', 'network', 'generation'] as const)(
         'rejects changed %s before signing',
         async (changed) => {
             const { ctx, account, state } = await context();
             const quote = await prepareMessageAuthority(ctx, { address: account.address, action: 'retire' });
-            if (changed === 'fee') fee++;
+            if (changed === 'fee') fee *= 2n;
             if (changed === 'nonce') snapshot.nonce++;
             if (changed === 'network') state.settings.network.genesisHash = 'changed';
             if (changed === 'generation') snapshot.generation++;

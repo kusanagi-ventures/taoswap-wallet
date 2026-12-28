@@ -42,6 +42,8 @@ Before signing, check:
 
 The wallet warns if the recipient matches the sending account. Do not continue until every address and amount matches your intent.
 
+The network fee moves a little with how busy the network is. The wallet signs at a fee up to a tenth over the one you reviewed, and asks you to review again beyond that. A **Max** transfer sends what the fee of that moment leaves. Anything else that changed since the review also stops the transfer.
+
 ### Confirm for your account type
 
 | Account path        | What you do                                                                                                              |
