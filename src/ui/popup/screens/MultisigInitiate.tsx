@@ -34,6 +34,9 @@ import { useHoldingsGate } from '../../components/HoldingsGate';
 import { TxProgressInline } from '../../components/TxProgressInline';
 import { DeviceErrorSheet } from '../../components/DeviceErrorSheet';
 import { sendMessage } from '../../lib/api';
+import { askUntilRead } from '../../lib/ask-until-read';
+import { readAlphaPrices, readStakePositions } from '../../lib/chain-reads';
+import { useBalance } from '../../lib/useBalances';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { resolveUiErrorMessage } from '../../lib/error-message';
 import type {
@@ -93,7 +96,7 @@ import { filterDecimalInput, filterIntegerInput, safeTaoStringToRao } from '../.
 import { proxyTypeDescription } from '../../lib/proxy-type-description';
 import { multisigReserveItems } from '../../lib/multisig-reserve-items';
 import { ChevronDownIcon, WarningTriangleIcon } from '../../components/icons';
-import { catchDebug, debug, errDetail } from '../../../shared/logger';
+import { debug, errDetail } from '../../../shared/logger';
 import { useStakingQuote } from './stake/useStakingQuote';
 import { calcLimitPriceUnstake } from './stake/limitPrice';
 import { StakingSlippageControl } from './stake/StakingSlippageControl';
@@ -362,20 +365,18 @@ export function MultisigInitiate() {
         }
     }, [selectedSignatory, signatoryAccounts]);
 
+    const readFreeBalanceRao = useBalance(multisigAccount?.address);
     useEffect(() => {
-        if (!multisigAccount) return;
-        void sendMessage('get_account_balances', { addresses: [multisigAccount.address] })
-            .then((r) => {
-                if (r[multisigAccount.address]) setMultisigFreeBalanceRao(r[multisigAccount.address]!);
-            })
-            .catch(catchDebug('[MultisigInitiate]', 'get multisig free balance failed'));
-    }, [multisigAccount?.address]);
+        if (readFreeBalanceRao != null) setMultisigFreeBalanceRao(readFreeBalanceRao);
+    }, [readFreeBalanceRao]);
 
     useEffect(() => {
         if (operationType !== 'stake' && operationType !== 'unstake' && operationType !== 'swapStake') return;
-        void sendMessage('get_alpha_prices', {})
-            .then((result) => setAlphaPrices(result.prices ?? {}))
-            .catch(catchDebug('[MultisigInitiate]', 'get alpha prices failed'));
+        return askUntilRead({
+            scope: '[MultisigInitiate] prices',
+            ask: readAlphaPrices,
+            tell: (prices) => prices && setAlphaPrices(prices),
+        });
     }, [operationType]);
 
     useEffect(() => {
@@ -543,16 +544,12 @@ export function MultisigInitiate() {
     const [stakes, setStakes] = useState<StakePositionEntry[]>([]);
     useEffect(() => {
         if (!sellsWholeStake) return;
-        let cancelled = false;
         setStakes([]);
-        void sendMessage('get_stake_positions', { address: actingAddress })
-            .then(({ positions }) => {
-                if (!cancelled) setStakes(positions);
-            })
-            .catch(catchDebug('[MultisigInitiate]', 'get stake positions failed'));
-        return () => {
-            cancelled = true;
-        };
+        return askUntilRead({
+            scope: '[MultisigInitiate] positions',
+            ask: () => readStakePositions(actingAddress),
+            tell: (read) => setStakes(read ?? []),
+        });
     }, [sellsWholeStake, actingAddress]);
     const wholeStake = stakes.find(
         (held) => held.netuid === parsedNetuid && accountAddressesEqual(held.hotkey, trimmedHotkey),

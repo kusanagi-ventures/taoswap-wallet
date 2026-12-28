@@ -43,6 +43,9 @@ compatibility changes and migration requirements in the pull request.
 - Route user-facing copy through i18n and update every supported locale.
 - Give a screen the names and links written on chain only through `src/shared/identity-links.ts`, whose
   link rules and name cases every Taoswap product shares.
+- Read what a screen shows of the chain through `askUntilRead` (`src/ui/lib/ask-until-read.ts`), and balances
+  through `useBalances`: what the node did not give is asked again while the screen is shown, and shown as
+  unknown, never as zero.
 - Present errors through the existing UI mechanism; offer retry when retry can resolve the problem.
 - Keep stack traces and diagnostic dumps out of the UI.
 - Use centralized logging: verbose diagnostics follow Developer Mode; errors use the established

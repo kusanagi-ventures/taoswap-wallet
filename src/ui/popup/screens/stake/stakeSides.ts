@@ -248,11 +248,17 @@ interface ReconcileSidesAfterLoadArgs {
     hadPrefillNetuid: boolean;
 }
 
-/** Whether the positions still to be read choose the sides: a form opened to sell or swap, without a subnet. */
-export function sidesAwaitPositions(args: Omit<ReconcileSidesAfterLoadArgs, 'positions'>): boolean {
+/**
+ * Whether the positions still to be read choose the sides: a form opened to sell or swap, without a subnet. One that the node
+ * did not give them to takes a purchase meanwhile, which needs none; a transfer has nothing else to offer.
+ */
+export function sidesAwaitPositions(
+    args: Omit<ReconcileSidesAfterLoadArgs, 'positions'> & { positionsFailed: boolean },
+): boolean {
     const defaults = defaultStakeSides();
     return (
         !args.positionsLoaded &&
+        !(args.positionsFailed && args.entryIntent !== 'transfer') &&
         !args.sidesTouched &&
         !args.hadPrefillNetuid &&
         args.entryIntent !== null &&

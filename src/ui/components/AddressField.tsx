@@ -9,6 +9,7 @@ import { BITTENSOR_SS58_PREFIX } from '../../shared/constants';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import { sendMessage } from '../lib/api';
+import { useBalance } from '../lib/useBalances';
 import { walletState } from '../lib/store';
 import { compareAccountsByLabel } from '../lib/account-order';
 import { truncateMiddle, formatAmount } from '../lib/format';
@@ -136,7 +137,7 @@ export function AddressField({
     const accounts = walletState.value.accounts;
     const matchedAccount = showCard ? accounts.find((a) => a.address === resolvedAddress) : null;
 
-    const [balanceRao, setBalanceRao] = useState<string | null>(null);
+    const balanceRao = useBalance(showCard && showBalance ? resolvedAddress : undefined) ?? null;
     const balanceCallbackRef = useRef(onBalanceChange);
     balanceCallbackRef.current = onBalanceChange;
 
@@ -153,33 +154,8 @@ export function AddressField({
     const showDropdown = open && suggestions.length > 0;
 
     useEffect(() => {
-        if (!showCard || !showBalance) {
-            setBalanceRao(null);
-            balanceCallbackRef.current?.(null);
-            return;
-        }
-        setBalanceRao(null);
-        balanceCallbackRef.current?.(null);
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [resolvedAddress] })
-            .then((r) => {
-                if (cancelled) return;
-                const val = r[resolvedAddress] ?? null;
-                setBalanceRao(val);
-                balanceCallbackRef.current?.(val);
-            })
-            .catch(
-                catchDebug('[AddressField]', 'get_account_balances failed', () => {
-                    if (!cancelled) {
-                        setBalanceRao(null);
-                        balanceCallbackRef.current?.(null);
-                    }
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [resolvedAddress, showCard, showBalance]);
+        balanceCallbackRef.current?.(balanceRao);
+    }, [balanceRao]);
 
     useLayoutEffect(() => {
         if (!showDropdown || !wrapperRef.current) {

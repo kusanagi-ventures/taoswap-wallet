@@ -121,6 +121,8 @@ export const TX_OPERATION_PENDING_TTL_MS = 15 * 60 * 1000;
 export const TX_OPERATION_RESOLVED_TTL_MS = 5 * 60 * 1000;
 export const TX_INCLUSION_TIMEOUT_MS = 2 * 60 * 1000;
 export const RPC_TIMEOUT_MS = 30_000;
+/** Time before a screen asks again for what its node did not give. */
+export const READ_AGAIN_MS = 5_000;
 /** How long the popup waits for the answer to a message. */
 export const POPUP_ANSWER_TIMEOUT_MS = RPC_TIMEOUT_MS * 3;
 /** How long an order may take to be sent once a person has asked for it: less than the popup waits. */

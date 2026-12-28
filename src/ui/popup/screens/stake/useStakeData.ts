@@ -1,7 +1,9 @@
 import { sidesFromOperationNetuids } from './stakeSides';
 import { useState, useEffect, useCallback, useMemo } from 'preact/hooks';
 import { sendMessage } from '../../../lib/api';
-import { pollWhileVisible } from '../../../lib/poll-while-visible';
+import { askUntilRead } from '../../../lib/ask-until-read';
+import { readAlphaPrices, readStakePositions } from '../../../lib/chain-reads';
+import { useBalances } from '../../../lib/useBalances';
 import type { StakePositionEntry, SubnetMeta } from '../../../../shared/types';
 import type { StakingOperation } from './stakeSides';
 import {
@@ -12,7 +14,7 @@ import {
     RECOMMENDED_VALIDATOR,
 } from '../../../../shared/constants';
 import { computeFeeReserveAllocation } from '../../../../domain/staking-fee-lines';
-import { debug, errDetail, catchDebug } from '../../../../shared/logger';
+import { catchDebug } from '../../../../shared/logger';
 import {
     buildStakingFeeContext,
     buildStakingRelayMessageFields,
@@ -52,6 +54,8 @@ export interface UseStakeDataParams {
 export interface StakeData {
     positions: StakePositionEntry[];
     positionsLoaded: boolean;
+    /** The node did not give them: they are asked again. */
+    positionsFailed: boolean;
     alphaPrices: Record<string, number>;
     setAlphaPrices: (prices: Record<string, number>) => void;
     subnets: SubnetMeta[];
@@ -92,10 +96,14 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
     const destinationValidatorNetuid =
         operation === 'stake' ? selectedNetuid : operation === 'swap' ? destNetuid : null;
 
-    const [positionsRead, setPositionsRead] = useState<{ address: string; entries: StakePositionEntry[] } | null>(null);
+    const [positionsRead, setPositionsRead] = useState<{
+        address: string;
+        /** Null when the node did not give them. */
+        entries: StakePositionEntry[] | null;
+    } | null>(null);
     // Those of another account would fill the amount of this one's sale until its own are read.
-    const positionsLoaded = positionsRead !== null && positionsRead.address === stakingAccountAddress;
-    const positions = positionsLoaded ? positionsRead.entries : EMPTY_POSITIONS;
+    const ownPositions = positionsRead?.address === stakingAccountAddress ? positionsRead?.entries : undefined;
+    const positions = ownPositions ?? EMPTY_POSITIONS;
     const [alphaPrices, setAlphaPricesState] = useState<Record<string, number>>({});
     const [subnets, setSubnets] = useState<SubnetMeta[]>([]);
     const [positionValidatorNames, setPositionValidatorNames] = useState<Record<string, string>>({});
@@ -105,10 +113,6 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
     const [destinationValidatorResourceState, setDestinationValidatorResourceState] =
         useState<DestinationValidatorResource>(IDLE_DESTINATION_VALIDATOR_RESOURCE);
     const [destinationValidatorRequestVersion, setDestinationValidatorRequestVersion] = useState(0);
-    const [senderBalanceRao, setSenderBalanceRao] = useState<string | null>(null);
-    const [pickerAccountBalanceRao, setPickerAccountBalanceRao] = useState<string | null>(null);
-    const [personalRelayBalanceRao, setPersonalRelayBalanceRao] = useState<string | null>(null);
-    const [executionSignerBalanceRao, setExecutionSignerBalanceRao] = useState<string | null>(null);
     const [innerFeeEstimateRao, setInnerFeeEstimateRao] = useState<string | null>(null);
     const [wrapperFeeEstimateRao, setWrapperFeeEstimateRao] = useState<string | null>(null);
     const [subtokenEnabled, setSubtokenEnabled] = useState(false);
@@ -150,86 +154,47 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
         setDestinationValidatorRequestVersion((version) => version + 1);
     }, []);
 
-    // Alpha prices: initial fetch + polling
-    useEffect(() => {
-        const fetchPrices = () => {
-            sendMessage('get_alpha_prices', {})
-                .then((res: { prices: Record<string, number> }) => setAlphaPrices(res.prices))
-                .catch(catchDebug('[useStakeData]', 'fetch alpha prices failed', () => setAlphaPrices({})));
-        };
+    // Alpha prices
+    useEffect(
+        () =>
+            askUntilRead({
+                scope: '[useStakeData] prices',
+                ask: readAlphaPrices,
+                tell: (prices) => setAlphaPrices(prices ?? {}),
+                holdsMs: ALPHA_PRICE_POLL_MS,
+            }),
+        [],
+    );
 
-        fetchPrices();
-        return pollWhileVisible(fetchPrices, ALPHA_PRICE_POLL_MS);
-    }, []);
-
-    // Balances batch: staking account, execution signer, optional relay
-    useEffect(() => {
-        const addresses = [
-            pickerAccountAddress,
-            stakingAccountAddress,
-            executionSignerAddress,
-            personalRelayAddress,
-        ].filter((addr, index, arr): addr is string => Boolean(addr) && arr.indexOf(addr) === index);
-
-        if (addresses.length === 0) {
-            setSenderBalanceRao(null);
-            setPickerAccountBalanceRao(null);
-            setExecutionSignerBalanceRao(null);
-            setPersonalRelayBalanceRao(null);
-            return;
-        }
-
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses })
-            .then((result: Record<string, unknown>) => {
-                if (cancelled) return;
-                const read = (addr: string | undefined) => {
-                    if (!addr) return null;
-                    const raw = result[addr];
-                    return raw != null ? String(raw) : null;
-                };
-                setSenderBalanceRao(read(stakingAccountAddress));
-                setPickerAccountBalanceRao(read(pickerAccountAddress));
-                setExecutionSignerBalanceRao(read(executionSignerAddress));
-                setPersonalRelayBalanceRao(read(personalRelayAddress));
-            })
-            .catch(
-                catchDebug('[useStakeData]', 'fetch balances failed', () => {
-                    if (!cancelled) {
-                        setSenderBalanceRao(null);
-                        setPickerAccountBalanceRao(null);
-                        setExecutionSignerBalanceRao(null);
-                        setPersonalRelayBalanceRao(null);
-                    }
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [pickerAccountAddress, stakingAccountAddress, executionSignerAddress, personalRelayAddress]);
+    const balances = useBalances([
+        pickerAccountAddress,
+        stakingAccountAddress,
+        executionSignerAddress,
+        personalRelayAddress,
+    ]);
+    const balanceOf = (address: string | undefined) => (address ? balances[address] : null) ?? null;
 
     // Positions
     useEffect(() => {
         setPositionsRead(null);
         if (!stakingAccountAddress) return;
-        let cancelled = false;
-        const settle = (entries: StakePositionEntry[]) => {
-            if (!cancelled) setPositionsRead({ address: stakingAccountAddress, entries });
-        };
-        void sendMessage('get_stake_positions', { address: stakingAccountAddress })
-            .then((res: { positions: StakePositionEntry[] }) => settle(res.positions))
-            .catch(catchDebug('[useStakeData]', 'fetch positions failed', () => settle([])));
-        return () => {
-            cancelled = true;
-        };
+        return askUntilRead({
+            scope: '[useStakeData] positions',
+            ask: () => readStakePositions(stakingAccountAddress),
+            tell: (entries) => setPositionsRead({ address: stakingAccountAddress, entries }),
+        });
     }, [stakingAccountAddress, operation]);
 
     // Subnet metadata
-    useEffect(() => {
-        sendMessage('get_subnet_metadata', {})
-            .then((res: SubnetMeta[]) => setSubnets(res))
-            .catch(catchDebug('[useStakeData]', 'fetch subnet metadata failed', () => setSubnets([])));
-    }, []);
+    useEffect(
+        () =>
+            askUntilRead({
+                scope: '[useStakeData] subnets',
+                ask: () => sendMessage('get_subnet_metadata', {}),
+                tell: (read) => setSubnets(read ?? []),
+            }),
+        [],
+    );
 
     // Validator names (unstake/swap only)
     useEffect(() => {
@@ -396,34 +361,30 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
         }
         const snapshot = buildRelaySnapshot();
         const feeCtx = snapshot ? buildStakingFeeContext(snapshot, 'form') : null;
-        let cancelled = false;
+        let stop = () => {};
         const timer = setTimeout(() => {
-            sendMessage('estimate_stake_fee', {
-                fromAddress: executionSignerAddress,
-                selectedExecutionRouteId: viaProxy ? selectedExecutionRouteId : undefined,
-                hotkey: RECOMMENDED_VALIDATOR,
-                netuid: selectedNetuid ?? ROOT_SUBNET.netuid,
-                amountRao: STAKE_FEE_ESTIMATE_PROBE_RAO,
-                operation: 'stake',
-                mevShield: feeCtx?.mevShield ?? false,
-                ...(feeCtx ? buildStakingRelayMessageFields(snapshot!) : {}),
-            })
-                .then((res: { estimatedFeeRao: string; estimatedWrapperFeeRao?: string }) => {
-                    if (cancelled) return;
-                    setInnerFeeEstimateRao(res.estimatedFeeRao);
-                    setWrapperFeeEstimateRao(res.estimatedWrapperFeeRao ?? null);
-                })
-                .catch((err: unknown) => {
-                    if (!cancelled) {
-                        debug('[useStakeData]', 'fee reserve estimate failed', errDetail(err));
-                        setInnerFeeEstimateRao(null);
-                        setWrapperFeeEstimateRao(null);
-                    }
-                });
+            stop = askUntilRead({
+                scope: '[useStakeData] fee reserve',
+                ask: () =>
+                    sendMessage('estimate_stake_fee', {
+                        fromAddress: executionSignerAddress,
+                        selectedExecutionRouteId: viaProxy ? selectedExecutionRouteId : undefined,
+                        hotkey: RECOMMENDED_VALIDATOR,
+                        netuid: selectedNetuid ?? ROOT_SUBNET.netuid,
+                        amountRao: STAKE_FEE_ESTIMATE_PROBE_RAO,
+                        operation: 'stake',
+                        mevShield: feeCtx?.mevShield ?? false,
+                        ...(feeCtx ? buildStakingRelayMessageFields(snapshot!) : {}),
+                    }),
+                tell: (fees) => {
+                    setInnerFeeEstimateRao(fees?.estimatedFeeRao ?? null);
+                    setWrapperFeeEstimateRao(fees?.estimatedWrapperFeeRao ?? null);
+                },
+            });
         }, SIMULATE_DEBOUNCE_MS);
         return () => {
-            cancelled = true;
             clearTimeout(timer);
+            stop();
         };
     }, [
         operation,
@@ -467,7 +428,8 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
 
     return {
         positions,
-        positionsLoaded,
+        positionsLoaded: Boolean(ownPositions),
+        positionsFailed: ownPositions === null,
         alphaPrices,
         setAlphaPrices,
         subnets,
@@ -475,10 +437,10 @@ export function useStakeData(params: UseStakeDataParams): StakeData {
         destinationValidatorQuery,
         destinationValidatorResource,
         retryDestinationValidators,
-        senderBalanceRao,
-        pickerAccountBalanceRao,
-        personalRelayBalanceRao,
-        executionSignerBalanceRao,
+        senderBalanceRao: balanceOf(stakingAccountAddress),
+        pickerAccountBalanceRao: balanceOf(pickerAccountAddress),
+        personalRelayBalanceRao: balanceOf(personalRelayAddress),
+        executionSignerBalanceRao: balanceOf(executionSignerAddress),
         innerFeeEstimateRao,
         wrapperFeeEstimateRao,
         feeReserveAllocation,

@@ -15,6 +15,9 @@ import {
     lockPerpetualPrefill,
 } from '../../lib/store';
 import { sendMessage } from '../../lib/api';
+import { askUntilRead } from '../../lib/ask-until-read';
+import { readStakePositions } from '../../lib/chain-reads';
+import { useBalance } from '../../lib/useBalances';
 import { Header } from '../../components/Header';
 import { Button, Badge, Checkbox, Identicon, CopyButton, AccountListItem, Tooltip } from '../../components/ui';
 import { OperationResultScreen } from '../../components/OperationResultScreen';
@@ -197,7 +200,7 @@ function LockWizard({
     const featuredValidatorHotkey = network.genesisHash === FINNEY_GENESIS_HASH ? RECOMMENDED_VALIDATOR : undefined;
     const [senderAccount, setSenderAccount] = useState<VaultAccountPublicInfo>(initialAccount);
     const [showAccountPicker, setShowAccountPicker] = useState(false);
-    const [senderBalanceRao, setSenderBalanceRao] = useState<string | null>(null);
+    const senderBalanceRao = useBalance(senderAccount.address) ?? null;
     const [stage, setStage] = useState<Stage>(isToggleMode ? 'confirm' : 'form');
     const [netuid, setNetuid] = useState<number | null>(prefillNetuid);
     const [hotkey, setHotkey] = useState(prefillHotkey ?? '');
@@ -270,24 +273,23 @@ function LockWizard({
     }, [txOperation, operationId, senderAccount.address, isLedgerAccount, setDeviceError]);
 
     useEffect(() => {
-        async function load() {
-            const [posSettled, metaSettled] = await Promise.allSettled([
-                sendMessage('get_stake_positions', { address: senderAccount.address }),
-                sendMessage('get_subnet_metadata', {}),
-            ]);
-            if (posSettled.status === 'fulfilled') {
-                setPositions(posSettled.value?.positions ?? []);
-            } else {
-                debug('[lock-action]', 'load stake positions failed', errDetail(posSettled.reason));
-            }
-            if (metaSettled.status === 'fulfilled') {
-                setSubnetMeta(metaSettled.value);
-            } else {
-                debug('[lock-action]', 'load subnet metadata failed', errDetail(metaSettled.reason));
-            }
-        }
-        load();
+        setPositions([]);
+        return askUntilRead({
+            scope: '[lock-action] positions',
+            ask: () => readStakePositions(senderAccount.address),
+            tell: (read) => setPositions(read ?? []),
+        });
     }, [senderAccount.address]);
+
+    useEffect(
+        () =>
+            askUntilRead({
+                scope: '[lock-action] subnets',
+                ask: () => sendMessage('get_subnet_metadata', {}),
+                tell: (read) => setSubnetMeta(read ?? []),
+            }),
+        [],
+    );
 
     useEffect(() => {
         if (!hotkey || hotkeyName) return;
@@ -306,22 +308,17 @@ function LockWizard({
 
     useEffect(() => {
         if (!isToggleMode || netuid === null) return;
-        let cancelled = false;
-        void sendMessage('get_locks_with_hotkeys', { address: senderAccount.address })
-            .then((locks) => {
-                if (cancelled) return;
-                const match = locks.find((l) => l.netuid === netuid);
+        return askUntilRead({
+            scope: '[lock-action] lock to toggle',
+            ask: () => sendMessage('get_locks_with_hotkeys', { address: senderAccount.address }),
+            tell: (read) => {
+                const match = read?.find((l) => l.netuid === netuid);
                 if (match) {
                     setToggleLockAmountRao(match.lock.lockedMassRao);
                     setToggleLockConviction(match.lock.conviction);
                 }
-            })
-            .catch((err) => {
-                debug('[lock-action]', 'fetch lock info for toggle failed', errDetail(err));
-            });
-        return () => {
-            cancelled = true;
-        };
+            },
+        });
     }, [isToggleMode, netuid, senderAccount.address]);
 
     useEffect(() => {
@@ -349,36 +346,13 @@ function LockWizard({
     }, [isToggleMode, netuid, prefillPerpetual, senderAccount.address]);
 
     useEffect(() => {
-        let cancelled = false;
-        setSenderBalanceRao(null);
-        void sendMessage('get_account_balances', { addresses: [senderAccount.address] })
-            .then((result) => {
-                if (!cancelled) setSenderBalanceRao(result[senderAccount.address] ?? null);
-            })
-            .catch((err) => {
-                debug('[lock-action]', 'fetch balance failed', errDetail(err));
-                if (!cancelled) setSenderBalanceRao(null);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [senderAccount.address]);
-
-    useEffect(() => {
         if (mode !== 'lock') return;
-        let cancelled = false;
         setAvailability(null);
-        void sendMessage('get_stake_availability', { address: senderAccount.address })
-            .then((result) => {
-                if (!cancelled) setAvailability(result);
-            })
-            .catch((err) => {
-                debug('[lock-action]', 'fetch stake availability failed', errDetail(err));
-                if (!cancelled) setAvailability({});
-            });
-        return () => {
-            cancelled = true;
-        };
+        return askUntilRead({
+            scope: '[lock-action] availability',
+            ask: () => sendMessage('get_stake_availability', { address: senderAccount.address }),
+            tell: setAvailability,
+        });
     }, [mode, senderAccount.address]);
 
     useEffect(() => {

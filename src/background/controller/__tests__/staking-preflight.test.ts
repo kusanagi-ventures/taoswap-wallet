@@ -252,9 +252,7 @@ describe('startUnstake pre-flight lock check', () => {
         chainSays({ 1: [150, 140, 10], 2: [200, 0, 200] });
         await sellFrom(VALID_HOTKEY, 10);
         await expect(sellFrom(VALID_HOTKEY, 20)).rejects.toThrow('140 α is locked.');
-        expect(vi.mocked(fetchStakeAvailability).mock.calls).toEqual(
-            Array(2).fill(['wss://test.com', '5Test', { requireRuntime: true }]),
-        );
+        expect(vi.mocked(fetchStakeAvailability).mock.calls).toEqual(Array(2).fill(['wss://test.com', '5Test']));
     });
 
     it('empties a validator when the others cover what is held back', async () => {

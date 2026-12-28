@@ -37,7 +37,6 @@ describe('fetchStakeAvailability', () => {
         vi.doMock('../chain', () => ({
             getChainHandle: vi.fn().mockResolvedValue({ runtimeCall: mockRuntimeCall }),
         }));
-        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn() }));
         const { fetchStakeAvailability } = await import('../lock-state');
         const result = await fetchStakeAvailability('ws://test', COLDKEY_SA);
         expect(result[3]).toEqual({ totalRao: '800', lockedRao: '200', availableRao: '600' });
@@ -50,7 +49,6 @@ describe('fetchStakeAvailability', () => {
                 .fn()
                 .mockResolvedValue({ runtimeCall: vi.fn().mockResolvedValue(MOCK_PAPI_AVAILABILITY) }),
         }));
-        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn() }));
         const { fetchStakeAvailability } = await import('../lock-state');
         const onPolkadot = encodeAddress(COLDKEY_SA, 0);
         expect(onPolkadot).not.toBe(COLDKEY_SA);
@@ -62,7 +60,6 @@ describe('fetchStakeAvailability', () => {
         vi.doMock('../chain', () => ({
             getChainHandle: vi.fn().mockResolvedValue({ runtimeCall: mockRuntimeCall }),
         }));
-        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn() }));
         const { fetchStakeAvailability } = await import('../lock-state');
         await fetchStakeAvailability('ws://test', COLDKEY_SA);
         expect(mockRuntimeCall).toHaveBeenCalledWith(
@@ -76,7 +73,6 @@ describe('fetchStakeAvailability', () => {
         vi.doMock('../chain', () => ({
             getChainHandle: vi.fn().mockResolvedValue({ runtimeCall: vi.fn().mockResolvedValue(null) }),
         }));
-        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn() }));
         const { fetchStakeAvailability } = await import('../lock-state');
         expect(await fetchStakeAvailability('ws://test', COLDKEY_SA)).toEqual({});
     });
@@ -85,57 +81,18 @@ describe('fetchStakeAvailability', () => {
         vi.doMock('../chain', () => ({
             getChainHandle: vi.fn().mockResolvedValue({ runtimeCall: vi.fn().mockResolvedValue([]) }),
         }));
-        vi.doMock('../balance', () => ({ fetchStakePositions: vi.fn() }));
         const { fetchStakeAvailability } = await import('../lock-state');
         expect(await fetchStakeAvailability('ws://test', COLDKEY_SA)).toEqual({});
     });
 
-    it('falls back to fetchStakePositions when runtimeCall throws', async () => {
+    it('fails when the node does not give it, rather than say that nothing is staked', async () => {
         vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                runtimeCall: vi.fn().mockRejectedValue(new Error('Method not found')),
-            }),
-        }));
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockResolvedValue([
-                { netuid: 2, hotkey: '5Hot1', alphaAmount: 10, taoValue: 10, alphaAmountRao: '500' },
-                { netuid: 2, hotkey: '5Hot2', alphaAmount: 5, taoValue: 5, alphaAmountRao: '300' },
-                { netuid: 7, hotkey: '5Hot1', alphaAmount: 20, taoValue: 20, alphaAmountRao: '1000' },
-            ]),
+            getChainHandle: vi
+                .fn()
+                .mockResolvedValue({ runtimeCall: vi.fn().mockRejectedValue(new Error('RPC down')) }),
         }));
         const { fetchStakeAvailability } = await import('../lock-state');
-        const result = await fetchStakeAvailability('ws://test', COLDKEY_SA);
-        expect(result[2]).toEqual({ totalRao: '800', lockedRao: '0', availableRao: '800' });
-        expect(result[7]).toEqual({ totalRao: '1000', lockedRao: '0', availableRao: '1000' });
-    });
-
-    it('does not fall back when runtime availability is required', async () => {
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                runtimeCall: vi.fn().mockRejectedValue(new Error('Method not found')),
-            }),
-        }));
-        const fetchStakePositions = vi.fn();
-        vi.doMock('../balance', () => ({ fetchStakePositions }));
-        const { fetchStakeAvailability } = await import('../lock-state');
-
-        await expect(fetchStakeAvailability('ws://test', COLDKEY_SA, { requireRuntime: true })).rejects.toThrow(
-            'Method not found',
-        );
-        expect(fetchStakePositions).not.toHaveBeenCalled();
-    });
-
-    it('returns empty object when both runtimeCall and fallback fail', async () => {
-        vi.doMock('../chain', () => ({
-            getChainHandle: vi.fn().mockResolvedValue({
-                runtimeCall: vi.fn().mockRejectedValue(new Error('RPC down')),
-            }),
-        }));
-        vi.doMock('../balance', () => ({
-            fetchStakePositions: vi.fn().mockRejectedValue(new Error('Also down')),
-        }));
-        const { fetchStakeAvailability } = await import('../lock-state');
-        expect(await fetchStakeAvailability('ws://test', COLDKEY_SA)).toEqual({});
+        await expect(fetchStakeAvailability('ws://test', COLDKEY_SA)).rejects.toThrow('RPC down');
     });
 });
 

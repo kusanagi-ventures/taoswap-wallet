@@ -9,6 +9,10 @@ import { KIND, type VaultAccountPublicInfo } from '../../../../../shared/types';
 
 const { sendMessageMock } = vi.hoisted(() => ({ sendMessageMock: vi.fn() }));
 vi.mock('../../../../lib/api', () => ({ sendMessage: (...args: unknown[]) => sendMessageMock(...args) }));
+vi.mock('../../../../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../../../shared/constants')>()),
+    READ_AGAIN_MS: 20,
+}));
 vi.stubGlobal('chrome', {
     storage: { local: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined) } },
     i18n: { getUILanguage: () => 'en' },
@@ -42,6 +46,8 @@ type Held = [netuid: number, hotkey: string, alpha: number];
 let held: Record<string, Held[]>;
 let reading: (() => void)[];
 let isSlow: boolean;
+/** Whether the node gives none of its positions. */
+let isSilent: boolean;
 const answer = () =>
     act(async () => {
         isSlow = false;
@@ -82,6 +88,7 @@ beforeEach(() => {
     held = { [SAVINGS.address]: [[9, FIRST, 20]], [SPARE.address]: [[9, FIRST, 500]] };
     reading = [];
     isSlow = true;
+    isSilent = false;
     walletState.value = {
         ...walletState.value,
         hasVault: true,
@@ -111,6 +118,7 @@ beforeEach(() => {
                     taoValue: alphaAmount,
                     alphaAmountRao: String(alphaAmount * 1e9),
                 }));
+                if (isSilent) return { positions: [], error: 'Failed to load stake positions.' };
                 if (isSlow) await new Promise<void>((resolve) => reading.push(resolve));
                 return { positions };
             }
@@ -343,13 +351,75 @@ describe('a form opened without a subnet', () => {
         expect(pays().value).toBe('2');
     });
 
-    it('takes one for a purchase when the positions cannot be read', async () => {
-        const answers = sendMessageMock.getMockImplementation()!;
-        sendMessageMock.mockImplementation((action, payload) =>
-            action === 'get_stake_positions' ? Promise.reject(new Error('silent')) : answers(action, payload),
-        );
-        open('swap', null);
+    const card = (box: HTMLInputElement) => within(box.closest('.card') as HTMLElement);
+    const opensSilent = async (...args: Parameters<typeof open>) => {
+        isSilent = true;
+        isSlow = false;
+        open(...args);
+        await waitFor(() => expect(sent('get_stake_positions').length).toBeGreaterThan(1));
+    };
+    const answers = async () => {
+        isSilent = false;
+        const asked = sent('get_stake_positions').length;
+        await waitFor(() => expect(sent('get_stake_positions').length).toBeGreaterThan(asked));
+        await act(async () => {});
+    };
+
+    it.each(['unstake', 'swap'] as const)(
+        'to %s takes a purchase while the positions cannot be read, then holds the largest',
+        async (intent) => {
+            await opensSilent(intent, null);
+            await waitFor(() => expect(Number(pays().value)).toBeGreaterThan(4));
+            expect(pays().disabled).toBe(false);
+            await answers();
+            await waitFor(() => expect(Number(pays().value)).toBe(20));
+            card(pays()).getByRole('button', { name: /SN9/ });
+        },
+    );
+
+    it.each<[string, () => Promise<unknown>, string]>([
+        ['an amount to pay', async () => type(pays(), '2'), '2'],
+        ['an amount to receive', async () => type(gets(), '3'), '3'],
+        ['no amount', async () => {}, ''],
+        ['its maximum', () => press('Max'), '4.99'],
+    ])('keeps a purchase that was given %s meanwhile', async (what, give, given) => {
+        await opensSilent('swap', null);
         await waitFor(() => expect(Number(pays().value)).toBeGreaterThan(4));
-        expect(pays().disabled).toBe(false);
+        empty(pays());
+        await give();
+        await answers();
+        expect((what.endsWith('receive') ? gets() : pays()).value.startsWith(given)).toBe(true);
+        expect(pays().value === '').toBe(given === '');
+        card(pays()).getByRole('button', { name: /Available TAO/ });
+        await press('Max');
+        card(pays()).getByRole('button', { name: /Available TAO/ });
+        expect(Number(pays().value)).toBeGreaterThan(4);
+    });
+
+    it('to transfer waits for the positions, however late they are', async () => {
+        await opensSilent('transfer', null);
+        expect(pays().disabled).toBe(true);
+        await answers();
+        await waitFor(() => expect(pays().disabled).toBe(false));
+        card(pays()).getByRole('button', { name: /SN9/ });
+    });
+});
+
+describe('what is staked', () => {
+    const cards = () => [...document.querySelectorAll('.card')].map((card) => card.textContent ?? '');
+    const staked = () => cards().flatMap((text) => /Staked\s*:\s*([\d.,]*)/.exec(text)?.[1] ?? []);
+
+    it.each<[Parameters<typeof open>[0], string[]]>([
+        ['stake', ['20']],
+        ['unstake', ['20']],
+        ['swap', ['20', '0']],
+    ])('is unknown, not zero, until the node gives it: %s', async (intent, known) => {
+        isSilent = true;
+        isSlow = false;
+        open(intent);
+        await waitFor(() => expect(sent('get_stake_positions').length).toBeGreaterThan(1));
+        expect(staked()).toEqual(known.map(() => ''));
+        isSilent = false;
+        await waitFor(() => expect(staked().map(Number)).toEqual(known.map(Number)));
     });
 });

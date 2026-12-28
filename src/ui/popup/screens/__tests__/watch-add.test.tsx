@@ -13,7 +13,7 @@ const { sendMessageMock, navigateToAccountByAddressMock, walletStateSig } = vi.h
     return {
         sendMessageMock: vi.fn(),
         navigateToAccountByAddressMock: vi.fn(),
-        walletStateSig: sig({ accounts: [] as unknown[] }),
+        walletStateSig: sig({ accounts: [] as unknown[], network: {} }),
     };
 });
 
@@ -43,7 +43,7 @@ import { WatchAdd } from '../WatchAdd';
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
-    walletStateSig.value = { accounts: [] as unknown[] };
+    walletStateSig.value = { accounts: [] as unknown[], network: {} };
 });
 
 describe('WatchAdd', () => {
@@ -54,7 +54,7 @@ describe('WatchAdd', () => {
     it('activates the new watch-only account and routes home after adding', async () => {
         sendMessageMock.mockImplementation((type: string) => {
             if (type === 'add_watch_only_account') {
-                return Promise.resolve({ accounts: [{ address: VALID_ADDRESS }] });
+                return Promise.resolve({ accounts: [{ address: VALID_ADDRESS }], network: {} });
             }
             return Promise.resolve({});
         });

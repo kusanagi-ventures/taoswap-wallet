@@ -84,7 +84,7 @@ export interface StakeWizardState {
     dest: StakeSide;
     /** Prefill signal; null = open without prefill (default sides). */
     entryIntent: StakingOperation | null;
-    /** User changed From/To (select or flip); blocks auto reconcile after positions load. */
+    /** User changed From/To (select or flip), or gave an amount to buy; blocks auto reconcile after positions load. */
     sidesTouched: boolean;
     /** Mount had stakingNetuidPrefill — keep that netuid through reconcile. */
     hadPrefillNetuid: boolean;
@@ -322,6 +322,11 @@ function clearExecution(): Pick<StakeWizardState, 'executionKind' | 'selectedExe
     };
 }
 
+/** A purchase that is given an amount stays one, whatever positions are read after it. */
+function keepsSides(state: StakeWizardState): boolean {
+    return state.sidesTouched || operationFromSides(state.source, state.dest, state.entryIntent) === 'stake';
+}
+
 export function stakeReducer(state: StakeWizardState, action: StakeWizardAction): StakeWizardState {
     switch (action.type) {
         case 'SET_SENDER': {
@@ -402,6 +407,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 amountStr: action.amount,
                 lastEditedField: 'input',
                 isAmountTyped: !action.isMax,
+                sidesTouched: keepsSides(state),
                 unstakeAll: false,
                 buyMaxAutofilled: state.buyMaxAutofilled || state.source.kind === 'freeTao',
                 formError: '',
@@ -413,6 +419,7 @@ export function stakeReducer(state: StakeWizardState, action: StakeWizardAction)
                 outputAmountStr: action.amount,
                 lastEditedField: 'output',
                 isAmountTyped: true,
+                sidesTouched: keepsSides(state),
                 unstakeAll: false,
                 formError: '',
             };

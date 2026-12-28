@@ -1034,7 +1034,7 @@ describe('startTransferStake', () => {
         });
 
         expect(result.operationId).toBe('op-123');
-        expect(fetchStakeAvailability).toHaveBeenCalledWith('wss://test.com', '5Test', { requireRuntime: true });
+        expect(fetchStakeAvailability).toHaveBeenCalledWith('wss://test.com', '5Test');
     });
 
     it('rejects transfer that would uncover collateral on the selected hotkey', async () => {

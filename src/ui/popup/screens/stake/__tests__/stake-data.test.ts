@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/preact';
-import { ALPHA_PRICE_POLL_MS, SIMULATE_DEBOUNCE_MS } from '../../../../../shared/constants';
+import { ALPHA_PRICE_POLL_MS, READ_AGAIN_MS, SIMULATE_DEBOUNCE_MS } from '../../../../../shared/constants';
 import { minimalProxyRoute } from './staking-action-proxy-fixtures';
 import type { StakePositionEntry } from '../../../../../shared/types';
 
@@ -164,18 +164,65 @@ describe('useStakeData', () => {
         expect(result.current.positionsLoaded).toBe(false);
     });
 
-    it('gives no position once they could not be read', async () => {
+    it.each([
+        ['fails', () => Promise.reject(new Error('network'))],
+        ['says that the node gave none', () => Promise.resolve({ positions: [], error: 'Failed.' })],
+    ])('leaves the positions unknown when a read %s, and asks again', async (_, unread) => {
         const answers = sendMessageMock.getMockImplementation()!;
+        let isDown = true;
         sendMessageMock.mockImplementation((msg: string) =>
-            msg === 'get_stake_positions' ? Promise.reject(new Error('network')) : answers(msg),
+            msg === 'get_stake_positions' && isDown ? unread() : answers(msg),
         );
         const { result } = renderHook(() => useStakeData(BASE_PARAMS));
-        expect(result.current.positionsLoaded).toBe(false);
+        const state = () => [result.current.positionsLoaded, result.current.positionsFailed];
+        expect(state()).toEqual([false, false]);
         await act(async () => {
             await vi.advanceTimersByTimeAsync(0);
         });
-        expect(result.current.positionsLoaded).toBe(true);
+        expect(state()).toEqual([false, true]);
         expect(result.current.positions).toEqual([]);
+
+        isDown = false;
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(READ_AGAIN_MS);
+        });
+        expect(state()).toEqual([true, false]);
+        expect(result.current.positions).toHaveLength(1);
+    });
+
+    it('asks again for all that a node was too slow to give, each apart', async () => {
+        const answers = sendMessageMock.getMockImplementation()!;
+        let down: string[] = [];
+        sendMessageMock.mockImplementation((msg: string) =>
+            down.includes(msg) ? Promise.reject(new Error('network')) : answers(msg),
+        );
+        const reads = ['get_alpha_prices', 'get_account_balances', 'get_subnet_metadata', 'estimate_stake_fee'];
+        down = reads;
+        const { result } = renderHook(() => useStakeData(BASE_PARAMS));
+        const seen = () => [
+            result.current.alphaPrices['1'],
+            result.current.senderBalanceRao,
+            result.current.subnets[0]?.name,
+            result.current.innerFeeEstimateRao,
+        ];
+        const wait = (ms: number) =>
+            act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        await wait(SIMULATE_DEBOUNCE_MS);
+        expect(seen()).toEqual([undefined, null, undefined, null]);
+        expect(result.current.positionsLoaded).toBe(true);
+
+        const known = [0.5, '1000000000', 'SN1', '100000'];
+        for (const [i, read] of reads.entries()) {
+            down = down.filter((msg) => msg !== read);
+            await wait(READ_AGAIN_MS);
+            expect(seen().slice(0, i + 1)).toEqual(known.slice(0, i + 1));
+        }
+        sendMessageMock.mockClear();
+        await wait(2 * READ_AGAIN_MS);
+        expect(sendMessageMock).not.toHaveBeenCalledWith('get_account_balances', expect.anything());
+        expect(sendMessageMock).not.toHaveBeenCalledWith('get_subnet_metadata', expect.anything());
     });
 
     it('ignores a stale positions response after the staking account changes', async () => {
@@ -199,7 +246,7 @@ describe('useStakeData', () => {
             resolveBob?.({
                 positions: [{ netuid: 2, hotkey: '5BobHot', alphaAmount: 2, alphaAmountRao: '2', taoValue: 2 }],
             });
-            await Promise.resolve();
+            await vi.advanceTimersByTimeAsync(0);
         });
         expect(result.current.positionsLoaded).toBe(true);
         expect(result.current.positions[0]?.hotkey).toBe('5BobHot');
@@ -208,7 +255,7 @@ describe('useStakeData', () => {
             resolveAlice?.({
                 positions: [{ netuid: 1, hotkey: '5AliceHot', alphaAmount: 1, alphaAmountRao: '1', taoValue: 1 }],
             });
-            await Promise.resolve();
+            await vi.advanceTimersByTimeAsync(0);
         });
         expect(result.current.positionsLoaded).toBe(true);
         expect(result.current.positions[0]?.hotkey).toBe('5BobHot');

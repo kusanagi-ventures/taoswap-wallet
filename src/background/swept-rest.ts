@@ -109,7 +109,7 @@ async function readStakes(chain: ChainHandle, rpcEndpoint: string, account: stri
     invalidateStakePositions(account, rpcEndpoint);
     const [positions, availability] = await Promise.all([
         fetchStakePositions(account, rpcEndpoint),
-        fetchStakeAvailability(rpcEndpoint, account, { requireRuntime: true }),
+        fetchStakeAvailability(rpcEndpoint, account),
     ]);
     if (!positions) throw new Error('The stake positions could not be read.');
     const hotkeys = [...new Set(positions.map(({ hotkey }) => hotkey))];
@@ -206,9 +206,7 @@ export async function readLockedSales(
     const chain = await getChainHandle(rpcEndpoint);
     const sales = salesIn(chain.decodeCallRecursive(callDataHex), address);
     const accounts = [...new Set(sales.map(({ account }) => account))];
-    const stakes = await Promise.all(
-        accounts.map((account) => fetchStakeAvailability(rpcEndpoint, account, { requireRuntime: true })),
-    );
+    const stakes = await Promise.all(accounts.map((account) => fetchStakeAvailability(rpcEndpoint, account)));
     return accounts.flatMap((account, i) => {
         const ofAccount = sales.filter((sale) => sale.account === account);
         return [...new Set(ofAccount.map(({ netuid }) => netuid))].flatMap((netuid) => {

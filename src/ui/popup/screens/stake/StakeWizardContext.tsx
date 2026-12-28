@@ -190,16 +190,14 @@ export interface DerivedStakeValues {
     ctaState: CtaState;
     subnetDisplay: (netuid: number | null) => { name: string; tokenSymbol: string; logoUrl: string } | undefined;
     buyBalanceDisplay: string | null;
-    buyDestTotalAlpha: number | null;
-    buyDestBalanceDisplay: string | undefined;
+    buyDestBalanceDisplay: string | null | undefined;
     sellActiveBalance: number;
-    sellBalanceDisplay: string | undefined;
+    sellBalanceDisplay: string | null | undefined;
     sellInsufficient: boolean;
     swapActiveBalance: number;
-    swapBalanceDisplay: string | undefined;
+    swapBalanceDisplay: string | null | undefined;
     swapInsufficient: boolean;
-    destTotalAlpha: number | null;
-    destBalanceDisplay: string | undefined;
+    destBalanceDisplay: string | null | undefined;
     alphaFeeAvailable: boolean;
     confirmLimitPrice: string;
     slippagePercent: number | null;
@@ -410,7 +408,8 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         rpcEndpoint: ws.network.rpcEndpoint,
         loadDestinationValidators,
     });
-    const sidesPending = sidesAwaitPositions({ ...wizardState, positionsLoaded: data.positionsLoaded });
+    const { positionsLoaded, positionsFailed } = data;
+    const sidesPending = sidesAwaitPositions({ ...wizardState, positionsLoaded, positionsFailed });
 
     const swapExcludeHotkey =
         operation === 'swap' &&
@@ -757,15 +756,17 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
 
     const buyBalanceDisplay =
         data.senderBalanceRao !== null ? formatAmount(Number(BigInt(data.senderBalanceRao)) / 1e9, 2) : null;
-    const buyDestTotalAlpha = selectedNetuid !== null ? getStakeForNetuid(selectedNetuid, data.positions) : null;
-    const buyDestBalanceDisplay = selectedNetuid !== null ? formatAmount(buyDestTotalAlpha ?? 0, 2) : undefined;
+    /** Null until the positions are read: nobody knows what is staked. */
+    const stakedDisplay = (netuid: number | null, alpha: number) =>
+        netuid === null ? undefined : positionsLoaded ? formatAmount(alpha, 2) : null;
+    const buyDestBalanceDisplay = stakedDisplay(selectedNetuid, getStakeForNetuid(selectedNetuid, data.positions));
 
     const sellActiveBalance = allPositionsMode
         ? eligibleAllPositionsStake
         : wizardState.hotkey
           ? getStakeForHotkey(selectedNetuid, wizardState.hotkey, data.positions)
           : getStakeForNetuid(selectedNetuid, data.positions);
-    const sellBalanceDisplay = selectedNetuid === null ? undefined : formatAmount(sellActiveBalance, 2);
+    const sellBalanceDisplay = stakedDisplay(selectedNetuid, sellActiveBalance);
     const sellInsufficient = (() => {
         if (effectiveInputRao <= 0n || selectedNetuid === null || allPositionsMode) return false;
         return singlePos ? effectiveInputRao > BigInt(singlePos.alphaAmountRao) : false;
@@ -776,14 +777,13 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         : wizardState.hotkey
           ? getStakeForHotkey(selectedNetuid, wizardState.hotkey, data.positions)
           : getStakeForNetuid(selectedNetuid, data.positions);
-    const swapBalanceDisplay = selectedNetuid === null ? undefined : formatAmount(swapActiveBalance, 2);
+    const swapBalanceDisplay = stakedDisplay(selectedNetuid, swapActiveBalance);
     const swapInsufficient = (() => {
         if (effectiveInputRao <= 0n || selectedNetuid === null || allPositionsMode) return false;
         return singlePos ? effectiveInputRao > BigInt(singlePos.alphaAmountRao) : false;
     })();
 
-    const destTotalAlpha = destNetuid !== null ? getStakeForNetuid(destNetuid, data.positions) : null;
-    const destBalanceDisplay = destNetuid !== null ? formatAmount(destTotalAlpha ?? 0, 2) : undefined;
+    const destBalanceDisplay = stakedDisplay(destNetuid, getStakeForNetuid(destNetuid, data.positions));
 
     const operationInsufficient =
         operation === 'stake' ? insufficientBalance : operation === 'unstake' ? sellInsufficient : swapInsufficient;
@@ -931,7 +931,6 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         ctaState,
         subnetDisplay,
         buyBalanceDisplay,
-        buyDestTotalAlpha,
         buyDestBalanceDisplay,
         sellActiveBalance,
         sellBalanceDisplay,
@@ -939,7 +938,6 @@ export function StakeWizardProvider({ account, walletState: ws, accounts, childr
         swapActiveBalance,
         swapBalanceDisplay,
         swapInsufficient,
-        destTotalAlpha,
         destBalanceDisplay,
         alphaFeeAvailable,
         confirmLimitPrice,

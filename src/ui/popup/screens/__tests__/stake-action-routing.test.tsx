@@ -1749,6 +1749,10 @@ it('keeps an amount typed while a purchase opens, and leaves its box empty once 
         return null;
     }
     setupAccounts([SOFTWARE_ACCOUNT], ADDR_SOFTWARE);
+    const answers = sendMessageMock.getMockImplementation()!;
+    sendMessageMock.mockImplementation((action: string, payload: unknown) =>
+        action === 'estimate_stake_fee' ? Promise.resolve({ estimatedFeeRao: '1000' }) : answers(action, payload),
+    );
     stakingEntryIntentPrefillSig.value = 'stake';
     render(
         <StakeWizardProvider

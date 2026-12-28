@@ -353,7 +353,7 @@ async function requireStakeAvailability(
 ): Promise<{ total: bigint; locked: bigint; available: bigint }> {
     let availability: Awaited<ReturnType<typeof fetchStakeAvailability>>;
     try {
-        availability = await fetchStakeAvailability(rpcEndpoint, address, { requireRuntime: true });
+        availability = await fetchStakeAvailability(rpcEndpoint, address);
     } catch (error) {
         debug('[staking]', 'stake availability check failed', errDetail(error));
         throw new Error(STAKE_UNVERIFIED);

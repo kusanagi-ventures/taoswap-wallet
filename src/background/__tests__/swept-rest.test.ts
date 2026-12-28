@@ -193,9 +193,7 @@ describe('the stake a lock holds of a sale', () => {
         await expect(readLocked(signed)).resolves.toEqual([{ netuid: 64, isWhole: true }]);
         locks({ 64: ['0', '10'], 104: ['10', '0'] });
         await expect(readLocked(signed)).resolves.toEqual([]);
-        expect(reads.fetchStakeAvailability.mock.calls).toEqual(
-            Array(3).fill([RPC, account, { requireRuntime: true }]),
-        );
+        expect(reads.fetchStakeAvailability.mock.calls).toEqual(Array(3).fill([RPC, account]));
     });
 
     it.each([

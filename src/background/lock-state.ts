@@ -9,7 +9,6 @@ import { encodeAddress } from '@polkadot/util-crypto';
 import { PALLETS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from './chain/pallets';
 import { type ChainHandle, getChainHandle } from './chain';
 import { STORAGE_RATE_LIMIT_DETAIL } from './chain/errors';
-import { fetchStakePositions } from './balance';
 import { mapWithConcurrency } from './concurrency';
 import { BITTENSOR_SS58_PREFIX } from '../shared/constants';
 import { accountAddressesEqual } from '../shared/identity';
@@ -54,68 +53,24 @@ async function withRateLimitRetry<T>(fn: () => Promise<T>, tag: string): Promise
     }
 }
 
-/**
- * Fetches per-subnet stake availability (total/locked/available) for a coldkey.
- *
- * Uses StakeInfoRuntimeApi.get_stake_availability_for_coldkeys via chain.runtimeCall.
- * PAPI decodes BTreeMap<AccountId32, BTreeMap<NetUid, StakeAvailability>> as
- * Array<[SS58 string, Array<[u16, { total: bigint, locked: bigint, available: bigint }]>]>.
- *
- * Falls back to aggregating stake positions (locked = 0) when the node does not
- * yet expose the runtime API.
- */
+/** What a coldkey has staked, locked and free to move on each subnet. Throws when the node does not give it. */
 export async function fetchStakeAvailability(
     rpcEndpoint: string,
     coldkey: string,
-    options?: { requireRuntime?: boolean },
 ): Promise<Record<number, SubnetStakeAvailability>> {
     const chain = await getChainHandle(rpcEndpoint);
-
-    try {
-        const raw = (await chain.runtimeCall(
-            RUNTIME_APIS.StakeInfoRuntimeApi,
-            RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeAvailabilityForColdkeys,
-            [[coldkey], undefined],
-        )) as Array<[string, Array<[number, { total: bigint; locked: bigint; available: bigint }]>]> | null;
-
-        if (!raw || raw.length === 0) return {};
-
-        const entry = raw.find(([addr]) => accountAddressesEqual(addr, coldkey));
-        if (!entry) return {};
-
-        const result: Record<number, SubnetStakeAvailability> = {};
-        for (const [netuid, av] of entry[1]) {
-            result[netuid] = {
-                totalRao: av.total.toString(),
-                lockedRao: av.locked.toString(),
-                availableRao: av.available.toString(),
-            };
-        }
-        return result;
-    } catch (err) {
-        if (options?.requireRuntime) throw err;
-        debug('[lock-state]', 'get_stake_availability_for_coldkeys unavailable, falling back', errDetail(err));
-        try {
-            const positions = await fetchStakePositions(coldkey, rpcEndpoint);
-            if (!positions || positions.length === 0) return {};
-
-            const perNetuid = new Map<number, bigint>();
-            for (const pos of positions) {
-                const prev = perNetuid.get(pos.netuid) ?? 0n;
-                perNetuid.set(pos.netuid, prev + BigInt(pos.alphaAmountRao));
-            }
-
-            const result: Record<number, SubnetStakeAvailability> = {};
-            for (const [netuid, totalRao] of perNetuid) {
-                const s = totalRao.toString();
-                result[netuid] = { totalRao: s, lockedRao: '0', availableRao: s };
-            }
-            return result;
-        } catch (fallbackErr) {
-            debug('[lock-state]', 'fallback fetchStakePositions also failed', errDetail(fallbackErr));
-            return {};
-        }
-    }
+    const raw = (await chain.runtimeCall(
+        RUNTIME_APIS.StakeInfoRuntimeApi,
+        RUNTIME_API_METHODS.StakeInfoRuntimeApi.getStakeAvailabilityForColdkeys,
+        [[coldkey], undefined],
+    )) as Array<[string, Array<[number, { total: bigint; locked: bigint; available: bigint }]>]> | null;
+    const own = raw?.find(([address]) => accountAddressesEqual(address, coldkey))?.[1] ?? [];
+    return Object.fromEntries(
+        own.map(([netuid, { total, locked, available }]) => [
+            netuid,
+            { totalRao: total.toString(), lockedRao: locked.toString(), availableRao: available.toString() },
+        ]),
+    );
 }
 
 /**

@@ -95,6 +95,7 @@ function makeData(overrides: Partial<StakeData> = {}): StakeData {
     return {
         positions: [],
         positionsLoaded: true,
+        positionsFailed: false,
         alphaPrices: { '1': 0.5, '5': 0.3 },
         setAlphaPrices: vi.fn(),
         subnets: [],

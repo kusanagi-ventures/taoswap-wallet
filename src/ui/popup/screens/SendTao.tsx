@@ -66,6 +66,7 @@ import {
     BUTTON_LABEL_SUBMITTING,
 } from '../../../shared/tx-messages';
 import { signerButtonVariant, signerButtonIcon } from '../../lib/signer-ui';
+import { useBalance } from '../../lib/useBalances';
 import { useDeviceError } from '../../lib/useDeviceError';
 import { useTxOperationStatus } from '../../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../../lib/useQrSigningFlow';
@@ -125,17 +126,11 @@ export function SendTao() {
             return account;
         return eligibleSenders.find((a) => a.address !== prefilledRecipient) ?? eligibleSenders[0] ?? null;
     });
-    const [senderBalance, setSenderBalance] = useState<{ identity: string; balanceRao: string } | null>(null);
+    const senderBalanceRao = useBalance(senderAccount?.address) ?? null;
     // A sender that no type can send for keeps its relations: the quote then names the type.
     const relations = sendingRelations.some((r) => accountAddressesEqual(r.realAddress, senderAccount?.address ?? ''))
         ? sendingRelations
         : state.proxyRelationships;
-    const senderBalanceIdentity = JSON.stringify([
-        state.network.genesisHash,
-        state.network.rpcEndpoint,
-        senderAccount?.address ?? '',
-    ]);
-    const senderBalanceRao = senderBalance?.identity === senderBalanceIdentity ? senderBalance.balanceRao : null;
     const [isMaxSend, setIsMaxSend] = useState(false);
     const [showSenderPicker, setShowSenderPicker] = useState(false);
     const [multisigRedirectTarget, setMultisigRedirectTarget] = useState<{
@@ -144,7 +139,6 @@ export function SendTao() {
         multisigLabel: string;
     } | null>(null);
     const [recipientBalanceRao, setRecipientBalanceRao] = useState<string | null>(null);
-    const [signerBalanceRao, setSignerBalanceRao] = useState<string | null>(null);
 
     const [stage, setStage] = useState<Stage>('form');
     const reviewableResult = useRef(false);
@@ -298,57 +292,10 @@ export function SendTao() {
         }
     }, []);
 
-    useEffect(() => {
-        if (!senderAccount) {
-            setSenderBalance(null);
-            return;
-        }
-        setSenderBalance(null);
-        let cancelled = false;
-        const identity = senderBalanceIdentity;
-        void sendMessage('get_account_balances', { addresses: [senderAccount.address] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[senderAccount.address];
-                if (raw === null || raw === undefined) {
-                    setSenderBalance(null);
-                    return;
-                }
-                setSenderBalance({ identity, balanceRao: raw });
-            })
-            .catch(
-                catchDebug('[SendTao]', 'get_account_balances for sender failed', () => {
-                    if (!cancelled) {
-                        setSenderBalance(null);
-                    }
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [senderBalanceIdentity]);
-
-    useEffect(() => {
-        if (!controllerInfo || !signingAccount || signingAccount.address === senderAccount?.address) {
-            setSignerBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [signingAccount.address] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[signingAccount.address];
-                setSignerBalanceRao(raw ?? null);
-            })
-            .catch(
-                catchDebug('[SendTao]', 'get_account_balances for signer failed', () => {
-                    if (!cancelled) setSignerBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [controllerInfo, signingAccount?.address]);
+    const signerBalanceRao =
+        useBalance(
+            controllerInfo && signingAccount?.address !== senderAccount?.address ? signingAccount?.address : undefined,
+        ) ?? null;
 
     useEffect(() => {
         if (!txOperation || !activeOperationId) return;
