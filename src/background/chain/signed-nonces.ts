@@ -9,12 +9,16 @@ export interface SignedOrder {
     hash: string;
     nonce: number;
     until: number;
+    /** The last block that can hold it. */
+    lastBlock: number;
     /** Of an envelope at `nonce`: the transaction that it opens on, at the next one. */
     inner?: string;
     /** An envelope hides it: no pool counts it. */
     isSealed?: boolean;
     /** It may bring something to another account. */
     paysOthers?: boolean;
+    /** A block refused it, by the word of one node. */
+    isDoubted?: boolean;
     /** Its owner was told, as they ordered from another account, that it may still go through. */
     told?: boolean;
 }
@@ -27,6 +31,16 @@ export type NonceRefusal = typeof EARLIER_MAY_BE_DONE_ERROR | typeof EARLIER_SET
 const mayLand = ({ until }: SignedOrder): boolean => until > Date.now();
 const lowest = (orders: SignedOrder[]): number => Math.min(...orders.map(({ nonce }) => nonce));
 const hashesOf = ({ hash, inner }: SignedOrder): string[] => (inner ? [hash, inner] : [hash]);
+
+/** What a node holds of a chain: its last final block, and the nonce of an account there. */
+export interface HeldChain {
+    finalized: number;
+    nonce: number;
+}
+
+/** Whether the order can go through no more: its last block is final, and its nonce was not spent. */
+export const isExpired = ({ nonce, lastBlock }: Pick<SignedOrder, 'nonce' | 'lastBlock'>, chain: HeldChain): boolean =>
+    chain.nonce <= nonce && chain.finalized > lastBlock;
 
 /** What is left of it once the chain spent the nonces below `next`: of an envelope, spent alone, what it opens on. */
 function afterSpending(order: SignedOrder, next: number): SignedOrder[] {
@@ -94,6 +108,32 @@ export class SignedNonces {
         });
     }
 
+    /** Whether another order shares the nonce of the transaction `hash`: a block took one of them alone. */
+    hasRival(hash: string): boolean {
+        return Object.values(this.orders).some((orders) => {
+            const own = orders.find((order) => hashesOf(order).includes(hash));
+            return !!own && orders.some((order) => order !== own && order.nonce === own.nonce);
+        });
+    }
+
+    /** One node says that a block refused the transaction `hash`, which its owner takes for its end. */
+    doubt(hash: string): void {
+        this.changeAll((orders) =>
+            orders.map((order) =>
+                hashesOf(order).includes(hash) && !order.isDoubted ? { ...order, isDoubted: true, told: false } : order,
+            ),
+        );
+    }
+
+    /** Frees the nonces of the orders of `signer` that expired. Whether there was one. */
+    release(signer: string, chain: HeldChain): boolean {
+        const before = this.orders;
+        this.change(signer, (orders) =>
+            orders.map((order) => (mayLand(order) && isExpired(order, chain) ? { ...order, until: 0 } : order)),
+        );
+        return this.orders !== before;
+    }
+
     /** Whether the signer has an order that ended without its block. */
     hasEnded(signer: string): boolean {
         return this.ended(this.orders[signer]).length > 0;
@@ -135,11 +175,13 @@ export class SignedNonces {
 
     /**
      * Whether another signer of the same chain has an order that may go through beside the next one of `signer`, its owner not
-     * told of it: before a call that `takesAll` this account holds, one that may bring it more. It is said once.
+     * told of it: one that they take for refused, or, before a call that `takesAll` this account holds, one that may bring it
+     * more. It is said once.
      */
     otherMayLand(signer: string, takesAll: boolean): boolean {
         const chain = signer.slice(0, signer.indexOf(':') + 1);
-        const isNews = (order: SignedOrder) => takesAll && mayLand(order) && !order.told && !!order.paysOthers;
+        const isNews = (order: SignedOrder) =>
+            mayLand(order) && !order.told && !!(order.isDoubted || (takesAll && order.paysOthers));
         const others = Object.keys(this.orders).filter(
             (other) => other !== signer && other.startsWith(chain) && this.orders[other].some(isNews),
         );
@@ -175,7 +217,8 @@ export class SignedNonces {
 function readOrders(saved: unknown): SignedOrders {
     if (typeof saved !== 'object' || saved === null) return {};
     const isOrder = (order: SignedOrder | null) =>
-        typeof order?.hash === 'string' && [order.nonce, order.until].every((value) => Number.isSafeInteger(value));
+        typeof order?.hash === 'string' &&
+        [order.nonce, order.until, order.lastBlock].every((value) => Number.isSafeInteger(value));
     return Object.fromEntries(
         Object.entries(saved)
             .map(([signer, orders]) => [signer, Array.isArray(orders) ? orders.filter(isOrder) : []] as const)

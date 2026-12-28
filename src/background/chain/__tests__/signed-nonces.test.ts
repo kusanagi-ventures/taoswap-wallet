@@ -18,6 +18,7 @@ const order = (nonce: number, more: Partial<SignedOrder> = {}): SignedOrder => (
     hash: `0x${nonce}`,
     nonce,
     until: Date.now() + 10 * MINUTE,
+    lastBlock: 1_000,
     ...more,
 });
 /** An order that left, and that nobody follows any more. */
@@ -30,8 +31,9 @@ const lone = (next: number, spent = 5) => nonces.take(ALICE, next, spent, false)
 const envelope = (next: number, spent = 5) => nonces.take(ALICE, next, spent, true);
 
 describe('the nonce of the next order', () => {
-    it.each(pendingGuard)('$name', ({ nonce, chain_nonce: spent, verdict, blocks_left: blocksLeft = 0 }) => {
-        lost(nonce, { until: Date.now() + blocksLeft * LANDING_MS_PER_BLOCK });
+    it.each(pendingGuard)('$name', ({ nonce, deadline: lastBlock, chain_nonce: spent, finalized, verdict }) => {
+        lost(nonce, { lastBlock });
+        expect(nonces.release(ALICE, { finalized, nonce: spent })).toBe(verdict === 'expired');
         const waits = verdict === 'pending' && spent < nonce;
         expect(lone(spent, spent)).toBe(verdict === 'landed' ? OVER : waits ? SETTLING : spent);
     });
@@ -137,6 +139,43 @@ describe('the nonce of the next order', () => {
     });
 });
 
+it('knows an order that shares its nonce with another, whose block took one of them alone', () => {
+    lost(5);
+    expect(nonces.hasRival('0x5')).toBe(false);
+    lost(5, { hash: '0xagain', inner: '0xinner' });
+    expect(['0x5', '0xagain', '0xinner', '0xnone'].map((hash) => nonces.hasRival(hash))).toEqual([
+        true,
+        true,
+        true,
+        false,
+    ]);
+});
+
+it('frees for either kind the nonce of an order that expired, and of none that may still go through', () => {
+    lost(5, { lastBlock: 1_000 });
+    lost(5, { hash: '0xlater', lastBlock: 1_010 });
+    expect([nonces.release(ALICE, { finalized: 1_001, nonce: 5 }), envelope(5)]).toEqual([true, SETTLING]);
+    expect([nonces.release(ALICE, { finalized: 1_011, nonce: 6 }), envelope(5)], 'spent').toEqual([false, SETTLING]);
+    expect([nonces.release(ALICE, { finalized: 1_011, nonce: 5 }), envelope(5)]).toEqual([true, 5]);
+    expect(nonces.release(ALICE, { finalized: 1_011, nonce: 5 }), 'nothing is left to free').toBe(false);
+});
+
+it('tells once, before any order of another account, of one that a node says refused', () => {
+    lost(5, {}, BOB);
+    expect(nonces.otherMayLand(ALICE, false)).toBe(false);
+    nonces.doubt('0x5');
+    expect([nonces.otherMayLand(BOB, false), nonces.otherMayLand(ALICE, false)], 'its own aside').toEqual([
+        false,
+        true,
+    ]);
+    nonces.doubt('0x5');
+    expect(nonces.otherMayLand(ALICE, true), 'said once').toBe(false);
+    lost(6, { paysOthers: true }, BOB);
+    expect(nonces.otherMayLand(ALICE, true)).toBe(true);
+    nonces.doubt('0x6');
+    expect(nonces.otherMayLand(ALICE, false), 'told before that it may, then that it was refused').toBe(true);
+});
+
 it('tells once of an order of another account that may bring something to the one about to send all it holds', () => {
     const told = (takesAll: boolean) => nonces.otherMayLand(ALICE, takesAll);
     lost(5, { paysOthers: true });
@@ -220,7 +259,10 @@ it('lets one order at most through of those asked again, unless its owner heard 
         });
     const asked = (world: World, wish: number, way: Way, next: number, spent: number): World[] => {
         const nonces = at(world);
-        const nonce = nonces.take(ALICE, next, spent, way === 'sealed');
+        let nonce = nonces.take(ALICE, next, spent, way === 'sealed');
+        // Another node, which tells what is.
+        if (nonce === SETTLING && nonces.release(ALICE, { finalized: world.block, nonce: world.count }))
+            nonce = nonces.take(ALICE, next, spent, way === 'sealed');
         if (nonce === SETTLING) return [];
         if (nonce === OVER) {
             const left = Object.values(nonces.saved()).flat();
@@ -234,6 +276,7 @@ it('lets one order at most through of those asked again, unless its owner heard 
             hash,
             nonce,
             until: Date.now() + eraOf[way] * LANDING_MS_PER_BLOCK,
+            lastBlock: world.block + eraOf[way],
             ...(way === 'sealed' ? { inner: innerOf(hash) } : {}),
             ...(way === 'relayed' ? { isSealed: true } : {}),
         });

@@ -615,6 +615,26 @@ export const PRICE_CACHE_KEYS = {
 /** Default archive endpoint for historical RPC queries (Finney only). */
 export const DEFAULT_ARCHIVE_ENDPOINT = 'wss://archive.chain.opentensor.ai:443';
 
+/** Another node of the chain that `rpcEndpoint` serves, or null when the wallet knows none. */
+export function getOtherNode(rpcEndpoint: string, genesisHash: string): OtherNode | null {
+    if (genesisHash.toLowerCase() !== FINNEY_GENESIS_HASH) return null;
+    if (rpcEndpoint === DEFAULT_ARCHIVE_ENDPOINT)
+        return { endpoint: DEFAULT_NETWORK.rpcEndpoint, isSameOperator: true };
+    return { endpoint: DEFAULT_ARCHIVE_ENDPOINT, isSameOperator: rpcEndpoint === DEFAULT_NETWORK.rpcEndpoint };
+}
+
+export interface OtherNode {
+    endpoint: string;
+    /** Who runs it runs the node in use too, and sees its accounts already. */
+    isSameOperator: boolean;
+}
+
+/** How long an order waits for what the other node says of an earlier one. */
+export const OTHER_NODE_WAIT_MS = 5_000;
+
+/** How long before each look for a block on the other node, which may be a block late. */
+export const OTHER_NODE_LOOKS_MS = [0, 6_000, 12_000];
+
 /** Archive endpoints that support historical block queries. */
 export const ARCHIVE_ENDPOINTS = new Set(['wss://archive.chain.opentensor.ai:443', 'wss://archive.kusanagi.ventures']);
 

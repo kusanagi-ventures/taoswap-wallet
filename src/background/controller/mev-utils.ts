@@ -28,7 +28,7 @@ export async function verifyInnerTx(
         if (blockHash) result = await verifyInnerTransaction(chain, blockHash, innerTxHash);
         if (!result.found) result = await scanRecentBlocks(chain, innerTxHash, INNER_TX_SCAN_BLOCKS);
         if (!result.found) result = await waitAndVerifyInnerTransaction(chain, innerTxHash, INNER_TX_SCAN_BLOCKS);
-        await orderRan(innerTxHash, result.dispatchOutcome);
+        await orderRan(chain, innerTxHash, result);
     } finally {
         await ordersEnded([{ hash: innerTxHash }]);
     }

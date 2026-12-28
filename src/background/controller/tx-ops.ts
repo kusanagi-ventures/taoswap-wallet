@@ -540,7 +540,7 @@ export async function getTxOperationStatus(
                             window.fromBlock,
                         )
                       : await scanRecentBlocks(chain, operation.txHash!, INNER_TX_SCAN_BLOCKS, true);
-                await orderRan(operation.txHash!, outer.dispatchOutcome);
+                await orderRan(chain, operation.txHash!, outer);
                 if (operation.registration !== undefined && outer.dispatchOutcome === 'success')
                     registrationMessage = await verifyRecipientRegistration(
                         chain,
@@ -570,7 +570,7 @@ export async function getTxOperationStatus(
                               ? undefined
                               : Number(outer.blockNumber) + INNER_TX_SCAN_BLOCKS,
                       );
-                await orderRan(operation.innerTxHash, inner.dispatchOutcome);
+                await orderRan(chain, operation.innerTxHash, inner);
                 return {
                     ...outer,
                     success: inner.success,

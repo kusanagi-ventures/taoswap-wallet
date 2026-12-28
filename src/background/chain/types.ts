@@ -5,6 +5,7 @@
  * Obtained via `getChainHandle(endpoint)`, cached per endpoint.
  */
 import type { MultiSignatureType } from '../../shared/codec';
+import type { OtherNode } from '../../shared/constants';
 import type { CallDecodeStatus } from '../../shared/types';
 
 export class CallDecodeError extends Error {
@@ -160,6 +161,12 @@ export interface ChainHandle {
 
     /** The nonce of the next transaction of an address: see `nextNonce`. Async. */
     getNonce(address: string, order?: OrderToSign): Promise<number>;
+
+    /** Another node of this chain, when the wallet knows one. */
+    readonly otherNode: OtherNode | null;
+
+    /** Reads the chain as that other node holds it, on a line of its own. Async. */
+    onOtherNode<T>(read: (other: ChainHandle) => Promise<T>): Promise<T>;
 
     /** Re-validate the WS connection, reconnect if stale. Async. */
     ensureAlive(): Promise<void>;

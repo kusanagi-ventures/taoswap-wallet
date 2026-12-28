@@ -9,7 +9,7 @@ import { decodeCallRecursive } from './chain/call-decoder';
 import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import type { ChainHandle } from './chain';
-import { RPC_METHODS } from './chain';
+import { RPC_METHODS } from './chain/consts';
 import { debug, errDetail } from '../shared/logger';
 import { verifyDispatchOutcome } from './signing/dispatch';
 import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';

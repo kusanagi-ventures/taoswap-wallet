@@ -6,7 +6,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAddress } from '@polkadot/util-crypto';
 import {
+    DEFAULT_ARCHIVE_ENDPOINT,
+    FINNEY_GENESIS_HASH,
     ORDER_TIME_MS,
+    OTHER_NODE_WAIT_MS,
     POPUP_ANSWER_TIMEOUT_MS,
     RPC_TIMEOUT_MS,
     TX_INCLUSION_TIMEOUT_MS,
@@ -310,6 +313,34 @@ describe.each(orders)('%s asked after another one', (_, review) => {
         node.isRefusing = true;
         await ask(review);
         expect(said()).toMatchObject({ phase: 'error', error: EARLIER_SETTLING_ERROR });
+    });
+});
+
+describe('a transfer that its block refused, as the node says', () => {
+    const [, review] = orders[1];
+    const { genesisHash } = network;
+    beforeEach(() => void (network.genesisHash = FINNEY_GENESIS_HASH));
+    afterEach(() => void (network.genesisHash = genesisHash));
+    const last = () => records().at(-1)!;
+
+    it.each([
+        ['as another node says too', [DEFAULT_ARCHIVE_ENDPOINT], true, [5, 6], 'submitting'],
+        ['but for another node', [DEFAULT_ARCHIVE_ENDPOINT], false, [5], 'error'],
+        ['while no other node answers', [], true, [5], 'error'],
+    ])('is asked again, %s', async (_, others, isRefusedElsewhere, signed, phase) => {
+        node.others = others;
+        await ask(review);
+        closeBlock({ on: [0], isRefused: true, isRefusedElsewhere });
+        await seconds(1);
+        expect(last()).toMatchObject({ phase: 'error', dispatchOutcome: 'failure' });
+        await ask(review);
+        await seconds(OTHER_NODE_WAIT_MS / 1_000);
+        expect([nonces, last().phase]).toEqual([signed, phase]);
+        if (phase === 'submitting') return;
+        expect(last().error).toBe(EARLIER_MAY_BE_DONE_ERROR);
+        await ask(review);
+        await seconds(OTHER_NODE_WAIT_MS / 1_000);
+        expect([nonces, last().phase]).toEqual([[5, 6], 'submitting']);
     });
 });
 

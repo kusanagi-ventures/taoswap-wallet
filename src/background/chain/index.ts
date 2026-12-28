@@ -5,7 +5,7 @@
  */
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
 import { answered, withTimeout } from '../utils';
-import { DEFAULT_BLOCK_TIME_SECONDS, RPC_TIMEOUT_MS } from '../../shared/constants';
+import { DEFAULT_BLOCK_TIME_SECONDS, getOtherNode, RPC_TIMEOUT_MS } from '../../shared/constants';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import type { MultiSignatureType } from '../../shared/codec';
 import { debug, errDetail } from '../../shared/logger';
@@ -172,6 +172,7 @@ function createChainHandle(
     pinned?: SubstrateClient,
 ): ChainHandle {
     const connection = async () => pinned ?? getAnsweringClient(endpoint);
+    const otherNode = getOtherNode(endpoint, info.genesisHash);
     const handle: ChainHandle = {
         endpoint,
         genesisHash: info.genesisHash,
@@ -261,6 +262,23 @@ function createChainHandle(
 
         async getNonce(address: string, order?: OrderToSign): Promise<number> {
             return nextNonce(handle, address, order);
+        },
+
+        otherNode,
+
+        async onOtherNode<T>(read: (other: ChainHandle) => Promise<T>): Promise<T> {
+            if (!otherNode) throw new Error('No other node of this chain is known.');
+            const client = createDisposableClient(otherNode.endpoint);
+            const reads = async () => {
+                const genesis = String(await client.request(RPC_METHODS.chain_getBlockHash, [0]));
+                if (genesis.toLowerCase() !== info.genesisHash.toLowerCase()) throw new Error('Network mismatch.');
+                return read(createChainHandle(otherNode.endpoint, parsed, info, client));
+            };
+            try {
+                return await withTimeout(reads(), RPC_TIMEOUT_MS, 'Other node');
+            } finally {
+                client.destroy();
+            }
         },
 
         async ensureAlive(): Promise<void> {

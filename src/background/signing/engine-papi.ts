@@ -139,6 +139,7 @@ const sentOrder = (chain: ChainHandle, payload: SignerPayloadJSON, hash: string,
     hash,
     nonce: Number(payload.nonce),
     era,
+    lastBlock: submissionWindow(payload.blockNumber, era).toBlock,
     paysOthers: paysOthers(chain.decodeCallRecursive(payload.method)),
 });
 
@@ -223,7 +224,7 @@ async function verifyInclusion(
         debug('[engine-papi]', 'inclusion verification unavailable', errDetail(error));
     }
     const result = verifyDispatchOutcome(events, inclusion.extrinsicIndex, call, chain);
-    await orderRan(txHash, result.outcome);
+    await orderRan(chain, txHash, { dispatchOutcome: result.outcome, blockHash: inclusion.blockHash });
     await onPhaseChange?.({
         phase: 'in_block',
         txHash,

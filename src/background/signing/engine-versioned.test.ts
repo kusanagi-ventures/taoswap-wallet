@@ -234,6 +234,7 @@ const innerOrder = (address: string, nonce = 8) => ({
     hash: '0xinner',
     nonce,
     era: 16,
+    lastBlock: 25,
 });
 function decrypt(ciphertext: Uint8Array) {
     const kemLength = ciphertext[16] | (ciphertext[17] << 8);
@@ -736,6 +737,8 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                     request: async () => spent + 1,
                     getStorage: async () => ({ nonce: spent }),
                     decodeCallRecursive: vi.fn(),
+                    otherNode: null,
+                    onOtherNode: vi.fn(),
                 },
                 address,
                 { isEnvelope },
@@ -800,6 +803,8 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             request: async () => 9,
             getStorage: async () => ({ nonce: 8 }),
             decodeCallRecursive: vi.fn(),
+            otherNode: null,
+            onOtherNode: vi.fn(),
         };
         expect(await nextNonce(node, address, {})).toBe(8);
     });

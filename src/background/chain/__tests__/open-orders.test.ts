@@ -1,7 +1,14 @@
 import { encodeAddress } from '@polkadot/util-crypto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../../../shared/storage-keys';
-import { EARLIER_MAY_BE_DONE_ERROR, OTHER_ACCOUNT_SETTLING_ERROR } from '../../../shared/tx-messages';
+import {
+    EARLIER_MAY_BE_DONE_ERROR,
+    EARLIER_SETTLING_ERROR,
+    OTHER_ACCOUNT_SETTLING_ERROR,
+} from '../../../shared/tx-messages';
+import type { OtherNode } from '../../../shared/constants';
+import { sleep } from '../../../shared/utils';
+import { verifyInnerTransaction } from '../../mev-verify';
 import type { SentOrder } from '../open-orders';
 import type { RawDecodedCall } from '../types';
 
@@ -19,6 +26,8 @@ vi.mock('../../../platform/storage', () => {
     };
 });
 
+vi.mock('../../mev-verify', () => ({ verifyInnerTransaction: vi.fn() }));
+
 const [ALICE, BOB] = [1, 2].map((byte) => encodeAddress(new Uint8Array(32).fill(byte), 42));
 const genesisHash = `0x${'2f'.repeat(32)}`;
 const sent = (more: Partial<SentOrder> = {}): SentOrder => ({
@@ -27,6 +36,7 @@ const sent = (more: Partial<SentOrder> = {}): SentOrder => ({
     hash: '0xone',
     nonce: 5,
     era: 64,
+    lastBlock: 1_000,
     ...more,
 });
 const call = (palletName: string, methodName: string, innerCalls?: RawDecodedCall[]): RawDecodedCall => ({
@@ -41,8 +51,12 @@ const chain = (next: number, spent = next, asked = call('Balances', 'transfer_ke
     request: vi.fn(async () => next),
     getStorage: vi.fn(async () => ({ nonce: spent })),
     decodeCallRecursive: () => asked,
+    getMetadataHex: () => '0x',
+    otherNode: null as OtherNode | null,
+    onOtherNode: vi.fn(),
 });
 const order = { callData: new Uint8Array([1]) };
+const inBlock = (dispatchOutcome: 'success' | 'failure') => ({ dispatchOutcome, blockHash: '0xblock' });
 
 /** A worker, which knows of the former one what is on disk. */
 const startWorker = () => {
@@ -78,8 +92,8 @@ describe('an order that left', () => {
     });
 
     it.each([
-        ['a block did it', () => worker.orderRan('0xone', 'success')],
-        ['a block refused it', () => worker.orderRan('0xone', 'failure')],
+        ['a block did it', () => worker.orderRan(chain(6), '0xone', inBlock('success'))],
+        ['a block refused it, on a chain of one node', () => worker.orderRan(chain(6), '0xone', inBlock('failure'))],
         ['it stayed in the wallet', () => worker.ordersDropped([sent()])],
         ['the wallet is deleted', () => worker.forgetOrders()],
     ])('leaves nothing on disk once %s', async (_, ends) => {
@@ -91,7 +105,7 @@ describe('an order that left', () => {
 
     it('stays when its block does not tell its outcome', async () => {
         await lose();
-        await worker.orderRan('0xone');
+        await worker.orderRan(chain(6), '0xone', { blockHash: '0xblock' });
         expect(await worker.nextNonce(chain(6, 5), ALICE, order)).toBe(5);
     });
 
@@ -105,6 +119,119 @@ describe('an order that left', () => {
     it('is read of an account by any of its addresses', async () => {
         await lose({ address: encodeAddress(new Uint8Array(32).fill(1), 0) });
         expect(await worker.nextNonce(chain(6, 5), ALICE, order)).toBe(5);
+    });
+});
+
+describe('another node of the chain', () => {
+    const said = vi.mocked(verifyInnerTransaction);
+    const next = (node: ReturnType<typeof chain>) =>
+        worker.nextNonce(node, ALICE, order).catch(({ i18nKey }) => i18nKey);
+    /** A chain whose other node finds the order at the look `at`, with this outcome, or does not answer. */
+    const beside = (node: ReturnType<typeof chain>, { isThere = true, isSameOperator = true } = {}) => ({
+        ...node,
+        otherNode: { endpoint: 'wss://other.example', isSameOperator },
+        onOtherNode: vi.fn(async (read: (other: never) => unknown) => {
+            if (!isThere) throw new Error('No answer.');
+            return read(otherNode as never);
+        }) as never,
+    });
+    const otherNode = { request: vi.fn(), getStorage: vi.fn() };
+    beforeEach(() => {
+        vi.useFakeTimers();
+        said.mockReset();
+    });
+    afterEach(() => vi.useRealTimers());
+    const seconds = (count: number) => vi.advanceTimersByTimeAsync(count * 1_000);
+
+    it('frees the nonce of a refused order once it says so too, a block late', async () => {
+        said.mockResolvedValueOnce({ found: false, success: false });
+        said.mockResolvedValue({ found: true, success: false, dispatchOutcome: 'failure' });
+        await lose();
+        await worker.orderRan(beside(chain(6)), '0xone', inBlock('failure'));
+        expect(disk.held.size).toBe(1);
+        await seconds(6);
+        expect(said).toHaveBeenLastCalledWith(expect.anything(), '0xblock', '0xone', true);
+        expect([disk.held.size, await next(chain(6))]).toEqual([0, 6]);
+    });
+
+    it.each([
+        ['says that it was done', true, 'success'],
+        ['cannot tell', true, 'unknown'],
+        ['does not find it', true, undefined],
+        ['does not answer', false, undefined],
+    ] as const)('leaves a refused order its nonce when it %s', async (_, isThere, outcome) => {
+        said.mockResolvedValue({ found: !!outcome, success: outcome === 'success', dispatchOutcome: outcome });
+        await lose();
+        await worker.orderRan(beside(chain(6), { isThere }), '0xone', inBlock('failure'));
+        await seconds(18);
+        expect([await next(chain(6)), await next(chain(6))]).toEqual([EARLIER_MAY_BE_DONE_ERROR, 6]);
+    });
+
+    it('is asked which of two orders at a nonce was done, and of none that is alone', async () => {
+        said.mockResolvedValue({ found: false, success: false });
+        await lose();
+        const node = beside(chain(6));
+        await worker.orderRan(node, '0xone', inBlock('success'));
+        expect(node.onOtherNode).not.toHaveBeenCalled();
+        expect(disk.held.size).toBe(0);
+        await lose();
+        await lose({ hash: '0xagain' });
+        await worker.orderRan(node, '0xagain', inBlock('success'));
+        await seconds(18);
+        expect([await next(chain(6)), await next(chain(6))]).toEqual([EARLIER_MAY_BE_DONE_ERROR, 6]);
+    });
+
+    it('is waited for by the next order, for 5 s at most', async () => {
+        const answers = async (ms: number) => {
+            await sleep(ms);
+            return { found: true, success: false, dispatchOutcome: 'failure' as const };
+        };
+        said.mockImplementation(() => answers(3_000));
+        await lose();
+        await worker.orderRan(beside(chain(6)), '0xone', inBlock('failure'));
+        const soon = next(chain(6));
+        await seconds(3);
+        expect(await soon).toBe(6);
+        said.mockImplementation(() => answers(20_000));
+        await lose({ nonce: 6 });
+        await worker.orderRan(beside(chain(7)), '0xone', inBlock('failure'));
+        const late = next(chain(7));
+        await seconds(5);
+        expect(await late).toBe(EARLIER_MAY_BE_DONE_ERROR);
+    });
+
+    it.each([
+        ['as soon as it holds its last block as final', 1_001, 5, 5],
+        ['while its last block may still come', 1_000, 5, EARLIER_SETTLING_ERROR],
+        ['once its nonce was spent', 1_001, 6, EARLIER_SETTLING_ERROR],
+    ])('is asked whether an earlier order expired, before a wait: %s', async (_, finalized, nonce, expected) => {
+        otherNode.request.mockImplementation(async (method: string) =>
+            method === 'chain_getHeader' ? { number: `0x${finalized.toString(16)}` } : '0xhead',
+        );
+        otherNode.getStorage.mockResolvedValue({ nonce });
+        await lose();
+        const shielded = { ...order, isEnvelope: true };
+        const taken = worker.nextNonce(beside(chain(5)), ALICE, shielded).catch(({ i18nKey }) => i18nKey);
+        expect(await taken).toBe(expected);
+        expect(otherNode.getStorage).toHaveBeenLastCalledWith('System', 'Account', [ALICE], '0xhead');
+    });
+
+    it('is not asked of an order that is still followed', async () => {
+        await worker.ordersOpened([sent({ inner: '0xinner' })]);
+        const node = beside(chain(6));
+        expect(await next(node)).toBe(EARLIER_SETTLING_ERROR);
+        expect(node.onOtherNode).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['does not answer', { isThere: false }],
+        ['is run by someone else, who would see the account', { isSameOperator: false }],
+    ])('leaves the wait as it is when it %s', async (_, other) => {
+        await lose();
+        const shielded = { ...order, isEnvelope: true };
+        await expect(worker.nextNonce(beside(chain(5), other), ALICE, shielded)).rejects.toMatchObject({
+            i18nKey: EARLIER_SETTLING_ERROR,
+        });
     });
 });
 

@@ -26,6 +26,8 @@ interface Block {
     number: number;
     extrinsics: string[];
     events: string;
+    /** What the other nodes hold of it. */
+    eventsElsewhere: string;
 }
 
 const INVALID = { code: 1010, message: 'Invalid Transaction' };
@@ -52,7 +54,7 @@ export const node = {
     lines: new Set<Line>(),
 };
 
-function answer(method: string, params: string[]): unknown {
+function answer(method: string, params: string[], isElsewhere = false): unknown {
     const block = node.blocks.find(({ hash }) => params.includes(hash));
     const head = numbered(block?.number ?? node.blocks.at(-1)?.number ?? FIRST_HEAD);
     if (method === 'chain_getBlockHash')
@@ -65,7 +67,8 @@ function answer(method: string, params: string[]): unknown {
     if (method === 'system_accountNextIndex') return node.nonce;
     if (method === 'payment_queryInfo') return { weight: {}, class: 'normal', partialFee: '124000' };
     if (method === 'state_call') return params[0] === 'Metadata_metadata_versions' ? '0x040f000000' : metadata;
-    if (method === 'state_getStorage' && params[0] === eventsKey) return block?.events ?? '0x00';
+    if (method === 'state_getStorage' && params[0] === eventsKey)
+        return (isElsewhere ? block?.eventsElsewhere : block?.events) ?? '0x00';
     if (method === 'state_getStorage') {
         const data = { free: 10_000_000_000n, reserved: 0n, frozen: 0n, flags: 0n };
         const account = { nonce: node.spent, consumers: 0, providers: 1, sufficients: 0, data };
@@ -87,8 +90,11 @@ export class Line extends EventTarget {
         node.lines.add(this);
         setTimeout(() => this.isServed && this.dispatchEvent(new Event('open')), LATENCY_MS);
     }
+    private get isElsewhere() {
+        return node.others.includes(this.url);
+    }
     private get isServed() {
-        return node.others.includes(this.url) || (node.isUp && this.url === network.rpcEndpoint);
+        return this.isElsewhere || (node.isUp && this.url === network.rpcEndpoint);
     }
     send(raw: string) {
         const { id, method, params } = JSON.parse(raw);
@@ -99,7 +105,9 @@ export class Line extends EventTarget {
             () => {
                 if (!this.isServed || this.isSilent) return;
                 const isRefused = node.isRefusing && method === 'author_submitAndWatchExtrinsic';
-                const reply = isRefused ? { error: node.refusal } : { result: answer(method, params) };
+                const reply = isRefused
+                    ? { error: node.refusal }
+                    : { result: answer(method, params, this.isElsewhere) };
                 const data = JSON.stringify({ jsonrpc: '2.0', id, ...reply });
                 this.dispatchEvent(new MessageEvent('message', { data }));
             },
@@ -119,27 +127,34 @@ export function tell(tx: number, status: unknown): void {
     node.lines.forEach((line) => line.dispatchEvent(new MessageEvent('message', { data })));
 }
 
-/** Closes a block, final at once, on transactions of the pool, and tells those who watch them. */
-export function closeBlock({ on = [], isRefused = false }: { on?: number[]; isRefused?: boolean } = {}): Block {
-    const number = (node.blocks.at(-1)?.number ?? FIRST_HEAD) + 1;
-    const dispatch_info = {
-        weight: { ref_time: 0n, proof_size: 0n },
-        class: { type: 'Normal' },
-        pays_fee: { type: 'Yes' },
-    };
-    const outcome = isRefused
+/** The events of a block on `count` transactions, each done or refused. */
+function eventsOf(count: number, isRefused: boolean): string {
+    const weight = { ref_time: 0n, proof_size: 0n };
+    const dispatch_info = { weight, class: { type: 'Normal' }, pays_fee: { type: 'Yes' } };
+    const value = isRefused
         ? { type: 'ExtrinsicFailed', value: { dispatch_error: { type: 'BadOrigin' }, dispatch_info } }
         : { type: 'ExtrinsicSuccess', value: { dispatch_info } };
-    const events = on.map((_, value) => ({
-        phase: { type: 'ApplyExtrinsic', value },
-        event: { type: 'System', value: outcome },
+    const events = Array.from({ length: count }, (_, index) => ({
+        phase: { type: 'ApplyExtrinsic', value: index },
+        event: { type: 'System', value },
         topics: [],
     }));
+    return toHex(systemOf('Events').value.enc(events));
+}
+
+/** Closes a block, final at once, on transactions of the pool, and tells those who watch them. */
+export function closeBlock({
+    on = [],
+    isRefused = false,
+    isRefusedElsewhere = isRefused,
+}: { on?: number[]; isRefused?: boolean; isRefusedElsewhere?: boolean } = {}): Block {
+    const number = (node.blocks.at(-1)?.number ?? FIRST_HEAD) + 1;
     const block = {
         hash: `0x${number.toString(16).padStart(64, '0')}`,
         number,
         extrinsics: on.map((tx) => node.pool[tx]),
-        events: toHex(systemOf('Events').value.enc(events)),
+        events: eventsOf(on.length, isRefused),
+        eventsElsewhere: eventsOf(on.length, isRefusedElsewhere),
     };
     node.blocks.push(block);
     node.spent += on.length;

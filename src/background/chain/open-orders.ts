@@ -6,9 +6,11 @@ import { toHex } from '@polkadot-api/utils';
 import { getLocalStorageValue, removeLocalStorageValue, setLocalStorageValue } from '../../platform/storage';
 import { canonicalizeAccountAddress } from '../../shared/identity';
 import { debug, errDetail } from '../../shared/logger';
+import { OTHER_NODE_LOOKS_MS, OTHER_NODE_WAIT_MS } from '../../shared/constants';
 import { STORAGE_KEYS } from '../../shared/storage-keys';
-import { OTHER_ACCOUNT_SETTLING_ERROR } from '../../shared/tx-messages';
-import type { DispatchOutcome } from '../signing/dispatch';
+import { EARLIER_SETTLING_ERROR, OTHER_ACCOUNT_SETTLING_ERROR } from '../../shared/tx-messages';
+import { sleep } from '../../shared/utils';
+import { verifyInnerTransaction, type InnerTxVerifyResult } from '../mev-verify';
 import { RPC_METHODS } from './consts';
 import { CALLS, PALLETS, STORAGE } from './pallets';
 import { LANDING_MS_PER_BLOCK, SignedNonces } from './signed-nonces';
@@ -20,8 +22,9 @@ export interface SentOrder {
     address: string;
     hash: string;
     nonce: number;
-    /** For how many blocks it may go through. */
+    /** For how many blocks it may go through, and the last of them. */
     era: number;
+    lastBlock: number;
     /** Of an envelope: the transaction that it opens on, at the next nonce. */
     inner?: string;
     isSealed?: boolean;
@@ -81,13 +84,59 @@ export function orderFollowed(hash: string): void {
     orders.follow(hash);
 }
 
-/** What a block says of the transaction, which took its nonce unless the outcome is unknown. */
-export async function orderRan(hash: string, outcome: DispatchOutcome['outcome'] = 'unknown'): Promise<void> {
-    if (outcome !== 'unknown') await change(() => orders.seen(hash));
+/** What other nodes are asked of the orders that ran. */
+const readings = new Set<Promise<void>>();
+
+/**
+ * What a block says of the transaction, which took its nonce unless the outcome is unknown. Refused there, or done beside
+ * another order at its nonce, it keeps that nonce until another node says the same, where the chain has one.
+ */
+export async function orderRan(
+    chain: Pick<ChainHandle, 'otherNode' | 'onOtherNode' | 'getMetadataHex'>,
+    hash: string,
+    { dispatchOutcome: outcome = 'unknown', blockHash }: Pick<InnerTxVerifyResult, 'dispatchOutcome' | 'blockHash'>,
+): Promise<void> {
+    if (outcome === 'unknown') return;
+    const isSure = outcome === 'success' && !orders.hasRival(hash);
+    if (isSure || !blockHash || !chain.otherNode) return change(() => orders.seen(hash));
+    if (outcome === 'failure') await change(() => orders.doubt(hash));
+    const reading: Promise<void> = chain
+        .onOtherNode(async (other) => {
+            const node = { ...other, getMetadataAtBlock: async () => chain.getMetadataHex() };
+            for (const ms of OTHER_NODE_LOOKS_MS) {
+                await sleep(ms);
+                const held = await verifyInnerTransaction(node, blockHash, hash, true);
+                if (held.found) return held.dispatchOutcome;
+            }
+        })
+        .then((said) => (said === outcome ? change(() => orders.seen(hash)) : undefined))
+        .catch((err: unknown) => debug('[open-orders]', 'another node did not answer', errDetail(err)))
+        .finally(() => readings.delete(reading));
+    readings.add(reading);
+}
+
+/** Frees the orders of `address` that expired, as another node holds the chain. No one new is shown the account. */
+async function release(chain: AskedChain, signer: string, address: string): Promise<boolean> {
+    if (!orders.hasEnded(signer) || !chain.otherNode?.isSameOperator) return false;
+    try {
+        const held = await chain.onOtherNode(async (other) => {
+            const head = (await other.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
+            const [header, account] = await Promise.all([
+                other.request(RPC_METHODS.chain_getHeader, [head]) as Promise<{ number: string }>,
+                other.getStorage(PALLETS.System, STORAGE.System.Account, [address], head) as Promise<{ nonce: number }>,
+            ]);
+            return { finalized: Number(header.number), nonce: Number(account.nonce) };
+        });
+        return await change(() => orders.release(signer, held));
+    } catch (err) {
+        debug('[open-orders]', 'another node did not answer', errDetail(err));
+        return false;
+    }
 }
 
 /** With the wallet that signed them. */
 export function forgetOrders(): Promise<void> {
+    readings.clear();
     return change(() => orders.restore(null));
 }
 
@@ -111,16 +160,18 @@ export function paysOthers({ palletName, methodName, innerCalls = [] }: RawDecod
     return !PAYS_ITS_SIGNER.has(palletName);
 }
 
+type AskedChain = Pick<
+    ChainHandle,
+    'genesisHash' | 'request' | 'getStorage' | 'decodeCallRecursive' | 'otherNode' | 'onOtherNode'
+>;
+
 /**
  * The nonce of the next transaction of `address`: what the node counts to, unless an order that ended without its block keeps
  * its own. Throws, for an order about to be signed, what its signer has to hear first.
  */
-export async function nextNonce(
-    chain: Pick<ChainHandle, 'genesisHash' | 'request' | 'getStorage' | 'decodeCallRecursive'>,
-    address: string,
-    order?: OrderToSign,
-): Promise<number> {
+export async function nextNonce(chain: AskedChain, address: string, order?: OrderToSign): Promise<number> {
     const signer = signerOf(chain.genesisHash, address);
+    if (order && readings.size > 0) await Promise.race([Promise.all(readings), sleep(OTHER_NODE_WAIT_MS)]);
     const [next] = await Promise.all([
         chain.request(RPC_METHODS.system_accountNextIndex, [address]) as Promise<number>,
         restore(),
@@ -133,7 +184,9 @@ export async function nextNonce(
         spent = Number((account as { nonce: number }).nonce);
     }
     if (!order) return orders.review(signer, next, spent);
-    const taken = await change(() => orders.take(signer, next, spent, !!order.isEnvelope));
+    const take = () => change(() => orders.take(signer, next, spent, !!order.isEnvelope));
+    let taken = await take();
+    if (taken === EARLIER_SETTLING_ERROR && (await release(chain, signer, address))) taken = await take();
     if (typeof taken === 'string') throw refusal(taken);
     return taken;
 }
