@@ -5,6 +5,7 @@ import { formatDelayedProxyResultMessage, formatStakingDelayedAnnouncementMessag
 import { i18n } from '../../i18n';
 import { blockExplorerUrl, txExplorerUrl } from '../../shared/links';
 import { resolveAddressLabel } from './format';
+import { networkOf } from './order-networks';
 import type { OperationDetailsParams, ViewOnChainVariant } from '../../shared/operation-details';
 export interface OperationResultAction {
     label: string;
@@ -120,11 +121,12 @@ export function buildResultHashes(
 ): OperationResultHash[] {
     const tx = normalizeHash(txHash);
     const block = normalizeHash(blockHash);
+    const { genesisHash, rpcEndpoint } = networkOf(tx, network);
     return hashRowsFromParts(
         tx,
-        tx ? txExplorerUrl(tx, network.genesisHash, network.rpcEndpoint) : undefined,
+        tx ? txExplorerUrl(tx, genesisHash, rpcEndpoint) : undefined,
         block,
-        block ? blockExplorerUrl(block, network.genesisHash, network.rpcEndpoint) : undefined,
+        block ? blockExplorerUrl(block, genesisHash, rpcEndpoint) : undefined,
     );
 }
 
@@ -174,7 +176,7 @@ export function buildInspectParams(params: {
 }): OperationDetailsParams | undefined {
     const txHash = normalizeHash(params.txHash);
     const blockHash = normalizeHash(params.blockHash);
-    const { genesisHash, rpcEndpoint } = params.network;
+    const { genesisHash, rpcEndpoint } = networkOf(txHash, params.network);
     if (!txHash || !blockHash || !genesisHash || !rpcEndpoint) return undefined;
 
     const innerTxHash = normalizeHash(params.innerTxHash);

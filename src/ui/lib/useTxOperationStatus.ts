@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { isTerminalTxOperationPhase } from '../../shared/types';
 import type { TxOperationStatus } from '../../shared/types';
 import { sendMessage } from './api';
+import { rememberNetwork } from './order-networks';
 import { markTold } from './told-orders';
 import { debug, errDetail } from '../../shared/logger';
 
@@ -63,6 +64,7 @@ export function useTxOperationStatus({
                 setStatus(next);
                 setRefreshError('');
                 if (!next) return;
+                rememberNetwork(next);
                 const isOver = isTerminalTxOperationPhase(next.phase);
                 markTold(next.operationId, isOver);
                 if (!isOver) return;

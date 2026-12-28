@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook, waitFor } from '@testing-library/preact';
 import { useTxOperationStatus } from '../useTxOperationStatus';
 import { sendMessage } from '../api';
+import { buildNestedResult } from '../result-builders';
+import { FINNEY_GENESIS_HASH } from '../../../shared/constants';
 import type { TxOperationStatus } from '../../../shared/types';
 vi.mock('../api', () => ({ sendMessage: vi.fn() }));
 afterEach(() => {
@@ -20,6 +22,33 @@ const receipt: TxOperationStatus = {
     dispatchOutcome: 'unknown',
     verificationContext: { genesisHash: 'original', rpcEndpoint: 'wss://original.invalid' },
 };
+describe('the links of an order that was followed', () => {
+    it('lead to the network it went to, whatever the wallet is on by its end', async () => {
+        const sentTo = { genesisHash: FINNEY_GENESIS_HASH, rpcEndpoint: 'wss://finney.invalid' };
+        const order = { ...receipt, txHash: '0xouter', innerTxHash: '0xinner', verificationContext: sentTo };
+        const network = { genesisHash: '0xother', rpcEndpoint: 'ws://127.0.0.1:9944' };
+        const links = () => {
+            const { txHash, innerTxHash } = order;
+            const end = {
+                headerTitle: '',
+                variant: 'mevShield' as const,
+                txHash,
+                innerTxHash,
+                blockHash: '0xb',
+                network,
+            };
+            const { sections, inspect } = buildNestedResult(end).model;
+            const urls = sections!.flatMap(({ hashes }) => hashes!.map(({ kind, url }) => kind === 'tx' && url));
+            return [urls.filter(Boolean), inspect?.rpcEndpoint];
+        };
+        expect(links()[1]).toBe(network.rpcEndpoint);
+        vi.mocked(sendMessage).mockResolvedValue(order);
+        const { result } = renderHook(() => useTxOperationStatus({ operationId: 'saved' }));
+        await waitFor(() => expect(result.current.status).toEqual(order));
+        const pages = ['0xouter', '0xinner'].map((hash) => `https://taoswap.org/extrinsics/${hash}`);
+        expect(links()).toEqual([pages, sentTo.rpcEndpoint]);
+    });
+});
 describe('saved unknown transaction receipt', () => {
     it('survives clearing the completed UI action and resets for a new operation', async () => {
         vi.mocked(sendMessage).mockResolvedValue(receipt);
