@@ -38,6 +38,11 @@ vi.mock('../../lib/api', () => ({
     sendMessage: (...args: unknown[]) => sendMessageMock(...args),
 }));
 
+vi.mock('../../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../shared/constants')>()),
+    READ_AGAIN_MS: 20,
+}));
+
 vi.mock('../../lib/useTxOperationStatus', () => ({
     useTxOperationStatus: () => ({ status: null, countdownSec: 0, refreshError: '' }),
 }));
@@ -344,6 +349,19 @@ describe('MultisigOperationSection non-final Approve funding gate', () => {
         await screen.findByTestId('balance-alert');
         fireEvent.click(screen.getByTestId('auth-force'));
         expect(approveCalls()).toHaveLength(0);
+    });
+
+    it('takes the approval once the balance that was unavailable is read', async () => {
+        queueBalance(SOFTWARE).resolve({ [SOFTWARE]: null });
+        const late = queueBalance(SOFTWARE);
+        renderSection();
+        openApprove();
+        fireEvent.click(screen.getByTestId('pick-software'));
+        expect((await screen.findByTestId('balance-alert')).dataset.balance).toBe('unavailable');
+
+        late.resolve({ [SOFTWARE]: '5000' });
+        await waitFor(() => expect(screen.getByTestId('auth-confirm').dataset.disabled).toBe('false'));
+        expect(screen.queryByTestId('balance-alert')).toBeNull();
     });
 
     it.each([

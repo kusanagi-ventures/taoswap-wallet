@@ -8,8 +8,7 @@ import type {
     PureProxyEntry,
 } from '../../../../domain/proxy-signing-plan';
 import { getActOnBehalfGroup, getExecuteViaDelegateGroup } from '../../../../domain/proxy-signing-plan';
-import { sendMessage } from '../../../lib/api';
-import { catchDebug } from '../../../../shared/logger';
+import { useBalances, type Balances } from '../../../lib/useBalances';
 import { raoToTaoString } from '../../../../shared/utils';
 import type { MultisigSigningMode, WizardSelections } from './types';
 
@@ -239,71 +238,17 @@ export function useSigningSelections(proxyPlan: ProxySigningPlan | null, account
         if (multisigSigningMode === 'pure_proxy') keep(multisigPureProxies, pureProxyId, setSelectedMultisigPureProxy);
     }, [multisigSigningMode, multisigOfferIds]);
 
-    // --- Balance fetching ---
-    const [signatoryBalances, setSignatoryBalances] = useState<Map<string, string | null>>(new Map());
-    useEffect(() => {
-        if (!isMultisigPlan || multisigEligibleSignatories.length === 0) return;
-        const addresses = multisigEligibleSignatories.map((s) => s.address);
-        sendMessage('get_account_balances', { addresses })
-            .then((result) => {
-                const map = new Map<string, string | null>();
-                for (const [addr, rao] of Object.entries(result)) {
-                    map.set(addr, rao);
-                }
-                setSignatoryBalances(map);
-            })
-            .catch(catchDebug('[SigningSelections]', 'get_account_balances (multisig signatories) failed'));
-    }, [isMultisigPlan, signatoryIds]);
-
-    const [controllerBalanceRao, setControllerBalanceRao] = useState<string | null>(null);
-    useEffect(() => {
-        if (!proxyPlan || proxyPlan.kind !== KIND.pure) {
-            setControllerBalanceRao(null);
-            return;
-        }
-        const addr = proxyPlan.controllerAddress;
-        sendMessage('get_account_balances', { addresses: [addr] })
-            .then((r) => setControllerBalanceRao(r[addr] ?? null))
-            .catch(
-                catchDebug('[SigningSelections]', 'get_account_balances (controller) failed', () =>
-                    setControllerBalanceRao(null),
-                ),
-            );
-    }, [proxyPlan?.kind === KIND.pure ? (proxyPlan as { controllerAddress: string }).controllerAddress : null]);
-
+    // --- Balances ---
+    const controllerAddress = proxyPlan?.kind === KIND.pure ? proxyPlan.controllerAddress : null;
     const multisigAddress = isMultisigPlan
         ? (proxyPlan as { multisigAddress: string }).multisigAddress
         : (selectedMultisigDelegateEntry?.multisigAddress ?? null);
-    const [multisigBalanceRao, setMultisigBalanceRao] = useState<string | null>(null);
-    useEffect(() => {
-        if (!multisigAddress) {
-            setMultisigBalanceRao(null);
-            return;
-        }
-        sendMessage('get_account_balances', { addresses: [multisigAddress] })
-            .then((r) => setMultisigBalanceRao(r[multisigAddress] ?? null))
-            .catch(
-                catchDebug('[SigningSelections]', 'get_account_balances (multisig) failed', () =>
-                    setMultisigBalanceRao(null),
-                ),
-            );
-    }, [multisigAddress]);
-
-    useEffect(() => {
-        if (!selectedMultisigDelegateEntry || selectedMultisigDelegateEntry.eligibleSignatories.length === 0) return;
-        const addresses = selectedMultisigDelegateEntry.eligibleSignatories.map((s) => s.address);
-        sendMessage('get_account_balances', { addresses })
-            .then((result) => {
-                setSignatoryBalances((prev) => {
-                    const next = new Map(prev);
-                    for (const [addr, rao] of Object.entries(result)) {
-                        next.set(addr, rao);
-                    }
-                    return next;
-                });
-            })
-            .catch(catchDebug('[SigningSelections]', 'get_account_balances (delegate signatories) failed'));
-    }, [selectedMultisigDelegateEntry]);
+    const balances = useBalances([
+        ...multisigEligibleSignatories.map(accountAddress),
+        ...(selectedMultisigDelegateEntry?.eligibleSignatories.map(accountAddress) ?? []),
+        controllerAddress,
+        multisigAddress,
+    ]);
 
     // --- Derived: device signing + Ledger-only error classification (delegate / multisig paths) ---
     const { effectiveIsDevice, ledgerErrorClassification } = useMemo(() => {
@@ -501,20 +446,20 @@ export function useSigningSelections(proxyPlan: ProxySigningPlan | null, account
         realDelegates,
         proxiedAccounts,
         isMultisigPlan,
-        signatoryBalances,
-        controllerBalanceRao,
-        multisigBalanceRao,
+        balances,
+        controllerBalanceRao: (controllerAddress && balances[controllerAddress]) ?? null,
+        multisigBalanceRao: (multisigAddress && balances[multisigAddress]) ?? null,
     };
 }
 
 export function formatSignatoryBalance(
     address: string,
-    signatoryBalances: Map<string, string | null>,
+    balances: Balances,
     multisigSigningMode: MultisigSigningMode,
     estimatedFee: string | null,
     multisigDepositRao: string | null,
 ): { text: string | null; insufficient: boolean } {
-    const rao = signatoryBalances.get(address);
+    const rao = balances[address];
     if (rao === undefined) return { text: null, insufficient: false };
     if (rao === null) return { text: '—', insufficient: false };
     const raoBig = BigInt(rao);

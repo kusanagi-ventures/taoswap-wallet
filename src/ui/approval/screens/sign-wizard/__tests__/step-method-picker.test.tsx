@@ -166,7 +166,7 @@ function baseProps(proxyPlan: ProxySigningPlan): StepMethodProps {
         multisigProxies: [],
         realDelegates: [],
         proxiedAccounts: [],
-        signatoryBalances: new Map(),
+        balances: {},
         controllerBalanceRao: null,
         estimatedFee: null,
         multisigDepositRao: null,

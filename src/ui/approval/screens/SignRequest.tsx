@@ -199,7 +199,7 @@ export function SignRequest({
     // Signatory balance for StepConfirm
     const signatoryAddress =
         sel.selections.selectedSignatory?.address ?? sel.selections.selectedMultisigDelegateSignatory?.address ?? null;
-    const signatoryBalanceRao = signatoryAddress ? (sel.signatoryBalances.get(signatoryAddress) ?? null) : null;
+    const signatoryBalanceRao = (signatoryAddress && sel.balances[signatoryAddress]) ?? null;
 
     return (
         <div class="sign-layout">
@@ -273,7 +273,7 @@ export function SignRequest({
                         multisigProxies={sel.multisigProxies}
                         realDelegates={sel.realDelegates}
                         proxiedAccounts={sel.proxiedAccounts}
-                        signatoryBalances={sel.signatoryBalances}
+                        balances={sel.balances}
                         controllerBalanceRao={sel.controllerBalanceRao}
                         estimatedFee={fee.estimatedFee}
                         multisigDepositRao={fee.multisigDepositRao}

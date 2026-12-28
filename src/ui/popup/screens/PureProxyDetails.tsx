@@ -8,6 +8,7 @@ import { useIsMounted } from '../../lib/useIsMounted';
 import { navigateToAccount } from '../../lib/account-navigation';
 import type { EstimateFeeResult } from '../../../shared/messages';
 import { sendMessage } from '../../lib/api';
+import { useBalance } from '../../lib/useBalances';
 import {
     walletState,
     selectedProxyDetailId,
@@ -94,7 +95,6 @@ export function PureProxyDetails() {
     const [operationError, setOperationError] = useState<string | null>(null);
     const [resultTxHash, setResultTxHash] = useState('');
     const [resultBlockHash, setResultBlockHash] = useState<string | undefined>(undefined);
-    const [pureBalanceRao, setPureBalanceRao] = useState<string | null>(null);
     const givenUpRef = useRef<PureProxyHoldings[]>([]);
     const holdingsGate = useHoldingsGate({ onMoveFunds: () => handleWithdraw() });
     const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -147,6 +147,7 @@ export function PureProxyDetails() {
         () => accounts.find((a) => a.address === detailId && isPureProxy(a)),
         [accounts, detailId],
     );
+    const pureBalanceRao = useBalance(pureProxyAccount?.address) ?? null;
 
     const controllerRelations = useMemo(() => {
         if (!detailId) return [];
@@ -285,29 +286,6 @@ export function PureProxyDetails() {
         destroyPureProxyOnOpen.value = false;
         openDestroyFlow();
     }, [detailId]);
-
-    useEffect(() => {
-        if (!pureProxyAccount) {
-            setPureBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        const addresses = [pureProxyAccount.address];
-        void sendMessage('get_account_balances', { addresses })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[pureProxyAccount.address];
-                setPureBalanceRao(raw ?? null);
-            })
-            .catch(
-                catchDebug('[PureProxyDetails]', 'get_account_balances for pure failed', () => {
-                    if (!cancelled) setPureBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [pureProxyAccount?.address]);
 
     useEffect(() => {
         if (!showRevokeSheet || selectedDefs.length === 0 || !detailId || !anyControllerAccount) {

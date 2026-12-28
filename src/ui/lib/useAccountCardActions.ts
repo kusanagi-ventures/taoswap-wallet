@@ -9,6 +9,7 @@ import { sendMessage } from './api';
 import { openTaoswapPortfolio } from './external-links';
 import { pop, push } from './navigate';
 import { requestPortfolioRefresh, walletState } from './store';
+import { useBalance } from './useBalances';
 
 export function useAccountCardActions(account: VaultAccountPublicInfo | null | undefined, logTag: string) {
     const { t } = useTranslation('accounts');
@@ -17,32 +18,10 @@ export function useAccountCardActions(account: VaultAccountPublicInfo | null | u
     const [menuOpen, setMenuOpen] = useState(false);
     const [editingName, setEditingName] = useState(false);
     const [editValue, setEditValue] = useState('');
-    const [heroBalanceRao, setHeroBalanceRao] = useState<string | null>(null);
+    const heroBalanceRao = useBalance(account?.address) ?? null;
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [error, setError] = useState('');
-
-    useEffect(() => {
-        if (!account) {
-            setHeroBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [account.address] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[account.address];
-                setHeroBalanceRao(raw ?? null);
-            })
-            .catch(
-                catchDebug(logTag, 'get_account_balances for hero failed', () => {
-                    if (!cancelled) setHeroBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [account?.address, logTag]);
 
     useEffect(() => {
         if (account) requestPortfolioRefresh(account.address, { burst: true, force: true });

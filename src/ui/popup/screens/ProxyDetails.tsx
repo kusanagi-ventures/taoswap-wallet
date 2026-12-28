@@ -6,6 +6,7 @@ import { RenameInput } from '../../components/RenameInput';
 import { pop, push } from '../../lib/navigate';
 import { navigateToAccount } from '../../lib/account-navigation';
 import { sendMessage } from '../../lib/api';
+import { useBalance } from '../../lib/useBalances';
 import {
     walletState,
     selectedProxyDetailId,
@@ -88,7 +89,6 @@ export function ProxyDetails() {
     const [error, setError] = useState('');
     const { error: deviceError, errorCode: deviceErrorCode, setDeviceError, clearDeviceError } = useDeviceError();
     const operationSignerKindRef = useRef<TxSignerKind>('software');
-    const [heroBalanceRao, setHeroBalanceRao] = useState<string | null>(null);
     const [editingName, setEditingName] = useState(false);
     const [editValue, setEditValue] = useState('');
     const [menuOpen, setMenuOpen] = useState(false);
@@ -125,6 +125,7 @@ export function ProxyDetails() {
     const accounts = state?.accounts ?? [];
 
     const realAccount = useMemo(() => accounts.find((a) => a.address === detailId), [accounts, detailId]);
+    const heroBalanceRao = useBalance(realAccount?.address) ?? null;
 
     const isQrSignerFlag = useMemo(() => (realAccount ? isQrSigner(realAccount) : false), [realAccount]);
     const { showQrFlow, uosPayloadHex, dismissQrFlow, regeneratePayload } = useQrSigningFlow({
@@ -185,28 +186,6 @@ export function ProxyDetails() {
             clearTimeout(timer);
         };
     }, [accountDefIds]);
-
-    useEffect(() => {
-        if (!realAccount) {
-            setHeroBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [realAccount.address] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[realAccount.address];
-                setHeroBalanceRao(raw ?? null);
-            })
-            .catch(
-                catchDebug('[ProxyDetails]', 'get_account_balances for hero failed', () => {
-                    if (!cancelled) setHeroBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [realAccount?.address]);
 
     useEffect(() => {
         if (!showRevokeSheet || selected.size === 0) {

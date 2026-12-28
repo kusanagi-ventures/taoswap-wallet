@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks'
 import type { PendingAnnouncement, PureProxyHoldings } from '../../shared/types';
 import { isSoftware, isLedger, isDev, isPureProxy, isQrSigner, isDeviceSigner } from '../../shared/types';
 import { sendMessage } from '../lib/api';
+import { useBalance } from '../lib/useBalances';
 import { walletState } from '../lib/store';
 import { useTxOperationStatus } from '../lib/useTxOperationStatus';
 import { useQrSigningFlow } from '../lib/useQrSigningFlow';
@@ -141,7 +142,6 @@ export function AnnouncementSection({
     const [lastActionKind, setLastActionKind] = useState<'execute' | CancellationAction | null>(null);
     /** The withdrawal sent is a first approval: its announcement stays until the other members approve. */
     const awaitsApprovalsRef = useRef(false);
-    const [executorBalanceRao, setExecutorBalanceRao] = useState<string | null | undefined>(undefined);
     const [transferQuote, setTransferQuote] = useState<PreparedTransferQuote>();
     const [actionFeeRao, setActionFeeRao] = useState<string | null>(null);
     const [wrapperFeeRao, setWrapperFeeRao] = useState<string | null>(null);
@@ -259,6 +259,7 @@ export function AnnouncementSection({
                     ? (effectiveSignatory ?? undefined)
                     : pendingWithdrawSignerAddress
                 : undefined;
+    const executorBalanceRao = useBalance(pendingActionKind && pendingSignerAddress);
     const pendingFeeExecutorAddress =
         pendingActionKind === 'execute' || requiresMultisigWithdrawSignatory ? pendingSignerAddress : undefined;
 
@@ -431,28 +432,6 @@ export function AnnouncementSection({
         const timer = setTimeout(() => setGhostedIds([]), 3000);
         return () => clearTimeout(timer);
     }, [ghostedIds]);
-
-    useEffect(() => {
-        if (!pendingActionKind || (pendingActionKind === 'cancel' && !pendingCancellationAction)) {
-            setExecutorBalanceRao(undefined);
-            return;
-        }
-        setExecutorBalanceRao(undefined);
-        if (!pendingSignerAddress) return;
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [pendingSignerAddress] })
-            .then((result) => {
-                if (!cancelled) setExecutorBalanceRao(result[pendingSignerAddress] ?? null);
-            })
-            .catch(
-                catchDebug('[AnnouncementSection]', 'get_account_balances (executor) failed', () => {
-                    if (!cancelled) setExecutorBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [pendingActionKind, pendingActionId, pendingCancellationAction, pendingSignerAddress]);
 
     useEffect(() => {
         if (!pendingActionKind || !pendingActionId || (pendingActionKind === 'cancel' && !pendingCancellationAction)) {

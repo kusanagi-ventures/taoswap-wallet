@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { requestPortfolioRefresh, walletState } from '../../lib/store';
 import { sendMessage } from '../../lib/api';
+import { useBalance } from '../../lib/useBalances';
 import { buildStakeResultProps } from '../../lib/result-builders';
 import { claimCost, claimNotes, claimVerdict } from '../../lib/root-claim';
 import { errorName } from '../../lib/error-message';
@@ -64,7 +65,6 @@ export function ClaimRootReview({ account, claim, routes, onClose }: ClaimRootRe
     const [picking, setPicking] = useState(false);
     const [fee, setFee] = useState<EstimateStakeFeeResult | null>(null);
     const [feeFailed, setFeeFailed] = useState(false);
-    const [freeRao, setFreeRao] = useState<string | null>(null);
     const [showDetails, setShowDetails] = useState(false);
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
@@ -84,6 +84,7 @@ export function ClaimRootReview({ account, claim, routes, onClose }: ClaimRootRe
         stakingAccountAddress: account.address,
         executionSignerAddress: signerAddress,
     });
+    const freeRao = useBalance(payer) ?? null;
     const skipAuth = isDeviceSigner(signer) || isDev(signer);
 
     const { error: deviceError, errorCode, setDeviceError, clearDeviceError } = useDeviceError();
@@ -108,7 +109,6 @@ export function ClaimRootReview({ account, claim, routes, onClose }: ClaimRootRe
         let cancelled = false;
         setFee(null);
         setFeeFailed(false);
-        setFreeRao(null);
         sendMessage('estimate_claim_root_fee', {
             fromAddress: signerAddress,
             selectedExecutionRouteId: route?.id,
@@ -121,15 +121,10 @@ export function ClaimRootReview({ account, claim, routes, onClose }: ClaimRootRe
                 debug('[claim-root]', 'fee estimate failed', errDetail(err));
                 if (!cancelled) setFeeFailed(true);
             });
-        sendMessage('get_account_balances', { addresses: [payer] })
-            .then((balances) => {
-                if (!cancelled) setFreeRao(balances[payer] ?? null);
-            })
-            .catch((err) => debug('[claim-root]', 'balance read failed', errDetail(err)));
         return () => {
             cancelled = true;
         };
-    }, [claim.hotkey, payer, route?.id, signerAddress]);
+    }, [claim.hotkey, route?.id, signerAddress]);
 
     useEffect(() => {
         if (!operationId || !txOperation) return;

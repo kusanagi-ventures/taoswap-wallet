@@ -30,6 +30,7 @@ import {
 import { pop, push, switchTab } from '../../lib/navigate';
 import { navigateToAccount } from '../../lib/account-navigation';
 import { sendMessage } from '../../lib/api';
+import { useBalances } from '../../lib/useBalances';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { debug, errDetail } from '../../../shared/logger';
 import type { PopupActionResultMap } from '../../../shared/messages';
@@ -90,7 +91,6 @@ export function MultisigDetails() {
     const [multisigMenuOpen, setMultisigMenuOpen] = useState(false);
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
-    const [cardBalances, setCardBalances] = useState<Record<string, string | null>>({});
     const [editingMultisigName, setEditingMultisigName] = useState(false);
     const [editValue, setEditValue] = useState('');
     const [announcementCounts, setAnnouncementCounts] = useState<Record<string, { all: number; own: number }>>({});
@@ -141,6 +141,9 @@ export function MultisigDetails() {
         multisigAccount?.address ?? '',
         state.accounts,
         state.proxyRelationships ?? [],
+    );
+    const cardBalances = useBalances(
+        multisigAccount ? [multisigAccount.address, ...pureProxyEntries.map(({ account }) => account.address)] : [],
     );
 
     const proxyDelegateEntries = getProxyDelegatesForReal(
@@ -372,21 +375,6 @@ export function MultisigDetails() {
             setError((err as Error).message);
         }
     };
-
-    useEffect(() => {
-        if (!multisigAccount) return;
-        const addresses = [multisigAccount.address];
-        for (const entry of pureProxyEntries) {
-            addresses.push(entry.account.address);
-        }
-        void sendMessage('get_account_balances', { addresses })
-            .then((result) => {
-                setCardBalances(result);
-            })
-            .catch((err) => {
-                debug('[MultisigDetails]', 'get_account_balances failed', errDetail(err));
-            });
-    }, [multisigAccount?.address, pureProxyEntries.length]);
 
     useEffect(() => {
         if (!multisigAccount) return;

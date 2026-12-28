@@ -5,9 +5,10 @@
  * Per-operation settings (slippage, partial stake, recommended validator)
  * are handled in StakeAction and are not shown here.
  */
-import { useState, useEffect } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { walletState, updateState } from '../../lib/store';
 import { sendMessage } from '../../lib/api';
+import { useBalance } from '../../lib/useBalances';
 import { Header } from '../../components/Header';
 import { ToggleSwitch } from '../../components/ToggleSwitch';
 import { ToggleRow } from '../../components/ToggleRow';
@@ -36,23 +37,7 @@ export function SettingsStaking() {
           : null;
 
     const [showRelayPicker, setShowRelayPicker] = useState(false);
-    const [relayBalanceRao, setRelayBalanceRao] = useState<string | null>(null);
-
-    useEffect(() => {
-        if (!prefs.personalRelayAddress) {
-            setRelayBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [prefs.personalRelayAddress] })
-            .then((r) => {
-                if (!cancelled) setRelayBalanceRao(r[prefs.personalRelayAddress!] ?? null);
-            })
-            .catch(catchDebug('[SettingsStaking]', 'get relay account balance failed'));
-        return () => {
-            cancelled = true;
-        };
-    }, [prefs.personalRelayAddress]);
+    const relayBalanceRao = useBalance(prefs.personalRelayAddress) ?? null;
 
     const RELAY_MODE_OPTIONS: readonly { value: RelayMode; label: string; desc: string }[] = [
         { value: 'external', label: t('staking.relayExternal'), desc: t('staking.relayExternalDesc') },

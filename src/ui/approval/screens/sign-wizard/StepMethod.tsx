@@ -14,6 +14,7 @@ import { Badge, Button, Checkbox, CopyButton, Tooltip } from '../../../component
 import { ChevronDownIcon, HelpCircleIcon } from '../../../components/icons';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { BalanceSpinner } from '../../../components/BalanceSpinner';
+import type { Balances } from '../../../lib/useBalances';
 import { formatSignatoryBalance } from './useSigningSelections';
 import type { MultisigSigningMode, WizardSelections } from './types';
 import { ExecutionSheetIncapableHint } from '../../../components/ExecutionSheetIncapableHint';
@@ -50,7 +51,7 @@ interface StepMethodProps {
     multisigProxies: EligibleProxyRelationship[];
     realDelegates: EligibleProxyRelationship[];
     proxiedAccounts: EligibleProxyRelationship[];
-    signatoryBalances: Map<string, string | null>;
+    balances: Balances;
     controllerBalanceRao: string | null;
     estimatedFee: string | null;
     multisigDepositRao: string | null;
@@ -71,7 +72,7 @@ export function StepMethod({
     multisigProxies,
     realDelegates,
     proxiedAccounts,
-    signatoryBalances,
+    balances,
     controllerBalanceRao,
     estimatedFee,
     multisigDepositRao,
@@ -108,7 +109,7 @@ export function StepMethod({
     const methodDescription = descKey ? t(descKey) : undefined;
 
     const fmtBal = (addr: string) =>
-        formatSignatoryBalance(addr, signatoryBalances, multisigSigningMode, estimatedFee, multisigDepositRao);
+        formatSignatoryBalance(addr, balances, multisigSigningMode, estimatedFee, multisigDepositRao);
 
     return (
         <>

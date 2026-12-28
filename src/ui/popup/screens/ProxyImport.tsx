@@ -6,6 +6,8 @@ import { createPortal } from 'preact/compat';
 import { pop, swap } from '../../lib/navigate';
 import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
+import { raoToTaoNumber } from '../../../shared/subnet-discover';
+import { useBalance } from '../../lib/useBalances';
 import { walletState, selectedProxyDetailId, proxyImportPrefilledReal, proxyImportLockedMode } from '../../lib/store';
 import { ErrorSheet } from '../../components/ErrorSheet';
 import { AlertSheet } from '../../components/AlertSheet';
@@ -29,7 +31,7 @@ import { hasCapability } from '../../../domain/capabilities';
 import { isPureProxy, isWatchOnly, KIND } from '../../../shared/types';
 import type { VaultAccountPublicInfo } from '../../../shared/types';
 import { filterIntegerInput } from '../../lib/input-filters';
-import { catchDebug, debug, errDetail } from '../../../shared/logger';
+import { debug, errDetail } from '../../../shared/logger';
 import { useTranslation } from '../../../i18n/useTranslation';
 
 type ImportMode = 'proxy' | 'pure';
@@ -63,8 +65,7 @@ export function ProxyImport() {
     const [foundProxies, setFoundProxies] = useState<FoundProxy[]>([]);
     const [selectedTypes, setSelectedTypes] = useState<Set<string>>(new Set());
     const [showDelegatePicker, setShowDelegatePicker] = useState(false);
-    const [delegateBalance, setDelegateBalance] = useState<number | null>(null);
-    const [realBalance, setRealBalance] = useState<number | null>(null);
+    const delegateBalanceRao = useBalance(selectedDelegate?.address);
 
     // -- Pure proxy mode --
     const [pureAddress, setPureAddress] = useState('');
@@ -108,8 +109,6 @@ export function ProxyImport() {
         setRealAddress('');
         setFoundProxies([]);
         setSelectedTypes(new Set());
-        setDelegateBalance(null);
-        setRealBalance(null);
     };
 
     const resetPureState = () => {
@@ -133,55 +132,11 @@ export function ProxyImport() {
         else resetProxyState();
     };
 
-    // -- Proxy mode: balance fetches --
-    useEffect(() => {
-        const addr = selectedDelegate?.address;
-        if (!addr) {
-            setDelegateBalance(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [addr] })
-            .then((r) => {
-                if (cancelled) return;
-                const raw = r[addr];
-                setDelegateBalance(raw != null ? Number(BigInt(raw)) / 1_000_000_000 : null);
-            })
-            .catch(
-                catchDebug('[ProxyImport]', 'get_account_balances for delegate failed', () => {
-                    if (!cancelled) setDelegateBalance(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [selectedDelegate?.address]);
-
     const trimmedReal = realAddress.trim();
     const validReal = isValidSS58Address(trimmedReal);
     const realSameAsDelegate = selectedDelegate && trimmedReal === selectedDelegate.address;
     const matchedRealAccount = validReal ? accounts.find((a) => a.address === trimmedReal) : undefined;
-    useEffect(() => {
-        if (!validReal || realSameAsDelegate) {
-            setRealBalance(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [trimmedReal] })
-            .then((r) => {
-                if (cancelled) return;
-                const raw = r[trimmedReal];
-                setRealBalance(raw != null ? Number(BigInt(raw)) / 1_000_000_000 : null);
-            })
-            .catch(
-                catchDebug('[ProxyImport]', 'get_account_balances for real failed', () => {
-                    if (!cancelled) setRealBalance(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [trimmedReal, validReal]);
+    const realBalanceRao = useBalance(validReal && !realSameAsDelegate ? trimmedReal : undefined);
 
     // -- Pure proxy mode: derived address --
     const trimmedPure = pureAddress.trim();
@@ -465,8 +420,8 @@ export function ProxyImport() {
                                 <TruncatedAddress address={trimmedReal} class="account-address" />
                             </div>
                             <div class="font-medium u-color-2 u-text-sm u-nowrap u-flex u-items-center">
-                                {realBalance !== null ? (
-                                    `${formatAmount(realBalance)} TAO`
+                                {realBalanceRao != null ? (
+                                    `${formatAmount(raoToTaoNumber(BigInt(realBalanceRao)))} TAO`
                                 ) : (
                                     <>
                                         <BalanceSpinner /> TAO
@@ -531,8 +486,8 @@ export function ProxyImport() {
                                     <TruncatedAddress address={selectedDelegate.address} class="account-address" />
                                 </div>
                                 <div class="font-medium u-color-2 u-text-sm u-nowrap u-flex u-items-center">
-                                    {delegateBalance !== null ? (
-                                        `${formatAmount(delegateBalance)} TAO`
+                                    {delegateBalanceRao != null ? (
+                                        `${formatAmount(raoToTaoNumber(BigInt(delegateBalanceRao)))} TAO`
                                     ) : (
                                         <>
                                             <BalanceSpinner /> TAO

@@ -6,6 +6,7 @@ import { createPortal } from 'preact/compat';
 import { pop, push, switchTab } from '../../lib/navigate';
 import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
+import { useBalance } from '../../lib/useBalances';
 import {
     walletState,
     selectedProxyDetailId,
@@ -101,14 +102,11 @@ export function PureProxyAddType() {
             cancelled = true;
         };
     }, []);
-    const [pureBalanceRao, setPureBalanceRao] = useState<string | null>(null);
     const [feeRao, setFeeRao] = useState<string | null>(null);
     const [feeError, setFeeError] = useState(false);
     const [feeRetryNonce, setFeeRetryNonce] = useState(0);
     const [depositRao, setDepositRao] = useState<string | null>(null);
     const [reserves, setReserves] = useState<MultisigReserves>(NO_RESERVES);
-    const [controllerBalanceRao, setControllerBalanceRao] = useState<string | null>(null);
-    const [signatoryBalanceRao, setSignatoryBalanceRao] = useState<string | null>(null);
 
     const selectedTypeRef = useRef<HTMLButtonElement>(null);
     const operationIsLedgerRef = useRef(false);
@@ -129,6 +127,7 @@ export function PureProxyAddType() {
         () => accounts.find((a) => a.address === detailId && isPureProxy(a)),
         [accounts, detailId],
     );
+    const pureBalanceRao = useBalance(pureProxyAccount?.address) ?? null;
 
     const controllerRelations = useMemo(() => {
         if (!detailId) return [];
@@ -146,6 +145,7 @@ export function PureProxyAddType() {
         [detailId, controllerRelations, accounts],
     );
     const anyControllerAccount = anyControllerEntry?.account ?? null;
+    const controllerBalanceRao = useBalance(anyControllerAccount?.address) ?? null;
     const controllerDelay = anyControllerEntry?.relationship.delay ?? 0;
 
     const multisigController = anyControllerAccount && isMultisig(anyControllerAccount) ? anyControllerAccount : null;
@@ -157,6 +157,7 @@ export function PureProxyAddType() {
             return activeAccount.value.address;
         return accounts.find((a) => sigs.includes(a.address))?.address ?? null;
     });
+    const signatoryBalanceRao = useBalance(multisigSignatoryAddress) ?? null;
     const isQrSignerFlag = useMemo(() => {
         if (anyControllerAccount && isMultisig(anyControllerAccount) && multisigSignatoryAddress) {
             const sig = accounts.find((a) => a.address === multisigSignatoryAddress);
@@ -273,72 +274,6 @@ export function PureProxyAddType() {
             selectedTypeRef.current.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
         }
     }, [showTypePicker]);
-
-    useEffect(() => {
-        if (!pureProxyAccount) {
-            setPureBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [pureProxyAccount.address] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[pureProxyAccount.address];
-                setPureBalanceRao(raw ?? null);
-            })
-            .catch(
-                catchDebug('[PureProxyAddType]', 'get_account_balances for pure failed', () => {
-                    if (!cancelled) setPureBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [pureProxyAccount?.address]);
-
-    useEffect(() => {
-        if (!anyControllerAccount) {
-            setControllerBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [anyControllerAccount.address] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[anyControllerAccount.address];
-                setControllerBalanceRao(raw ?? null);
-            })
-            .catch(
-                catchDebug('[PureProxyAddType]', 'get_account_balances for controller failed', () => {
-                    if (!cancelled) setControllerBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [anyControllerAccount?.address]);
-
-    useEffect(() => {
-        if (!multisigSignatoryAddress) {
-            setSignatoryBalanceRao(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [multisigSignatoryAddress] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[multisigSignatoryAddress];
-                setSignatoryBalanceRao(raw ?? null);
-            })
-            .catch(
-                catchDebug('[PureProxyAddType]', 'get_account_balances for signatory failed', () => {
-                    if (!cancelled) setSignatoryBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [multisigSignatoryAddress]);
 
     useEffect(() => {
         setFeeRao(null);

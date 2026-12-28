@@ -5,6 +5,8 @@ import { useState, useEffect, useMemo } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { walletState, activeAccount, selectAccount, requestPortfolioRefresh } from '../../lib/store';
 import { sendMessage } from '../../lib/api';
+import { raoToTaoNumber } from '../../../shared/subnet-discover';
+import { useBalance } from '../../lib/useBalances';
 import type { DecodedCallInfo } from '../../../shared/messages';
 import { formatDecodedCall, formatAmount } from '../../lib/format';
 import { TruncatedAddress } from '../../components/TruncatedAddress';
@@ -35,7 +37,7 @@ import {
     BUTTON_LABEL_SUBMITTING,
 } from '../../../shared/tx-messages';
 import { signerButtonIcon, signerButtonVariant } from '../../lib/signer-ui';
-import { catchDebug, debug, errDetail } from '../../../shared/logger';
+import { debug, errDetail } from '../../../shared/logger';
 import { i18n } from '../../../i18n';
 import { useTranslation } from '../../../i18n/useTranslation';
 type Stage = 'form' | 'signing' | 'result';
@@ -55,6 +57,7 @@ export function DevCustomExtrinsic() {
         return eligibleAccounts[0]?.address ?? '';
     });
     const selectedAccount = eligibleAccounts.find((a) => a.address === selectedAddress);
+    const signerBalanceRao = useBalance(selectedAddress);
     const isLedgerAccount = selectedAccount ? isLedger(selectedAccount) : false;
     const isDeviceAccount = selectedAccount ? isDeviceSigner(selectedAccount) : false;
 
@@ -69,7 +72,6 @@ export function DevCustomExtrinsic() {
     const [stage, setStage] = useState<Stage>('form');
     const [activeOperationId, setActiveOperationId] = useState<string | null>(null);
     const [showAccountPicker, setShowAccountPicker] = useState(false);
-    const [signerBalance, setSignerBalance] = useState<number | null>(null);
 
     const { status: txOperation } = useTxOperationStatus({
         operationId: activeOperationId ?? undefined,
@@ -105,32 +107,6 @@ export function DevCustomExtrinsic() {
             setActiveOperationId(null);
         }
     }, [txOperation, activeOperationId, selectedAddress, isLedgerAccount]);
-
-    useEffect(() => {
-        if (!selectedAddress) {
-            setSignerBalance(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [selectedAddress] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[selectedAddress];
-                if (raw === null || raw === undefined) {
-                    setSignerBalance(null);
-                    return;
-                }
-                setSignerBalance(Number(BigInt(raw)) / 1_000_000_000);
-            })
-            .catch(
-                catchDebug('[DevExtrinsic]', 'signer balance fetch failed', () => {
-                    if (!cancelled) setSignerBalance(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [selectedAddress]);
 
     const hexError = useMemo(() => {
         if (!callDataHex) return null;
@@ -313,8 +289,8 @@ export function DevCustomExtrinsic() {
                         </div>
                         <div class="font-medium u-color-2 u-text-sm u-nowrap u-flex u-items-center u-gap-1">
                             {selectedAccount &&
-                                (signerBalance !== null ? (
-                                    `${formatAmount(signerBalance)} TAO`
+                                (signerBalanceRao != null ? (
+                                    `${formatAmount(raoToTaoNumber(BigInt(signerBalanceRao)))} TAO`
                                 ) : (
                                     <>
                                         <BalanceSpinner /> TAO

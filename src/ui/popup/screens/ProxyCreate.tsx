@@ -6,6 +6,8 @@ import { createPortal } from 'preact/compat';
 import { pop, swap } from '../../lib/navigate';
 import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
+import { raoToTaoNumber } from '../../../shared/subnet-discover';
+import { useBalance } from '../../lib/useBalances';
 import {
     walletState,
     selectedProxyDetailId,
@@ -163,30 +165,7 @@ export function ProxyCreate() {
         isQrSigner: isQrSignerFlag,
     });
 
-    const [realBalance, setRealBalance] = useState<number | null>(null);
-
-    useEffect(() => {
-        const addr = selectedReal?.address;
-        if (!addr) {
-            setRealBalance(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [addr] })
-            .then((r) => {
-                if (cancelled) return;
-                const raw = r[addr];
-                setRealBalance(raw != null ? Number(BigInt(raw)) / 1_000_000_000 : null);
-            })
-            .catch(
-                catchDebug('[ProxyCreate]', 'get_account_balances for real failed', () => {
-                    if (!cancelled) setRealBalance(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [selectedReal?.address]);
+    const realBalanceRao = useBalance(selectedReal?.address);
 
     useEffect(() => {
         if (!txOperation || !activeOperationId) return;
@@ -486,8 +465,8 @@ export function ProxyCreate() {
                 <TruncatedAddress address={selectedReal.address} class="account-address" />
             </div>
             <div class="font-medium u-color-2 u-text-sm u-nowrap u-flex u-items-center">
-                {realBalance !== null ? (
-                    `${formatAmount(realBalance)} TAO`
+                {realBalanceRao != null ? (
+                    `${formatAmount(raoToTaoNumber(BigInt(realBalanceRao)))} TAO`
                 ) : (
                     <>
                         <BalanceSpinner /> TAO

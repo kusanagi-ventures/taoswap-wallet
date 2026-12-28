@@ -8,6 +8,8 @@ import { createPortal } from 'preact/compat';
 import { pop, push, swap, switchTab } from '../../lib/navigate';
 import { useIsMounted } from '../../lib/useIsMounted';
 import { sendMessage } from '../../lib/api';
+import { raoToTaoNumber } from '../../../shared/subnet-discover';
+import { useBalance } from '../../lib/useBalances';
 import {
     activeAccount,
     walletState,
@@ -112,7 +114,7 @@ export function PureProxyCreate() {
     const [blockHash, setBlockHash] = useState('');
     const { error, errorCode, setDeviceError, clearDeviceError, clearDeviceCode } = useDeviceError();
     const [passkeyAuthed, setPasskeyAuthed] = useState(false);
-    const [controllerBalance, setControllerBalance] = useState<number | null>(null);
+    const controllerBalanceRao = useBalance(controllerAddress);
     const [showDelegatePicker, setShowDelegatePicker] = useState(false);
     const [estimatingFee, setEstimatingFee] = useState(false);
 
@@ -129,7 +131,7 @@ export function PureProxyCreate() {
     } | null>(null);
     const [msSelectedPureProxy, setMsSelectedPureProxy] = useState<string | null>(null);
     const [showMsPureProxyPicker, setShowMsPureProxyPicker] = useState(false);
-    const [msSignatoryBalanceRao, setMsSignatoryBalanceRao] = useState<string | null | undefined>(undefined);
+    const msSignatoryBalanceRao = useBalance(msSignatoryAddress);
     const [showMsBalanceAlert, setShowMsBalanceAlert] = useState(false);
     const [msResultMultisigAddress, setMsResultMultisigAddress] = useState('');
     const msLabelRef = useRef<HTMLDivElement>(null);
@@ -234,55 +236,6 @@ export function PureProxyCreate() {
             pureProxySetupPrefill.value = null;
         }
     }, []);
-
-    // --- Controller balance fetch ---
-    useEffect(() => {
-        if (!controllerAddress) {
-            setControllerBalance(null);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [controllerAddress] })
-            .then((result) => {
-                if (cancelled) return;
-                const raw = result[controllerAddress];
-                if (raw === null || raw === undefined) {
-                    setControllerBalance(null);
-                    return;
-                }
-                setControllerBalance(Number(BigInt(raw)) / 1_000_000_000);
-            })
-            .catch(
-                catchDebug('[PureProxyCreate]', 'get_account_balances for controller failed', () => {
-                    if (!cancelled) setControllerBalance(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [controllerAddress]);
-
-    // --- Multisig: signatory balance fetch ---
-    useEffect(() => {
-        if (!msSignatoryAddress) {
-            setMsSignatoryBalanceRao(undefined);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [msSignatoryAddress] })
-            .then((result) => {
-                if (cancelled) return;
-                setMsSignatoryBalanceRao(result[msSignatoryAddress] ?? null);
-            })
-            .catch(
-                catchDebug('[PureProxyCreate]', 'get_account_balances for multisig signatory failed', () => {
-                    if (!cancelled) setMsSignatoryBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [msSignatoryAddress]);
 
     // --- Multisig: auto-select signatory from active account ---
     useEffect(() => {
@@ -719,8 +672,8 @@ export function PureProxyCreate() {
             </div>
             {!lockedDelegate && (
                 <div class="font-medium u-color-2 u-text-sm u-nowrap u-flex u-items-center">
-                    {controllerBalance !== null ? (
-                        `${formatAmount(controllerBalance)} TAO`
+                    {controllerBalanceRao != null ? (
+                        `${formatAmount(raoToTaoNumber(BigInt(controllerBalanceRao)))} TAO`
                     ) : (
                         <>
                             <BalanceSpinner /> TAO

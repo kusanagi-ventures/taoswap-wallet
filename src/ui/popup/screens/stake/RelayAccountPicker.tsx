@@ -1,12 +1,12 @@
 /**
  * BottomSheet for selecting a personal relay account.
  */
-import { useMemo, useState, useEffect } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { AccountListItem, Badge, Tooltip } from '../../../components/ui';
 import { BalanceSpinner } from '../../../components/BalanceSpinner';
 import { CheckIcon } from '../../../components/icons';
-import { sendMessage } from '../../../lib/api';
+import { useBalances } from '../../../lib/useBalances';
 import { raoToTaoString } from '../../../../shared/utils';
 import type { VaultAccountPublicInfo } from '../../../../shared/types';
 import { RELAY_EXCLUDED_KINDS, MIN_RELAY_BALANCE_RAO, ROOT_SUBNET } from '../../../../shared/constants';
@@ -34,9 +34,6 @@ export function RelayAccountPicker({
     balanceThresholdRao,
     zIndex,
 }: RelayAccountPickerProps) {
-    const [balances, setBalances] = useState<Record<string, string>>({});
-    const [loadingBalances, setLoadingBalances] = useState(false);
-
     const eligible = useMemo(
         () =>
             accounts
@@ -45,25 +42,7 @@ export function RelayAccountPicker({
         [accounts, signerAddress],
     );
 
-    useEffect(() => {
-        if (!open || eligible.length === 0) return;
-        setLoadingBalances(true);
-        const addresses = eligible.map((a) => a.address);
-        void sendMessage('get_account_balances', { addresses })
-            .then((result) => {
-                const mapped: Record<string, string> = {};
-                for (const addr of addresses) {
-                    const raw = result[addr];
-                    if (raw != null) mapped[addr] = String(raw);
-                }
-                setBalances(mapped);
-            })
-            .catch((err) => {
-                debug('[RelayAccountPicker]', 'fetch relay balances failed', errDetail(err));
-                setBalances({});
-            })
-            .finally(() => setLoadingBalances(false));
-    }, [open, eligible.length]);
+    const balances = useBalances(open ? eligible.map(({ address }) => address) : []);
 
     const relayRowInsufficient = (address: string): boolean => {
         const bal = balances[address];
@@ -100,7 +79,7 @@ export function RelayAccountPicker({
                             onClick={() => onSelect(acct.address)}
                             trailing={
                                 <div class="u-flex u-items-center u-gap-2">
-                                    {loadingBalances ? (
+                                    {bal == null ? (
                                         <BalanceSpinner />
                                     ) : insufficient ? (
                                         <div class="relay-picker-tooltip-hitbox">
@@ -111,7 +90,7 @@ export function RelayAccountPicker({
                                             </Tooltip>
                                         </div>
                                     ) : null}
-                                    {!loadingBalances && bal != null ? (
+                                    {bal != null ? (
                                         <span class="u-role-address u-text-xs u-color-2 u-flex-shrink-0">
                                             {raoToTaoString(BigInt(bal))} {ROOT_SUBNET.tokenName}
                                         </span>

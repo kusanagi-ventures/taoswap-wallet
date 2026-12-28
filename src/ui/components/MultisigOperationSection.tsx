@@ -5,6 +5,7 @@ import type { PendingMultisigOp, MultisigSigner, PureProxyHoldings, VaultAccount
 import { isDeviceSigner, isLedger, isQrSigner, KIND } from '../../shared/types';
 import { signerButtonVariant, signerButtonIcon } from '../lib/signer-ui';
 import { sendMessage } from '../lib/api';
+import { useBalance } from '../lib/useBalances';
 import { errorName } from '../lib/error-message';
 import { walletState } from '../lib/store';
 import { useTxOperationStatus } from '../lib/useTxOperationStatus';
@@ -369,7 +370,7 @@ export function MultisigOperationSection({
     const [activeOperationId, setActiveOperationId] = useState<string | null>(null);
     const [activeCallHash, setActiveCallHash] = useState<string | null>(null);
     const [activeActionKind, setActiveActionKind] = useState<ActionKind | null>(null);
-    const [signatoryBalanceRao, setSignatoryBalanceRao] = useState<string | null | undefined>(undefined);
+    const signatoryBalanceRao = useBalance(pendingAction ? selectedSignatory : null);
     const { error: actionError, errorCode: actionErrorCode, setDeviceError, clearDeviceError } = useDeviceError();
     const [callDataTarget, setCallDataTarget] = useState<PendingMultisigOp | null>(null);
     const [callDataInput, setCallDataInput] = useState('');
@@ -377,28 +378,14 @@ export function MultisigOperationSection({
     const [callDataSaving, setCallDataSaving] = useState(false);
     const [transferQuote, setTransferQuote] = useState<PreparedTransferQuote>();
     const [actionFeeRao, setActionFeeRao] = useState<string | null>(null);
-    const [fundingBalanceState, setFundingBalanceState] = useState<FundingRequestState<string>>(FUNDING_REQUEST_IDLE);
     const [fundingFeeState, setFundingFeeState] = useState<FundingRequestState<string>>(FUNDING_REQUEST_IDLE);
     const [fundingFeeRetryNonce, setFundingFeeRetryNonce] = useState(0);
-    const fundingBalanceKeyRef = useRef<string | null>(null);
     const fundingFeeKeyRef = useRef<string | null>(null);
 
     const fundingActionKind: FundingActionKind | null =
         pendingAction?.kind === 'approve' || pendingAction?.kind === 'execute' ? pendingAction.kind : null;
     const fundingCallDataHex =
         pendingAction?.kind === 'execute' ? (pendingAction.operation.callDataHex ?? manualCallDataHex.trim()) : null;
-    const fundingBalanceKey =
-        fundingActionKind && pendingAction && selectedSignatory
-            ? fundingRequestKey(
-                  fundingActionKind,
-                  multisigAddress,
-                  selectedSignatory,
-                  pendingAction.operation,
-                  null,
-                  state.network.genesisHash,
-                  state.network.rpcEndpoint,
-              )
-            : null;
     const fundingFeeKey =
         fundingActionKind &&
         pendingAction &&
@@ -615,58 +602,6 @@ export function MultisigOperationSection({
 
     useEffect(() => {
         if (!pendingAction || !selectedSignatory || pendingAction.kind !== 'cancel') {
-            setSignatoryBalanceRao(undefined);
-            return;
-        }
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [selectedSignatory] })
-            .then((result) => {
-                if (!cancelled) setSignatoryBalanceRao(result[selectedSignatory] ?? null);
-            })
-            .catch(
-                catchDebug('[MultisigOp]', 'get_account_balances (signatory) failed', () => {
-                    if (!cancelled) setSignatoryBalanceRao(null);
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [selectedSignatory, pendingAction]);
-
-    useEffect(() => {
-        const requestKey = fundingBalanceKey;
-        if (!requestKey || !selectedSignatory) {
-            fundingBalanceKeyRef.current = null;
-            setFundingBalanceState(FUNDING_REQUEST_IDLE);
-            return;
-        }
-        fundingBalanceKeyRef.current = requestKey;
-        setFundingBalanceState({ status: 'loading', requestKey });
-        let cancelled = false;
-        void sendMessage('get_account_balances', { addresses: [selectedSignatory] })
-            .then((result) => {
-                if (cancelled || fundingBalanceKeyRef.current !== requestKey) return;
-                const balanceRao = result[selectedSignatory];
-                setFundingBalanceState(
-                    balanceRao == null
-                        ? { status: 'unavailable', requestKey }
-                        : { status: 'ready', requestKey, value: balanceRao },
-                );
-            })
-            .catch(
-                catchDebug('[MultisigOp]', 'get_account_balances (funding signatory) failed', () => {
-                    if (!cancelled && fundingBalanceKeyRef.current === requestKey) {
-                        setFundingBalanceState({ status: 'unavailable', requestKey });
-                    }
-                }),
-            );
-        return () => {
-            cancelled = true;
-        };
-    }, [fundingBalanceKey, selectedSignatory]);
-
-    useEffect(() => {
-        if (!pendingAction || !selectedSignatory || pendingAction.kind !== 'cancel') {
             setActionFeeRao(null);
             return;
         }
@@ -759,7 +694,6 @@ export function MultisigOperationSection({
             setSelectedSignatory(null);
             setPassword('');
             setManualCallDataHex('');
-            setSignatoryBalanceRao(undefined);
             setActionFeeRao(null);
             return;
         }
@@ -777,27 +711,15 @@ export function MultisigOperationSection({
     };
 
     const clearSelectedSignatory = () => {
-        fundingBalanceKeyRef.current = null;
         fundingFeeKeyRef.current = null;
-        setFundingBalanceState(FUNDING_REQUEST_IDLE);
         setFundingFeeState(FUNDING_REQUEST_IDLE);
         setSelectedSignatory(null);
     };
 
-    const fundingBalanceRao =
-        fundingBalanceKey &&
-        fundingBalanceState.status === 'ready' &&
-        fundingBalanceState.requestKey === fundingBalanceKey
-            ? fundingBalanceState.value
-            : null;
     const fundingFeeRao =
         fundingFeeKey && fundingFeeState.status === 'ready' && fundingFeeState.requestKey === fundingFeeKey
             ? fundingFeeState.value
             : null;
-    const fundingBalanceUnavailable =
-        fundingBalanceKey !== null &&
-        fundingBalanceState.status === 'unavailable' &&
-        fundingBalanceState.requestKey === fundingBalanceKey;
     const fundingFeeError =
         fundingFeeKey !== null && fundingFeeState.status === 'error' && fundingFeeState.requestKey === fundingFeeKey;
     const fundingFeeErrorKey =
@@ -807,19 +729,15 @@ export function MultisigOperationSection({
         fundingFeeState.status === 'undecodable' &&
         fundingFeeState.requestKey === fundingFeeKey;
     const fundingGate: FundingGate = (() => {
-        if (!fundingBalanceKey || !fundingFeeKey) return 'loading';
+        if (!fundingFeeKey) return 'loading';
         if (fundingFeeError) return 'fee-error';
         if (fundingCallDataUndecodable) return 'undecodable';
-        if (fundingFeeRao === null) return 'loading';
-        if (fundingBalanceUnavailable) return 'unavailable';
-        if (fundingBalanceRao === null) return 'loading';
-        return BigInt(fundingBalanceRao) < BigInt(fundingFeeRao) ? 'insufficient' : 'ready';
+        if (fundingFeeRao === null || signatoryBalanceRao === undefined) return 'loading';
+        if (signatoryBalanceRao === null) return 'unavailable';
+        return BigInt(signatoryBalanceRao) < BigInt(fundingFeeRao) ? 'insufficient' : 'ready';
     })();
     const fundingSubmitBlocked = fundingActionKind !== null && fundingGate !== 'ready' && fundingGate !== 'undecodable';
-    const displayedSignatoryBalanceRao = fundingActionKind ? fundingBalanceRao : signatoryBalanceRao;
     const displayedActionFeeRao = fundingActionKind ? fundingFeeRao : actionFeeRao;
-    const fundingBalanceLoading =
-        fundingBalanceKey !== null && !fundingBalanceUnavailable && fundingBalanceRao === null;
     const fundingFeeLoading =
         fundingFeeKey !== null && !fundingFeeError && !fundingCallDataUndecodable && fundingFeeRao === null;
 
@@ -1139,10 +1057,10 @@ export function MultisigOperationSection({
                                 headerRow={{
                                     label: MULTISIG_OP_COPY.labelSignerBalance,
                                     value:
-                                        displayedSignatoryBalanceRao != null
-                                            ? `${raoToTaoString(BigInt(displayedSignatoryBalanceRao))} ${MULTISIG_OP_COPY.unitTao}`
+                                        signatoryBalanceRao != null
+                                            ? `${raoToTaoString(BigInt(signatoryBalanceRao))} ${MULTISIG_OP_COPY.unitTao}`
                                             : undefined,
-                                    loading: fundingActionKind ? fundingBalanceLoading : signatoryBalanceRao == null,
+                                    loading: signatoryBalanceRao == null,
                                 }}
                                 items={[
                                     ...(transferQuote &&
@@ -1348,17 +1266,15 @@ export function MultisigOperationSection({
                             : signatoryBalanceRao === null ||
                               (signatoryBalanceRao !== undefined && BigInt(signatoryBalanceRao) === 0n)
                     }
-                    balanceRao={fundingActionKind ? fundingBalanceRao : (signatoryBalanceRao ?? null)}
+                    balanceRao={signatoryBalanceRao ?? null}
                     requiredRao={fundingActionKind ? BigInt(fundingFeeRao!) : 1n}
                     accountLabel={MULTISIG_OP_COPY.balanceAlertLabel}
                     recipientAddress={selectedSignatory}
                     insufficientMessage={MULTISIG_OP_COPY.balanceAlertInsufficient(
-                        fundingActionKind
-                            ? fundingBalanceRao === null
-                                ? MULTISIG_OP_COPY.balanceAlertUnknown
-                                : raoToTaoString(BigInt(fundingBalanceRao))
-                            : signatoryBalanceRao === null
-                              ? MULTISIG_OP_COPY.balanceAlertUnknown
+                        signatoryBalanceRao == null
+                            ? MULTISIG_OP_COPY.balanceAlertUnknown
+                            : fundingActionKind
+                              ? raoToTaoString(BigInt(signatoryBalanceRao))
                               : MULTISIG_OP_COPY.balanceAlertZero,
                     )}
                     onBack={fundingActionKind ? clearSelectedSignatory : () => setSelectedSignatory(null)}
