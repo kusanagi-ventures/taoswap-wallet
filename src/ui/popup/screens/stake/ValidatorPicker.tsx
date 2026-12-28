@@ -24,11 +24,14 @@ import { debug, errDetail } from '../../../../shared/logger';
 import { isDustPosition } from './stakeHelpers';
 import { i18n } from '../../../../i18n';
 
+const UNREAD: StakePositionEntry[] = [];
+
 interface ValidatorPickerProps {
     netuid: number | null;
     value: string;
     onChange: (hotkey: string, name: string) => void;
-    positions: StakePositionEntry[];
+    /** Undefined until they are read: no stake is stated then. */
+    positions: StakePositionEntry[] | undefined;
     tokenSymbol: string;
     label?: string;
     disabled?: boolean;
@@ -66,7 +69,7 @@ export function ValidatorPicker({
     netuid,
     value,
     onChange,
-    positions,
+    positions: read,
     tokenSymbol,
     label = i18n.t('staking:form.validatorLabel'),
     disabled = false,
@@ -89,6 +92,7 @@ export function ValidatorPicker({
     onOpenChange,
 }: ValidatorPickerProps) {
     const state = walletState.value;
+    const positions = read ?? UNREAD;
 
     const [internalOpen, setInternalOpen] = useState(false);
     const [fetchedValidators, setFetchedValidators] = useState<string[]>([]);
@@ -502,17 +506,19 @@ export function ValidatorPicker({
                         {pos && isDustPosition(pos, state.minStakeRao) && (
                             <Badge variant="warning">{i18n.t('staking:picker.dust')}</Badge>
                         )}
-                        <div class="u-text-right">
-                            <div class="value-amount u-nowrap">
-                                {formatAmount(stake)} {tokenSymbol}
-                            </div>
-                            {taoVal !== null && (
-                                <div class="value-amount u-color-3 u-nowrap">
-                                    {formatAmount(taoVal)} {ROOT_SUBNET.tokenSymbol}
+                        {read && (
+                            <div class="u-text-right">
+                                <div class="value-amount u-nowrap">
+                                    {formatAmount(stake)} {tokenSymbol}
                                 </div>
-                            )}
-                            {taoVal === null && <div class="u-text-xs">&nbsp;</div>}
-                        </div>
+                                {taoVal !== null && (
+                                    <div class="value-amount u-color-3 u-nowrap">
+                                        {formatAmount(taoVal)} {ROOT_SUBNET.tokenSymbol}
+                                    </div>
+                                )}
+                                {taoVal === null && <div class="u-text-xs">&nbsp;</div>}
+                            </div>
+                        )}
                     </ListRowButton>
                 );
             })}
@@ -523,7 +529,7 @@ export function ValidatorPicker({
     );
 
     const renderPickerContent = () => {
-        if (loading && source === 'rpc') {
+        if (source === 'rpc' ? loading : !read) {
             return (
                 <>
                     <div class="center u-p-4">

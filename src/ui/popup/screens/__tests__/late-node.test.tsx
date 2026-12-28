@@ -1,9 +1,10 @@
 /** The forms opened while the node does not answer yet, as they fill once it does. */
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { fromBufferToBase58 } from '@polkadot-api/substrate-bindings';
 import { initLanguage } from '../../../../i18n';
+import { buildStakingExecutionModel } from '../../../../domain/staking-proxy-routes';
 import { DEFAULT_NETWORK } from '../../../../shared/constants';
 import { KIND, type VaultAccountPublicInfo } from '../../../../shared/types';
 
@@ -25,11 +26,14 @@ import {
     lockNetuidPrefill,
     newOperationPrefilledType,
     selectedAddress,
+    stakingEntryIntentPrefill,
     walletState,
 } from '../../../lib/store';
 import { LockAction } from '../LockAction';
 import { MultisigInitiate } from '../MultisigInitiate';
 import { SendTao } from '../SendTao';
+import { StakeAction } from '../StakeAction';
+import { stakingProxyFilter } from '../stake/__tests__/staking-action-proxy-fixtures';
 
 const [OWN, OTHER, TEAM, VALIDATOR] = [1, 2, 3, 4].map((byte) => fromBufferToBase58(42)(new Uint8Array(32).fill(byte)));
 const account = (label: string, address: string, signer: object): VaultAccountPublicInfo => ({
@@ -57,12 +61,13 @@ const unread: Record<string, (payload: any) => unknown> = {
     get_stake_positions: () => ({ positions: [], error: 'Failed to load stake positions.' }),
     get_alpha_prices: () => ({ prices: {} }),
 };
-let isSilent: boolean;
+/** What the node does not answer yet. */
+let silent: string[];
 const asked = (action: string) => sendMessageMock.mock.calls.filter(([type]) => type === action).length;
 /** Lets the node answer, once each of `reads` has failed. */
 async function answers(...reads: string[]) {
     await waitFor(() => reads.forEach((read) => expect(asked(read), read).toBeGreaterThan(1)));
-    isSilent = false;
+    silent = [];
 }
 const text = () => document.body.textContent ?? '';
 const type = (into: HTMLElement, value: string) => fireEvent.input(into, { target: { value } });
@@ -71,14 +76,22 @@ beforeAll(async () => {
     await initLanguage();
 });
 beforeEach(() => {
-    isSilent = true;
+    silent = Object.keys(given);
     sendMessageMock.mockReset().mockImplementation(async (action: string, payload: unknown) => {
         if (action in given) {
-            if (!isSilent) return given[action](payload);
+            if (!silent.includes(action)) return given[action](payload);
             if (action in unread) return unread[action](payload);
             throw new Error('The node does not answer.');
         }
         if (action === 'get_locks_with_hotkeys') return [];
+        if (action === 'get_staking_execution_model')
+            return buildStakingExecutionModel({
+                input: payload as never,
+                accounts: walletState.value.accounts,
+                proxyRelationships: [],
+                pureProxyChainStatuses: {},
+                proxyFilter: stakingProxyFilter(),
+            });
         return action === 'get_validators_for_subnet' ? { validators: [] } : {};
     });
     walletState.value = {
@@ -99,6 +112,7 @@ afterEach(() => {
     lockNetuidPrefill.value = null;
     lockHotkeyPrefill.value = null;
     newOperationPrefilledType.value = null;
+    stakingEntryIntentPrefill.value = null;
 });
 
 describe('a form opened before the node answers', () => {
@@ -132,6 +146,27 @@ describe('a form opened before the node answers', () => {
         fireEvent.click(most);
         expect(amount.value).toBe('16');
     });
+
+    it.each([
+        ['locked', LockAction, () => (lockActionMode.value = 'lock'), 'Select subnet'],
+        ['sold', StakeAction, () => (stakingEntryIntentPrefill.value = 'swap'), 'Available TAO'],
+    ])(
+        'waits for what can be %s before it lists it, and does not say that there is none',
+        async (_, Form, opens, chip) => {
+            silent = ['get_stake_positions'];
+            opens();
+            render(<Form />);
+            fireEvent.click((await screen.findAllByText(chip)).at(-1)!);
+            const list = within(await screen.findByRole('dialog'));
+            await waitFor(() => expect(asked('get_stake_positions')).toBeGreaterThan(2));
+            expect(list.getByRole('status', { name: 'Loading...' })).toBeTruthy();
+            expect(list.queryByText(/^No /)).toBeNull();
+            silent = [];
+            expect(await list.findByText('Ninth')).toBeTruthy();
+            expect(list.getByText('20.000000000 N9')).toBeTruthy();
+            expect(list.queryByRole('status')).toBeNull();
+        },
+    );
 
     it('holds a sale of a multisig to a price once it is read, and shows its balance', async () => {
         selectedAddress.value = TEAM;

@@ -5,8 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import type { SubnetMeta } from '../../../../../shared/types';
-import { debug, errDetail } from '../../../../../shared/logger';
-import { ROOT_SUBNET } from '../../../../../shared/constants';
+import { ROOT_SUBNET, STAKING_SUBNET_STAKED_KEY } from '../../../../../shared/constants';
 
 const NO_FIGURES = { movingPrice: 0, registeredAt: 0, alphaBurned: '0', protocolAlpha: '0', excessTao: '0' };
 
@@ -71,9 +70,15 @@ vi.mock('../../../../../shared/logger', async (importOriginal) => ({
     debug: vi.fn(),
 }));
 
+vi.mock('../../../../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../../../shared/constants')>()),
+    READ_AGAIN_MS: 20,
+}));
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 vi.mock('../../../../components/icons', () => ({
     ChevronDownIcon: ({ size, color }: any) => <span data-testid="chevron" />,
+    CheckIcon: () => <span data-testid="check-icon" />,
 }));
 
 import { SubnetPicker } from '../SubnetPicker';
@@ -250,57 +255,73 @@ describe('SubnetPicker', () => {
     });
 });
 
-describe('SubnetPicker load failures', () => {
+describe('SubnetPicker while the node does not answer', () => {
+    const open = () => fireEvent.click(screen.getByText('Select Subnet'));
+    const positions = [{ netuid: 1, hotkey: '5aaa', alphaAmount: 12, taoValue: 10, alphaAmountRao: '12000000000' }];
+
     it.each([
         { failure: new Error('Subnet request failed'), message: 'Subnet request failed' },
         { failure: 'request failed', message: 'Failed to load subnets' },
         { failure: null, message: 'Failed to load subnets' },
-    ])('logs rejected metadata and preserves retry for $message', async ({ failure, message }) => {
-        sendMessageMock.mockResolvedValue(SUBNETS);
+    ])('says "$message", takes a retry, and fills by itself once it answers', async ({ failure, message }) => {
+        sendMessageMock.mockRejectedValue(failure);
         const onChange = vi.fn();
         render(<SubnetPicker value={null} onChange={onChange} />);
-        await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(1));
-        sendMessageMock.mockRejectedValueOnce(failure);
-        fireEvent.click(screen.getByText('Select Subnet'));
+        open();
         await waitFor(() => expect(screen.getByText(message)).toBeTruthy());
-        expect(debug).toHaveBeenCalledExactlyOnceWith(
-            '[SubnetPicker]',
-            'fetch subnet metadata failed',
-            errDetail(failure),
-        );
-        expect(onChange).not.toHaveBeenCalled();
+        const asked = sendMessageMock.mock.calls.length;
         fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        await waitFor(() => expect(sendMessageMock.mock.calls.length).toBeGreaterThan(asked));
+        await waitFor(() => expect(screen.getByText(message)).toBeTruthy());
+        sendMessageMock.mockResolvedValue(SUBNETS);
         await waitFor(() => expect(screen.getByText('Alpha')).toBeTruthy());
         expect(screen.queryByText(message)).toBeNull();
         expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-        expect(debug).toHaveBeenCalledTimes(1);
-    });
-});
-
-describe('SubnetPicker retry stress', () => {
-    it('logs each of 32 failures once and still permits selection after recovery', async () => {
-        sendMessageMock.mockResolvedValue(SUBNETS);
-        const onChange = vi.fn();
-        render(<SubnetPicker value={null} onChange={onChange} />);
-        await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(1));
-        const failures = Array.from({ length: 32 }, (_, index) => new Error(`Request failed ${index}`));
-        failures.forEach((error) => sendMessageMock.mockRejectedValueOnce(error));
-        fireEvent.click(screen.getByText('Select Subnet'));
-        for (let index = 0; index < failures.length; index++) {
-            await waitFor(() => expect(screen.getByText(failures[index].message)).toBeTruthy());
-            expect(debug).toHaveBeenCalledTimes(index + 1);
-            expect(debug).toHaveBeenLastCalledWith(
-                '[SubnetPicker]',
-                'fetch subnet metadata failed',
-                failures[index].message,
-            );
-            expect(onChange).not.toHaveBeenCalled();
-            fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-        }
-        await waitFor(() => expect(screen.getByText('Alpha')).toBeTruthy());
-        expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-        expect(debug).toHaveBeenCalledTimes(32);
         fireEvent.click(screen.getByText('Alpha'));
         expect(onChange).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it('keeps the subnets that it gave before', async () => {
+        sendMessageMock.mockResolvedValue(SUBNETS);
+        render(<SubnetPicker value={null} onChange={() => {}} />);
+        await waitFor(() => expect(sendMessageMock).toHaveBeenCalled());
+        sendMessageMock.mockRejectedValue(new Error('Subnet request failed'));
+        open();
+        await waitFor(() => expect(sendMessageMock.mock.calls.length).toBeGreaterThan(2));
+        expect(screen.getByText('Alpha')).toBeTruthy();
+        expect(screen.queryByText('Subnet request failed')).toBeNull();
+    });
+
+    it('states no stake and hides no subnet until the positions are read', async () => {
+        sendMessageMock.mockResolvedValue(SUBNETS);
+        const read = { [STAKING_SUBNET_STAKED_KEY]: { stakedOnly: true, savedAt: Date.now() } };
+        vi.mocked(chrome.storage.local.get).mockResolvedValue(read as never);
+        const picker = (known?: typeof positions) => (
+            <SubnetPicker value={null} onChange={() => {}} positions={known} />
+        );
+        const { rerender } = render(picker());
+        open();
+        await waitFor(() => expect(screen.getByText('Beta')).toBeTruthy());
+        expect(document.body.textContent).not.toMatch(/\b0(\.0+)? (ALP|BET)/);
+        rerender(picker(positions));
+        await waitFor(() => expect(screen.queryByText('Beta')).toBeNull());
+        expect(screen.getByText(/^12(\.0+)? ALP$/)).toBeTruthy();
+        vi.mocked(chrome.storage.local.get).mockResolvedValue({} as never);
+    });
+
+    it('waits for the positions where only the subnets that hold a stake are offered', async () => {
+        sendMessageMock.mockResolvedValue(SUBNETS);
+        const picker = (known?: typeof positions) => (
+            <SubnetPicker value={null} onChange={() => {}} positions={known} forceStakedOnly />
+        );
+        const { rerender } = render(picker());
+        await waitFor(() => expect(sendMessageMock).toHaveBeenCalled());
+        open();
+        expect(screen.queryByText('Alpha')).toBeNull();
+        expect(screen.queryByText('No subnets found.')).toBeNull();
+        rerender(picker(positions));
+        await waitFor(() => expect(screen.getByText('Alpha')).toBeTruthy());
+        rerender(picker([]));
+        await waitFor(() => expect(screen.getByText('No subnets found.')).toBeTruthy());
     });
 });

@@ -213,7 +213,8 @@ function LockWizard({
     const [confirmed, setConfirmed] = useState(false);
     const [feeRao, setFeeRao] = useState<string | null>(null);
     const [feeEstimated, setFeeEstimated] = useState(false);
-    const [positions, setPositions] = useState<StakePositionEntry[]>([]);
+    /** Undefined until they are read. */
+    const [positions, setPositions] = useState<StakePositionEntry[]>();
     const [availability, setAvailability] = useState<Record<number, SubnetStakeAvailability> | null>(null);
     /** Null until they are read: a lock nobody could read is not a first one. */
     const [locks, setLocks] = useState<Array<{ netuid: number; lock: LockInfo }> | null>(null);
@@ -273,11 +274,11 @@ function LockWizard({
     }, [txOperation, operationId, senderAccount.address, isLedgerAccount, setDeviceError]);
 
     useEffect(() => {
-        setPositions([]);
+        setPositions(undefined);
         return askUntilRead({
             scope: '[lock-action] positions',
             ask: () => readStakePositions(senderAccount.address),
-            tell: (read) => setPositions(read ?? []),
+            tell: (read) => setPositions(read ?? undefined),
         });
     }, [senderAccount.address]);
 

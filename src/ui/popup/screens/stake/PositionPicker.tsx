@@ -6,7 +6,7 @@ import { useState, useEffect, useMemo } from 'preact/hooks';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { SubnetIcon } from '../../../components/SubnetIcon';
 import { ChevronDownIcon, CheckIcon } from '../../../components/icons';
-import { Badge, Input } from '../../../components/ui';
+import { Badge, Input, OrbitSpinner } from '../../../components/ui';
 import { ListRowButton, PickerTrigger } from '../../../components/SurfaceButton';
 import { formatAmount } from '../../../lib/format';
 import { raoToTaoString } from '../../../../shared/utils';
@@ -17,10 +17,13 @@ import { i18n } from '../../../../i18n';
 /** A rao balance is a plain integer string; anything else is not a number we can state. */
 const RAO_DIGITS = /^\d+$/;
 
+const UNREAD: StakePositionEntry[] = [];
+
 export interface PositionPickerProps {
     value: number | null;
     onChange: (netuid: number) => void;
-    positions: StakePositionEntry[];
+    /** Undefined until they are read. */
+    positions: StakePositionEntry[] | undefined;
     subnets: SubnetMeta[];
     label?: string;
     open?: boolean;
@@ -46,7 +49,7 @@ export interface PositionPickerProps {
 export function PositionPicker({
     value,
     onChange,
-    positions,
+    positions: read,
     subnets,
     label = i18n.t('staking:picker.selectPosition'),
     open: controlledOpen,
@@ -60,6 +63,7 @@ export function PositionPicker({
     unusableNetuids,
     dustNetuids,
 }: PositionPickerProps) {
+    const positions = read ?? UNREAD;
     const [internalOpen, setInternalOpen] = useState(false);
     const [search, setSearch] = useState('');
     // The same preference the staked positions screen keeps, read from the same place, so the two
@@ -209,7 +213,11 @@ export function PositionPicker({
                             </ListRowButton>
                         </div>
                     )}
-                    {filtered.length === 0 && !(availableTaoLabel && onSelectAvailableTao) ? (
+                    {!read ? (
+                        <div class="center u-p-4">
+                            <OrbitSpinner />
+                        </div>
+                    ) : filtered.length === 0 && !(availableTaoLabel && onSelectAvailableTao) ? (
                         <div class="u-text-sm u-color-3 u-text-center u-p-4">
                             {i18n.t('staking:picker.noPositions')}
                         </div>

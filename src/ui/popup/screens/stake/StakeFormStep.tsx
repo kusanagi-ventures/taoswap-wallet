@@ -90,6 +90,7 @@ export function StakeFormStep() {
         executionModelStatus,
         retryStakingExecutionModel,
     } = useStakeWizard();
+    const readPositions = data.positionsLoaded ? data.positions : undefined;
 
     // LOCAL UI state
     const [showAccountPicker, setShowAccountPicker] = useState(false);
@@ -552,7 +553,7 @@ export function StakeFormStep() {
                 <PositionPicker
                     value={sourceNetuid}
                     onChange={handleSelectSourceNetuid}
-                    positions={data.positions}
+                    positions={readPositions}
                     subnets={data.subnets}
                     open={positionPickerOpen}
                     onClose={() => setPositionPickerOpen(false)}
@@ -568,7 +569,7 @@ export function StakeFormStep() {
                     value={displayedDestNetuid}
                     onChange={handleSelectDestNetuid}
                     label={COPY.destSubnetLabel}
-                    positions={data.positions}
+                    positions={readPositions}
                     open={destSubnetPickerOpen}
                     onClose={() => setDestSubnetPickerOpen(false)}
                     renderTrigger={false}
@@ -582,7 +583,7 @@ export function StakeFormStep() {
                     value={destNetuidSide}
                     onChange={handleSelectDestNetuid}
                     label={COPY.subnetLabel}
-                    positions={data.positions}
+                    positions={readPositions}
                     open={subnetPickerOpen}
                     onClose={() => setSubnetPickerOpen(false)}
                     renderTrigger={false}
@@ -657,7 +658,7 @@ export function StakeFormStep() {
                                     onChange={(hk, name) => {
                                         dispatch({ type: 'SET_HOTKEY', hotkey: hk, displayName: name });
                                     }}
-                                    positions={data.positions}
+                                    positions={readPositions}
                                     tokenSymbol={derived.subnetDisplay(sourceNetuid)?.tokenSymbol || ALPHA_SYMBOL}
                                     source="positions"
                                     names={data.validatorNames}
@@ -765,7 +766,7 @@ export function StakeFormStep() {
                                     onChange={(hk, name) => {
                                         dispatch({ type: 'SET_HOTKEY', hotkey: hk, displayName: name });
                                     }}
-                                    positions={data.positions}
+                                    positions={readPositions}
                                     tokenSymbol={derived.subnetDisplay(destNetuidSide)?.tokenSymbol || ALPHA_SYMBOL}
                                     source="rpc"
                                     allowManualInput
@@ -786,7 +787,7 @@ export function StakeFormStep() {
                                     onChange={(hk, name) => {
                                         dispatch({ type: 'SET_DEST_HOTKEY', hotkey: hk, displayName: name });
                                     }}
-                                    positions={data.positions}
+                                    positions={readPositions}
                                     tokenSymbol={derived.subnetDisplay(destNetuidSide)?.tokenSymbol || ALPHA_SYMBOL}
                                     source="rpc"
                                     label={COPY.destValidatorLabel}

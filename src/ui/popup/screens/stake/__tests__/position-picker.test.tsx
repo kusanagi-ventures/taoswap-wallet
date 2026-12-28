@@ -49,6 +49,18 @@ describe('PositionPicker', () => {
         expect(screen.getAllByText('Select position').length).toBeGreaterThanOrEqual(1);
     });
 
+    it('does not say that there is no position until they are read', () => {
+        const picker = (known?: StakePositionEntry[]) => (
+            <PositionPicker value={null} onChange={vi.fn()} positions={known} subnets={SUBNETS} open />
+        );
+        const { rerender } = render(picker());
+        expect(screen.queryByText('No positions found.')).toBeNull();
+        rerender(picker([]));
+        expect(screen.getByText('No positions found.')).toBeTruthy();
+        rerender(picker(POSITIONS));
+        expect(screen.getByText('Beta')).toBeTruthy();
+    });
+
     it('renders selected subnet name', () => {
         render(<PositionPicker value={1} onChange={vi.fn()} positions={POSITIONS} subnets={SUBNETS} />);
         expect(screen.getByText('Alpha')).toBeTruthy();

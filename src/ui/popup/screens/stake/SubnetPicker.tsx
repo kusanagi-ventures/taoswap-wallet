@@ -3,6 +3,7 @@
  */
 import { useState, useEffect, useMemo } from 'preact/hooks';
 import { sendMessage } from '../../../lib/api';
+import { askUntilRead } from '../../../lib/ask-until-read';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Button, Input, OrbitSpinner } from '../../../components/ui';
 import { ListRowButton, PickerTrigger } from '../../../components/SurfaceButton';
@@ -12,7 +13,6 @@ import { formatAmount } from '../../../lib/format';
 import { SubnetIcon } from '../../../components/SubnetIcon';
 import type { SubnetMeta, StakePositionEntry } from '../../../../shared/types';
 import { raoToTaoString } from '../../../../shared/utils';
-import { debug, errDetail } from '../../../../shared/logger';
 import { ROOT_SUBNET, STAKING_SUBNET_STAKED_KEY, PICKER_FILTER_TTL_MS } from '../../../../shared/constants';
 
 import { getStakeForNetuid } from './stakeHelpers';
@@ -27,6 +27,7 @@ interface SubnetPickerProps {
     label?: string;
     excludeNetuid?: number;
     excludeNetuids?: number[];
+    /** Undefined until they are read: no stake is stated then. */
     positions?: StakePositionEntry[];
     open?: boolean;
     onClose?: () => void;
@@ -65,8 +66,8 @@ export function SubnetPicker({
         else setInternalOpen(false);
     };
     const [subnets, setSubnets] = useState<SubnetMeta[]>([]);
-    const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     const [search, setSearch] = useState('');
     // A balance the wallet cannot read is left unstated rather than thrown from inside the sheet.
     const availableTaoDisplay = useMemo(
@@ -87,31 +88,25 @@ export function SubnetPicker({
         });
     }, []);
 
-    const fetchSubnets = () => {
-        setLoading(true);
+    // Asked as the form shows, then anew each time the sheet opens.
+    useEffect(() => {
+        if (isOpen) setSearch('');
+        else if (subnets.length > 0) return;
         setError('');
-        sendMessage('get_subnet_metadata', {})
-            .then((data) => {
-                setSubnets(data);
-                setLoading(false);
-            })
-            .catch((err) => {
-                debug('[SubnetPicker]', 'fetch subnet metadata failed', errDetail(err));
-                setError(err instanceof Error ? err.message : 'Failed to load subnets');
-                setLoading(false);
-            });
-    };
-
-    useEffect(() => {
-        fetchSubnets();
-    }, []);
-
-    useEffect(() => {
-        if (isOpen) {
-            setSearch('');
-            fetchSubnets();
-        }
-    }, [isOpen]);
+        return askUntilRead({
+            scope: '[SubnetPicker] subnets',
+            ask: () =>
+                sendMessage('get_subnet_metadata', {}).catch((err: unknown) => {
+                    setError(err instanceof Error ? err.message : 'Failed to load subnets');
+                    throw err;
+                }),
+            tell: (read) => {
+                if (!read) return;
+                setSubnets(read);
+                setError('');
+            },
+        });
+    }, [isOpen, attempt]);
 
     const getStakeForSubnet = (netuid: number): number | null => {
         if (!positions) return null;
@@ -220,16 +215,16 @@ export function SubnetPicker({
                     />
                 </div>
 
-                {loading ? (
-                    <div class="center u-p-4">
-                        <OrbitSpinner />
-                    </div>
-                ) : error ? (
+                {subnets.length === 0 && error ? (
                     <div class="u-text-center u-p-4">
                         <div class="u-text-xs u-color-danger u-mb-2">{error}</div>
-                        <Button variant="ghost" size="sm" class="u-text-xs" onClick={fetchSubnets}>
+                        <Button variant="ghost" size="sm" class="u-text-xs" onClick={() => setAttempt(attempt + 1)}>
                             {i18n.t('staking:picker.retry')}
                         </Button>
+                    </div>
+                ) : subnets.length === 0 || (forceStakedOnly && !positions) ? (
+                    <div class="center u-p-4">
+                        <OrbitSpinner />
                     </div>
                 ) : (
                     <div class="list-group">
@@ -268,7 +263,7 @@ export function SubnetPicker({
                                 }}
                             />
                         ))}
-                        {filtered.length === 0 && !loading && !(availableTaoLabel && onSelectAvailableTao) && (
+                        {filtered.length === 0 && !(availableTaoLabel && onSelectAvailableTao) && (
                             <div class="u-text-sm u-color-3 u-text-center u-p-4">
                                 {i18n.t('staking:picker.noSubnets')}
                             </div>

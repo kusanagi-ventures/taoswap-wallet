@@ -94,6 +94,32 @@ describe('ValidatorPicker variant="pill"', () => {
         expect(container.querySelector('.validator-pill')).toBeTruthy();
     });
 
+    it('states no stake, nor that there is no validator, until the positions are read', () => {
+        const picker = (source: 'rpc' | 'positions', positions?: StakePositionEntry[]) => (
+            <ValidatorPicker
+                netuid={1}
+                value="5aaaa"
+                onChange={noop}
+                positions={positions}
+                tokenSymbol="ALPHA"
+                source={source}
+                rpcValidators={['5aaaa', '5cccc']}
+                variant="pill"
+                open
+            />
+        );
+        const { rerender, container } = render(picker('rpc'));
+        expect(screen.getByText('5cccc')).toBeTruthy();
+        expect(container.textContent).not.toContain('ALPHA');
+        rerender(picker('rpc', POSITIONS));
+        expect([screen.getByText('10.000000000 ALPHA'), screen.getByText('0.000000000 ALPHA')]).toHaveLength(2);
+        rerender(picker('positions'));
+        expect(screen.getByTestId('spinner')).toBeTruthy();
+        expect(screen.queryByText('No validators found.')).toBeNull();
+        rerender(picker('positions', []));
+        expect(screen.getByText('No validators found.')).toBeTruthy();
+    });
+
     it('pill shows Identicon and validator name when value set', () => {
         render(
             <ValidatorPicker
