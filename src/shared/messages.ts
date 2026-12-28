@@ -218,6 +218,8 @@ export interface PopupMessage {
     payload?: unknown;
     /** The network of the screen that sends it. */
     genesisHash?: string;
+    /** This opening of that screen: another one, even of the same screen, has another. */
+    visit?: string;
 }
 
 /** The popup actions that sign for the chain. */

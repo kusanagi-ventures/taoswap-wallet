@@ -121,7 +121,7 @@ import type {
     VaultAccount,
     VaultUnlockedState,
 } from '../../shared/types';
-import { getCryptoType, KIND, APPROVAL_KIND } from '../../shared/types';
+import { getCryptoType, isTerminalTxOperationPhase, KIND, APPROVAL_KIND } from '../../shared/types';
 import type { VaultAccountPublicInfo, WalletBackupEnvelope, StakingPreferences } from '../../shared/types';
 import { canonicalizeAccountAddress, findAccountByAddress } from '../../shared/identity';
 import { assertString } from '../../shared/guards';
@@ -1529,6 +1529,10 @@ export class WalletController {
     assertShownNetwork(genesisHash: string | undefined): void {
         if (this.vault.requireUnlockedState().settings.network.genesisHash !== genesisHash)
             throw new Error('accounts:messageAuthority.changed');
+    }
+    isOrderUnderWay(operationId: string): boolean {
+        const operation = this.txOperations[operationId];
+        return !!operation && !isTerminalTxOperationPhase(operation.phase);
     }
     async getProxyTypes(): Promise<Array<{ name: string; index: number; deprecated: boolean; sendsTao: boolean }>> {
         this.requireInitialized();

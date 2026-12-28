@@ -82,11 +82,12 @@ Popup, side panel, tab, and auxiliary windows send:
   scope: 'popup',
   action: '<PopupAction>',
   payload?: <action-specific>,
-  genesisHash: '<the network the page shows>'
+  genesisHash: '<the network the page shows>',
+  visit: '<this opening of the screen shown>'
 }
 ```
 
-A signing action (`assertShownNetwork` in `src/background/index.ts`) is refused when `genesisHash` is absent or is not the wallet's current network, so an answer given on one network never signs on another.
+A signing action (`assertShownNetwork` in `src/background/index.ts`) is refused when `genesisHash` is absent or is not the wallet's current network, so an answer given on one network never signs on another. An order asked again with the same terms by the same `visit` while the first is under way is answered with the first one's `operationId` (`startOnce` in `src/background/orders-under-way.ts`).
 
 `PopupAction` is the large string union in `src/shared/messages.ts` (nearly a hundred variants today). `isPopupSender` in `src/background/index.ts` requires `sender.url` to start with `chrome.runtime.getURL('/')` so only extension pages can call these handlers.
 

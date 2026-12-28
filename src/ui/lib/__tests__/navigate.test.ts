@@ -16,6 +16,7 @@ import {
     replaceStack,
     switchTab,
     goBackOrHome,
+    visitId,
 } from '../navigate';
 
 function resetNavigation(): void {
@@ -39,6 +40,23 @@ describe('navigation state machine', () => {
         stop();
         expect(screenStack.value).toEqual(['home', 'send']);
         expect(seen).toEqual(['settings-security', 'send']);
+    });
+
+    it('names each opening of a screen, the same one opened again too', () => {
+        const openings = [
+            () => push('send'),
+            () => push('send'),
+            () => pop(),
+            () => switchTab('home'),
+            () => switchTab('home'),
+            () => openFromHome(() => undefined),
+        ];
+        const ids = openings.map((open) => {
+            open();
+            expect(visitId()).toBe(visitId());
+            return visitId();
+        });
+        expect(new Set(ids).size).toBe(openings.length);
     });
 
     it('push adds to stack and sets forward direction', () => {

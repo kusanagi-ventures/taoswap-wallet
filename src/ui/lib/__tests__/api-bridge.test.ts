@@ -4,6 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setupI18nForTests } from '../../../i18n/test-setup';
 import { sendMessage } from '../api';
+import { push } from '../navigate';
 import { walletState } from '../store';
 import { LEDGER_ERROR } from '../../../shared/ledger-errors';
 import { RPC_TIMEOUT_MS } from '../../../shared/constants';
@@ -43,6 +44,18 @@ describe('ui/lib/api sendMessage', () => {
                 genesisHash: walletState.value.network.genesisHash,
             }),
         );
+    });
+
+    it('names the opening of the screen that sends', async () => {
+        sendMessageMock.mockResolvedValue({ ok: true });
+        await sendMessage('start_send_tao');
+        await sendMessage('start_send_tao');
+        push('send');
+        await sendMessage('start_send_tao');
+        const [first, again, opened] = sendMessageMock.mock.calls.map(([{ visit }]) => visit);
+        expect(first).toMatch(/^visit_/);
+        expect(again).toBe(first);
+        expect(opened).not.toBe(first);
     });
 
     it('throws error with lockedUntil when provided', async () => {

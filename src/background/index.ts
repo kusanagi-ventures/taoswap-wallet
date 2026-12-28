@@ -1,6 +1,6 @@
 import type { PrepareRecipientRegistrationPayload, SubmitRecipientRegistrationPayload } from '../shared/messages';
 import type { PrepareMessageAuthorityPayload, SubmitMessageAuthorityPayload } from '../shared/messages';
-import type { PopupSigningAction } from '../shared/messages';
+import type { PopupSigningAction, StartSendTaoResult } from '../shared/messages';
 /**
  * Service worker module: index.
  */
@@ -144,6 +144,7 @@ import { getLedgerErrorCode, getLedgerErrorOpId, isLedgerRetryableCode } from '.
 import { NOTHING_SENT } from '../shared/tx-messages';
 import { WalletController } from './controller';
 import * as discoverOps from './controller/discover';
+import { startOnce } from './orders-under-way';
 import { getSubnetDetail } from './subnet-detail';
 import { isSubnetPricePeriod } from '../shared/subnet-discover';
 import { LatencyAbortError, abortLatencyTest, measureEndpointsLatency } from './latency';
@@ -737,7 +738,8 @@ async function handlePopupMessage(
     if (!(message.action in SIGNS_ON_SHOWN_NETWORK)) return ok(await handler(message.payload, sender));
     try {
         controller.assertShownNetwork(message.genesisHash);
-        return ok(await handler(message.payload, sender));
+        const start = async () => (await handler(message.payload, sender)) as StartSendTaoResult;
+        return ok(await startOnce(message, start, (operationId) => controller.isOrderUnderWay(operationId)));
     } catch (error) {
         // An order that does not start has sent nothing.
         const { i18nKey, message: text } = error as { i18nKey?: string; message?: string };

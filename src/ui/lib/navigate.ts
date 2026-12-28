@@ -2,6 +2,7 @@
  * Popup client utilities: navigate.
  */
 import { batch, signal, computed } from '@preact/signals';
+import { createId } from '../../shared/utils';
 
 export type ScreenName =
     | 'loading'
@@ -77,6 +78,16 @@ export type ScreenName =
 
 export const screenStack = signal<ScreenName[]>(['loading']);
 export const navDirection = signal<'forward' | 'back' | 'none'>('none');
+
+const visits = new WeakMap<readonly ScreenName[], string>();
+
+/** Names this opening of the screen shown. */
+export function visitId(): string {
+    const stack = screenStack.peek();
+    const id = visits.get(stack) ?? createId('visit');
+    visits.set(stack, id);
+    return id;
+}
 
 export const currentScreen = computed<ScreenName>(() => screenStack.value[screenStack.value.length - 1]);
 

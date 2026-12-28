@@ -6,6 +6,7 @@ import { resolveTranslation } from '../../i18n/resolve-translation';
 import { webext } from '../../platform/browser';
 import type { ApiResponse, PopupAction, PopupActionResultMap } from '../../shared/messages';
 import { POPUP_ANSWER_TIMEOUT_MS } from '../../shared/constants';
+import { visitId } from './navigate';
 import { walletState } from './store';
 
 const NOT_RESPONDING_ERROR = 'Extension is not responding. Please reload the extension.';
@@ -45,6 +46,7 @@ export async function sendMessage<A extends PopupAction>(
         action,
         payload,
         genesisHash: walletState.value.network.genesisHash,
+        visit: visitId(),
     })) as ApiResponse<PopupActionResultMap[A]>;
 
     if (!response) {

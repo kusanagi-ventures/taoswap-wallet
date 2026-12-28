@@ -57,6 +57,7 @@ const controllerMock = {
     importKeyJson: vi.fn(),
     deriveMultisigPreview: vi.fn(() => ({ address: '5MultisigPreview' })),
     assertShownNetwork: vi.fn(),
+    isOrderUnderWay: vi.fn(() => true),
     startMultisigOperation: vi.fn(async () => ({ operationId: 'txop_1' })),
     approveMultisigOperation: vi.fn(async () => ({ operationId: 'txop_2' })),
     cancelMultisigOperation: vi.fn(async () => ({ operationId: 'txop_3' })),
@@ -764,6 +765,26 @@ describe('background routing and sender/message validation', () => {
         controllerMock.assertShownNetwork.mockClear();
         await send('estimate_multisig_fee');
         expect(controllerMock.assertShownNetwork).not.toHaveBeenCalled();
+    });
+
+    it('starts one order for a review confirmed twice, and another from the screen opened again', async () => {
+        const handler = await loadMessageHandler();
+        const sender = { id: 'ext-id', url: 'chrome-extension://ext-id//ui/popup/index.html' };
+        const confirm = (visit: string, proof: object) => {
+            const payload = { multisigAddress: '5M', ...proof };
+            const order = { channel: 'tao-wallet', scope: 'popup', action: 'start_multisig_operation', payload, visit };
+            return callHandler(handler, order, sender);
+        };
+        const { startMultisigOperation, isOrderUnderWay } = controllerMock;
+        startMultisigOperation.mockClear();
+        const answers = await Promise.all([confirm('v1', { password: 'x' }), confirm('v1', { passkeyPrfOutput: 'k' })]);
+        expect(answers).toEqual(Array(2).fill({ ok: true, data: { operationId: 'txop_1' } }));
+        expect(startMultisigOperation).toHaveBeenCalledOnce();
+        await confirm('v2', { password: 'x' });
+        expect(startMultisigOperation).toHaveBeenCalledTimes(2);
+        isOrderUnderWay.mockReturnValueOnce(false);
+        await confirm('v2', { password: 'x' });
+        expect(startMultisigOperation).toHaveBeenCalledTimes(3);
     });
 
     it('says that nothing was sent when an order does not start, for an order alone', async () => {

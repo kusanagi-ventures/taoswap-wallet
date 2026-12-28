@@ -1835,6 +1835,17 @@ describe('WalletController method gaps', () => {
         expect(() => controller.assertShownNetwork(undefined)).toThrow('accounts:messageAuthority.changed');
     });
 
+    it.each([
+        ['waiting_user', true],
+        ['in_block', true],
+        ['done', false],
+        ['error', false],
+    ])('isOrderUnderWay says of an order at %s: %s', (phase, isUnderWay) => {
+        const controller = setupUnlockedForReconcile();
+        controller.txOperations = { op1: { operationId: 'op1', phase } as never };
+        expect([controller.isOrderUnderWay('op1'), controller.isOrderUnderWay('op2')]).toEqual([isUnderWay, false]);
+    });
+
     describe('recoverPureProxySetups', () => {
         function seedSetupOp(controller: WalletController): void {
             controller.vault.unlockedState!.pendingOperations = [
