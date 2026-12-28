@@ -53,12 +53,14 @@ export function parseMetadataHex(metadataHex: string): ParsedMetadata {
  * Metadata_metadata_versions, falling back to state_getMetadata (V14).
  * Uses a disk cache keyed by endpoint + genesisHash + specVersion to avoid redundant
  * 2 MB metadata downloads across service worker restarts. The copy is parsed while the line opens,
- * and serves once the node says that it still runs that version.
+ * and serves once the node says that it still runs that version. The disk holds one copy, that of the node in use: what is
+ * read of a node for one check is not kept.
  */
 export async function fetchAndParseMetadata(
     client: SubstrateClient,
     endpoint: string,
     opened: Promise<unknown> = Promise.resolve(),
+    isKept = true,
 ): Promise<{ parsed: ParsedMetadata; chainInfo: ChainInfo }> {
     const fromDisk = parseCachedMetadata(endpoint);
     const asked = Promise.all([
@@ -90,7 +92,7 @@ export async function fetchAndParseMetadata(
     const parsed = parseMetadataHex(metadataHex);
 
     // A version without a digest signs nothing, so it is not kept: the next reading asks again.
-    if (parsed.unified.version === PREFERRED_METADATA_VERSION) {
+    if (isKept && parsed.unified.version === PREFERRED_METADATA_VERSION) {
         saveCachedMetadata(cacheKey, metadataHex).catch((err) => {
             debug('[chain/metadata]', 'save cached metadata failed', errDetail(err));
         });

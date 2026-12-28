@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { compact } from '@polkadot-api/substrate-bindings';
 import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
-import { mergeUint8, toHex } from '@polkadot-api/utils';
+import { fromHex, mergeUint8, toHex } from '@polkadot-api/utils';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { createMlKem768 } from 'mlkem';
 import { decodeCall } from '../background/chain/call-decoder';
@@ -17,7 +17,17 @@ const v15 = new Uint8Array(
 );
 const parsed = parseMetadataHex(toHex(v15));
 /** What the node says of its runtime, written once: four megabytes of digits. */
-const metadata = toHex(mergeUint8([new Uint8Array([1]), compact.enc(v15.length), v15]));
+const optional = (raw: Uint8Array) => toHex(mergeUint8([new Uint8Array([1]), compact.enc(raw.length), raw]));
+const metadata = optional(v15);
+/** That of another runtime, which numbers two events of `System` the other way round. */
+const metadataOfOtherRuntime = () => {
+    const [first, second] = ['ExtrinsicSuccess', 'ExtrinsicFailed'].map((name) =>
+        toHex(mergeUint8([compact.enc(name.length), new TextEncoder().encode(name)])).slice(2),
+    );
+    const [before, between, after, ...others] = toHex(v15).split(new RegExp(`${first}|${second}`));
+    if (after === undefined || others.length > 0) throw new Error('One name of each is expected.');
+    return optional(fromHex([before, second, between, first, after].join('')));
+};
 
 /** The block that is final as a test begins. */
 const FIRST_HEAD = 0x940d1c;
@@ -44,6 +54,8 @@ export const node = {
     isUp: true,
     /** The endpoints of other nodes, which are always up. */
     others: [] as string[],
+    /** It gives the metadata of another runtime than the other nodes do. */
+    isOnOtherRuntime: false,
     /** The request that the network does not live to answer. */
     lastWords: '',
     /** The request that a line falls silent at, once: the node goes on answering the next line. */
@@ -75,7 +87,10 @@ function answer(method: string, params: string[], isElsewhere = false): unknown 
     if (method === 'state_getRuntimeVersion') return { specVersion: 502, transactionVersion: 3 };
     if (method === 'system_accountNextIndex') return node.nonce;
     if (method === 'payment_queryInfo') return { weight: {}, class: 'normal', partialFee: '124000' };
-    if (method === 'state_call') return params[0] === 'Metadata_metadata_versions' ? '0x040f000000' : metadata;
+    if (method === 'state_call') {
+        if (params[0] === 'Metadata_metadata_versions') return '0x040f000000';
+        return node.isOnOtherRuntime && !isElsewhere ? metadataOfOtherRuntime() : metadata;
+    }
     if (method === 'state_getStorage' && params[0] === eventsKey)
         return (isElsewhere ? block?.eventsElsewhere : block?.events) ?? '0x00';
     if (method === 'state_getStorage' && params[0] === shield.keys.enc()) return toHex(shield.value.enc(shieldKey));
@@ -197,6 +212,14 @@ export const networkIsBack = () => {
 };
 
 export const resetNode = () => {
-    const quiet = { isUp: true, lastWords: '', hushedAt: '', slow: {}, isRefusing: false, refusal: INVALID };
+    const quiet = {
+        isUp: true,
+        lastWords: '',
+        hushedAt: '',
+        slow: {},
+        isRefusing: false,
+        refusal: INVALID,
+        isOnOtherRuntime: false,
+    };
     Object.assign(node, { ...quiet, others: [], nonce: 5, spent: 5, blocks: [], lostBlock: '', asked: [], pool: [] });
 };

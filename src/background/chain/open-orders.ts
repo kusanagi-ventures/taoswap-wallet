@@ -105,7 +105,7 @@ const readings = new Set<Promise<void>>();
  * another order at its nonce, it keeps that nonce until another node says the same, where the chain has one.
  */
 export async function orderRan(
-    chain: Pick<ChainHandle, 'otherNode' | 'onOtherNode' | 'getMetadataHex'>,
+    chain: Pick<ChainHandle, 'otherNode' | 'onOtherNode'>,
     hash: string,
     { dispatchOutcome: outcome = 'unknown', blockHash }: Pick<InnerTxVerifyResult, 'dispatchOutcome' | 'blockHash'>,
 ): Promise<void> {
@@ -116,10 +116,9 @@ export async function orderRan(
     if (outcome === 'failure') await change(() => orders.doubt(hash));
     const reading: Promise<void> = chain
         .onOtherNode(async (other) => {
-            const node = { ...other, getMetadataAtBlock: async () => chain.getMetadataHex() };
             for (const ms of OTHER_NODE_LOOKS_MS) {
                 await sleep(ms);
-                const held = await verifyInnerTransaction(node, blockHash, hash, true);
+                const held = await verifyInnerTransaction(other, blockHash, hash, true);
                 if (held.found) return held.dispatchOutcome;
             }
         })

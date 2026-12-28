@@ -268,17 +268,7 @@ function createChainHandle(
 
         async onOtherNode<T>(read: (other: ChainHandle) => Promise<T>): Promise<T> {
             if (!otherNode) throw new Error('No other node of this chain is known.');
-            const client = createDisposableClient(otherNode.endpoint);
-            const reads = async () => {
-                const genesis = String(await client.request(RPC_METHODS.chain_getBlockHash, [0]));
-                if (genesis.toLowerCase() !== info.genesisHash.toLowerCase()) throw new Error('Network mismatch.');
-                return read(createChainHandle(otherNode.endpoint, parsed, info, client));
-            };
-            try {
-                return await withTimeout(reads(), RPC_TIMEOUT_MS, 'Other node');
-            } finally {
-                client.destroy();
-            }
+            return withPinnedChainHandle(otherNode.endpoint, info.genesisHash, undefined, read);
         },
 
         async ensureAlive(): Promise<void> {
@@ -396,11 +386,10 @@ function createChainHandle(
 
         async getMetadataAtBlock(blockHash: string): Promise<string> {
             const client = await connection();
-            // A pinned handle holds the metadata of its block beside the version of the head.
-            const runtime = pinned
-                ? undefined
-                : await client.request<{ specVersion: number }>(RPC_METHODS.state_getRuntimeVersion, [blockHash]);
-            if (runtime?.specVersion === info.specVersion) return parsed.rawHex;
+            const runtime = await client.request<{ specVersion: number }>(RPC_METHODS.state_getRuntimeVersion, [
+                blockHash,
+            ]);
+            if (runtime.specVersion === info.specVersion) return parsed.rawHex;
             return client.request<string>(RPC_METHODS.state_getMetadata, [blockHash]);
         },
 
@@ -473,7 +462,10 @@ function createChainHandle(
     return handle;
 }
 
-/** Bounded pinned reads reuse the existing disposable PAPI transport, never the active singleton. */
+/**
+ * Bounded pinned reads reuse the existing disposable PAPI transport, never the active singleton. Each block is read by the
+ * metadata that this node gives for it, never by that of another node.
+ */
 export async function withPinnedChainHandle<T>(
     endpoint: string,
     genesisHash: string,
@@ -483,30 +475,35 @@ export async function withPinnedChainHandle<T>(
     const client = createDisposableClient(endpoint);
     try {
         const { parsed, chainInfo } = await withTimeout(
-            fetchAndParseMetadata(client, endpoint),
+            fetchAndParseMetadata(client, endpoint, undefined, false),
             RPC_TIMEOUT_MS,
             'Verification metadata',
         );
         if (chainInfo.genesisHash.toLowerCase() !== genesisHash.toLowerCase()) throw new Error('Network mismatch.');
+        const known = new Map<string, Promise<ParsedMetadata>>();
+        const metadataAt = (hash: string): Promise<ParsedMetadata> => {
+            const readIt = async () => {
+                const { specVersion } = await client.request<{ specVersion: number }>(
+                    RPC_METHODS.state_getRuntimeVersion,
+                    [hash],
+                );
+                if (specVersion === chainInfo.specVersion) return parsed;
+                return parseMetadataHex(await client.request<string>(RPC_METHODS.state_getMetadata, [hash]));
+            };
+            const metadata = known.get(hash) ?? readIt();
+            known.set(hash, metadata);
+            return metadata;
+        };
         const metadata = blockHash
-            ? parseMetadataHex(
-                  (await withTimeout(
-                      client.request(RPC_METHODS.state_getMetadata, [blockHash]),
-                      RPC_TIMEOUT_MS,
-                      'Verification metadata',
-                  )) as string,
-              )
+            ? await withTimeout(metadataAt(blockHash), RPC_TIMEOUT_MS, 'Verification metadata')
             : parsed;
         const handle = createChainHandle(endpoint, metadata, chainInfo, client);
         return await withTimeout(
             read({
                 ...handle,
-                getBlockEvents: async (hash) => {
-                    const at = parseMetadataHex(
-                        (await client.request(RPC_METHODS.state_getMetadata, [hash])) as string,
-                    );
-                    return createChainHandle(endpoint, at, chainInfo, client).getBlockEvents(hash);
-                },
+                getMetadataAtBlock: async (hash) => (await metadataAt(hash)).rawHex,
+                getBlockEvents: async (hash) =>
+                    createChainHandle(endpoint, await metadataAt(hash), chainInfo, client).getBlockEvents(hash),
             }),
             RPC_TIMEOUT_MS,
             'Transaction verification',

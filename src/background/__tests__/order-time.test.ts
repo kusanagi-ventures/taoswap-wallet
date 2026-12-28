@@ -419,6 +419,23 @@ describe('a transfer that its block refused, as the node says', () => {
     });
 });
 
+it('reads each node by the metadata of its own runtime', async () => {
+    const { genesisHash } = network;
+    const [, review] = orders[1];
+    network.genesisHash = FINNEY_GENESIS_HASH;
+    node.others = [DEFAULT_ARCHIVE_ENDPOINT];
+    node.isOnOtherRuntime = true;
+    invalidateChainHandle();
+    await ask(review);
+    closeBlock({ on: [0] });
+    await seconds(1);
+    expect(records().at(-1), 'by the node in use').toMatchObject({ phase: 'error', dispatchOutcome: 'failure' });
+    await ask(review);
+    await seconds(OTHER_NODE_WAIT_MS / 1_000);
+    expect([nonces, records().at(-1)!.error]).toEqual([[5], EARLIER_MAY_BE_DONE_ERROR]);
+    network.genesisHash = genesisHash;
+});
+
 it('tells once, before an account sends all it holds, that a payment of another one may still go through', async () => {
     const { accounts } = ctx.vault.unlockedState;
     accounts.push({ ...accounts[0], id: 'b', address: OTHER });

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { toHex } from '@polkadot-api/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLocalStorageValue } from '../../../platform/storage';
 import { withPinnedChainHandle } from '../index';
 import { RPC_METHODS } from '../consts';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), active: vi.fn() }));
@@ -14,10 +15,12 @@ const metadata = toHex(
     gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-487.scale.gz', import.meta.url))),
 );
 const genesis = `0x${'16'.repeat(32)}`;
-function client() {
-    const request = vi.fn(async (method: string) => {
+/** A node whose head runs version 487, and its blocks version `past`. */
+function client(past = 486) {
+    const request = vi.fn(async (method: string, params: unknown[] = []) => {
         if (method === RPC_METHODS.chain_getBlockHash) return genesis;
-        if (method === RPC_METHODS.state_getRuntimeVersion) return { specVersion: 487, transactionVersion: 1 };
+        if (method === RPC_METHODS.state_getRuntimeVersion)
+            return { specVersion: params.length > 0 ? past : 487, transactionVersion: 1 };
         if (method === RPC_METHODS.state_getMetadata) return metadata;
         if (method === RPC_METHODS.state_getStorage) return '0x00';
         throw new Error('Unsupported RPC');
@@ -40,13 +43,20 @@ describe('pinned verification transport', () => {
         expect(mocks.active).not.toHaveBeenCalled();
         expect(rpc.destroy).toHaveBeenCalledOnce();
     });
-    it('downloads the metadata of each block, since its own is of another block than its version', async () => {
-        const rpc = client();
-        const read = withPinnedChainHandle('wss://original.invalid', genesis, 'included', (chain) =>
-            chain.getMetadataAtBlock('other'),
-        );
+    it.each([
+        ['once for each block of another version than its head', 486, [[], ['included'], ['other']]],
+        ['once in all for blocks of the version of its head', 487, [[]]],
+    ])('downloads the metadata %s', async (_, past, downloads) => {
+        const rpc = client(past);
+        const read = withPinnedChainHandle('wss://original.invalid', genesis, 'included', async (chain) => {
+            await chain.getBlockEvents('included');
+            await chain.getBlockEvents('other');
+            return chain.getMetadataAtBlock('other');
+        });
         expect(await read).toBe(metadata);
-        expect(rpc.request).toHaveBeenCalledWith(RPC_METHODS.state_getMetadata, ['other']);
+        const asked = rpc.request.mock.calls.filter(([method]) => method === RPC_METHODS.state_getMetadata);
+        expect(asked.map(([, params]) => params)).toEqual(downloads);
+        expect(setLocalStorageValue, 'the disk keeps the copy of the node in use').not.toHaveBeenCalled();
     });
     it('rejects the wrong RPC genesis before reading a transaction and closes the connection', async () => {
         const rpc = client();
