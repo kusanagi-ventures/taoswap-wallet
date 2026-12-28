@@ -262,16 +262,13 @@ describe('scanRecentBlocks', () => {
                 .filter(([method]: [string]) => method === 'chain_getBlock')
                 .map(([, args]: [string, unknown[]]) => args[0]);
             expect(blocks).toEqual(
-                Array.from(
-                    { length: Math.max(0, Math.min(head, 105) - 98 + 1) },
-                    (_, i) => `canonical-${Math.min(head, 105) - i}`,
-                ),
+                Array.from({ length: Math.max(0, Math.min(head, 105) - 98 + 1) }, (_, i) => `canonical-${98 + i}`),
             );
             expect(chain.getBlockEvents).not.toHaveBeenCalled();
         },
     );
 
-    it('scans backwards and returns result when tx found in 2nd block', async () => {
+    it('scans forwards and returns result when tx found in 2nd block', async () => {
         let callCount = 0;
         const chain = makeChain();
         chain.request.mockImplementation((method: string, params: unknown[]) => {
@@ -293,7 +290,8 @@ describe('scanRecentBlocks', () => {
         const result = await scanRecentBlocks(chain, INNER_TX_HASH, 5);
         expect(result.found).toBe(true);
         expect(result.success).toBe(true);
-        expect(callCount).toBe(2);
+        const read = chain.request.mock.calls.filter(([method]: [string]) => method === 'chain_getBlockHash');
+        expect(read.map(([, [number]]: [string, number[]]) => number)).toEqual([95, 96]);
     });
 
     it('returns not found after scanning all blocks', async () => {
@@ -347,11 +345,11 @@ describe('followTransaction', () => {
     const unknown = { found: false, success: false, error: 'accounts:messageAuthority.verificationUnknown' };
 
     it.each([
-        ['the block of its envelope', 100, 100, 1],
-        ['one that the chain made since', 101, 104, 1],
-        ['one to come', 102, 100, 24],
-        ['the last one that can hold it', 113, 100, 156],
-    ])('finds it in %s', async (_, block, at, after) => {
+        ['the block of its envelope', 100, 100, 24],
+        ['one that is final already', 101, 104, 1],
+        ['one to come', 102, 100, 48],
+        ['the last one that can hold it', 113, 100, 180],
+    ])('finds it in %s, and tells it once that block is final', async (_, block, at, after) => {
         head = at;
         held[block] = [EXT_HEX_MATCH];
         const result = await follow();
@@ -379,6 +377,31 @@ describe('followTransaction', () => {
     it('reads again, once final, a block that another one replaced', async () => {
         setTimeout(() => (held[102] = [EXT_HEX_MATCH]), 60_000);
         expect(await follow()).toMatchObject({ ...done, blockHash: 'block-102' });
+    });
+
+    it('looks further when the block that held it is left out before it is final', async () => {
+        held[101] = [EXT_HEX_MATCH];
+        setTimeout(() => (held = { 104: [EXT_HEX_MATCH] }), 20_000);
+        expect(await follow()).toMatchObject({ ...done, blockHash: 'block-104' });
+    });
+
+    it.each([
+        ['makes one block every 50 s', () => 0],
+        ['shows as final one block more every 50 s', () => 700],
+    ])('leaves the outcome unknown after twice its time and a minute when the node %s', async (_, ahead) => {
+        clearInterval(clock);
+        const [best, slow] = [ahead(), setInterval(() => head++, 50_000)];
+        if (best) {
+            const { getMockImplementation } = chain.request;
+            const answer = getMockImplementation.call(chain.request);
+            chain.request.mockImplementation(async (method: string, params: unknown[]) =>
+                method === 'chain_getHeader' && params.length === 0 ? { number: String(best) } : answer(method, params),
+            );
+        }
+        const { after, ...result } = await follow();
+        clearInterval(slow);
+        expect(result).toEqual(unknown);
+        expect(Math.abs(after - ((TO - FROM + 1) * 24 + 60))).toBeLessThanOrEqual(4);
     });
 
     it.each([

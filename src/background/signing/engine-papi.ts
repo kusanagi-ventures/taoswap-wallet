@@ -39,7 +39,6 @@ import type { SignerAdapter, TxLifecycleEvent } from './types';
 import { verifyDispatchOutcome } from './dispatch';
 import { assertInnerExecutable } from './inner-order';
 import type { OrderTime } from './order-time';
-import { TransactionRefusedError } from '../chain/submit';
 import type { SignPayloadResult } from './types';
 import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
@@ -184,16 +183,22 @@ async function sendAndVerify(
     chain: ChainHandle,
     sending: Sending,
 ): Promise<{ inclusion: import('../chain').InclusionResult; events: InclusionEvent[] }> {
+    // Those that an envelope hides end with it, unless it opens.
+    let ended = sending.orders.flatMap(({ hash, inner }) => (inner ? [{ hash }, { hash: inner }] : [{ hash }]));
     try {
         const inclusion = await sendAndFollow(chain, sending);
-        return { inclusion, events: await verifyInclusion(chain, sending, inclusion) };
+        const events = await verifyInclusion(chain, sending, inclusion);
+        // What it opened on is followed from here: `verifyInnerTx` ends it.
+        ended = sending.orders.filter(({ isSealed }) => !isSealed);
+        return { inclusion, events };
     } finally {
-        await ordersEnded(sending.orders);
+        await ordersEnded(ended);
     }
 }
 
 /** Sends what was signed once its last checks hold and while it is awaited, and follows it to its final block. The record
- *  leaves the outcome open from before the send: a check that stops it, or the refusal of the node, closes it. */
+ *  leaves the outcome open from before the send: only a check that stops it closes it, since what left may go through though
+ *  the node refused it. */
 async function sendAndFollow(
     chain: ChainHandle,
     { assembled: { signedTxBytes, txHash }, orders, time, signers, label, onPhaseChange, lastChecks }: Sending,
@@ -213,9 +218,10 @@ async function sendAndFollow(
         };
         return await answered(chain.submitAndWatch(signedTxBytes, onStatus, onSending), label, TX_INCLUSION_TIMEOUT_MS);
     } catch (error) {
-        if (!sent) await ordersDropped(orders);
-        if (!sent || error instanceof TransactionRefusedError)
+        if (!sent) {
+            await ordersDropped(orders);
             await onPhaseChange?.({ phase: 'refused', txHash, dispatchOutcome: 'failure' });
+        }
         throw error;
     }
 }

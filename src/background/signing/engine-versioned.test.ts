@@ -32,7 +32,7 @@ import {
     REVIEW_CHANGED_ERROR,
     SILENT_NETWORK_ERROR,
 } from '../../shared/tx-messages';
-import { forgetOrders, nextNonce } from '../chain/open-orders';
+import { forgetOrders, nextNonce, ordersEnded } from '../chain/open-orders';
 import { estimateStakeFee, estimateSwapStakeFee, estimateTransferStakeFee } from '../controller/staking';
 import { estimateProxyFee } from '../controller/proxy';
 import { deriveDevKeyPair, signPayloadWithKey } from '../../domain/accounts';
@@ -791,13 +791,21 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             ]);
         });
     });
-    it('leaves, once the envelope is in a block, the nonce of what it opens on to the next order', async () => {
+    it('leaves, once nobody follows it any more, the nonce of what an envelope opened on to the next order', async () => {
         await forgetOrders();
         const owner = await signer('sr25519-hashed');
         const { chain } = harness(owner.account.address);
         const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
         const { address } = owner.account;
-        await signAndSubmitEncrypted(network.rpcEndpoint, address, call, owner.adapter, network, { time: orderTime() });
+        const time = orderTime();
+        const { innerTxHash } = await signAndSubmitEncrypted(
+            network.rpcEndpoint,
+            address,
+            call,
+            owner.adapter,
+            network,
+            { time },
+        );
         const node = {
             genesisHash: network.genesisHash,
             request: async () => 9,
@@ -806,6 +814,16 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             otherNode: null,
             onOtherNode: vi.fn(),
         };
+        await expect(nextNonce(node, address, {})).rejects.toMatchObject({ i18nKey: EARLIER_SETTLING_ERROR });
+        await ordersEnded([{ hash: innerTxHash }]);
+        expect(await nextNonce(node, address, {})).toBe(8);
+        // An envelope that its block refused opens on nothing.
+        const [success] = await chain.getBlockEvents();
+        chain.getBlockEvents = async () => [{ ...success, event: { ...success.event, method: 'ExtrinsicFailed' } }];
+        const again = signAndSubmitEncrypted(network.rpcEndpoint, address, call, owner.adapter, network, {
+            time: orderTime(),
+        });
+        await expect(again).rejects.toMatchObject({ dispatchOutcome: 'failure' });
         expect(await nextNonce(node, address, {})).toBe(8);
     });
     it('opposite separate-signer pairs complete without nested queue deadlock', async () => {

@@ -510,13 +510,14 @@ describe('versioned delivery and verified inclusion', () => {
         expect(chain.assembleSignedExtrinsic).not.toHaveBeenCalled();
     });
     it.each([
-        ['a refusal of the node', new TransactionRefusedError('Invalid Transaction'), ['unknown', 'failure']],
-        ['a lost connection', new Error('socket closed'), ['unknown']],
-    ])('closes the outcome of what never left, and leaves the others open: %s', async (_, error, outcomes) => {
+        ['a refusal of the node', new TransactionRefusedError('Invalid Transaction'), true, ['unknown']],
+        ['a lost connection', new Error('socket closed'), true, ['unknown']],
+        ['a line closed before it leaves', new Error('socket closed'), false, ['unknown', 'failure']],
+    ])('closes the outcome of what never left, and leaves the others open: %s', async (_, error, leaves, outcomes) => {
         const { signAndSendExtrinsic } = await import('../signing/engine-papi');
         const { adapter, chain, payload } = makeHarness();
         chain.submitAndWatch.mockImplementation(async (_bytes, _onStatus, onSending) => {
-            onSending();
+            if (leaves) onSending();
             throw error;
         });
         const progress = vi.fn(async (_event: { dispatchOutcome?: string }) => {});

@@ -120,10 +120,10 @@ describe('explicit verification-only operation refresh', () => {
             finalizationStatus: 'finalized',
             submissionWindow: window,
         });
-        expect(request).toHaveBeenCalledWith('chain_getBlockHash', ['100']); // canonical finality proof
+        expect(request, 'no block past the final head').toHaveBeenCalledWith('chain_getFinalizedHead', []);
         const queried = request.mock.calls.filter(([method]) => method === 'chain_getBlock').map(([, args]) => args[0]);
         expect(queried).toContain('canonical-100');
-        expect(queried[0]).toBe(mev ? 'canonical-105' : 'canonical-120');
+        expect(queried).toEqual([98, 99, 100, ...(mev ? [100, 101, 102] : [])].map((number) => `canonical-${number}`));
         if (mev) expect(chain.getBlockEvents).toHaveBeenCalledWith('canonical-102');
         // No unlocked vault, signer, submission method, or active-network transport exists in this context.
         expect(mocks.persist).toHaveBeenCalledOnce();

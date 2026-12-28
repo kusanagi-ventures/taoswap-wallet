@@ -8,7 +8,8 @@ import { INNER_NOT_INCLUDED_ERROR } from '../../shared/tx-messages';
 import type { TxLifecycleEvent } from '../signing';
 import { debug, errDetail } from '../../shared/logger';
 
-/** Follows what an envelope opened on, from the block of the envelope to the last one that can hold it. */
+/** Follows what an envelope opened on, from the block of the envelope to the last one that can hold it. The next order of
+ *  its signer waits until this ends, whatever stops it. */
 export async function verifyInnerTx(
     rpcEndpoint: string,
     innerTxHash: string | undefined,
@@ -16,10 +17,10 @@ export async function verifyInnerTx(
     progressCb: (event: TxLifecycleEvent) => void | Promise<void>,
 ): Promise<void> {
     if (!innerTxHash) return;
-    await progressCb({ phase: 'verifying_inner', innerTxHash, dispatchOutcome: 'unknown' });
     orderFollowed(innerTxHash);
     let result: InnerTxVerifyResult;
     try {
+        await progressCb({ phase: 'verifying_inner', innerTxHash, dispatchOutcome: 'unknown' });
         const chain = await getChainHandle(rpcEndpoint);
         result = await followTransaction(chain, innerTxHash, innerWindow);
         if (result.found) await orderRan(chain, innerTxHash, result);
