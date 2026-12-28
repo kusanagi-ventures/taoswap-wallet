@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { encodeAddress } from '@polkadot/util-crypto';
+import { RECOMMENDED_IDENTITIES } from '../constants';
 import vectors from './fixtures/chain_name_vectors.json';
-import { safeDiscordContact, safeIdentityName, safeIdentityUrl, safeSubnetName } from '../identity-links';
+import recommended from './fixtures/recommended_name_vectors.json';
+import {
+    nameShape,
+    ownIdentityName,
+    readsAs,
+    safeDiscordContact,
+    safeIdentityName,
+    safeIdentityUrl,
+    safeSubnetName,
+} from '../identity-links';
 
 describe('safeIdentityUrl', () => {
     it.each([
@@ -94,5 +105,35 @@ describe('names written on chain', () => {
         const long = 'A subnet whose owner wrote a whole sentence as its name';
         expect(safeSubnetName(long, 8)).toBe(long);
         for (const none of ['', '\u202e', '5Grwva…utQY', null]) expect(safeSubnetName(none, 8)).toBe('Subnet 8');
+    });
+});
+
+describe('the names of the recommended validators', () => {
+    const SOMEONE = encodeAddress(new Uint8Array(32).fill(7), 42);
+    const theirsOf = (name: string) => recommended.theirs.find((one) => readsAs(name, one.name));
+
+    it('are those of every Taoswap product', () => {
+        expect(recommended.theirs).toEqual(RECOMMENDED_IDENTITIES);
+    });
+
+    it.each(recommended.names)('$name', ({ raw, reads_as: readsAsName }) => {
+        expect(theirsOf(raw)?.name ?? null).toBe(readsAsName);
+        expect(ownIdentityName(raw, SOMEONE), 'on any other key').toBe(readsAsName ? '' : raw);
+    });
+
+    it('read each sign that draws a letter as that letter', () => {
+        for (const [letter, signs] of Object.entries(recommended.lookalikes))
+            for (const sign of signs) expect(nameShape(sign), `${sign} for ${letter}`).toBe(letter);
+    });
+
+    it('print on each of their keys, whatever its prefix', () => {
+        for (const { name, hotkey, coldkey, others = [] } of RECOMMENDED_IDENTITIES)
+            for (const key of [hotkey, coldkey, ...others]) {
+                expect(ownIdentityName(name, key)).toBe(name);
+                expect(ownIdentityName(name, SOMEONE, encodeAddress(key, 0)), 'one of two keys').toBe(name);
+            }
+        const [{ name }, , { hotkey }] = RECOMMENDED_IDENTITIES;
+        expect(ownIdentityName(name, hotkey), 'on the key of another one').toBe('');
+        expect(ownIdentityName(name), 'on no key').toBe('');
     });
 });

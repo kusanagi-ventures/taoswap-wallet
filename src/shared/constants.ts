@@ -546,6 +546,42 @@ export const RECOMMENDED_VALIDATOR = '5CszMVts9ueMUSKdAwLFSLT7u4oyxN7fUBpo8Z3ETw
 /** Display label for the recommended validator shown in the UI. */
 export const RECOMMENDED_VALIDATOR_LABEL = 'Kusanagi';
 
+interface RecommendedIdentity {
+    name: string;
+    hotkey: string;
+    coldkey: string;
+    /** Accounts of theirs that neither key names on chain. */
+    others?: string[];
+}
+
+/** The validators that every Taoswap product recommends, and Taoswap, by their names on chain. */
+export const RECOMMENDED_IDENTITIES: readonly RecommendedIdentity[] = [
+    {
+        name: 'Kusanagi',
+        hotkey: RECOMMENDED_VALIDATOR,
+        coldkey: '5CqsgERpW6dJn4AtTkfckcUd7Ab6JNVa2Hb2MhyjApYVXMUV',
+    },
+    {
+        name: 'Taoswap',
+        hotkey: RECOMMENDED_VALIDATOR,
+        coldkey: '5CqsgERpW6dJn4AtTkfckcUd7Ab6JNVa2Hb2MhyjApYVXMUV',
+    },
+    {
+        name: 'Opentensor Foundation',
+        hotkey: '5G3wMP3g3d775hauwmAZioYFVZYnvw6eY46wkFy8hEWD5KP3',
+        coldkey: '5EBuUXD6eXSSWVaT1NqaUQoAACUkAmEogzAfPQvDXTEQZ8Ff',
+    },
+    {
+        name: 'Kraken',
+        hotkey: '5Ckaoft1B1CQ9zBV2FLVju4KPuMQzJVn7QUf3JeTvTq1uUes',
+        coldkey: '5FHxxe8ZKYaNmGcSLdG5ekxXeZDhQnk9cbpHdsJW8RunGpSs',
+        others: [
+            '5E2b2DcMd5W8MBhzTCFt63t2ZEN8RsRgL7oDd7BFYL9aMQux',
+            '5C5FQQSfuxgJc5sHjjAL9RKAzR98qqCV2YN5xAm2wVf1ctGR',
+        ],
+    },
+];
+
 /** Polkadot Vault badge display — two uppercase lines for account cards. */
 export const POLKADOT_VAULT_BADGE = {
     lines: ['POLKADOT', 'VAULT'] as const,

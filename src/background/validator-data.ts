@@ -7,7 +7,7 @@ import { getChainHandle } from './chain';
 import { PALLETS, STORAGE, RUNTIME_APIS, RUNTIME_API_METHODS } from './chain/pallets';
 import { ROOT_SUBNET, VALIDATOR_CACHE_TTL_MS, VALIDATOR_NAME_CACHE_TTL_MS } from '../shared/constants';
 import { decodeHex, decodeCompactU8Array } from '../shared/codec';
-import { safeIdentityName } from '../shared/identity-links';
+import { ownIdentityName, safeIdentityName } from '../shared/identity-links';
 import { debug, errDetail } from '../shared/logger';
 import { accountAddressesEqual, canonicalizeAccountAddress } from '../shared/identity';
 
@@ -92,6 +92,11 @@ async function getOwnerBatch(
 
 /** Resolves identities for the coldkeys themselves, sharing the validator owner cache. */
 export async function getColdkeyNames(coldkeys: string[], rpcEndpoint: string): Promise<Record<string, string>> {
+    const names = await readColdkeyNames(coldkeys, rpcEndpoint);
+    return Object.fromEntries(Object.entries(names).map(([key, name]) => [key, ownIdentityName(name, key)]));
+}
+
+async function readColdkeyNames(coldkeys: string[], rpcEndpoint: string): Promise<Record<string, string>> {
     const result: Record<string, string> = {};
     if (coldkeys.length === 0) return result;
 
@@ -154,9 +159,10 @@ export async function getValidatorNames(hotkeys: string[], rpcEndpoint: string):
             );
             // Empty for a hotkey without an owner, where a single read would answer with the account of zeros.
             const owners = answers.map(extractAddress);
-            const names = await getColdkeyNames(owners.filter(Boolean), rpcEndpoint);
+            const names = await readColdkeyNames(owners.filter(Boolean), rpcEndpoint);
             missing.forEach((hotkey, index) => {
-                hotkeyNameCache.set(keyOf(hotkey), { name: names[owners[index]] ?? '', fetchedAt: Date.now() });
+                const name = ownIdentityName(names[owners[index]] ?? '', hotkey, owners[index]);
+                hotkeyNameCache.set(keyOf(hotkey), { name, fetchedAt: Date.now() });
             });
         } catch (err) {
             debug('[validator-data]', 'name resolution failed', errDetail(err));

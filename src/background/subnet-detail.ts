@@ -6,7 +6,13 @@ import { getChainHandle, RUNTIME_APIS, RUNTIME_API_METHODS, STORAGE, PALLETS } f
 import type { ChainHandle } from './chain';
 import { getSubnetMetadataAll } from './subnet-metadata';
 import { decodeHex, decodeCompactU8Array } from '../shared/codec';
-import { safeDiscordContact, safeIdentityName, safeIdentityUrl, safeSubnetName } from '../shared/identity-links';
+import {
+    ownIdentityName,
+    safeDiscordContact,
+    safeIdentityName,
+    safeIdentityUrl,
+    safeSubnetName,
+} from '../shared/identity-links';
 import { debug, errDetail } from '../shared/logger';
 
 interface CachedSubnetDetail {
@@ -55,7 +61,7 @@ function withCheckedIdentity(data: SubnetDetailBaseData): SubnetDetailBaseData {
             discord: safeIdentityUrl('discord', discord),
             website: safeIdentityUrl('website', website),
         },
-        ownerName: safeIdentityName(data.ownerName) || null,
+        ownerName: ownIdentityName(safeIdentityName(data.ownerName), data.ownerHotkey, data.ownerColdkey) || null,
         ownerGithub: safeIdentityUrl('github', data.ownerGithub),
         ownerDiscord: safeDiscordContact(data.ownerDiscord),
         ownerUrl: safeIdentityUrl('website', data.ownerUrl),

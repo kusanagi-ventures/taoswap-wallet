@@ -115,6 +115,8 @@ For non-root subnets, the wallet may require price protection before you continu
 
 When the validator picker offers **Recommended Validator**, selecting it lets the wallet use its recommended eligible validator. On Finney, that is Kusanagi's validator (hotkey `5CszMVts9ueMUSKdAwLFSLT7u4oyxN7fUBpo8Z3ETw1ggMUV`); Kusanagi publishes Taoswap Wallet. Open the validator details if you want to choose a specific hotkey instead.
 
+The names of the validators that Taoswap recommends, and Taoswap's own, print on their own keys alone. Another validator whose name reads the same shows its address instead.
+
 ## Sell or unstake
 
 Use **Sell** when you want to remove stake.

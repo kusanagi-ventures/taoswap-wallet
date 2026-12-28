@@ -310,6 +310,15 @@ describe('getSubnetDetail', () => {
             expect(getChainHandle).not.toHaveBeenCalled();
         });
 
+        it('leaves the name of a recommended validator to its own keys', async () => {
+            write('Real', SOUND, { name: 'Kusanagi', url: SOUND[2] });
+            await expect(open()).resolves.toMatchObject({
+                ownerName: null,
+                ownerColdkey: '5ColdKey',
+                ownerUrl: SOUND[2],
+            });
+        });
+
         it("leaves an owner's Discord handle as text, without what would hide or turn it", async () => {
             write('safe\u202ereversed', SOUND, { name: 'two\n\nlines', discord: 'some\u200b_one' });
             await expect(open()).resolves.toMatchObject({

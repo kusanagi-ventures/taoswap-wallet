@@ -3,6 +3,7 @@
  */
 import { encodeAddress } from '@polkadot/util-crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RECOMMENDED_IDENTITIES } from '../../shared/constants';
 
 const mockRuntimeCall = vi.fn();
 const mockGetStorage = vi.fn();
@@ -164,6 +165,35 @@ describe('getValidatorNames', () => {
         expect(read(hotkeys, await getValidatorNames(hotkeys, 'wss://test'))).toEqual(printed);
         const coldkeys = Object.keys(written);
         expect(read(coldkeys, await getColdkeyNames(coldkeys, 'wss://test'))).toEqual(printed);
+    });
+
+    it('prints the name of a recommended validator on its own keys alone, and the address elsewhere', async () => {
+        const [kusanagi, , foundation] = RECOMMENDED_IDENTITIES;
+        const [HOTKEY, COLDKEY, LATER] = [1, 2, 3].map((byte) => encodeAddress(new Uint8Array(32).fill(byte), 42));
+        const owners: Record<string, string> = {
+            [kusanagi.hotkey]: LATER,
+            [foundation.hotkey]: foundation.coldkey,
+            [HOTKEY]: COLDKEY,
+        };
+        const written: Record<string, string> = {
+            [LATER]: 'Kusanagi',
+            [foundation.coldkey]: 'Openτensor Foundaτion',
+            [COLDKEY]: 'Kusanagi Validator',
+        };
+        mockGetStorage.mockImplementation(async (_pallet: string, entry: string, [key]: string[]) =>
+            entry === 'Owner' ? owners[key] : { name: written[key] },
+        );
+        const { getValidatorNames, getColdkeyNames, clearValidatorCache } = await import('../validator-data');
+        clearValidatorCache();
+        expect(await getValidatorNames(Object.keys(owners), 'wss://test')).toEqual({
+            [kusanagi.hotkey]: 'Kusanagi',
+            [foundation.hotkey]: 'Openτensor Foundaτion',
+            [HOTKEY]: '',
+        });
+        expect(await getColdkeyNames([foundation.coldkey, COLDKEY], 'wss://test')).toEqual({
+            [foundation.coldkey]: 'Openτensor Foundaτion',
+            [COLDKEY]: '',
+        });
     });
 
     it('returns empty string for empty identities', async () => {

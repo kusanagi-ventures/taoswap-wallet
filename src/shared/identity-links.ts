@@ -2,6 +2,9 @@
  * What a subnet, its owner or a validator writes on chain of itself, as a screen may show it.
  * The shared cases of `chain_name_vectors.json` hold in every Taoswap product.
  */
+import { RECOMMENDED_IDENTITIES } from './constants';
+import { accountAddressesEqual } from './identity';
+
 export type IdentityLinkKind = 'website' | 'github' | 'discord';
 
 // After a host comes a path, a query, a fragment or the end.
@@ -46,6 +49,61 @@ export function safeIdentityName(name: string | null | undefined, maxLength = 32
     const plain = printed.replace(UNSEEN, '').replace(LONE_ACCENT, '.').normalize('NFKC').trim();
     const seen = plain.replace(MARK_ALONE, '.').replace(MARK, '').trim();
     return NO_NAME.test(seen.replace(SEVERAL_DOTS, '...').replace(ONE_DOT, '.')) ? '' : printed;
+}
+
+// The signs, of any script, that print as a letter of the recommended names (Unicode's confusables, once `nameShape` folded them).
+const LOOKALIKES: Record<string, string> = {
+    a: 'ɑαаᗅꓮꭺ𐊠𖽀',
+    d: 'ԁᑯᗞᗪꓒꓓꭰꮷ',
+    e: 'εеєҽⴹꓰꬲꭼ𐊆𑣆𑣎',
+    f: 'ƒϝքᖴẝꓝꞙꬵ𐊇𐊥𐔥𑣂',
+    g: 'ƍɡԍցᏻᶃꓖꮐ',
+    i: '1l|ıǀɩɪιіӏւ\u05d5\u05df\u0627\u0661\u06f1\u07caᛁⲓⵏꓲꙇꭵ𐊊𐌉𐌠𑣃𖼨\u{1e8c7}',
+    k: 'ĸκкқᛕⲕꓗꮶ𐔘',
+    n: 'ηνոռⲛꓠ𐔓',
+    o: '0οσϭоօ\u05e1\u0647\u0665\u06be\u06c1\u06d5\u06f5\u07c0०০੦૦ଠ୦௦౦೦ഠ൦๐໐ဝ၀ჿዐ០ᴏᴑⲟⵔ〇ꓳꬽ𐊒𐊫𐐬𐓪𐔖𑓐𑣈𑣕𑣗𑣠',
+    p: 'þƿρϸрᑭⲣⳏꓑꮲ𐊕',
+    r: 'ʀгᖇᴦⲅꓣꭇꭈꭱꮁꮢ𐓜𖼵',
+    s: 'ƽѕտടꓢꜱꮥꮪ𐊖𐑈𑣁𖼺',
+    t: 'τтⲧꓔꭲ𐊗𐊱𐌕𑣜𖼊',
+    u: 'ʋυцսሀᑌᴜꓴꞟꭎꭒ𐓶𑣘𖽂',
+    w: 'ɯшѡԝաᴡⲽꓪꮃꮤ𑜊𑜎𑜏𑣦𑣯',
+};
+const LETTER_OF = new Map(
+    Object.entries(LOOKALIKES).flatMap(([letter, signs]) => [...signs].map((sign): [string, string] => [sign, letter])),
+);
+
+/** What a name looks like at a glance: its letters and figures alone, whatever script or case draws them. */
+export function nameShape(name: string): string {
+    return [...name.normalize('NFKD').toLowerCase()]
+        .map((sign) => LETTER_OF.get(sign) ?? sign)
+        .filter((sign) => /[\p{L}\p{N}]/u.test(sign))
+        .join('')
+        .replaceAll('vv', 'w');
+}
+
+/** Whether `name` holds `other` to the eye, give or take one letter. */
+export function readsAs(name: string, other: string): boolean {
+    const seen = [...nameShape(name)];
+    // How many letters to change, add or drop for `other` to end at each sign of the name; it may start anywhere (Sellers).
+    let row: number[] = Array(seen.length + 1).fill(0);
+    [...nameShape(other)].forEach((letter, i) => {
+        const next = [i + 1];
+        seen.forEach((sign, j) => next.push(Math.min(row[j] + (sign === letter ? 0 : 1), row[j + 1] + 1, next[j] + 1)));
+        row = next;
+    });
+    return Math.min(...row) <= 1;
+}
+
+/**
+ * The name of the account that `keys` belong to, or nothing when it reads as a recommended validator's and none of them is
+ * theirs: the screen then prints the address. The cases of `recommended_name_vectors.json` hold in every Taoswap product.
+ */
+export function ownIdentityName(name: string, ...keys: string[]): string {
+    const theirs = RECOMMENDED_IDENTITIES.find((one) => readsAs(name, one.name));
+    if (!theirs) return name;
+    const known = [theirs.hotkey, theirs.coldkey, ...(theirs.others ?? [])];
+    return keys.some((key) => known.some((own) => accountAddressesEqual(own, key))) ? name : '';
 }
 
 /** A subnet's name at its full length, or its number. */
