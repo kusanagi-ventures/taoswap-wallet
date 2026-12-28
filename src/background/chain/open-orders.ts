@@ -128,23 +128,36 @@ export async function orderRan(
     readings.add(reading);
 }
 
-/** Frees the orders of `address` that expired, as another node holds the chain. No one new is shown the account. */
+/** What another node is asked of the signers whose orders ended. */
+const releases = new Map<string, Promise<boolean>>();
+
+/**
+ * Frees the orders of `address` that expired, as another node holds the chain. No one new is shown the account. An answer
+ * that takes over `OTHER_NODE_WAIT_MS` serves the order asked after this one.
+ */
 async function release(chain: AskedChain, signer: string, address: string): Promise<boolean> {
     if (!orders.hasEnded(signer) || !chain.otherNode?.isSameOperator) return false;
-    try {
-        const held = await chain.onOtherNode(async (other) => {
-            const head = (await other.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
-            const [header, account] = await Promise.all([
-                other.request(RPC_METHODS.chain_getHeader, [head]) as Promise<{ number: string }>,
-                other.getStorage(PALLETS.System, STORAGE.System.Account, [address], head) as Promise<{ nonce: number }>,
-            ]);
-            return { finalized: Number(header.number), nonce: Number(account.nonce) };
-        });
-        return await change(() => orders.release(signer, held));
-    } catch (err) {
-        debug('[open-orders]', 'another node did not answer', errDetail(err));
-        return false;
-    }
+    const reading =
+        releases.get(signer) ??
+        chain
+            .onOtherNode(async (other) => {
+                const head = (await other.request(RPC_METHODS.chain_getFinalizedHead, [])) as string;
+                const [header, account] = await Promise.all([
+                    other.request(RPC_METHODS.chain_getHeader, [head]) as Promise<{ number: string }>,
+                    other.getStorage(PALLETS.System, STORAGE.System.Account, [address], head) as Promise<{
+                        nonce: number;
+                    }>,
+                ]);
+                return { finalized: Number(header.number), nonce: Number(account.nonce) };
+            })
+            .then((held) => change(() => orders.release(signer, held)))
+            .catch((err: unknown) => {
+                debug('[open-orders]', 'another node did not answer', errDetail(err));
+                return false;
+            })
+            .finally(() => releases.delete(signer));
+    releases.set(signer, reading);
+    return Promise.race([reading, sleep(OTHER_NODE_WAIT_MS).then(() => false)]);
 }
 
 /** With the wallet that signed them. */

@@ -244,6 +244,24 @@ describe('another node of the chain', () => {
         expect(otherNode.getStorage).toHaveBeenLastCalledWith('System', 'Account', [ALICE], '0xhead');
     });
 
+    it('holds the next order for 5 s at most, and its late answer serves the one after', async () => {
+        otherNode.request.mockImplementation(async (method: string) => {
+            if (method === 'chain_getFinalizedHead') await sleep(8_000);
+            return method === 'chain_getHeader' ? { number: '0x3e9' } : '0xhead';
+        });
+        otherNode.getStorage.mockResolvedValue({ nonce: 5 });
+        await lose();
+        const node = beside(chain(5));
+        const ask = () => worker.nextNonce(node, ALICE, { ...order, isEnvelope: true }).catch(({ i18nKey }) => i18nKey);
+        const first = ask();
+        await seconds(5);
+        expect(await first).toBe(EARLIER_SETTLING_ERROR);
+        const second = ask();
+        await seconds(3);
+        expect(await second).toBe(5);
+        expect(node.onOtherNode).toHaveBeenCalledOnce();
+    });
+
     it('is not asked of an order that is still followed', async () => {
         await worker.ordersOpened([sent({ inner: '0xinner' })]);
         const node = beside(chain(6));
