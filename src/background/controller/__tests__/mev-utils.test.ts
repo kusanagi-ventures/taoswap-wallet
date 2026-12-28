@@ -1,124 +1,60 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../chain', () => ({
-    getChainHandle: vi.fn(async () => 'mock-chain'),
-}));
+vi.mock('../../chain', () => ({ getChainHandle: vi.fn(async () => 'mock-chain') }));
+vi.mock('../../mev-verify', () => ({ followTransaction: vi.fn() }));
+const records = vi.hoisted(() => ({ orderFollowed: vi.fn(), orderRan: vi.fn(), ordersEnded: vi.fn() }));
+vi.mock('../../chain/open-orders', () => records);
 
-vi.mock('../../mev-verify', () => ({
-    verifyInnerTransaction: vi.fn(),
-    scanRecentBlocks: vi.fn(),
-    waitAndVerifyInnerTransaction: vi.fn(),
-}));
-
-vi.mock('../../../shared/constants', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../../../shared/constants')>()),
-    INNER_TX_SCAN_BLOCKS: 5,
-}));
-
-vi.mock('../../../shared/logger', () => ({
-    debug: vi.fn(),
-    errDetail: (e: unknown) => String(e),
-}));
-
-import { verifyInnerTx } from '../mev-utils';
-import { getChainHandle } from '../../chain';
-import { verifyInnerTransaction, scanRecentBlocks, waitAndVerifyInnerTransaction } from '../../mev-verify';
+import { INNER_NOT_INCLUDED_ERROR } from '../../../shared/tx-messages';
 import type { TxLifecycleEvent } from '../../signing';
+import { getChainHandle } from '../../chain';
+import { followTransaction } from '../../mev-verify';
+import { verifyInnerTx } from '../mev-utils';
 
 describe('verifyInnerTx', () => {
-    let progressCb: ReturnType<typeof vi.fn<(event: TxLifecycleEvent) => void>>;
-
-    beforeEach(() => {
-        vi.clearAllMocks();
-        progressCb = vi.fn();
-    });
+    const innerWindow = { fromBlock: 100, toBlock: 113 };
+    const progressCb = vi.fn<(event: TxLifecycleEvent) => void>();
+    const verify = () => verifyInnerTx('wss://rpc', '0xinner', innerWindow, progressCb);
+    const says = vi.mocked(followTransaction);
+    const outcomes = () => progressCb.mock.calls.map(([event]) => event.dispatchOutcome);
+    beforeEach(() => vi.clearAllMocks());
 
     it('no-ops when innerTxHash is undefined', async () => {
-        await verifyInnerTx('wss://rpc', '0xblock', undefined, progressCb);
-
+        await verifyInnerTx('wss://rpc', undefined, innerWindow, progressCb);
         expect(progressCb).not.toHaveBeenCalled();
         expect(getChainHandle).not.toHaveBeenCalled();
     });
 
-    it('calls progressCb with verifying_inner phase', async () => {
-        vi.mocked(verifyInnerTransaction).mockResolvedValue({ found: true, success: true, dispatchOutcome: 'success' });
-
-        await verifyInnerTx('wss://rpc', '0xblock', '0xinner', progressCb);
-
-        expect(progressCb).toHaveBeenNthCalledWith(1, {
-            phase: 'verifying_inner',
-            innerTxHash: '0xinner',
-            dispatchOutcome: 'unknown',
-        });
-        expect(progressCb).toHaveBeenNthCalledWith(2, {
-            phase: 'verifying_inner',
-            innerTxHash: '0xinner',
-            dispatchOutcome: 'success',
-        });
+    it('follows the transaction through its blocks, and tells what the one that holds it says', async () => {
+        const done = { found: true, success: true, dispatchOutcome: 'success' as const, blockHash: '0xblock' };
+        says.mockResolvedValue(done);
+        await expect(verify()).resolves.toBeUndefined();
+        expect(says).toHaveBeenCalledExactlyOnceWith('mock-chain', '0xinner', innerWindow);
+        expect(progressCb.mock.calls.map(([event]) => event)).toEqual([
+            { phase: 'verifying_inner', innerTxHash: '0xinner', dispatchOutcome: 'unknown' },
+            { phase: 'verifying_inner', innerTxHash: '0xinner', dispatchOutcome: 'success' },
+        ]);
+        expect(records.orderFollowed).toHaveBeenCalledWith('0xinner');
+        expect(records.orderRan).toHaveBeenCalledWith('mock-chain', '0xinner', done);
+        expect(records.ordersEnded).toHaveBeenCalledWith([{ hash: '0xinner' }]);
     });
 
-    it('resolves when verifyInnerTransaction finds and succeeds', async () => {
-        vi.mocked(verifyInnerTransaction).mockResolvedValue({ found: true, success: true, dispatchOutcome: 'success' });
-
-        await expect(verifyInnerTx('wss://rpc', '0xblock', '0xinner', progressCb)).resolves.toBeUndefined();
-
-        expect(verifyInnerTransaction).toHaveBeenCalledWith('mock-chain', '0xblock', '0xinner');
-        expect(scanRecentBlocks).not.toHaveBeenCalled();
-        expect(waitAndVerifyInnerTransaction).not.toHaveBeenCalled();
+    it.each([
+        ['its block refused it', { found: true, dispatchOutcome: 'failure', error: 'Refused' }, 'Refused', 'failure'],
+        ['its block does not tell', { found: true, dispatchOutcome: 'unknown', error: 'Unread' }, 'Unread', 'unknown'],
+        ['a block was not read', { found: false, error: 'Unread' }, 'Unread', 'unknown'],
+        ['no block holds it', { found: false }, INNER_NOT_INCLUDED_ERROR, 'failure'],
+    ] as const)('fails with the reason when %s', async (_, result, reason, outcome) => {
+        says.mockResolvedValue({ ...result, success: false });
+        await expect(verify()).rejects.toThrow(reason);
+        expect(outcomes()).toEqual(['unknown', outcome]);
+        expect(records.orderRan).toHaveBeenCalledTimes(result.found ? 1 : 0);
+        expect(records.ordersEnded).toHaveBeenCalledOnce();
     });
 
-    it('falls back to scanRecentBlocks when verifyInnerTransaction returns found: false', async () => {
-        vi.mocked(verifyInnerTransaction).mockResolvedValue({ found: false, success: false });
-        vi.mocked(scanRecentBlocks).mockResolvedValue({ found: true, success: true, dispatchOutcome: 'success' });
-
-        await expect(verifyInnerTx('wss://rpc', '0xblock', '0xinner', progressCb)).resolves.toBeUndefined();
-
-        expect(scanRecentBlocks).toHaveBeenCalledWith('mock-chain', '0xinner', 5);
-        expect(waitAndVerifyInnerTransaction).not.toHaveBeenCalled();
-    });
-
-    it('falls back to waitAndVerifyInnerTransaction when scanRecentBlocks returns found: false', async () => {
-        vi.mocked(verifyInnerTransaction).mockResolvedValue({ found: false, success: false });
-        vi.mocked(scanRecentBlocks).mockResolvedValue({ found: false, success: false });
-        vi.mocked(waitAndVerifyInnerTransaction).mockResolvedValue({
-            found: true,
-            success: true,
-            dispatchOutcome: 'success',
-        });
-
-        await expect(verifyInnerTx('wss://rpc', '0xblock', '0xinner', progressCb)).resolves.toBeUndefined();
-
-        expect(waitAndVerifyInnerTransaction).toHaveBeenCalledWith('mock-chain', '0xinner', 5);
-    });
-
-    it('throws when all verification attempts return success: false', async () => {
-        vi.mocked(verifyInnerTransaction).mockResolvedValue({ found: false, success: false });
-        vi.mocked(scanRecentBlocks).mockResolvedValue({ found: false, success: false });
-        vi.mocked(waitAndVerifyInnerTransaction).mockResolvedValue({
-            found: true,
-            success: false,
-            error: 'ExtrinsicFailed',
-        });
-
-        await expect(verifyInnerTx('wss://rpc', '0xblock', '0xinner', progressCb)).rejects.toThrow('ExtrinsicFailed');
-    });
-
-    it('throws with default message when error is undefined', async () => {
-        vi.mocked(verifyInnerTransaction).mockResolvedValue({ found: false, success: false });
-        vi.mocked(scanRecentBlocks).mockResolvedValue({ found: false, success: false });
-        vi.mocked(waitAndVerifyInnerTransaction).mockResolvedValue({ found: false, success: false });
-
-        await expect(verifyInnerTx('wss://rpc', '0xblock', '0xinner', progressCb)).rejects.toThrow(
-            'Inner transaction was not included or failed',
-        );
-    });
-
-    it('skips verifyInnerTransaction and starts with { found: false } when blockHash is undefined', async () => {
-        vi.mocked(scanRecentBlocks).mockResolvedValue({ found: true, success: true, dispatchOutcome: 'success' });
-
-        await expect(verifyInnerTx('wss://rpc', undefined, '0xinner', progressCb)).resolves.toBeUndefined();
-
-        expect(verifyInnerTransaction).not.toHaveBeenCalled();
-        expect(scanRecentBlocks).toHaveBeenCalledWith('mock-chain', '0xinner', 5);
+    it('lets go of the order when its chain is out of reach', async () => {
+        vi.mocked(getChainHandle).mockRejectedValueOnce(new Error('No line.'));
+        await expect(verify()).rejects.toThrow('No line.');
+        expect(records.ordersEnded).toHaveBeenCalledOnce();
     });
 });

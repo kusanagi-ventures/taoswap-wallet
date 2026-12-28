@@ -21,6 +21,7 @@
     "error.earlierMayBeDone": "Une transaction précédente de ce compte est peut-être passée, celle-ci n’a donc pas été envoyée. Vérifiez votre solde, puis réessayez.",
     "error.earlierSettling": "Une transaction précédente de ce compte peut encore passer, pendant une demi-heure au plus, celle-ci n’a donc pas été envoyée. Réessayez plus tard.",
     "error.otherAccountSettling": "Une transaction d’un autre de vos comptes peut encore passer, celle-ci n’a donc pas été envoyée. Vérifiez ce compte, puis réessayez.",
+    "error.innerNotIncluded": "Votre transaction n’est pas passée : aucun bloc ne l’a prise à temps. Seuls les frais MEV Shield ont été payés. Vous pouvez réessayer.",
     "earlier.running": "Votre transaction est toujours en cours",
     "earlier.started": "Lancée le {{time}}",
     "earlier.wait": "Si vous la relancez, les deux passeront.",

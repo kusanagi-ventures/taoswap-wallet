@@ -21,6 +21,7 @@
     "error.earlierMayBeDone": "An earlier transaction of this account may have gone through, so this one was not sent. Check your balance, then try again.",
     "error.earlierSettling": "An earlier transaction of this account may still go through, for half an hour at most, so this one was not sent. Try again later.",
     "error.otherAccountSettling": "A transaction of another of your accounts may still go through, so this one was not sent. Check that account, then try again.",
+    "error.innerNotIncluded": "Your transaction did not go through: no block took it in time. Only the MEV Shield fee was paid. You can try again.",
     "earlier.running": "Your transaction is still running",
     "earlier.started": "Started {{time}}",
     "earlier.wait": "If you start it again, both will go through.",

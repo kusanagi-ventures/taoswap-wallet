@@ -21,6 +21,7 @@
     "error.earlierMayBeDone": "此账户之前的一笔交易可能已经执行，因此这笔交易没有发送。请查看余额后重试。",
     "error.earlierSettling": "此账户之前的一笔交易在最多半小时内仍有可能执行，因此这笔交易没有发送。请稍后重试。",
     "error.otherAccountSettling": "您另一个账户的一笔交易仍有可能执行，因此这笔交易没有发送。请查看该账户后重试。",
+    "error.innerNotIncluded": "您的交易没有执行：没有区块及时收录它。只支付了 MEV Shield 的手续费。您可以重试。",
     "earlier.running": "交易仍在进行中",
     "earlier.started": "发起于 {{time}}",
     "earlier.wait": "如果再次发起，两笔都会执行。",

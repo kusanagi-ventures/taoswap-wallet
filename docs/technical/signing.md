@@ -277,6 +277,10 @@ The window uses the signed preparation checkpoint and that route's mortal lifeti
 (standard 64 blocks, MEV wrapper/retry 8, relay inner 16), never a later active-network head.
 Explicit verification-only refresh can recover a lost inclusion callback by scanning this
 original finite window on the pinned endpoint, limited to canonical finalized blocks.
+Once an envelope is in a block, `followTransaction` (`src/background/mev-verify.ts`) reads each block from
+that one to the last that can hold its content, as the chain makes them, then again once they are final.
+In none of them, the content did not go through; one that could not be read leaves the outcome unknown.
+A refresh reads the final blocks of the same window.
 Malformed stored windows remain unknown; old receipts without bounds retain only the recent
 bounded fallback and are not assigned an invented checkpoint. Operation retention is unchanged.
 Verified success permits `done` and account cleanup. Failure/unknown preserve the hash,

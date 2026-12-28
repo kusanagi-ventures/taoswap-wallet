@@ -26,7 +26,7 @@ import {
     signAndSubmitEncrypted,
     signEncryptAndSubmitViaRelay,
 } from '../../signing/engine-papi';
-import { verifyInnerTransaction } from '../../mev-verify';
+import { followTransaction, verifyInnerTransaction } from '../../mev-verify';
 import { persistAnnouncementFromApproval } from '../extrinsic';
 import { debug, errDetail } from '../../../shared/logger';
 import { toLedgerUserError } from '../../../shared/ledger-errors';
@@ -148,11 +148,11 @@ vi.mock('../../signing/engine-papi', () => ({
     signAndSubmitWrapperOnly: vi.fn().mockResolvedValue({ txHash: '0xabc' }),
 }));
 
-vi.mock('../../mev-verify', () => ({
-    verifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
-    scanRecentBlocks: vi.fn().mockResolvedValue({ found: true, success: true }),
-    waitAndVerifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
-}));
+vi.mock('../../mev-verify', () => {
+    const verifyInnerTransaction = vi.fn().mockResolvedValue({ found: true, success: true });
+    const followTransaction = vi.fn(async (chain, hash, _window) => verifyInnerTransaction(chain, undefined, hash));
+    return { verifyInnerTransaction, followTransaction };
+});
 
 vi.mock('../../signing', () => ({
     QrSignerAdapter: vi.fn(),
@@ -1426,6 +1426,7 @@ describe('Transfer Stake execution errors', () => {
         password: 'pass',
         mevShield: true,
     };
+    const innerWindow = { fromBlock: 100, toBlock: 113 };
     const routes = [
         { name: 'same signer', useRelay: false, relayAddress: undefined, compensateRelayFee: false },
         { name: 'personal relay', useRelay: true, relayAddress: '5Relay', compensateRelayFee: false },
@@ -1457,9 +1458,11 @@ describe('Transfer Stake execution errors', () => {
             txHash: '0xwrapper',
             blockHash: '0xblock',
             innerTxHash: '0xinner',
+            innerWindow,
         });
         vi.mocked(signEncryptAndSubmitViaRelay).mockResolvedValue({
             innerTxHash: '0xrelayinner',
+            innerWindow,
             relayResult: { success: true, submissionId: 'relay-submission', blockHash: '0xrelayblock' },
         });
         vi.mocked(verifyInnerTransaction).mockReset().mockResolvedValue({ found: true, success: true });
@@ -1492,7 +1495,7 @@ describe('Transfer Stake execution errors', () => {
             );
             expect(mockCtx.vault.touchActivity).not.toHaveBeenCalled();
             expect(invalidateStakePositions).not.toHaveBeenCalled();
-            expect(verifyInnerTransaction).toHaveBeenCalledWith(mockChainHandle, hashes.blockHash, hashes.innerTxHash);
+            expect(followTransaction).toHaveBeenCalledWith(mockChainHandle, hashes.innerTxHash, innerWindow);
             expect(errDetail).toHaveBeenCalledWith(expect.objectContaining({ message: raw }));
             expect(debug).toHaveBeenCalledWith(
                 '[staking]',
@@ -1920,6 +1923,7 @@ describe('Transfer Stake execution errors', () => {
     it('preserves HTTP relay rejection without attempting inner verification', async () => {
         vi.mocked(signEncryptAndSubmitViaRelay).mockResolvedValueOnce({
             innerTxHash: '0xinner',
+            innerWindow,
             relayResult: { success: false, error: 'Relay rejected submission.' },
         });
         await startTransferStake(mockCtx, { ...payload, useRelay: true });

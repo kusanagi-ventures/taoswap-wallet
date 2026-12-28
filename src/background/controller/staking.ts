@@ -1059,7 +1059,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 progressCb,
             );
             try {
-                await verifyInnerTx(network.rpcEndpoint, result.blockHash, result.innerTxHash, progressCb);
+                await verifyInnerTx(network.rpcEndpoint, result.innerTxHash, result.innerWindow, progressCb);
             } catch (innerErr) {
                 debug('[staking]', 'inner tx verification failed (wrapper succeeded)', errDetail(innerErr));
                 let innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
@@ -1104,7 +1104,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
             ]);
             const batchedCallData = chain.flattenBatch(callData, feeTransferCallData, true);
 
-            const { innerTxHash, relayResult } = await signEncryptAndSubmitViaRelay(
+            const { innerTxHash, innerWindow, relayResult } = await signEncryptAndSubmitViaRelay(
                 network.rpcEndpoint,
                 fromAddress,
                 batchedCallData,
@@ -1118,7 +1118,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
             }
 
             try {
-                await verifyInnerTx(network.rpcEndpoint, relayResult.blockHash, innerTxHash, progressCb);
+                await verifyInnerTx(network.rpcEndpoint, innerTxHash, innerWindow, progressCb);
             } catch (innerErr) {
                 debug('[staking]', 'inner tx verification failed (relay wrapper succeeded)', errDetail(innerErr));
                 let innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
@@ -1170,7 +1170,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
                 progressCb,
             );
             try {
-                await verifyInnerTx(network.rpcEndpoint, result.blockHash, result.innerTxHash, progressCb);
+                await verifyInnerTx(network.rpcEndpoint, result.innerTxHash, result.innerWindow, progressCb);
             } catch (innerErr) {
                 debug('[staking]', 'inner tx verification failed (same-signer wrapper succeeded)', errDetail(innerErr));
                 let innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
@@ -1702,7 +1702,7 @@ export async function retryWrapperSigning(
             progressCb,
         );
         try {
-            await verifyInnerTx(rpcEndpoint, result.blockHash, data.innerOrder.hash, progressCb);
+            await verifyInnerTx(rpcEndpoint, data.innerOrder.hash, result.innerWindow, progressCb);
         } catch (innerErr) {
             debug('[staking]', 'inner tx verification failed (retry wrapper succeeded)', errDetail(innerErr));
             const innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';

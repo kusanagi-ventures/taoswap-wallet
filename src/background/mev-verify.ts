@@ -13,7 +13,8 @@ import { RPC_METHODS } from './chain/consts';
 import { debug, errDetail } from '../shared/logger';
 import { verifyDispatchOutcome } from './signing/dispatch';
 import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
-import { INNER_TX_SCAN_BLOCKS, INNER_TX_WAIT_MS } from '../shared/constants';
+import { INNER_TX_LOOK_MS, INNER_TX_SCAN_BLOCKS, INNER_TX_WAIT_MS, RPC_TIMEOUT_MS } from '../shared/constants';
+import { sleep } from '../shared/utils';
 
 export interface InnerTxVerifyResult {
     /** Evidence scoped to the exact included extrinsic; not persisted as a second history. */
@@ -27,6 +28,13 @@ export interface InnerTxVerifyResult {
     blockHash?: string;
     blockNumber?: string;
 }
+
+/** A block that may hold the transaction was not read. */
+const UNREAD: InnerTxVerifyResult = {
+    found: false,
+    success: false,
+    error: 'accounts:messageAuthority.verificationUnknown',
+};
 
 function extrinsicHash(extHex: string): string {
     return toHex(blake2b(fromHex(extHex), { dkLen: 32 }));
@@ -95,13 +103,29 @@ export async function verifyInnerTransaction(
         return { found: false, success: false };
     } catch (err) {
         debug('[mev-verify]', 'verifyInnerTransaction error', errDetail(err));
-        return { found: false, success: false, error: 'accounts:messageAuthority.verificationUnknown' };
+        return UNREAD;
+    }
+}
+
+async function readBlock(
+    chain: ChainHandle,
+    number: number,
+    txHash: string,
+    finalizedOnly = false,
+): Promise<InnerTxVerifyResult> {
+    try {
+        const hash = (await chain.request(RPC_METHODS.chain_getBlockHash, [number])) as string;
+        return await verifyInnerTransaction(chain, hash, txHash, finalizedOnly);
+    } catch (err) {
+        debug('[mev-verify]', 'block unavailable', errDetail(err));
+        return UNREAD;
     }
 }
 
 /**
  * Scan N recent blocks backwards for the inner transaction. Optional original-window
- * bounds restrict both ends even when the finalized head is below the upper bound.
+ * bounds restrict both ends even when the finalized head is below the upper bound: blocks to come,
+ * as one that could not be read, leave the outcome unknown.
  */
 export async function scanRecentBlocks(
     chain: ChainHandle,
@@ -118,82 +142,67 @@ export async function scanRecentBlocks(
         };
         const currentNum = Math.min(Number(latestHeader.number), upperBlock ?? Number.MAX_SAFE_INTEGER);
 
+        let isWhole = currentNum === (upperBlock ?? currentNum);
         for (let i = 0; i <= blocksBack; i++) {
             const blockNum = currentNum - i;
             if (blockNum < lowerBlock) break;
-            const hash = (await chain.request(RPC_METHODS.chain_getBlockHash, [blockNum])) as string;
-            const result = await verifyInnerTransaction(chain, hash, innerTxHash, finalizedOnly);
+            const result = await readBlock(chain, blockNum, innerTxHash, finalizedOnly);
             if (result.found) return result;
+            if (result.error || result.dispatchOutcome) isWhole = false;
         }
-        return { found: false, success: false };
+        return isWhole ? { found: false, success: false } : UNREAD;
     } catch (err) {
         debug('[mev-verify]', 'scanRecentBlocks error', errDetail(err));
-        return { found: false, success: false, error: 'accounts:messageAuthority.verificationUnknown' };
+        return UNREAD;
     }
 }
 
+/** Where a transaction may be. */
+export interface BlockWindow {
+    fromBlock: number;
+    toBlock: number;
+}
+
+/** The head once it is `block` or later, or null when the node makes no block, or gives none, for `INNER_TX_WAIT_MS`. */
+async function headFrom(chain: ChainHandle, block: number, finalizedOnly: boolean): Promise<number | null> {
+    let last = -1;
+    let left = INNER_TX_WAIT_MS;
+    while (left > 0) {
+        const askedAt = Date.now();
+        try {
+            const finalized = finalizedOnly ? await chain.request(RPC_METHODS.chain_getFinalizedHead, []) : undefined;
+            const header = await chain.request(RPC_METHODS.chain_getHeader, finalized ? [finalized] : []);
+            const head = Number((header as { number: string }).number);
+            if (head >= block) return head;
+            if (head > last) [last, left] = [head, INNER_TX_WAIT_MS];
+        } catch (err) {
+            debug('[mev-verify]', 'head unavailable', errDetail(err));
+        }
+        await sleep(INNER_TX_LOOK_MS);
+        // The time of a computer that slept is not the node's.
+        left -= Math.min(Date.now() - askedAt, RPC_TIMEOUT_MS + INNER_TX_LOOK_MS);
+    }
+    return null;
+}
+
 /**
- * Subscribe to new block heads and verify each one until the inner tx is found or maxBlocks are checked.
+ * Looks for a transaction in each block of `window`, as the chain makes them. In none of them once they are final, it did not
+ * go through. An outcome is unknown when one of them could not be read.
  */
-export async function waitAndVerifyInnerTransaction(
+export async function followTransaction(
     chain: ChainHandle,
-    innerTxHash: string,
-    maxBlocks: number = INNER_TX_SCAN_BLOCKS,
+    txHash: string,
+    { fromBlock, toBlock }: BlockWindow,
 ): Promise<InnerTxVerifyResult> {
-    return new Promise<InnerTxVerifyResult>((resolve) => {
-        let blocksChecked = 0;
-        let resolved = false;
-        let unsubscribe: (() => void) | null = null;
-
-        const finish = (result: InnerTxVerifyResult) => {
-            if (resolved) return;
-            resolved = true;
-            clearTimeout(deadline);
-            if (unsubscribe) {
-                unsubscribe();
-                unsubscribe = null;
-            }
-            resolve(result);
-        };
-        const giveUp = (reason: unknown) => {
-            debug('[mev-verify]', 'no more new heads', errDetail(reason));
-            finish({ found: false, success: false, error: 'accounts:messageAuthority.verificationUnknown' });
-        };
-        const deadline = setTimeout(giveUp, INNER_TX_WAIT_MS, 'timeout');
-
-        const onHead = async (data: unknown) => {
-            if (resolved) return;
-            if (typeof data !== 'object' || data === null) return;
-            const hdr = data as { number: string };
-            blocksChecked++;
-            try {
-                const blockHash = (await chain.request(RPC_METHODS.chain_getBlockHash, [hdr.number])) as string;
-                const result = await verifyInnerTransaction(chain, blockHash, innerTxHash);
-                if (result.found) {
-                    finish(result);
-                    return;
-                }
-            } catch (err) {
-                debug('[mev-verify]', 'waitAndVerify block check error', errDetail(err));
-            }
-
-            if (blocksChecked >= maxBlocks) {
-                finish({ found: false, success: false, error: `Inner tx not found after ${maxBlocks} blocks` });
-            }
-        };
-
-        void chain
-            .subscribe(RPC_METHODS.chain_subscribeNewHeads, [], onHead, giveUp)
-            .then((unsub) => {
-                if (resolved) {
-                    unsub();
-                } else {
-                    unsubscribe = unsub;
-                }
-            })
-            .catch((err) => {
-                debug('[mev-verify]', 'subscribeNewHeads failed', errDetail(err));
-                finish({ found: false, success: false, error: `Failed to subscribe to new blocks: ${errDetail(err)}` });
-            });
-    });
+    let next = fromBlock;
+    while (next <= toBlock) {
+        const head = await headFrom(chain, next, false);
+        if (head === null) return UNREAD;
+        for (; next <= Math.min(head, toBlock); next++) {
+            const result = await readBlock(chain, next, txHash);
+            if (result.found) return result;
+        }
+    }
+    if ((await headFrom(chain, toBlock, true)) === null) return UNREAD;
+    return scanRecentBlocks(chain, txHash, toBlock - fromBlock, true, toBlock, fromBlock);
 }

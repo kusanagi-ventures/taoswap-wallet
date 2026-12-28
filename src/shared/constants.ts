@@ -92,10 +92,13 @@ export const MIN_RELAY_BALANCE_RAO = 100_000;
 /** Bound fee convergence across SCALE compact amount/length widths. */
 export const MEV_FEE_QUOTE_MAX_ITERATIONS = 8;
 
-/** Number of blocks to scan when verifying inner MEV Shield transaction inclusion. */
+/** Recent blocks read for a receipt that does not say where its transaction may be. */
 export const INNER_TX_SCAN_BLOCKS = 3;
 
-/** How long to wait for those blocks: past it, a node that stopped answering leaves the outcome unknown. */
+/** How often the next block is looked for while an order is followed. */
+export const INNER_TX_LOOK_MS = 3_000;
+
+/** How long to wait for that block: past it, a node that stopped answering leaves the outcome unknown. */
 export const INNER_TX_WAIT_MS = 60_000;
 
 /** Delay before closing the popup after handing off to the side panel, so the panel can open first. */

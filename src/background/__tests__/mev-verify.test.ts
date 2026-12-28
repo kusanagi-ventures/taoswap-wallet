@@ -1,10 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import metadataFixture from '../../platform/subtensor-crypto/__fixtures__/metadata.json';
 import transactionFixtures from '../../platform/subtensor-crypto/__fixtures__/native-transactions.json';
 import type { InclusionEvent } from '../chain';
-import { verifyInnerTransaction, scanRecentBlocks, waitAndVerifyInnerTransaction } from '../mev-verify';
+import { followTransaction, scanRecentBlocks, verifyInnerTransaction } from '../mev-verify';
 
 vi.mock('../../shared/logger', () => ({
     debug: vi.fn(),
@@ -254,10 +254,10 @@ describe('scanRecentBlocks', () => {
                     return { block: { extrinsics: [], header: { number: String(params[0]).split('-')[1] } } };
                 throw new Error(method);
             });
-            expect(await scanRecentBlocks(chain, INNER_TX_HASH, 7, true, 105, 98)).toEqual({
-                found: false,
-                success: false,
-            });
+            const error = 'accounts:messageAuthority.verificationUnknown';
+            const result = await scanRecentBlocks(chain, INNER_TX_HASH, 7, true, 105, 98);
+            // Blocks to come may hold it.
+            expect(result).toEqual({ found: false, success: false, ...(head < 105 ? { error } : {}) });
             const blocks = chain.request.mock.calls
                 .filter(([method]: [string]) => method === 'chain_getBlock')
                 .map(([, args]: [string, unknown[]]) => args[0]);
@@ -307,110 +307,88 @@ describe('scanRecentBlocks', () => {
     });
 });
 
-describe('waitAndVerifyInnerTransaction', () => {
-    it('resolves when tx found in subscribed block', async () => {
-        const chain = makeChain({
-            extrinsics: [EXT_HEX_MATCH],
-            events: [makeEvent('system', 'ExtrinsicSuccess', 0)],
-        });
-        const unsub = vi.fn();
-        chain.subscribe.mockImplementation((_method: string, _params: unknown[], cb: (data: unknown) => void) => {
-            queueMicrotask(() => cb({ number: '0x64' }));
-            return Promise.resolve(unsub);
-        });
-        chain.request.mockImplementation((method: string) => {
-            if (method === 'chain_getBlockHash') return Promise.resolve(BLOCK_HASH);
-            if (method === 'chain_getBlock') {
-                return Promise.resolve({ block: { extrinsics: [EXT_HEX_MATCH] } });
-            }
-            return Promise.resolve(null);
-        });
-
-        const result = await waitAndVerifyInnerTransaction(chain, INNER_TX_HASH, 5);
-        expect(result.found).toBe(true);
-        expect(result.success).toBe(true);
-        expect(unsub).toHaveBeenCalled();
-    });
-
-    it('resolves with not-found after maxBlocks heads', async () => {
-        const chain = makeChain({
-            extrinsics: [EXT_HEX_OTHER],
-            events: [],
-        });
-        const unsub = vi.fn();
-        chain.subscribe.mockImplementation((_method: string, _params: unknown[], cb: (data: unknown) => void) => {
-            queueMicrotask(() => {
-                cb({ number: '0x64' });
-                queueMicrotask(() => cb({ number: '0x65' }));
-            });
-            return Promise.resolve(unsub);
-        });
-
-        const result = await waitAndVerifyInnerTransaction(chain, INNER_TX_HASH, 2);
-        expect(result.found).toBe(false);
-        expect(result.error).toContain('not found after 2 blocks');
-        expect(unsub).toHaveBeenCalled();
-    });
-
-    it('resolves with an error instead of hanging when subscribe rejects', async () => {
-        const chain = makeChain();
-        chain.subscribe.mockRejectedValue(new Error('subscribe failed'));
-
-        const result = await waitAndVerifyInnerTransaction(chain, INNER_TX_HASH, 5);
-        expect(result.found).toBe(false);
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('Failed to subscribe');
-    });
-
-    it.each(['goes silent', 'fails'])('leaves the outcome unknown when the subscription %s', async (how) => {
+describe('followTransaction', () => {
+    const [FROM, TO] = [100, 113];
+    const FINALITY = 2;
+    /** A chain that is at block `head` and makes one every 12 s, as long as it is not told to stop. */
+    let head: number;
+    let silent: boolean;
+    let held: Record<number, string[]>;
+    let unreadable: number[];
+    let chain: ReturnType<typeof makeChain>;
+    let clock: ReturnType<typeof setInterval>;
+    beforeEach(() => {
         vi.useFakeTimers();
-        try {
-            const chain = makeChain();
-            const unsub = vi.fn();
-            let fail!: (error: Error) => void;
-            chain.subscribe.mockImplementation((_method: string, _params: unknown[], _cb: unknown, onError: never) => {
-                fail = onError;
-                return Promise.resolve(unsub);
-            });
-            const waiting = waitAndVerifyInnerTransaction(chain, INNER_TX_HASH, 3);
-            await vi.advanceTimersByTimeAsync(0);
-            if (how === 'fails') fail(new Error('closed'));
-            else await vi.advanceTimersByTimeAsync(60_000);
-            expect(await waiting).toEqual({
-                found: false,
-                success: false,
-                error: 'accounts:messageAuthority.verificationUnknown',
-            });
-            expect(unsub).toHaveBeenCalledTimes(1);
-            expect(vi.getTimerCount()).toBe(0);
-        } finally {
-            vi.useRealTimers();
-        }
+        [head, silent, held, unreadable] = [FROM, false, {}, []];
+        clock = setInterval(() => head++, 12_000);
+        chain = makeChain({ events: [makeEvent('system', 'ExtrinsicSuccess', 0)] });
+        chain.request.mockImplementation(async (method: string, params: unknown[]) => {
+            if (silent) throw new Error('No answer.');
+            const number = Number(String(params[0]).replace('block-', ''));
+            if (method === 'chain_getFinalizedHead') return `block-${head - FINALITY}`;
+            if (method === 'chain_getHeader') return { number: String(params.length > 0 ? number : head) };
+            if (method === 'chain_getBlockHash') return `block-${number}`;
+            if (unreadable.includes(number)) throw new Error('Unknown block.');
+            return { block: { extrinsics: held[number] ?? [EXT_HEX_OTHER], header: { number: String(number) } } };
+        });
+    });
+    afterEach(() => {
+        clearInterval(clock);
+        vi.useRealTimers();
+    });
+    /** What is said of the transaction, and after how many seconds. */
+    async function follow() {
+        const [asked, ended] = [Date.now(), vi.fn()];
+        const result = followTransaction(chain, INNER_TX_HASH, { fromBlock: FROM, toBlock: TO }).finally(ended);
+        while (ended.mock.calls.length === 0) await vi.advanceTimersByTimeAsync(1_000);
+        return { ...(await result), after: Math.round((Date.now() - asked) / 1_000) };
+    }
+    const done = { found: true, success: true, dispatchOutcome: 'success' };
+    const unknown = { found: false, success: false, error: 'accounts:messageAuthority.verificationUnknown' };
+
+    it.each([
+        ['the block of its envelope', 100, 100, 1],
+        ['one that the chain made since', 101, 104, 1],
+        ['one to come', 102, 100, 24],
+        ['the last one that can hold it', 113, 100, 156],
+    ])('finds it in %s', async (_, block, at, after) => {
+        head = at;
+        held[block] = [EXT_HEX_MATCH];
+        const result = await follow();
+        expect(result).toMatchObject({ ...done, blockHash: `block-${block}` });
+        expect(Math.abs(result.after - after)).toBeLessThanOrEqual(3);
     });
 
-    it('skips non-object subscription ID callbacks', async () => {
-        const chain = makeChain({
-            extrinsics: [EXT_HEX_MATCH],
-            events: [makeEvent('system', 'ExtrinsicSuccess', 0)],
-        });
-        const unsub = vi.fn();
-        chain.subscribe.mockImplementation((_method: string, _params: unknown[], cb: (data: unknown) => void) => {
-            queueMicrotask(() => {
-                cb('subscription-id-string');
-                queueMicrotask(() => cb({ number: '0x64' }));
-            });
-            return Promise.resolve(unsub);
-        });
-        chain.request.mockImplementation((method: string) => {
-            if (method === 'chain_getBlockHash') return Promise.resolve(BLOCK_HASH);
-            if (method === 'chain_getBlock') {
-                return Promise.resolve({ block: { extrinsics: [EXT_HEX_MATCH] } });
-            }
-            return Promise.resolve(null);
-        });
+    it.each([
+        ['a computer that slept', () => vi.setSystemTime(Date.now() + 2 * 3_600_000)],
+        ['a node that was silent for 45 s', () => (silent = true)],
+    ])('reads what the chain made behind %s', async (_, stops) => {
+        held[103] = [EXT_HEX_MATCH];
+        setTimeout(stops, 5_000);
+        setTimeout(() => ([silent, head] = [false, 700]), 50_000);
+        expect(await follow()).toMatchObject({ ...done, blockHash: 'block-103' });
+    });
 
-        const result = await waitAndVerifyInnerTransaction(chain, INNER_TX_HASH, 5);
-        expect(result.found).toBe(true);
-        expect(result.success).toBe(true);
+    it('says that it did not go through once every block of its time is final without it', async () => {
+        const { after, ...result } = await follow();
+        expect(result).toEqual({ found: false, success: false });
+        expect(head - FINALITY).toBe(TO);
+        expect(after).toBeLessThanOrEqual((TO - FROM + FINALITY) * 12 + 3);
+    });
+
+    it('reads again, once final, a block that another one replaced', async () => {
+        setTimeout(() => (held[102] = [EXT_HEX_MATCH]), 60_000);
+        expect(await follow()).toMatchObject({ ...done, blockHash: 'block-102' });
+    });
+
+    it.each([
+        ['a block could not be read', () => (unreadable = [102])],
+        ['the node says nothing for a minute', () => (silent = true)],
+        ['the node makes no block for a minute', () => clearInterval(clock)],
+    ])('leaves the outcome unknown when %s', async (_, happens) => {
+        happens();
+        const { after, ...result } = await follow();
+        expect(result).toEqual(unknown);
+        if (unreadable.length === 0) expect(Math.abs(after - 60)).toBeLessThanOrEqual(3);
     });
 });

@@ -96,9 +96,9 @@ export async function orderRan(
     hash: string,
     { dispatchOutcome: outcome = 'unknown', blockHash }: Pick<InnerTxVerifyResult, 'dispatchOutcome' | 'blockHash'>,
 ): Promise<void> {
-    if (outcome === 'unknown') return;
+    if (outcome === 'unknown' || !blockHash) return;
     const isSure = outcome === 'success' && !orders.hasRival(hash);
-    if (isSure || !blockHash || !chain.otherNode) return change(() => orders.seen(hash));
+    if (isSure || !chain.otherNode) return change(() => orders.seen(hash));
     if (outcome === 'failure') await change(() => orders.doubt(hash));
     const reading: Promise<void> = chain
         .onOtherNode(async (other) => {

@@ -22,11 +22,7 @@ import {
     readRecipientRegistration,
 } from '../../../../src/background/chain/recipient-registration';
 import { decodeExtrinsicSigner } from '../../../../src/background/chain/authorization';
-import {
-    verifyInnerTransaction,
-    scanRecentBlocks,
-    waitAndVerifyInnerTransaction,
-} from '../../../../src/background/mev-verify';
+import { verifyInnerTransaction, followTransaction } from '../../../../src/background/mev-verify';
 import {
     CRYPTO_PROFILES,
     loadCryptoSdk,
@@ -469,8 +465,7 @@ describe('pinned runtime canonical crypto acceptance', () => {
                     }
                 },
             );
-            let verified = await scanRecentBlocks(chain, result.innerTxHash);
-            if (!verified.found) verified = await waitAndVerifyInnerTransaction(chain, result.innerTxHash);
+            let verified = await followTransaction(chain, result.innerTxHash, result.innerWindow);
             expect(verified.blockHash).toBeTruthy();
             await harness.waitForFinalizedBlockHash(verified.blockHash!);
             verified = await verifyInnerTransaction(chain, verified.blockHash!, result.innerTxHash, true);

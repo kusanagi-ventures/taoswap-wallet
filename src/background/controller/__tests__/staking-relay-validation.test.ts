@@ -68,8 +68,7 @@ vi.mock('../../signing', () => ({
 
 vi.mock('../../mev-verify', () => ({
     verifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
-    scanRecentBlocks: vi.fn().mockResolvedValue({ found: true, success: true }),
-    waitAndVerifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
+    followTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
 }));
 
 vi.mock('../../rpc', () => ({

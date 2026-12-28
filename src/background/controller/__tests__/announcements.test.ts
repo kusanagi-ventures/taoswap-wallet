@@ -2772,6 +2772,7 @@ describe('executeAnnouncement — MEV Shield', () => {
             txHash: '0xwrapper',
             blockHash: '0xblock123',
             innerTxHash: '0xinner456',
+            innerWindow: { fromBlock: 100, toBlock: 113 },
         });
 
         const ann = makeExecutableAnnouncement({ mevShield: true });
@@ -2824,7 +2825,8 @@ describe('executeAnnouncement — MEV Shield', () => {
         });
 
         expect(signAndSubmitEncrypted).toHaveBeenCalled();
-        expect(verifyInnerTx).toHaveBeenCalledWith('wss://test', '0xblock123', '0xinner456', expect.any(Function));
+        const innerWindow = { fromBlock: 100, toBlock: 113 };
+        expect(verifyInnerTx).toHaveBeenCalledWith('wss://test', '0xinner456', innerWindow, expect.any(Function));
         expect(ctx.updateTxOperation).toHaveBeenCalledWith(
             'op_mev_1',
             expect.objectContaining({
@@ -2904,6 +2906,7 @@ describe('executeAnnouncement — MEV Shield', () => {
             txHash: '0xwrapper',
             blockHash: '0xblock',
             innerTxHash: '0xinner',
+            innerWindow: { fromBlock: 100, toBlock: 113 },
         });
 
         const ann = makeExecutableAnnouncement({ mevShield: true });
@@ -3055,6 +3058,7 @@ describe('executeAnnouncement — MEV Shield', () => {
             txHash: '0xwrapper',
             blockHash: '0xblock',
             innerTxHash: '0xinner',
+            innerWindow: { fromBlock: 100, toBlock: 113 },
         });
         vi.mocked(verifyInnerTx).mockRejectedValue(new Error('Inner transaction was not included or failed'));
 

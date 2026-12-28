@@ -224,6 +224,8 @@ Some relay options are not available when the staking action is wrapped in a pro
 
 The confirmation screen shows whether MEV Shield and a relay are active. A personal relay has its own signer and fee requirements. Never assume the account whose stake changes is also the relay or fee payer.
 
+A shielded transaction is sent sealed, and the network opens it one block later. The wallet follows it until a block takes it, which can last up to four minutes, also when your computer slept or your node stalled meanwhile. It says that the transaction did not go through only when no block took it in its time: you then paid the MEV Shield fee alone. When it could not read one of those blocks, it says that the outcome is unknown. Your next transaction from the same account waits until this one has ended.
+
 ## Common warnings
 
 You may see warnings for:

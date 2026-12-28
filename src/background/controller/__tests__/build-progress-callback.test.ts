@@ -13,7 +13,7 @@ vi.mock('../../../platform/browser', () => ({
 }));
 
 import { buildProgressCallback, ROUTE_STEP_PHASES, type TxProgressRoute } from '../tx-ops';
-import { INNER_TX_SCAN_BLOCKS, TX_INCLUSION_TIMEOUT_MS } from '../../../shared/constants';
+import { INNER_ERA_PERIOD, TX_INCLUSION_TIMEOUT_MS } from '../../../shared/constants';
 import { buildTxMessages, TX_STATUS_KEYS, type TxProgressMessages } from '../../../shared/tx-messages';
 import type { ControllerContext, TxOperationPatch } from '../context';
 
@@ -230,10 +230,8 @@ describe('buildProgressCallback', () => {
             expect(ctx.patches[0].patch.phase).toBe('submitting');
             expect(ctx.patches[0].patch.message).toBe(TX_STATUS_KEYS.verifyingInner);
             expect(ctx.patches[0].patch.signingTarget).toBe('main');
-            expect(ctx.patches[0].patch.deadlineAt).toBeGreaterThanOrEqual(
-                now + INNER_TX_SCAN_BLOCKS * 12 * 1000 - 150,
-            );
-            expect(ctx.patches[0].patch.deadlineAt).toBeLessThanOrEqual(now + INNER_TX_SCAN_BLOCKS * 12 * 1000 + 150);
+            expect(ctx.patches[0].patch.deadlineAt).toBeGreaterThanOrEqual(now + INNER_ERA_PERIOD * 12 * 1000 - 150);
+            expect(ctx.patches[0].patch.deadlineAt).toBeLessThanOrEqual(now + INNER_ERA_PERIOD * 12 * 1000 + 150);
         });
 
         it('is ignored when msgs.verifyingInner is undefined', () => {

@@ -5,7 +5,10 @@ import metadataFixture from '../../../platform/subtensor-crypto/__fixtures__/met
 import transactions from '../../../platform/subtensor-crypto/__fixtures__/native-transactions.json';
 import { SerialTaskQueue } from '../../concurrency';
 import type { TxOperationStatus } from '../../../shared/types';
+import { INNER_NOT_INCLUDED_ERROR } from '../../../shared/tx-messages';
 import { getTxOperationStatus, updateTxOperation, type TxOpsControllerContext } from '../tx-ops';
+
+const UNKNOWN = 'accounts:messageAuthority.verificationUnknown';
 
 const mocks = vi.hoisted(() => ({ pinned: vi.fn(), verify: vi.fn(), scan: vi.fn(), persist: vi.fn() }));
 vi.mock('../../chain', async () => ({
@@ -244,15 +247,6 @@ describe('explicit verification-only operation refresh', () => {
     });
     it('requires both MEV outcomes and searches the original decryption window after a late restart', async () => {
         const ctx = context({ innerTxHash: 'inner' });
-        mocks.verify
-            .mockResolvedValueOnce({
-                found: true,
-                success: true,
-                dispatchOutcome: 'success',
-                blockHash: 'included',
-                blockNumber: '100',
-            })
-            .mockResolvedValueOnce({ found: false, success: false });
         mocks.scan.mockResolvedValue({
             found: true,
             success: false,
@@ -260,14 +254,21 @@ describe('explicit verification-only operation refresh', () => {
             error: 'ProxyExecuted failed',
         });
         const result = await getTxOperationStatus(ctx, { operationId: 'saved', refresh: true });
-        expect(mocks.scan).toHaveBeenCalledWith({}, 'inner', expect.any(Number), true, expect.any(Number));
-        const args = mocks.scan.mock.calls[0];
-        expect(args[4]).toBe(100 + args[2]);
+        expect(mocks.scan).toHaveBeenCalledExactlyOnceWith({}, 'inner', 15, true, 115, 100);
         expect(result).toMatchObject({
             phase: 'error',
             dispatchOutcome: 'failure',
             txHash: 'outer',
             blockHash: 'included',
         });
+    });
+    it.each([
+        ['none of its blocks holds it', {}, 'failure', INNER_NOT_INCLUDED_ERROR],
+        ['one of its blocks was not read', { error: UNKNOWN }, 'unknown', UNKNOWN],
+    ])('says what became of the content of an envelope when %s', async (_, scanned, dispatchOutcome, error) => {
+        mocks.scan.mockResolvedValue({ found: false, success: false, ...scanned });
+        const ctx = context({ innerTxHash: 'inner' });
+        const result = await getTxOperationStatus(ctx, { operationId: 'saved', refresh: true });
+        expect(result).toMatchObject({ phase: 'error', dispatchOutcome, error, txHash: 'outer' });
     });
 });

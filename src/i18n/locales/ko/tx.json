@@ -21,6 +21,7 @@
     "error.earlierMayBeDone": "이 계정의 이전 트랜잭션이 실행되었을 수 있어 이번 트랜잭션은 전송하지 않았습니다. 잔액을 확인한 뒤 다시 시도하세요.",
     "error.earlierSettling": "이 계정의 이전 트랜잭션이 최대 30분 동안은 아직 실행될 수 있어 이번 트랜잭션은 전송하지 않았습니다. 나중에 다시 시도하세요.",
     "error.otherAccountSettling": "다른 계정의 트랜잭션이 아직 실행될 수 있어 이번 트랜잭션은 전송하지 않았습니다. 그 계정을 확인한 뒤 다시 시도하세요.",
+    "error.innerNotIncluded": "트랜잭션이 실행되지 않았습니다. 제시간에 어떤 블록에도 포함되지 않았습니다. MEV Shield 수수료만 지불되었습니다. 다시 시도해도 됩니다.",
     "earlier.running": "트랜잭션이 아직 진행 중입니다",
     "earlier.started": "시작: {{time}}",
     "earlier.wait": "다시 시작하면 둘 다 실행됩니다.",

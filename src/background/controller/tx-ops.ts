@@ -5,12 +5,13 @@ import { verifyRecipientRegistration } from '../chain/recipient-registration';
 import { withPinnedChainHandle } from '../chain';
 import { DEFAULT_ERA_PERIOD } from '../chain/consts';
 import { orderRan } from '../chain/open-orders';
-import { verifyInnerTransaction, scanRecentBlocks } from '../mev-verify';
+import { verifyInnerTransaction, scanRecentBlocks, type InnerTxVerifyResult } from '../mev-verify';
 import { debug, errDetail } from '../../shared/logger';
 import { pruneBlockedPlanTracking } from './approval';
 import type { ControllerContext, TxOperationInit, TxOperationPatch } from './context';
 import { assertString } from '../../shared/guards';
 import {
+    INNER_ERA_PERIOD,
     INNER_TX_SCAN_BLOCKS,
     RESOLVED_REQUEST_TTL_MS,
     SESSION_KEYS,
@@ -26,6 +27,7 @@ import type { TranslatableString } from '../../shared/translatable';
 import type { TxProgressMessages } from '../../shared/tx-messages';
 import {
     DAPP_NOTIFY_MESSAGES,
+    INNER_NOT_INCLUDED_ERROR,
     NOTHING_SENT,
     SIGN_REQUEST_MESSAGES,
     SILENT_NETWORK_ERROR,
@@ -554,23 +556,17 @@ export async function getTxOperationStatus(
                     operation.innerTxHash === operation.txHash
                 )
                     return outer;
-                // The saved block belongs to the outer submission. Search the bounded decryption window,
-                // even when this explicit retry happens long after the MV3 worker restarted.
-                const sameBlock = outer.blockHash
-                    ? await verifyInnerTransaction(chain, outer.blockHash, operation.innerTxHash, true)
-                    : undefined;
-                const inner = sameBlock?.found
-                    ? sameBlock
-                    : await scanRecentBlocks(
-                          chain,
-                          operation.innerTxHash,
-                          INNER_TX_SCAN_BLOCKS,
-                          true,
-                          outer.blockNumber === undefined
-                              ? undefined
-                              : Number(outer.blockNumber) + INNER_TX_SCAN_BLOCKS,
-                      );
-                await orderRan(chain, operation.innerTxHash, inner);
+                // The saved block belongs to the envelope, signed after what it opens on: read from it on for the era
+                // of the latter, even when this explicit retry happens long after the MV3 worker restarted.
+                const first = outer.blockNumber === undefined ? undefined : Number(outer.blockNumber);
+                const blocks = INNER_ERA_PERIOD - 1;
+                const last = first === undefined ? undefined : first + blocks;
+                const found = await scanRecentBlocks(chain, operation.innerTxHash, blocks, true, last, first);
+                const isAbsent = first !== undefined && !found.found && !found.error;
+                const inner: InnerTxVerifyResult = isAbsent
+                    ? { ...found, dispatchOutcome: 'failure', error: INNER_NOT_INCLUDED_ERROR }
+                    : found;
+                await orderRan(chain, operation.innerTxHash, found);
                 return {
                     ...outer,
                     success: inner.success,
@@ -753,7 +749,7 @@ export function buildProgressCallback(
                 phase: 'submitting',
                 message: msgs.verifyingInner,
                 signingTarget: 'main',
-                deadlineAt: Date.now() + INNER_TX_SCAN_BLOCKS * ctx.blockTimeSeconds * 1000,
+                deadlineAt: Date.now() + INNER_ERA_PERIOD * ctx.blockTimeSeconds * 1000,
                 ...stepPatch(event.phase),
             });
             return;

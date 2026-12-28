@@ -53,6 +53,9 @@ export const EARLIER_SETTLING_ERROR = 'tx:error.earlierSettling';
 /** As one of another account of the wallet: said once. */
 export const OTHER_ACCOUNT_SETTLING_ERROR = 'tx:error.otherAccountSettling';
 
+/** No block took what an envelope opened on. */
+export const INNER_NOT_INCLUDED_ERROR = 'tx:error.innerNotIncluded';
+
 /** What an order says of an earlier one, or of itself, whatever it asked for. */
 export const OPEN_ORDER_ERRORS: ReadonlySet<string | undefined> = new Set([
     NODE_REFUSED_ERROR,

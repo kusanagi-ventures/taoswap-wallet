@@ -6,7 +6,14 @@ import { accountAddressesEqual } from '../../shared/identity';
  * Replaces PJS-based engine.ts flows. Controllers pass callData: Uint8Array
  * instead of extrinsicBuilder: (api) => SubmittableExtrinsic.
  */
-import { getChainHandle, type ChainHandle, type SignerPayloadJSON, type InclusionEvent } from '../chain';
+import {
+    getChainHandle,
+    type ChainHandle,
+    type SignerPayloadJSON,
+    type InclusionEvent,
+    type InclusionResult,
+} from '../chain';
+import type { BlockWindow } from '../mev-verify';
 import { buildFeeEstimateExtrinsic } from '../chain/fee-estimate';
 import { parseMetadataHex } from '../chain/metadata';
 import { trackCallStart, trackCallEnd } from '../chain/transport';
@@ -392,7 +399,7 @@ export async function signEncryptAndSubmitViaRelay(
     time: OrderTime,
     onPhaseChange?: (event: TxLifecycleEvent) => void | Promise<void>,
     signingQueueHeld = false,
-): Promise<{ innerTxHash: string; relayResult: RelaySubmissionResult }> {
+): Promise<{ innerTxHash: string; innerWindow: BlockWindow; relayResult: RelaySubmissionResult }> {
     if (adapter.authorizationProfile && adapter.runExclusiveSigning && !signingQueueHeld) {
         return adapter.runExclusiveSigning(network, (scoped) =>
             signEncryptAndSubmitViaRelay(
@@ -419,10 +426,11 @@ export async function signEncryptAndSubmitViaRelay(
     const ciphertextHex = toHex(ciphertext);
 
     await recheck(time, [adapter]);
+    const innerWindow = submissionWindow(blockNumber, INNER_ERA_PERIOD);
     await onPhaseChange?.({
         phase: 'submitting_encrypted',
         txHash: innerTxHash,
-        submissionWindow: submissionWindow(blockNumber, INNER_ERA_PERIOD),
+        submissionWindow: innerWindow,
         innerTxHash,
         dispatchOutcome: 'unknown',
         verificationContext: { genesisHash: network.genesisHash, rpcEndpoint },
@@ -430,7 +438,7 @@ export async function signEncryptAndSubmitViaRelay(
     await adapter.recheck?.();
     const relayResult = await submitViaRelay(fromAddress, ciphertextHex);
 
-    return { innerTxHash, relayResult };
+    return { innerTxHash, innerWindow, relayResult };
 }
 
 /** Public-only fee preparation shared by confirmation and the signing engine. */
@@ -499,6 +507,20 @@ export async function prepareEncryptedFeeQuote(
     throw new Error('accounts:messageAuthority.changed');
 }
 
+/** An envelope in its block, and where what it opens on may be. */
+export interface EncryptedSubmission {
+    txHash: string;
+    blockHash?: string;
+    innerTxHash: string;
+    innerWindow: BlockWindow;
+    events?: InclusionEvent[];
+}
+
+const innerWindowFrom = (envelope: InclusionResult, { lastBlock }: SentOrder): BlockWindow => ({
+    fromBlock: Number(envelope.blockNumber),
+    toBlock: lastBlock,
+});
+
 /**
  * On-chain MEV Shield: sign inner tx, encrypt, build submitEncrypted wrapper, sign & submit.
  */
@@ -534,7 +556,7 @@ export async function signAndSubmitEncrypted(
         ) => void;
     },
     onPhaseChange?: (event: TxLifecycleEvent) => void | Promise<void>,
-): Promise<{ txHash: string; blockHash?: string; innerTxHash: string; events?: InclusionEvent[] }> {
+): Promise<EncryptedSubmission> {
     const separateSigner = !!(
         options.relayAdapter &&
         options.relayAddress &&
@@ -554,7 +576,7 @@ export async function signAndSubmitEncrypted(
             index: number,
             inner: SignerAdapter,
             wrapper: SignerAdapter | undefined,
-        ): Promise<{ txHash: string; blockHash?: string; innerTxHash: string; events?: InclusionEvent[] }> => {
+        ): Promise<EncryptedSubmission> => {
             const next = signers[index];
             if (!next)
                 return signAndSubmitEncrypted(
@@ -707,6 +729,7 @@ export async function signAndSubmitEncrypted(
             txHash: wrapperAssembled.txHash,
             blockHash: inclusion.blockHash,
             innerTxHash,
+            innerWindow: innerWindowFrom(inclusion, innerOrder),
             events,
         };
     } finally {
@@ -750,7 +773,7 @@ export async function signAndSubmitWrapperOnly(
         signingQueueHeld?: true;
     },
     onPhaseChange?: (event: TxLifecycleEvent) => void | Promise<void>,
-): Promise<{ txHash: string; blockHash?: string; events?: InclusionEvent[] }> {
+): Promise<{ txHash: string; blockHash?: string; innerWindow: BlockWindow; events?: InclusionEvent[] }> {
     if (
         wrapperSignerAdapter.authorizationProfile &&
         wrapperSignerAdapter.runExclusiveSigning &&
@@ -825,5 +848,10 @@ export async function signAndSubmitWrapperOnly(
         lastChecks: options.preSubmitCheck,
     });
 
-    return { txHash: wrapperAssembled.txHash, blockHash: inclusion.blockHash, events };
+    return {
+        txHash: wrapperAssembled.txHash,
+        blockHash: inclusion.blockHash,
+        innerWindow: innerWindowFrom(inclusion, options.innerOrder),
+        events,
+    };
 }

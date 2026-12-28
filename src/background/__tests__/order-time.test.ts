@@ -8,6 +8,8 @@ import { encodeAddress } from '@polkadot/util-crypto';
 import {
     DEFAULT_ARCHIVE_ENDPOINT,
     FINNEY_GENESIS_HASH,
+    INNER_ERA_PERIOD,
+    INNER_TX_LOOK_MS,
     ORDER_TIME_MS,
     OTHER_NODE_WAIT_MS,
     POPUP_ANSWER_TIMEOUT_MS,
@@ -18,6 +20,7 @@ import {
 import {
     EARLIER_MAY_BE_DONE_ERROR,
     EARLIER_SETTLING_ERROR,
+    INNER_NOT_INCLUDED_ERROR,
     NODE_REFUSED_ERROR,
     ORDER_CHANGED_ERROR,
     ORDER_DROPPED_ERROR,
@@ -29,7 +32,16 @@ import {
 import type { TxOperationStatus } from '../../shared/types';
 import { orderTime } from '../../test-helpers/order-clock';
 import { network } from '../../test-helpers/played-network';
-import { closeBlock, LATENCY_MS, Line, networkIsBack, node, resetNode, tell } from '../../test-helpers/played-node';
+import {
+    closeBlock,
+    LATENCY_MS,
+    Line,
+    networkIsBack,
+    node,
+    openEnvelope,
+    resetNode,
+    tell,
+} from '../../test-helpers/played-node';
 import { getChainHandle, invalidateChainHandle } from '../chain';
 import { forgetOrders } from '../chain/open-orders';
 import { closeTransport, getAnsweringClient, papiRpcCall } from '../chain/transport';
@@ -313,6 +325,69 @@ describe.each(orders)('%s asked after another one', (_, review) => {
         node.isRefusing = true;
         await ask(review);
         expect(said()).toMatchObject({ phase: 'error', error: EARLIER_SETTLING_ERROR });
+    });
+});
+
+describe('a shielded purchase whose envelope is in a block', () => {
+    const shielded = async () => () =>
+        startStake(ctx, { ...purchase, fromAddress: SENDER, password, mevShield: true } as never);
+    const last = () => records().at(-1)!;
+    /** Asks for it, closes the block of its envelope, and gives where its content is in the pool. */
+    async function sendEnvelope() {
+        await ask(shielded);
+        closeBlock({ on: [0] });
+        await seconds(1);
+        expect([nonces, last()]).toMatchObject([[6, 5], { phase: 'submitting', viaMevShield: true }]);
+        return openEnvelope(0);
+    }
+    const blocksPass = (count: number) => Array.from({ length: count }, () => closeBlock());
+
+    it.each([
+        ['in the next block', () => {}, 0],
+        ['while the computer sleeps', () => void vi.setSystemTime(Date.now() + 2 * 3_600_000), 600],
+    ])('is done when what it opens on goes through %s', async (_, passes, blocks) => {
+        const inner = await sendEnvelope();
+        passes();
+        closeBlock({ on: [inner] });
+        blocksPass(blocks);
+        await seconds(INNER_TX_LOOK_MS / 1_000 + 1);
+        expect(last()).toMatchObject({ phase: 'done', dispatchOutcome: 'success' });
+        await ask(orders[0][1]);
+        expect(nonces).toEqual([6, 5, 7]);
+    });
+
+    it('is done when what it opens on goes through while the node is silent', async () => {
+        const inner = await sendEnvelope();
+        node.isUp = false;
+        await seconds(45);
+        closeBlock({ on: [inner] });
+        blocksPass(5);
+        networkIsBack();
+        await seconds(10);
+        expect(last()).toMatchObject({ phase: 'done', dispatchOutcome: 'success' });
+    });
+
+    it('has an unknown outcome when a block that may hold it could not be read', async () => {
+        const inner = await sendEnvelope();
+        node.lostBlock = closeBlock({ on: [inner] }).hash;
+        blocksPass(INNER_ERA_PERIOD);
+        await seconds(INNER_TX_LOOK_MS / 1_000 + 1);
+        const error = 'accounts:messageAuthority.verificationUnknown';
+        expect(last()).toMatchObject({ phase: 'error', dispatchOutcome: 'unknown', error });
+        await ask(orders[0][1]);
+        expect([nonces, last().error]).toEqual([[6, 5], EARLIER_MAY_BE_DONE_ERROR]);
+    });
+
+    it('did not go through once no block of its time holds it, and leaves its nonce to the next one', async () => {
+        await sendEnvelope();
+        await ask(orders[0][1]);
+        expect(last().error, 'as long as it is looked for').toBe(EARLIER_SETTLING_ERROR);
+        blocksPass(INNER_ERA_PERIOD);
+        await seconds(INNER_TX_LOOK_MS / 1_000 + 1);
+        const [order] = records();
+        expect(order).toMatchObject({ phase: 'error', dispatchOutcome: 'failure', error: INNER_NOT_INCLUDED_ERROR });
+        await ask(orders[0][1]);
+        expect([nonces, last().phase]).toEqual([[6, 5, 6], 'submitting']);
     });
 });
 

@@ -736,7 +736,7 @@ async function runExecuteAnnouncement(
             innerTxHash = result.innerTxHash;
             viaMevShield = true;
             try {
-                await verifyInnerTx(params.rpcEndpoint, blockHash, innerTxHash, progressCb);
+                await verifyInnerTx(params.rpcEndpoint, innerTxHash, result.innerWindow, progressCb);
             } catch (innerErr) {
                 debug('[announcements]', 'inner tx verification failed (wrapper succeeded)', errDetail(innerErr));
                 const innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';

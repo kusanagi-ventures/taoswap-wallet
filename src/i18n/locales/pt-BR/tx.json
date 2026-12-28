@@ -21,6 +21,7 @@
     "error.earlierMayBeDone": "Uma transação anterior desta conta pode ter sido executada, por isso esta não foi enviada. Verifique seu saldo e tente de novo.",
     "error.earlierSettling": "Uma transação anterior desta conta ainda pode ser executada, por meia hora no máximo, por isso esta não foi enviada. Tente de novo mais tarde.",
     "error.otherAccountSettling": "Uma transação de outra das suas contas ainda pode ser executada, por isso esta não foi enviada. Verifique essa conta e tente de novo.",
+    "error.innerNotIncluded": "Sua transação não foi executada: nenhum bloco a incluiu a tempo. Só a taxa do MEV Shield foi paga. Você pode tentar de novo.",
     "earlier.running": "Sua transação ainda está em andamento",
     "earlier.started": "Iniciada em {{time}}",
     "earlier.wait": "Se repetir, as duas serão executadas.",

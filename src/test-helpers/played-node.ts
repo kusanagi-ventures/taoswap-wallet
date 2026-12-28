@@ -4,7 +4,11 @@
  */
 import { readFileSync } from 'node:fs';
 import { compact } from '@polkadot-api/substrate-bindings';
+import { getExtrinsicDecoder } from '@polkadot-api/tx-utils';
 import { mergeUint8, toHex } from '@polkadot-api/utils';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { createMlKem768 } from 'mlkem';
+import { decodeCall } from '../background/chain/call-decoder';
 import { parseMetadataHex } from '../background/chain/metadata';
 import { network } from './played-network';
 
@@ -20,6 +24,9 @@ const FIRST_HEAD = 0x940d1c;
 const systemOf = (entry: string) => parsed.builder.buildStorage('System', entry);
 const eventsKey = systemOf('Events').keys.enc();
 const numbered = (number: number) => `0x${number.toString(16)}`;
+const shield = parsed.builder.buildStorage('MevShield', 'NextKey');
+const kem = await createMlKem768();
+const [shieldKey, shieldSecret] = kem.generateKeyPair();
 
 interface Block {
     hash: string;
@@ -49,6 +56,8 @@ export const node = {
     nonce: 5,
     spent: 5,
     blocks: [] as Block[],
+    /** The block that the node does not serve. */
+    lostBlock: '',
     asked: [] as string[],
     pool: [] as string[],
     lines: new Set<Line>(),
@@ -69,6 +78,8 @@ function answer(method: string, params: string[], isElsewhere = false): unknown 
     if (method === 'state_call') return params[0] === 'Metadata_metadata_versions' ? '0x040f000000' : metadata;
     if (method === 'state_getStorage' && params[0] === eventsKey)
         return (isElsewhere ? block?.eventsElsewhere : block?.events) ?? '0x00';
+    if (method === 'state_getStorage' && params[0] === shield.keys.enc()) return toHex(shield.value.enc(shieldKey));
+    if (method === 'chain_subscribeNewHeads') return 'heads';
     if (method === 'state_getStorage') {
         const data = { free: 10_000_000_000n, reserved: 0n, frozen: 0n, flags: 0n };
         const account = { nonce: node.spent, consumers: 0, providers: 1, sufficients: 0, data };
@@ -104,7 +115,8 @@ export class Line extends EventTarget {
         setTimeout(
             () => {
                 if (!this.isServed || this.isSilent) return;
-                const isRefused = node.isRefusing && method === 'author_submitAndWatchExtrinsic';
+                const isRefused =
+                    (node.isRefusing && method === 'author_submitAndWatchExtrinsic') || params.includes(node.lostBlock);
                 const reply = isRefused
                     ? { error: node.refusal }
                     : { result: answer(method, params, this.isElsewhere) };
@@ -120,11 +132,26 @@ export class Line extends EventTarget {
     }
 }
 
-/** Tells the wallet that watches the transaction `tx` of the pool what became of it. */
-export function tell(tx: number, status: unknown): void {
-    const params = { subscription: `watch${tx + 1}`, result: status };
-    const data = JSON.stringify({ jsonrpc: '2.0', method: 'author_extrinsicUpdate', params });
+function notify(subscription: string, result: unknown): void {
+    const data = JSON.stringify({ jsonrpc: '2.0', method: 'update', params: { subscription, result } });
     node.lines.forEach((line) => line.dispatchEvent(new MessageEvent('message', { data })));
+}
+
+/** Tells the wallet that watches the transaction `tx` of the pool what became of it. */
+export const tell = (tx: number, status: unknown) => notify(`watch${tx + 1}`, status);
+
+const extrinsicOf = getExtrinsicDecoder(v15);
+
+/** Opens the envelope `tx` of the pool, whose content joins it: where it is there. */
+export function openEnvelope(tx: number): number {
+    const { args } = decodeCall(parsed, toHex(extrinsicOf(node.pool[tx]).callData));
+    const sealed = args.ciphertext as Uint8Array;
+    const box = 18 + (sealed[16] | (sealed[17] << 8));
+    const shared = kem.decap(sealed.slice(18, box), shieldSecret);
+    return (
+        node.pool.push(toHex(xchacha20poly1305(shared, sealed.slice(box, box + 24)).decrypt(sealed.slice(box + 24)))) -
+        1
+    );
 }
 
 /** The events of a block on `count` transactions, each done or refused. */
@@ -158,7 +185,9 @@ export function closeBlock({
     };
     node.blocks.push(block);
     node.spent += on.length;
+    node.nonce = Math.max(node.nonce, node.spent);
     on.forEach((tx) => tell(tx, { finalized: block.hash }));
+    notify('heads', { number: numbered(number) });
     return block;
 }
 
@@ -169,5 +198,5 @@ export const networkIsBack = () => {
 
 export const resetNode = () => {
     const quiet = { isUp: true, lastWords: '', hushedAt: '', slow: {}, isRefusing: false, refusal: INVALID };
-    Object.assign(node, { ...quiet, others: [], nonce: 5, spent: 5, blocks: [], asked: [], pool: [] });
+    Object.assign(node, { ...quiet, others: [], nonce: 5, spent: 5, blocks: [], lostBlock: '', asked: [], pool: [] });
 };

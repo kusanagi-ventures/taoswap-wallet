@@ -74,6 +74,7 @@ vi.mock('../../signing/engine-papi', () => ({
     signAndSubmitWrapperOnly: vi.fn().mockResolvedValue({
         txHash: '0xwrap_retry',
         blockHash: '0xblock_retry',
+        innerWindow: { fromBlock: 100, toBlock: 113 },
     }),
 }));
 
@@ -83,8 +84,7 @@ vi.mock('../../signing', () => ({
 
 vi.mock('../../mev-verify', () => ({
     verifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
-    scanRecentBlocks: vi.fn().mockResolvedValue({ found: true, success: true }),
-    waitAndVerifyInnerTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
+    followTransaction: vi.fn().mockResolvedValue({ found: true, success: true }),
 }));
 
 vi.mock('../../rpc', () => ({
@@ -525,7 +525,7 @@ describe('retryWrapperSigning', () => {
         );
     });
 
-    it('calls verifyInnerTransaction after successful wrapper submission', async () => {
+    it('follows what the envelope opens on after a successful submission', async () => {
         const ctx = makeMockCtx();
         ctx.getWrapperRetryData = vi.fn().mockReturnValue(validRetryData);
         ctx.createAdapterFromUnlockedState = vi.fn().mockReturnValue({
@@ -535,12 +535,14 @@ describe('retryWrapperSigning', () => {
 
         await retryWrapperSigning(ctx, 'op-verify');
 
-        const { verifyInnerTransaction } = await import('../../mev-verify');
+        const { followTransaction } = await import('../../mev-verify');
         const { getChainHandle } = await import('../../chain');
 
-        expect(verifyInnerTransaction).toHaveBeenCalled();
         const chain = await (getChainHandle as ReturnType<typeof vi.fn>).mock.results[0].value;
-        expect(verifyInnerTransaction).toHaveBeenCalledWith(chain, '0xblock_retry', validRetryData.innerOrder.hash);
+        expect(followTransaction).toHaveBeenCalledWith(chain, validRetryData.innerOrder.hash, {
+            fromBlock: 100,
+            toBlock: 113,
+        });
         expect(ctx.clearWrapperRetryData).toHaveBeenCalledWith('op-verify');
     });
 });
