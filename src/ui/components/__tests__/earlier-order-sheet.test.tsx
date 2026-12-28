@@ -339,6 +339,25 @@ it.each(['done', 'error'] as const)('says nothing of an order whose own screen h
     expect(title()).toBeNull();
 });
 
+it('stays closed on a running order that something else follows', async () => {
+    const Follower = () => <p>{useTxOperationStatus({ operationId: 'own' }).status?.phase}</p>;
+    records.own = running;
+    gives('own');
+    render(
+        <>
+            <Follower />
+            <EarlierOrderSheet />
+        </>,
+    );
+    await polled();
+    expect(title()).toBe(RUNNING);
+    close();
+    for (let second = 0; second < 3; second++) {
+        await polled();
+        expect(title()).toBeNull();
+    }
+});
+
 it('tells of an order that failed and was signed again before its screen was left', async () => {
     const OwnScreen = () => <p>{useTxOperationStatus({ operationId: 'own', stopOnTerminal: false }).status?.phase}</p>;
     records.own = { phase: 'error', error: 'tx:error.orderDropped' };

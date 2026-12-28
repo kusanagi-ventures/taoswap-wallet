@@ -52,6 +52,7 @@ export function useTxOperationStatus({
 
         let cancelled = false;
         let timer: number | null = null;
+        let isOver = false;
 
         const refresh = async () => {
             try {
@@ -65,8 +66,10 @@ export function useTxOperationStatus({
                 setRefreshError('');
                 if (!next) return;
                 rememberNetwork(next);
-                const isOver = isTerminalTxOperationPhase(next.phase);
-                markTold(next.operationId, isOver);
+                const wasOver = isOver;
+                isOver = isTerminalTxOperationPhase(next.phase);
+                // Running, it is told again only if signed again since its end: its sheet may have been closed meanwhile.
+                if (isOver || wasOver) markTold(next.operationId, isOver);
                 if (!isOver) return;
                 if (stopOnTerminal && timer !== null) {
                     clearInterval(timer);
