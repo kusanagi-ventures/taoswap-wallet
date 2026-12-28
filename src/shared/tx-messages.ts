@@ -100,6 +100,8 @@ export interface TxProgressMessages {
     initial?: TranslatableString;
     initialDevice?: TranslatableString;
     signing: TranslatableString;
+    /** Said in place of `signing` and `signingInner` while a Ledger waits for its owner. */
+    signingLedger?: TranslatableString;
     submitting: TranslatableString;
     ready?: TranslatableString;
     broadcast?: TranslatableString;
@@ -153,6 +155,7 @@ function defaults(): Omit<TxProgressMessages, 'initial' | 'initialDevice' | 'sig
         submitting: TX_STATUS_KEYS.submitting,
         inBlock: TX_STATUS_KEYS.inBlock,
         done: TX_STATUS_KEYS.inBlock,
+        signingLedger: LEDGER_SIGNING_PROMPT,
     };
 }
 
@@ -318,6 +321,8 @@ export function buildTxMessages(kind: TxMessageKind, params?: BuildTxMessagesPar
                 ...base,
                 initial: params?.step === 2 ? 'tx:twoStepSetup.step2Initial' : 'tx:twoStepSetup.step1Initial',
                 signing: { key: 'tx:twoStepSetup.signing', params: { step } },
+                // It says which of the two it is.
+                signingLedger: undefined,
                 submitting: { key: 'tx:twoStepSetup.submitting', params: { step } },
                 inBlock: { key: 'tx:twoStepSetup.inBlock', params: { step } },
                 done: 'tx:twoStepSetup.done',

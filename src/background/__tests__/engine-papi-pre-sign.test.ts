@@ -381,7 +381,8 @@ describe('the time of an order', () => {
         const progress = vi.fn();
         const askedAt = Date.now() + ORDER_TIME_MS;
         await send(device, async () => passes(ORDER_TIME_MS), progress);
-        expect(progress).toHaveBeenCalledWith({ phase: 'signing', deadlineAt: askedAt + 300_000 });
+        const asked = { phase: 'signing', deadlineAt: askedAt + 300_000 };
+        expect(progress).toHaveBeenCalledWith(signerKind === 'ledger' ? { ...asked, isLedger: true } : asked);
         expect(chain.submitAndWatch).toHaveBeenCalledOnce();
         await expect(send(device, async () => passes())).rejects.toMatchObject(unawaited);
         expect(device.signPayload).toHaveBeenCalledOnce();

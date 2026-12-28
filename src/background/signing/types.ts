@@ -36,6 +36,8 @@ export interface TxLifecycleEvent {
     verificationContext?: { genesisHash: string; rpcEndpoint: string };
     /** Until when a device may be held for the signature that is asked. */
     deadlineAt?: number;
+    /** The signature is asked on a Ledger. */
+    isLedger?: boolean;
 }
 
 export interface TxSubmitStatus {

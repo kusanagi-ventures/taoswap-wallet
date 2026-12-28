@@ -114,6 +114,20 @@ describe('buildProgressCallback', () => {
         return cb;
     }
 
+    it.each([
+        ['transfer', {}, 'tx:devicePrompt.ledgerSigning', 'tx:devicePrompt.ledgerSigning'],
+        ['staking', {}, 'tx:devicePrompt.ledgerSigning', 'tx:devicePrompt.ledgerSigning'],
+        ['twoStepSetup', { step: 2 }, { key: 'tx:twoStepSetup.signing', params: { step: '2' } }, undefined],
+    ] as const)('asks who holds a Ledger to approve a %s on it', (kind, params, signing, signingInner) => {
+        const words = { ...buildTxMessages(kind, params), signingInner: 'tx:staking.signingInner' };
+        const callback = buildProgressCallback(ctx, OPERATION_ID, words);
+        callback({ phase: 'signing', isLedger: true });
+        callback({ phase: 'signing_inner', isLedger: true });
+        callback({ phase: 'signing_inner' });
+        const said = ctx.patches.map(({ patch }) => patch.message).filter(Boolean);
+        expect(said).toEqual([signing, signingInner ?? words.signingInner, words.signingInner]);
+    });
+
     it('updates phase to signing with i18n key', () => {
         const callback = build(ctx, OPERATION_ID, msgs);
         callback({ phase: 'signing' });

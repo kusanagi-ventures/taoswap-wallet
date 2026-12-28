@@ -668,7 +668,7 @@ export function buildProgressCallback(
         if (event.phase === 'signing') {
             await ctx.updateTxOperation(operationId, {
                 phase: 'signing',
-                message: msgs.signing,
+                message: (event.isLedger && msgs.signingLedger) || msgs.signing,
                 signingTarget: 'main',
                 ...(event.deadlineAt ? { deadlineAt: event.deadlineAt } : {}),
                 ...stepPatch(event.phase),
@@ -702,7 +702,7 @@ export function buildProgressCallback(
         if (event.phase === 'signing_inner' && msgs.signingInner) {
             await ctx.updateTxOperation(operationId, {
                 phase: 'signing',
-                message: msgs.signingInner,
+                message: (event.isLedger && msgs.signingLedger) || msgs.signingInner,
                 signingTarget: 'main',
                 ...(event.deadlineAt ? { deadlineAt: event.deadlineAt } : {}),
                 ...stepPatch(event.phase),

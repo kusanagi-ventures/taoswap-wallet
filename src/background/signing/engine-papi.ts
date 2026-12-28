@@ -92,6 +92,7 @@ const isDevice = ({ signerKind: kind }: SignerAdapter) => isDeviceSigner({ signe
 const asking = (phase: 'signing' | 'signing_inner', adapter: SignerAdapter): TxLifecycleEvent => ({
     phase,
     ...(isDevice(adapter) ? { deadlineAt: Date.now() + adapter.signingTimeoutMs } : {}),
+    ...(adapter.signerKind === 'ledger' ? { isLedger: true } : {}),
 });
 
 /** A signature, asked for only while its order is awaited. Who holds a device takes their time: the order has its own again after. */

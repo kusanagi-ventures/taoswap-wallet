@@ -35,7 +35,7 @@ import { prepareEncryptedFeeQuote, signAndSendExtrinsic, signAndSubmitEncrypted 
 import { OrderTime } from '../signing/order-time';
 import { toLedgerUserError } from '../../shared/ledger-errors';
 import { enrichChainError } from '../chain-utils';
-import { buildTxMessages, LEDGER_SIGNING_PROMPT } from '../../shared/tx-messages';
+import { buildTxMessages } from '../../shared/tx-messages';
 import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import { buildProgressCallback } from './tx-ops';
 import {
@@ -661,7 +661,7 @@ async function runExecuteAnnouncement(
     const progressCb = buildProgressCallback(
         ctx,
         operationId,
-        params.adapter.signerKind === 'ledger' ? { ...executeMsgs, signing: LEDGER_SIGNING_PROMPT } : executeMsgs,
+        executeMsgs,
         params.adapter.signerKind,
         params.adapter.signingTimeoutMs,
         params.ann.mevShield ? 'mevOnchain' : 'standard',
@@ -1020,11 +1020,7 @@ async function runDirectAnnouncementCancellation(
             callData,
             params.adapter,
             params.network,
-            buildProgressCallback(
-                ctx,
-                operationId,
-                params.adapter.signerKind === 'ledger' ? { ...cancelMsgs, signing: LEDGER_SIGNING_PROMPT } : cancelMsgs,
-            ),
+            buildProgressCallback(ctx, operationId, cancelMsgs),
             { time: params.time },
         );
 
