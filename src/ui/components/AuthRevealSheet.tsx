@@ -2,7 +2,7 @@
  * Reusable auth-gated BottomSheet: authenticate first, then reveal sensitive content.
  */
 import type { ComponentChildren } from 'preact';
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import { BottomSheet } from './BottomSheet';
 import { AuthConfirm, type AuthResult } from './AuthConfirm';
 import { Button } from './ui';
@@ -41,9 +41,12 @@ export function AuthRevealSheet({
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    /** An answer that comes after its sheet was closed says nothing in the one opened since. */
+    const openings = useRef(0);
 
     useEffect(() => {
         if (!open) {
+            openings.current += 1;
             setPassword('');
             setLoading(false);
             setError('');
@@ -51,15 +54,16 @@ export function AuthRevealSheet({
     }, [open]);
 
     const handleAuth = async (auth: AuthResult) => {
+        const opening = openings.current;
         setLoading(true);
         setError('');
         try {
             await onVerify(auth);
         } catch (err) {
             debug('[AuthReveal]', 'onVerify failed', errDetail(err));
-            setError((err as Error).message);
+            if (openings.current === opening) setError((err as Error).message);
         } finally {
-            setLoading(false);
+            if (openings.current === opening) setLoading(false);
         }
     };
 
