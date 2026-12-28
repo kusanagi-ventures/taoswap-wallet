@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.9
+
+- When the wallet could not see how a transaction ended, the next one of that account takes its place in line, or waits until the network has settled it. When the earlier one may have gone through, the wallet says so once, so that you check your balance first.
+- A transaction that the network refused in a block is checked with a second node before the account moves on. The privacy page says which node is asked, and when.
+- A shielded transaction is followed block by block to the end of its time, whether your computer sleeps or the node stalls. The wallet says when no block took it in time, and when it may have gone through.
+- The names of the recommended validators show on their own keys alone, in the lists, in the review and in a site's request: any other key shows its address.
+- The forms that send, stake, lock and start a multisig operation ask again every five seconds for what a slow node did not give them, and keep what you typed. What is not read yet shows as such, never as zero.
+- Every other screen asks again for a balance it did not get, and an approval that waited for one goes on once it is read.
+- A review holds while the network fee moves a little: the wallet signs at a fee up to a tenth over the one you reviewed, and asks you to review again beyond that. A maximum transfer sends what the fee of that moment leaves.
+- A transaction confirmed again from the same screen while it is under way is followed to its end.
+- A screen that you leave while it adds, imports or removes an account no longer moves what you opened since.
+- The links of a transaction lead to the network it was sent to, whatever the wallet is on by its end.
+- The sheet of a running transaction stays closed once you close it, and a refused export says so in its own sheet alone.
+- The fee of a new Pure Proxy stays when you pick again the signatory or the mode already chosen.
+- The Enter key confirms a multisig action or an announcement only when its button can be pressed.
+- The names, addresses and amounts that you type in the full-screen wallet are not kept by the browser with the session of its tab.
+- While a Ledger waits for your approval, the wallet says so.
+
 ## 0.6.8 (2026-12-27)
 
 - Touch ID or Windows Hello opens the wallet and confirms your transactions, in the popup too: one touch turns it on, and it asks by itself when you open the wallet. The wallet offers it once, after your password, and Settings, Security has it at any time.
