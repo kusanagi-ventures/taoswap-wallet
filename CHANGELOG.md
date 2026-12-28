@@ -5,6 +5,7 @@
 - When the wallet could not see how a transaction ended, the next one of that account takes its place in line, or waits until the network has settled it. When the earlier one may have gone through, the wallet says so once, so that you check your balance first.
 - A transaction that the network refused in a block is checked with a second node before the account moves on. The privacy page says which node is asked, and when.
 - A shielded transaction is followed block by block to the end of its time, whether your computer sleeps or the node stalls. The wallet says when no block took it in time, and when it may have gone through.
+- What the node refuses is said in the language of the wallet, with what to check before you send it again.
 - The names of the recommended validators show on their own keys alone, in the lists, in the review and in a site's request: any other key shows its address.
 - The forms that send, stake, lock and start a multisig operation ask again every five seconds for what a slow node did not give them, and keep what you typed. What is not read yet shows as such, never as zero.
 - Every other screen asks again for a balance it did not get, and an approval that waited for one goes on once it is read.
