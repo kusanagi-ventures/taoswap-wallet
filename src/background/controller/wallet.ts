@@ -5,6 +5,7 @@ import { VAULT_PLAINTEXT_VERSION } from '../../shared/constants';
 /**
  * Background controller: wallet RPC handlers and helpers.
  */
+import { forgetOrders } from '../chain/open-orders';
 import type { ControllerContext } from './context';
 import { assertString, validateEncryptedVault } from '../../shared/guards';
 import {
@@ -110,6 +111,7 @@ async function persistLockoutAfterWalletLifecycleCommit(ctx: ControllerContext):
 }
 
 async function clearWalletScopedLocalStateAfterCommit(): Promise<void> {
+    await forgetOrders();
     await Promise.all(
         WALLET_SCOPED_LOCAL_KEYS.map(async (key) => {
             try {

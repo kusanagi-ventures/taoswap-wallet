@@ -4,6 +4,7 @@ import { verifyRecipientRegistration } from '../chain/recipient-registration';
  */
 import { withPinnedChainHandle } from '../chain';
 import { DEFAULT_ERA_PERIOD } from '../chain/consts';
+import { orderRan } from '../chain/open-orders';
 import { verifyInnerTransaction, scanRecentBlocks } from '../mev-verify';
 import { debug, errDetail } from '../../shared/logger';
 import { pruneBlockedPlanTracking } from './approval';
@@ -539,6 +540,7 @@ export async function getTxOperationStatus(
                             window.fromBlock,
                         )
                       : await scanRecentBlocks(chain, operation.txHash!, INNER_TX_SCAN_BLOCKS, true);
+                await orderRan(operation.txHash!, outer.dispatchOutcome);
                 if (operation.registration !== undefined && outer.dispatchOutcome === 'success')
                     registrationMessage = await verifyRecipientRegistration(
                         chain,
@@ -568,6 +570,7 @@ export async function getTxOperationStatus(
                               ? undefined
                               : Number(outer.blockNumber) + INNER_TX_SCAN_BLOCKS,
                       );
+                await orderRan(operation.innerTxHash, inner.dispatchOutcome);
                 return {
                     ...outer,
                     success: inner.success,

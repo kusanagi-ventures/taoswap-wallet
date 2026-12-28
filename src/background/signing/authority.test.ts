@@ -66,6 +66,7 @@ beforeEach(() => {
         transactionVersion: 1,
         getMetadataAtBlock: vi.fn(async () => metadataHex),
         buildStorageKey: vi.fn(() => 'record-key'),
+        getNonce: vi.fn(async () => pending),
         request: vi.fn(async (method: string, params: unknown[]) => {
             if (method === 'chain_getBlockHash') return genesis;
             if (method === 'chain_getFinalizedHead') return finalizedHash;
@@ -219,6 +220,13 @@ describe('finalized authority preparation', () => {
             await expect(context.recheck!()).rejects.toThrow('not enabled');
         },
     );
+    it('takes for a fixed account the nonce of its next order, which an earlier one may keep', async () => {
+        const { account } = await fixture('falcon512-fixed');
+        pending = 5;
+        mocks.chain.getNonce.mockResolvedValue(4);
+        const context = await prepareCryptoContext(account, network, () => {}, 'payload');
+        expect([context.nonce, mocks.chain.getNonce.mock.calls]).toEqual([4n, [[account.address]]]);
+    });
     it('blocks pending rotating nonces and permits ordinary fixed pending nonces', async () => {
         const rotating = await fixture('ed25519-hashed');
         pending++;

@@ -1,0 +1,105 @@
+{
+    "about": "What the chain says of a transaction that was sent: its account's nonce passed it, it may go through until its last block is final, or it no longer can. The same cases hold in every Taoswap product.",
+    "pending_guard": [
+        {
+            "name": "nonce_passed_it_landed",
+            "nonce": 7,
+            "deadline": 1070,
+            "chain_nonce": 8,
+            "finalized": 1010,
+            "verdict": "landed"
+        },
+        {
+            "name": "landed_past_the_deadline",
+            "nonce": 7,
+            "deadline": 1070,
+            "chain_nonce": 9,
+            "finalized": 1100,
+            "verdict": "landed"
+        },
+        {
+            "name": "may_still_land",
+            "nonce": 7,
+            "deadline": 1070,
+            "chain_nonce": 7,
+            "finalized": 1010,
+            "verdict": "pending",
+            "blocks_left": 61,
+            "minutes": 13
+        },
+        {
+            "name": "finality_at_the_deadline_is_not_past_it",
+            "nonce": 7,
+            "deadline": 1070,
+            "chain_nonce": 7,
+            "finalized": 1070,
+            "verdict": "pending",
+            "blocks_left": 1,
+            "minutes": 1
+        },
+        {
+            "name": "finality_past_the_deadline",
+            "nonce": 7,
+            "deadline": 1070,
+            "chain_nonce": 7,
+            "finalized": 1071,
+            "verdict": "expired"
+        },
+        {
+            "name": "an_earlier_nonce_still_ahead_of_it",
+            "nonce": 7,
+            "deadline": 1070,
+            "chain_nonce": 6,
+            "finalized": 1050,
+            "verdict": "pending",
+            "blocks_left": 21,
+            "minutes": 5
+        },
+        {
+            "name": "an_earlier_nonce_and_finality_past",
+            "nonce": 7,
+            "deadline": 1070,
+            "chain_nonce": 6,
+            "finalized": 1080,
+            "verdict": "expired"
+        },
+        {
+            "name": "first_transaction_of_an_account",
+            "nonce": 0,
+            "deadline": 70,
+            "chain_nonce": 0,
+            "finalized": 10,
+            "verdict": "pending",
+            "blocks_left": 61,
+            "minutes": 13
+        },
+        {
+            "name": "first_transaction_landed",
+            "nonce": 0,
+            "deadline": 70,
+            "chain_nonce": 1,
+            "finalized": 10,
+            "verdict": "landed"
+        },
+        {
+            "name": "five_blocks_round_up_to_a_minute",
+            "nonce": 3,
+            "deadline": 1004,
+            "chain_nonce": 3,
+            "finalized": 1000,
+            "verdict": "pending",
+            "blocks_left": 5,
+            "minutes": 1
+        },
+        {
+            "name": "six_blocks_round_up_to_two",
+            "nonce": 3,
+            "deadline": 1005,
+            "chain_nonce": 3,
+            "finalized": 1000,
+            "verdict": "pending",
+            "blocks_left": 6,
+            "minutes": 2
+        }
+    ]
+}

@@ -13,7 +13,12 @@ vi.mock('../../chain', async () => ({
     RPC_METHODS: (await import('../../chain/consts')).RPC_METHODS,
 }));
 vi.mock('../../mev-verify', () => ({ verifyInnerTransaction: mocks.verify, scanRecentBlocks: mocks.scan }));
-vi.mock('../../../platform/storage', () => ({ setSessionStorageValue: mocks.persist }));
+vi.mock('../../../platform/storage', () => ({
+    setSessionStorageValue: mocks.persist,
+    getLocalStorageValue: async () => null,
+    setLocalStorageValue: async () => {},
+    removeLocalStorageValue: async () => {},
+}));
 vi.mock('../approval', () => ({ pruneBlockedPlanTracking: vi.fn() }));
 
 function context(patch: Partial<TxOperationStatus> = {}) {

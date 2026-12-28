@@ -26,7 +26,13 @@ import { feeTwin } from '../chain/fee-twin';
 import type { ChainHandle, SignerPayloadJSON } from '../chain/types';
 import type { NetworkConfig, VaultAccount } from '../../shared/types';
 import { ORDER_TIME_MS, SOFTWARE_SIGNING_TIMEOUT_MS } from '../../shared/constants';
-import { REVIEW_CHANGED_ERROR, SILENT_NETWORK_ERROR } from '../../shared/tx-messages';
+import {
+    EARLIER_MAY_BE_DONE_ERROR,
+    EARLIER_SETTLING_ERROR,
+    REVIEW_CHANGED_ERROR,
+    SILENT_NETWORK_ERROR,
+} from '../../shared/tx-messages';
+import { forgetOrders, nextNonce } from '../chain/open-orders';
 import { estimateStakeFee, estimateSwapStakeFee, estimateTransferStakeFee } from '../controller/staking';
 import { estimateProxyFee } from '../controller/proxy';
 import { deriveDevKeyPair, signPayloadWithKey } from '../../domain/accounts';
@@ -221,6 +227,14 @@ function harness(innerAddress: string, outerAddress = innerAddress, nonce = 7) {
     mocks.chain = chain as unknown as ChainHandle;
     return { chain, signed, estimated };
 }
+/** The order that an envelope hides, as it is kept for a second attempt. */
+const innerOrder = (address: string, nonce = 8) => ({
+    genesisHash: network.genesisHash,
+    address,
+    hash: '0xinner',
+    nonce,
+    era: 16,
+});
 function decrypt(ciphertext: Uint8Array) {
     const kemLength = ciphertext[16] | (ciphertext[17] << 8);
     const nonceStart = 18 + kemLength;
@@ -268,7 +282,11 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             owner.account.address,
                             7,
                             network,
-                            { time: orderTime(), innerSigner: owner.adapter },
+                            {
+                                time: orderTime(),
+                                innerOrder: innerOrder(owner.account.address),
+                                innerSigner: owner.adapter,
+                            },
                             progress,
                         )
                       : signAndSubmitEncrypted(
@@ -366,7 +384,7 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
                             address,
                             7,
                             network,
-                            { time, innerSigner: owner.adapter, ...options },
+                            { time, innerOrder: innerOrder(address), innerSigner: owner.adapter, ...options },
                             progress,
                         )
                       : signAndSubmitEncrypted(
@@ -708,6 +726,82 @@ describe('versioned MEV engine with real WASM and pinned metadata', () => {
             { offset: 0n, generation: 1n },
         ]);
         expect(chain.submitAndWatch).not.toHaveBeenCalled();
+    });
+    describe.each(['a first attempt', 'a second attempt'])('%s that ends without its block', (attempt) => {
+        /** What the next order of `address` is given, by what the chain spent, when the node counts one more. */
+        const next = (address: string, spent: number, isEnvelope: boolean) =>
+            nextNonce(
+                {
+                    genesisHash: network.genesisHash,
+                    request: async () => spent + 1,
+                    getStorage: async () => ({ nonce: spent }),
+                    decodeCallRecursive: vi.fn(),
+                },
+                address,
+                { isEnvelope },
+            ).catch((error) => error.i18nKey);
+
+        async function loses(source: Awaited<ReturnType<typeof signer>>, relay = source) {
+            await forgetOrders();
+            const { chain } = harness(source.account.address, relay.account.address);
+            chain.submitAndWatch.mockImplementation(async (_bytes, _onStatus, onSending) => {
+                onSending();
+                throw new Error('The line dropped.');
+            });
+            const [from, wrapper] = [source.account.address, relay.account.address];
+            const time = orderTime();
+            const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+            const isAlone = source === relay;
+            const sending =
+                attempt === 'a first attempt'
+                    ? signAndSubmitEncrypted(network.rpcEndpoint, from, call, source.adapter, network, {
+                          time,
+                          ...(isAlone ? {} : { relayAdapter: relay.adapter, relayAddress: wrapper }),
+                      })
+                    : signAndSubmitWrapperOnly(
+                          network.rpcEndpoint,
+                          '0x0102',
+                          relay.adapter,
+                          wrapper,
+                          isAlone ? 7 : 13,
+                          network,
+                          { time, innerOrder: innerOrder(from, isAlone ? 8 : 7), innerSigner: source.adapter },
+                      );
+            await expect(sending).rejects.toThrow('The line dropped.');
+            return { from, wrapper };
+        }
+
+        it('leaves the two nonces of its signer to the next orders of the same kind', async () => {
+            const { from } = await loses(await signer('sr25519-hashed'));
+            expect([await next(from, 7, true), await next(from, 7, false)]).toEqual([7, EARLIER_SETTLING_ERROR]);
+            expect([await next(from, 8, false), await next(from, 8, true)]).toEqual([8, EARLIER_SETTLING_ERROR]);
+            expect([await next(from, 9, false), await next(from, 9, false)]).toEqual([EARLIER_MAY_BE_DONE_ERROR, 10]);
+        });
+
+        it('leaves its own nonce to each of two signers', async () => {
+            const relay = await signer('sr25519-hashed', 42, 13);
+            const { from, wrapper } = await loses(await signer('sr25519-hashed'), relay);
+            expect([await next(from, 7, false), await next(from, 7, true)]).toEqual([7, EARLIER_SETTLING_ERROR]);
+            expect([await next(wrapper, 13, false), await next(wrapper, 13, true)]).toEqual([
+                13,
+                EARLIER_SETTLING_ERROR,
+            ]);
+        });
+    });
+    it('leaves, once the envelope is in a block, the nonce of what it opens on to the next order', async () => {
+        await forgetOrders();
+        const owner = await signer('sr25519-hashed');
+        const { chain } = harness(owner.account.address);
+        const call = chain.buildCall('System', 'remark', { remark: new Uint8Array() });
+        const { address } = owner.account;
+        await signAndSubmitEncrypted(network.rpcEndpoint, address, call, owner.adapter, network, { time: orderTime() });
+        const node = {
+            genesisHash: network.genesisHash,
+            request: async () => 9,
+            getStorage: async () => ({ nonce: 8 }),
+            decodeCallRecursive: vi.fn(),
+        };
+        expect(await nextNonce(node, address, {})).toBe(8);
     });
     it('opposite separate-signer pairs complete without nested queue deadlock', async () => {
         const a = await signer('ed25519-hashed');

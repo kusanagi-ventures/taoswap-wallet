@@ -28,6 +28,8 @@ export const STORAGE_KEYS = {
     /** When the first transaction this wallet announced should be ready, in ms: a locked wallet reads no announcement. */
     announcementReadyAt: 'tao_wallet_announcement_ready_at_v1',
     minStakeRao: 'tao_wallet_min_stake_rao_v1',
+    /** The nonce of each transaction sent whose end no block showed, by its signer. */
+    signedOrders: 'tao_wallet_signed_orders_v1',
     uiMode: 'ui_mode',
     language: 'tao_wallet_language',
 } as const;

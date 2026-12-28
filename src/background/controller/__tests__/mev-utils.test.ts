@@ -10,7 +10,8 @@ vi.mock('../../mev-verify', () => ({
     waitAndVerifyInnerTransaction: vi.fn(),
 }));
 
-vi.mock('../../../shared/constants', () => ({
+vi.mock('../../../shared/constants', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../shared/constants')>()),
     INNER_TX_SCAN_BLOCKS: 5,
 }));
 

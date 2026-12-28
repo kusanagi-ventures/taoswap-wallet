@@ -1,6 +1,6 @@
 /**
  * A node played behind the socket that the wallet opens: it serves the runtime of a fixture, and goes down, falls silent,
- * refuses a transaction or takes its time when a test says so.
+ * refuses a transaction, takes its time or closes a block when a test says so.
  */
 import { readFileSync } from 'node:fs';
 import { compact } from '@polkadot-api/substrate-bindings';
@@ -15,6 +15,21 @@ const parsed = parseMetadataHex(toHex(v15));
 /** What the node says of its runtime, written once: four megabytes of digits. */
 const metadata = toHex(mergeUint8([new Uint8Array([1]), compact.enc(v15.length), v15]));
 
+/** The block that is final as a test begins. */
+const FIRST_HEAD = 0x940d1c;
+const systemOf = (entry: string) => parsed.builder.buildStorage('System', entry);
+const eventsKey = systemOf('Events').keys.enc();
+const numbered = (number: number) => `0x${number.toString(16)}`;
+
+interface Block {
+    hash: string;
+    number: number;
+    extrinsics: string[];
+    events: string;
+}
+
+const INVALID = { code: 1010, message: 'Invalid Transaction' };
+
 export const LATENCY_MS = 5;
 export const node = {
     isUp: true,
@@ -27,24 +42,34 @@ export const node = {
     /** The request that takes more than a moment. */
     slow: { method: '', ms: 0 },
     isRefusing: false,
+    refusal: INVALID,
+    /** What the node counts to, its pool included, and what the account spent. */
     nonce: 5,
+    spent: 5,
+    blocks: [] as Block[],
     asked: [] as string[],
     pool: [] as string[],
     lines: new Set<Line>(),
 };
 
 function answer(method: string, params: string[]): unknown {
-    if (method === 'chain_getBlockHash') return network.genesisHash;
-    if (method === 'chain_getFinalizedHead') return `0x${'ab'.repeat(32)}`;
-    if (method === 'chain_getHeader') return { number: '0x940d1c' };
+    const block = node.blocks.find(({ hash }) => params.includes(hash));
+    const head = numbered(block?.number ?? node.blocks.at(-1)?.number ?? FIRST_HEAD);
+    if (method === 'chain_getBlockHash')
+        return node.blocks.find(({ number }) => number === Number(params[0]))?.hash ?? network.genesisHash;
+    if (method === 'chain_getFinalizedHead') return node.blocks.at(-1)?.hash ?? `0x${'ab'.repeat(32)}`;
+    if (method === 'chain_getHeader') return { number: head };
+    if (method === 'chain_getBlock')
+        return { block: { header: { number: head }, extrinsics: block?.extrinsics ?? [] } };
     if (method === 'state_getRuntimeVersion') return { specVersion: 502, transactionVersion: 3 };
     if (method === 'system_accountNextIndex') return node.nonce;
     if (method === 'payment_queryInfo') return { weight: {}, class: 'normal', partialFee: '124000' };
     if (method === 'state_call') return params[0] === 'Metadata_metadata_versions' ? '0x040f000000' : metadata;
+    if (method === 'state_getStorage' && params[0] === eventsKey) return block?.events ?? '0x00';
     if (method === 'state_getStorage') {
         const data = { free: 10_000_000_000n, reserved: 0n, frozen: 0n, flags: 0n };
-        const account = { nonce: node.nonce, consumers: 0, providers: 1, sufficients: 0, data };
-        return toHex(parsed.builder.buildStorage('System', 'Account').value.enc(account));
+        const account = { nonce: node.spent, consumers: 0, providers: 1, sufficients: 0, data };
+        return toHex(systemOf('Account').value.enc(account));
     }
     if (method === 'author_submitAndWatchExtrinsic') {
         node.pool.push(params[0]);
@@ -74,8 +99,7 @@ export class Line extends EventTarget {
             () => {
                 if (!this.isServed || this.isSilent) return;
                 const isRefused = node.isRefusing && method === 'author_submitAndWatchExtrinsic';
-                const refusal = { error: { code: 1010, message: 'Invalid Transaction' } };
-                const reply = isRefused ? refusal : { result: answer(method, params) };
+                const reply = isRefused ? { error: node.refusal } : { result: answer(method, params) };
                 const data = JSON.stringify({ jsonrpc: '2.0', id, ...reply });
                 this.dispatchEvent(new MessageEvent('message', { data }));
             },
@@ -88,12 +112,47 @@ export class Line extends EventTarget {
     }
 }
 
+/** Tells the wallet that watches the transaction `tx` of the pool what became of it. */
+export function tell(tx: number, status: unknown): void {
+    const params = { subscription: `watch${tx + 1}`, result: status };
+    const data = JSON.stringify({ jsonrpc: '2.0', method: 'author_extrinsicUpdate', params });
+    node.lines.forEach((line) => line.dispatchEvent(new MessageEvent('message', { data })));
+}
+
+/** Closes a block, final at once, on transactions of the pool, and tells those who watch them. */
+export function closeBlock({ on = [], isRefused = false }: { on?: number[]; isRefused?: boolean } = {}): Block {
+    const number = (node.blocks.at(-1)?.number ?? FIRST_HEAD) + 1;
+    const dispatch_info = {
+        weight: { ref_time: 0n, proof_size: 0n },
+        class: { type: 'Normal' },
+        pays_fee: { type: 'Yes' },
+    };
+    const outcome = isRefused
+        ? { type: 'ExtrinsicFailed', value: { dispatch_error: { type: 'BadOrigin' }, dispatch_info } }
+        : { type: 'ExtrinsicSuccess', value: { dispatch_info } };
+    const events = on.map((_, value) => ({
+        phase: { type: 'ApplyExtrinsic', value },
+        event: { type: 'System', value: outcome },
+        topics: [],
+    }));
+    const block = {
+        hash: `0x${number.toString(16).padStart(64, '0')}`,
+        number,
+        extrinsics: on.map((tx) => node.pool[tx]),
+        events: toHex(systemOf('Events').value.enc(events)),
+    };
+    node.blocks.push(block);
+    node.spent += on.length;
+    on.forEach((tx) => tell(tx, { finalized: block.hash }));
+    return block;
+}
+
 export const networkIsBack = () => {
     Object.assign(node, { isUp: true, lastWords: '' });
     node.lines.forEach((line) => line.close());
 };
 
 export const resetNode = () => {
-    const quiet = { isUp: true, lastWords: '', hushedAt: '', slow: {}, isRefusing: false };
-    Object.assign(node, { ...quiet, others: [], nonce: 5, asked: [], pool: [] });
+    const quiet = { isUp: true, lastWords: '', hushedAt: '', slow: {}, isRefusing: false, refusal: INVALID };
+    Object.assign(node, { ...quiet, others: [], nonce: 5, spent: 5, blocks: [], asked: [], pool: [] });
 };

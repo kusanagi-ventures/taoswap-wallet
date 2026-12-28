@@ -1,13 +1,24 @@
 /**
  * How long an order is awaited, over the real transport, chain handle, engine and records: only the vault and the node are
- * played. The network that drops, or a computer that sleeps, leaves an order either sent in its time or never.
+ * played. The network that drops, or a computer that sleeps, leaves an order either sent in its time or never; one whose end
+ * no block showed keeps its nonce for the next one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAddress } from '@polkadot/util-crypto';
-import { ORDER_TIME_MS, POPUP_ANSWER_TIMEOUT_MS, RPC_TIMEOUT_MS, WS_CONNECT_TIMEOUT_MS } from '../../shared/constants';
 import {
+    ORDER_TIME_MS,
+    POPUP_ANSWER_TIMEOUT_MS,
+    RPC_TIMEOUT_MS,
+    TX_INCLUSION_TIMEOUT_MS,
+    WS_CONNECT_TIMEOUT_MS,
+} from '../../shared/constants';
+import {
+    EARLIER_MAY_BE_DONE_ERROR,
+    EARLIER_SETTLING_ERROR,
+    NODE_REFUSED_ERROR,
     ORDER_CHANGED_ERROR,
     ORDER_DROPPED_ERROR,
+    OTHER_ACCOUNT_SETTLING_ERROR,
     REVIEW_CHANGED_ERROR,
     SILENT_NETWORK_ERROR,
     WALLET_LOCKED_ERROR,
@@ -15,8 +26,9 @@ import {
 import type { TxOperationStatus } from '../../shared/types';
 import { orderTime } from '../../test-helpers/order-clock';
 import { network } from '../../test-helpers/played-network';
-import { LATENCY_MS, Line, networkIsBack, node, resetNode } from '../../test-helpers/played-node';
+import { closeBlock, LATENCY_MS, Line, networkIsBack, node, resetNode, tell } from '../../test-helpers/played-node';
 import { getChainHandle, invalidateChainHandle } from '../chain';
+import { forgetOrders } from '../chain/open-orders';
 import { closeTransport, getAnsweringClient, papiRpcCall } from '../chain/transport';
 import { SerialTaskQueue } from '../concurrency';
 import { estimateFee, startSendTao, submitCustomExtrinsic } from '../controller/extrinsic';
@@ -40,10 +52,11 @@ let ctx: any;
 let onSignature: () => unknown;
 const nonces: number[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', Line);
     resetNode();
+    await forgetOrders();
     nonces.length = 0;
     onSignature = () => {};
     const account = { id: 'a', address: SENDER, cryptoType: 'sr25519', signer: { kind: 'software' }, label: 'a' };
@@ -246,6 +259,78 @@ describe.each(orders)('%s', (_, review) => {
     });
 });
 
+describe.each(orders)('%s asked after another one', (_, review) => {
+    const said = () => records().at(-1)!;
+    /** How the first one ends without its block. */
+    const endings: [string, () => unknown][] = [
+        ['the node refused', () => void (node.isRefusing = false)],
+        ['the node called invalid', () => tell(0, 'invalid')],
+        ['the node dropped', () => tell(0, 'dropped')],
+        ['nobody followed to its block', () => seconds(TX_INCLUSION_TIMEOUT_MS / 1_000)],
+    ];
+    const sendFirst = async (ending: string, ends: () => unknown) => {
+        node.isRefusing = ending === 'the node refused';
+        await ask(review);
+        await ends();
+        await seconds(1);
+        node.nonce = 6;
+        expect(said()).toMatchObject({ phase: 'error', txHash: expect.any(String) });
+    };
+
+    it.each(endings)('takes the nonce of one that %s, whatever the node counts', async (ending, ends) => {
+        await sendFirst(ending, ends);
+        await ask(review);
+        expect([nonces, said().phase]).toEqual([[5, 5], 'submitting']);
+    });
+
+    it.each(endings)('says once that one that %s may be done, when the chain spent its nonce', async (ending, ends) => {
+        await sendFirst(ending, ends);
+        node.spent = 6;
+        await ask(review);
+        expect([nonces, said()]).toMatchObject([[5], { phase: 'error', error: EARLIER_MAY_BE_DONE_ERROR }]);
+        await ask(review);
+        expect([nonces, said().phase]).toEqual([[5, 6], 'submitting']);
+    });
+
+    it.each([
+        ['done', false, { phase: 'done' }],
+        ['refused', true, { phase: 'error', dispatchOutcome: 'failure' }],
+    ])('goes after one that a block shows as %s', async (_outcome, isRefused, record) => {
+        await ask(review);
+        closeBlock({ on: [0], isRefused });
+        await seconds(1);
+        expect(said()).toMatchObject(record);
+        await ask(review);
+        expect([nonces, said().phase]).toEqual([[5, 6], 'submitting']);
+    });
+
+    it('waits when the one before it is still in the pool', async () => {
+        await sendFirst('is slow', () => seconds(TX_INCLUSION_TIMEOUT_MS / 1_000));
+        node.refusal = { code: 1014, message: 'Priority is too low: (1 vs 1)' };
+        node.isRefusing = true;
+        await ask(review);
+        expect(said()).toMatchObject({ phase: 'error', error: EARLIER_SETTLING_ERROR });
+    });
+});
+
+it('tells once, before an account sends all it holds, that a payment of another one may still go through', async () => {
+    const { accounts } = ctx.vault.unlockedState;
+    accounts.push({ ...accounts[0], id: 'b', address: OTHER });
+    const [, transferOne] = orders[1];
+    await ask(transferOne);
+    await seconds(TX_INCLUSION_TIMEOUT_MS / 1_000);
+    node.nonce = 3;
+    const sendsAll = async () => {
+        const all = { fromAddress: OTHER, toAddress: SENDER, amountRao: '1', isMaxSend: true };
+        const { transferQuote } = await estimateFee(ctx, all);
+        return () => startSendTao(ctx, { ...all, transferQuote, password });
+    };
+    await ask(sendsAll);
+    expect(records().at(-1)).toMatchObject({ phase: 'error', error: OTHER_ACCOUNT_SETTLING_ERROR });
+    await ask(sendsAll);
+    expect([nonces, records().at(-1)!.phase]).toEqual([[5, 3], 'submitting']);
+});
+
 describe('what was handed to the line', () => {
     const [, purchaseAgain] = orders[0];
     const goesSilent = () => node.lines.forEach((line) => (line.isSilent = true));
@@ -321,7 +406,7 @@ describe('what was handed to the line', () => {
         node.isRefusing = true;
         await ask(purchaseAgain);
         await seconds(35);
-        expect(errors()).toEqual(['submitting', 'Invalid Transaction']);
+        expect(errors()).toEqual(['submitting', NODE_REFUSED_ERROR]);
     });
 
     it('is followed on a line that no other request keeps open', async () => {

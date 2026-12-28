@@ -9,6 +9,7 @@ import type { NetworkConfig, RootClaim, SweptRest } from '../../shared/types';
 import { signerBehavior, signerBehaviorByKind } from '../../shared/signer-behavior';
 import { getChainHandle, type ChainHandle, type InclusionEvent, PALLETS, CALLS, STORAGE } from '../chain';
 import { RPC_METHODS } from '../chain/consts';
+import type { SentOrder } from '../chain/open-orders';
 import type { SignerAdapter } from '../signing';
 import { QrSignerAdapter } from '../signing';
 import {
@@ -933,7 +934,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
             innerSignedAt: number;
             sourceNonce: number;
             sourcePayload: WrapperRetryData['sourcePayload'];
-            innerTxHash: string;
+            innerOrder: SentOrder;
             innerSigner: SignerAdapter;
         },
     ) => {
@@ -946,7 +947,7 @@ async function runStakingExecution(ctx: ControllerContext, exec: StakingExecutio
             innerSignedAt: meta.innerSignedAt,
             sourceNonce: meta.sourceNonce,
             sourcePayload: meta.sourcePayload,
-            innerTxHash: meta.innerTxHash,
+            innerOrder: meta.innerOrder,
             verificationContext: { genesisHash: network.genesisHash, rpcEndpoint: network.rpcEndpoint },
             innerSigner: meta.innerSigner,
         });
@@ -1680,6 +1681,7 @@ export async function retryWrapperSigning(
             network,
             {
                 time,
+                innerOrder: data.innerOrder,
                 innerSigner,
                 preSubmitCheck: async () => {
                     const active = ctx.vault.requireUnlockedState().settings.network;
@@ -1700,7 +1702,7 @@ export async function retryWrapperSigning(
             progressCb,
         );
         try {
-            await verifyInnerTx(rpcEndpoint, result.blockHash, data.innerTxHash, progressCb);
+            await verifyInnerTx(rpcEndpoint, result.blockHash, data.innerOrder.hash, progressCb);
         } catch (innerErr) {
             debug('[staking]', 'inner tx verification failed (retry wrapper succeeded)', errDetail(innerErr));
             const innerMessage = innerErr instanceof Error ? innerErr.message : 'Inner transaction failed.';
@@ -1709,7 +1711,7 @@ export async function retryWrapperSigning(
                 deadlineAt: undefined,
                 txHash: result.txHash,
                 blockHash: result.blockHash,
-                innerTxHash: data.innerTxHash,
+                innerTxHash: data.innerOrder.hash,
                 viaMevShield: true,
                 innerError: innerMessage,
                 finalizationStatus: 'in_block',
@@ -1723,7 +1725,7 @@ export async function retryWrapperSigning(
             phase: 'done',
             txHash: result.txHash,
             blockHash: result.blockHash,
-            innerTxHash: data.innerTxHash,
+            innerTxHash: data.innerOrder.hash,
             viaMevShield: true,
             message: buildTxMessages('staking').done!,
             finalizationStatus: 'in_block',

@@ -44,6 +44,23 @@ export const REVIEW_CHANGED_ERROR = 'accounts:messageAuthority.changed';
 /** The vault is closed to whoever reads it. */
 export const WALLET_LOCKED_ERROR = 'Wallet is locked. Unlock to continue.';
 
+/** The node refused an order once signed, which it may have passed on all the same. */
+export const NODE_REFUSED_ERROR = 'tx:error.nodeRefused';
+/** An order that ended without its block may have gone through: said once, before the next one of its account. */
+export const EARLIER_MAY_BE_DONE_ERROR = 'tx:error.earlierMayBeDone';
+/** It may still go through, beside the one that is asked. */
+export const EARLIER_SETTLING_ERROR = 'tx:error.earlierSettling';
+/** As one of another account of the wallet: said once. */
+export const OTHER_ACCOUNT_SETTLING_ERROR = 'tx:error.otherAccountSettling';
+
+/** What an order says of an earlier one, or of itself, whatever it asked for. */
+export const OPEN_ORDER_ERRORS: ReadonlySet<string | undefined> = new Set([
+    NODE_REFUSED_ERROR,
+    EARLIER_MAY_BE_DONE_ERROR,
+    EARLIER_SETTLING_ERROR,
+    OTHER_ACCOUNT_SETTLING_ERROR,
+]);
+
 /** What an order says of its end when nothing of it was sent. */
 export const NOTHING_SENT: ReadonlyMap<string | undefined, string> = new Map([
     [SILENT_NETWORK_ERROR, ORDER_DROPPED_ERROR],

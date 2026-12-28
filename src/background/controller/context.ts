@@ -8,6 +8,7 @@ import type { VaultManager } from '../vault-manager';
 import type { PermissionStateStore } from '../permissions/store';
 import type { PermissionCoordinator } from '../permissions/coordinator';
 import type { SignerAdapter } from '../signing';
+import type { SentOrder } from '../chain/open-orders';
 import type { AnnounceMetadata } from '../proxy-chain';
 import type { OrderSummary } from '../../shared/order-summary';
 import type { TranslatableString } from '../../shared/translatable';
@@ -117,7 +118,7 @@ export interface WrapperRetryData {
     innerSignedAt: number;
     sourceNonce: number;
     sourcePayload: Pick<SignPayloadRequest, 'specVersion' | 'transactionVersion' | 'blockHash' | 'blockNumber'>;
-    innerTxHash: string;
+    innerOrder: SentOrder;
     verificationContext: { genesisHash: string; rpcEndpoint: string };
     innerSigner: SignerAdapter;
 }

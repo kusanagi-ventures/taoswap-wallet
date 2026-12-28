@@ -51,16 +51,18 @@ export async function readCryptoAuthority(
     const version = await requireCryptoNetworkSupport(chain, blockHash, profile);
     const config = CRYPTO_PROFILES[profile];
     const entry = authorityStorage(profile);
-    const [header, account, record, pending] = await Promise.all([
+    const [header, account, record, next] = await Promise.all([
         chain.request(RPC_METHODS.chain_getHeader, [blockHash]) as Promise<{ number: string }>,
         chain.getStorage(PALLETS.System, STORAGE.System.Account, [address], blockHash) as Promise<{ nonce: unknown }>,
         chain.getStorage(PALLETS.HashedAccounts, entry, [address], blockHash) as Promise<
             { generation: unknown; commitment: unknown } | undefined
         >,
-        chain.request(RPC_METHODS.system_accountNextIndex, [address]),
+        config.mode === 'fixed'
+            ? chain.getNonce(address)
+            : chain.request(RPC_METHODS.system_accountNextIndex, [address]),
     ]);
     const nonce = integer(account.nonce);
-    if (config.mode === 'rotating' && integer(pending) !== nonce)
+    if (config.mode === 'rotating' && integer(next) !== nonce)
         throw Object.assign(new Error('Wait for the pending transaction to finalize before signing.'), {
             i18nKey: 'accounts:messageAuthority.pending',
         });
@@ -76,7 +78,7 @@ export async function readCryptoAuthority(
         specVersion: integer(version.specVersion),
         transactionVersion: integer(version.transactionVersion),
         blockNumber: integer(header.number),
-        nonce: config.mode === 'fixed' ? integer(pending) : nonce,
+        nonce: config.mode === 'fixed' ? integer(next) : nonce,
         generation,
         descriptorRecord: typeof raw === 'string' ? hexToU8a(raw) : undefined,
         commitment: record ? (toBytes(record.commitment) ?? undefined) : undefined,

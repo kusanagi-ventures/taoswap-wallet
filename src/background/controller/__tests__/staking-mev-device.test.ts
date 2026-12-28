@@ -223,7 +223,7 @@ describe('Path 2 same-signer MEV — device adapters', () => {
             innerSignedAt: 99,
             sourceNonce: 2,
             sourcePayload: { specVersion: '487', transactionVersion: '1', blockHash: 'checkpoint', blockNumber: '100' },
-            innerTxHash: '0xin',
+            innerOrder: { hash: '0xin' },
             innerSigner,
         });
         expect(ctx.saveWrapperRetryData).toHaveBeenCalledWith('op-exec', {
@@ -234,7 +234,7 @@ describe('Path 2 same-signer MEV — device adapters', () => {
             innerSignedAt: 99,
             sourceNonce: 2,
             sourcePayload: { specVersion: '487', transactionVersion: '1', blockHash: 'checkpoint', blockNumber: '100' },
-            innerTxHash: '0xin',
+            innerOrder: { hash: '0xin' },
             verificationContext: { genesisHash: '0xgenesis', rpcEndpoint: 'wss://test.com' },
             innerSigner,
         });
@@ -310,7 +310,7 @@ describe('retryWrapperSigning', () => {
         sourceNonce: 5,
         sourcePayload: { specVersion: '487', transactionVersion: '1', blockHash: 'checkpoint', blockNumber: '100' },
         verificationContext: { genesisHash: '0xgenesis', rpcEndpoint: 'wss://test.com' },
-        innerTxHash: '0xinner',
+        innerOrder: { hash: '0xinner' },
         innerSigner: { signerKind: 'software' },
     };
 
@@ -540,7 +540,7 @@ describe('retryWrapperSigning', () => {
 
         expect(verifyInnerTransaction).toHaveBeenCalled();
         const chain = await (getChainHandle as ReturnType<typeof vi.fn>).mock.results[0].value;
-        expect(verifyInnerTransaction).toHaveBeenCalledWith(chain, '0xblock_retry', validRetryData.innerTxHash);
+        expect(verifyInnerTransaction).toHaveBeenCalledWith(chain, '0xblock_retry', validRetryData.innerOrder.hash);
         expect(ctx.clearWrapperRetryData).toHaveBeenCalledWith('op-verify');
     });
 });

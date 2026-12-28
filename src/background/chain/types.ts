@@ -48,6 +48,15 @@ export interface SignerPayloadOpts {
     era?: number;
     nonce?: number;
     tip?: bigint;
+    /** The payload is about to be signed, and not only priced: see `OrderToSign`. */
+    isOrder?: boolean;
+}
+
+/** An order about to be signed. Its nonce is not given while an earlier one leaves something to tell its signer. */
+export interface OrderToSign {
+    callData?: Uint8Array;
+    /** It hides another transaction of the same signer, at the next nonce. */
+    isEnvelope?: boolean;
 }
 
 export interface SignerPayloadResult {
@@ -149,8 +158,8 @@ export interface ChainHandle {
      */
     getPaymentInfo(payload: SignerPayloadJSON): Promise<PaymentInfo>;
 
-    /** Fetch the next nonce for an address. Async. */
-    getNonce(address: string): Promise<number>;
+    /** The nonce of the next transaction of an address: see `nextNonce`. Async. */
+    getNonce(address: string, order?: OrderToSign): Promise<number>;
 
     /** Re-validate the WS connection, reconnect if stale. Async. */
     ensureAlive(): Promise<void>;

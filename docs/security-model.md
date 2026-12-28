@@ -41,6 +41,7 @@ Persistent local storage also contains data that serves a different purpose:
 - **Network cache** - the selected endpoint and network identifiers;
 - **Passkey metadata** - credential identifiers, authenticator information, salt, IV, and an encrypted wrapped session;
 - **Call-data shadow** - an encrypted crash-recovery copy of pending multisig call data;
+- **Open transactions** - the account, hash and nonce of each transaction sent until a block shows how it ended;
 - **Public chain and display caches** - runtime metadata, prices, subnet data, currency, and interface preferences.
 
 These records are not interchangeable with the encrypted vault. The encrypted vault remains the source of truth for private accounts, permissions, and wallet-managed relationships.

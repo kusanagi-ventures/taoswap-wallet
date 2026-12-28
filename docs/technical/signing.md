@@ -160,6 +160,14 @@ Wallet-initiated flows (Send TAO, staking, multisig tooling, proxy management) b
 
 Final multisig execution obtains `max_weight` for the complete inner call (including proxy/batch wrapping) from `TransactionPaymentCallApi.query_call_info`, using the active Subtensor runtime without headroom or a static fallback. Before signing and again before submission, it verifies runtime compatibility and the required inner weight at a pinned block, then checks the complete extrinsic against `System.BlockWeights` and `System.BlockLength`. The post-signing check uses the actual signed bytes. Unavailable weight data, an incompatible runtime, insufficient `max_weight`, or exceeded limits stop the operation with a localized error; already signed bytes are never modified. These checks do not guarantee future block capacity or successful inner dispatch.
 
+### Nonce of the next order
+
+Every order sent by the wallet is recorded before its bytes leave (`src/background/chain/open-orders.ts`): its hash, its nonce, and until when it may go through, which counts a block for twice its 12 seconds. The record goes once a block tells the outcome. An order that ends without its block, because the node refused it, the line dropped or the wait ran out, keeps its nonce: the next order of that account takes the same one, so one of the two goes through at most (`SignedNonces`, `src/background/chain/signed-nonces.ts`). Once `System.Account` is past that nonce, the next order is stopped once to say that the earlier one may have gone through, and the one after it goes on.
+
+An envelope of MEV Shield keeps two nonces, its own and that of the transaction it opens on. It shares none with a plain order while either may go through, and neither does an order that an earlier one, kept at a later nonce, could follow: the next one is asked to wait. An order that is still followed does not hold the next one, which goes after it, unless it is shielded: the next one would take the nonce of what the envelope opens on, or wait past the life of the shield's key. Before a call that takes all an account holds (`transfer_all`, a whole position), the wallet also says once that a payment of another of its accounts may still go through.
+
+Reviews, fee quotes and their checks read the same nonce (`ChainHandle.getNonce`). The cases of `src/background/__fixtures__/pending_guard_vectors.json` hold in every Taoswap product.
+
 ## Timeouts
 
 Shared signing and RPC timeouts live in `src/shared/constants.ts`:
@@ -198,7 +206,7 @@ The eight SDK profiles use the existing `SoftwareSignerAdapter` and PAPI engine.
 `signing/authority.ts` reads activation, runtime support, the registered descriptor,
 generation, commitment and System nonce at one finalized hash. Rotating accounts
 also require `system_accountNextIndex` to equal that finalized nonce. Fixed profiles
-keep generation zero and use the ordinary pending nonce. Recovery comes from the
+keep generation zero and use the nonce of any order (`nextNonce`). Recovery comes from the
 actual encrypted vault, is checked against the public authority, and is derived only
 inside the scoped WASM key lifetime. Public account projections never supply recovery.
 

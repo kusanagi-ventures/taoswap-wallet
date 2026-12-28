@@ -2,7 +2,7 @@
  * Build SignerPayloadJSON from raw call data.
  *
  * Follows the Talisman getSignerPayloadJSON pattern: uses finalized head
- * for block hash, mortal era, and nonce from RPC.
+ * for block hash, mortal era.
  */
 import type { SubstrateClient } from '@polkadot-api/substrate-client';
 import { toHex } from '@polkadot-api/utils';
@@ -36,13 +36,12 @@ export async function buildSignerPayload(
     transactionVersion: number,
     callData: Uint8Array,
     address: string,
+    nextNonce: () => Promise<number>,
     opts?: SignerPayloadOpts,
 ): Promise<SignerPayloadResult> {
     sameCall(parsed, callData);
     const [nonce, blockHash] = await Promise.all([
-        opts?.nonce != null
-            ? opts.nonce
-            : (client.request(RPC_METHODS.system_accountNextIndex, [address]) as Promise<number>),
+        opts?.nonce ?? nextNonce(),
         client.request(RPC_METHODS.chain_getFinalizedHead, []) as Promise<string>,
     ]);
 

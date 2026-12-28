@@ -10,7 +10,7 @@ import type {
     StartSendTaoResult,
 } from '../../shared/messages';
 import { debug, errDetail } from '../../shared/logger';
-import { buildTxMessages, NOTHING_SENT } from '../../shared/tx-messages';
+import { buildTxMessages, NOTHING_SENT, OPEN_ORDER_ERRORS } from '../../shared/tx-messages';
 import { signerBehaviorByKind } from '../../shared/signer-behavior';
 import { withPinnedChainHandle } from '../chain';
 import {
@@ -234,7 +234,10 @@ export async function submitRecipientRegistration(
                 phase: 'error',
                 ...(verifyingRegistration ? { dispatchOutcome: 'unknown' as const } : {}),
                 deadlineAt: undefined,
-                error: NOTHING_SENT.has(i18nKey) ? i18nKey : 'accounts:recipientRegistration.error',
+                error:
+                    NOTHING_SENT.has(i18nKey) || OPEN_ORDER_ERRORS.has(i18nKey)
+                        ? i18nKey
+                        : 'accounts:recipientRegistration.error',
             });
         }
     })();

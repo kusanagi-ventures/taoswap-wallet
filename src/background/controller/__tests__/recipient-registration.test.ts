@@ -22,7 +22,12 @@ const metadataHex = toHex(
     gunzipSync(readFileSync(new URL('../../signing/__fixtures__/runtime-487.scale.gz', import.meta.url))),
 );
 const mocks = vi.hoisted(() => ({ chain: undefined as any, submit: vi.fn(), authority: vi.fn(), verify: vi.fn() }));
-vi.mock('../../../platform/storage', () => ({ setSessionStorageValue: vi.fn(async () => {}) }));
+vi.mock('../../../platform/storage', () => ({
+    setSessionStorageValue: vi.fn(async () => {}),
+    getLocalStorageValue: async () => null,
+    setLocalStorageValue: async () => {},
+    removeLocalStorageValue: async () => {},
+}));
 vi.mock('../../chain', async (original) => ({
     ...(await original<typeof import('../../chain')>()),
     getChainHandle: vi.fn(async () => mocks.chain),

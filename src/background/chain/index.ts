@@ -27,6 +27,7 @@ import {
 } from './call';
 import { withInnerCalls } from './call-decoder';
 import { readCall, restoreMeanings } from './call-meaning';
+import { nextNonce } from './open-orders';
 import { buildSignerPayload } from './signer-payload';
 import { assembleSignedExtrinsic as assembleSignedExtrinsicImpl } from './signed-extrinsic';
 import { getFeeEstimate as getFeeEstimateImpl, getPaymentInfo as getPaymentInfoImpl } from './fee-estimate';
@@ -40,6 +41,7 @@ import { subscribe as subscribeImpl } from './subscribe';
 import { RPC_METHODS } from './consts';
 import type {
     ChainHandle,
+    OrderToSign,
     SignerPayloadJSON,
     SignerPayloadOpts,
     SignerPayloadResult,
@@ -170,7 +172,7 @@ function createChainHandle(
     pinned?: SubstrateClient,
 ): ChainHandle {
     const connection = async () => pinned ?? getAnsweringClient(endpoint);
-    return {
+    const handle: ChainHandle = {
         endpoint,
         genesisHash: info.genesisHash,
         specVersion: info.specVersion,
@@ -233,6 +235,7 @@ function createChainHandle(
                 info.transactionVersion,
                 callData,
                 address,
+                () => nextNonce(handle, address, opts?.isOrder ? { callData } : undefined),
                 opts,
             );
         },
@@ -256,9 +259,8 @@ function createChainHandle(
             return getPaymentInfoImpl(client, parsed, payload);
         },
 
-        async getNonce(address: string): Promise<number> {
-            const client = await connection();
-            return client.request(RPC_METHODS.system_accountNextIndex, [address]) as Promise<number>;
+        async getNonce(address: string, order?: OrderToSign): Promise<number> {
+            return nextNonce(handle, address, order);
         },
 
         async ensureAlive(): Promise<void> {
@@ -450,6 +452,7 @@ function createChainHandle(
             cachedHandle = null;
         },
     };
+    return handle;
 }
 
 /** Bounded pinned reads reuse the existing disposable PAPI transport, never the active singleton. */
