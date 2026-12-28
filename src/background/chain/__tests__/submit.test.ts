@@ -149,7 +149,7 @@ describe('submitAndWatch', () => {
     it.each([
         ['invalid', 'invalid', true],
         ['usurped', { usurped: BLOCK_HASH }, true],
-        ['dropped by this node, which others may still hold', 'dropped', false],
+        ['dropped by this node, which others may still hold', 'dropped', true],
         ['in a block that waits for its finality', { finalityTimeout: BLOCK_HASH }, false],
     ])('tells a refusal from an unknown outcome: %s', async (_, status, refused) => {
         const { client, pushStatus } = makeClient();
@@ -161,8 +161,8 @@ describe('submitAndWatch', () => {
     it.each([
         [1010, 'Invalid Transaction', true],
         [1014, 'Priority is too low', true],
-        [1012, 'Transaction is temporarily banned', false],
-        [1013, 'Transaction Already Imported', false],
+        [1012, 'Transaction is temporarily banned', true],
+        [1013, 'Transaction Already Imported', true],
         [-32603, 'Internal error', false],
         [undefined, 'Client destroyed', false],
     ])('reads the answer %s of a node, %s', async (code, message, refused) => {

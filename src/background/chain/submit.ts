@@ -12,7 +12,7 @@ import { blake2b } from '@noble/hashes/blake2b';
 import { toHex, fromHex } from '@polkadot-api/utils';
 import { debug, errDetail } from '../../shared/logger';
 import { TX_INCLUSION_TIMEOUT_MS } from '../../shared/constants';
-import { EARLIER_SETTLING_ERROR, NODE_REFUSED_ERROR } from '../../shared/tx-messages';
+import { NODE_REFUSED_ERROR } from '../../shared/tx-messages';
 import { withTimeout } from '../utils';
 import { RPC_METHODS, TX_STATUS } from './consts';
 
@@ -24,25 +24,15 @@ export interface SubmitAndWatchResult {
     extrinsicIndex: number;
 }
 
-/** The node will not run the transaction. Any other end of its watch leaves the outcome open. */
+/** The node does not take the transaction, which may still go through: others may hold it. */
 export class TransactionRefusedError extends Error {
-    constructor(
-        message: string,
-        readonly i18nKey: string = NODE_REFUSED_ERROR,
-    ) {
-        super(message);
-    }
+    readonly i18nKey = NODE_REFUSED_ERROR;
 }
 
-/** The answers of a pool that did not take the transaction. 1012 and 1013 only say that it has met it before. */
-function isPoolRefusal(err: Error & { code?: number }): boolean {
-    return err.code !== undefined && err.code > 1000 && err.code < 1022 && err.code !== 1012 && err.code !== 1013;
-}
+/** The answers of a pool that did not take the transaction, whose place another one holds or which it met before included. */
+const isPoolRefusal = ({ code = 0 }: { code?: number }): boolean => code > 1000 && code < 1022;
 
-/** Another transaction waits at that nonce. */
-const PRIORITY_TOO_LOW = 1014;
-
-const REFUSED_STATUSES: readonly string[] = [TX_STATUS.invalid, TX_STATUS.usurped];
+const REFUSED_STATUSES: readonly string[] = [TX_STATUS.invalid, TX_STATUS.dropped, TX_STATUS.usurped];
 
 /** Terminal failure statuses with explicit user-facing reasons. */
 const TX_FAILURE_REASONS: Record<string, string> = {
@@ -185,8 +175,7 @@ export async function submitAndWatch(
             onError: (err: Error & { code?: number }) => {
                 if (!isPoolRefusal(err)) return fail(err);
                 debug('[chain/submit]', 'refused by the pool', errDetail(err));
-                const i18nKey = err.code === PRIORITY_TOO_LOW ? EARLIER_SETTLING_ERROR : NODE_REFUSED_ERROR;
-                fail(new TransactionRefusedError(err.message, i18nKey));
+                fail(new TransactionRefusedError(err.message));
             },
         });
     });

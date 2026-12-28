@@ -319,12 +319,12 @@ describe.each(orders)('%s asked after another one', (_, review) => {
         expect([nonces, said().phase]).toEqual([[5, 6], 'submitting']);
     });
 
-    it('waits when the one before it is still in the pool', async () => {
+    it('may still go through when the one before it holds its place in the pool', async () => {
         await sendFirst('is slow', () => seconds(TX_INCLUSION_TIMEOUT_MS / 1_000));
         node.refusal = { code: 1014, message: 'Priority is too low: (1 vs 1)' };
         node.isRefusing = true;
         await ask(review);
-        expect(said()).toMatchObject({ phase: 'error', error: EARLIER_SETTLING_ERROR });
+        expect(said()).toMatchObject({ phase: 'error', error: NODE_REFUSED_ERROR, dispatchOutcome: 'unknown' });
     });
 });
 
