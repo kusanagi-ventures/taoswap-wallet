@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.9
+## 0.6.9 (2026-12-28)
 
 - When the wallet could not see how a transaction ended, the next one of that account takes its place in line, or waits until the network has settled it. When the earlier one may have gone through, the wallet says so once, so that you check your balance first.
 - A transaction that the network refused in a block is checked with a second node before the account moves on. The privacy page says which node is asked, and when.
