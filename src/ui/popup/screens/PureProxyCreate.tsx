@@ -827,9 +827,10 @@ export function PureProxyCreate() {
                                 proxyRelationships={state?.proxyRelationships}
                                 selected={msSignatoryAddress}
                                 onSelect={(address) => {
+                                    // Asked again when the address changes, and only then.
+                                    if (address !== msSignatoryAddress) setMsFeeData(null);
                                     setMsSignatoryAddress(address);
                                     setMsSelectedPureProxy(null);
-                                    setMsFeeData(null);
                                     clearDeviceError();
                                     setShowMsBalanceAlert(false);
                                     focusMsLabelInput();
@@ -842,10 +843,10 @@ export function PureProxyCreate() {
                                 options={MODE_OPTIONS}
                                 value={msMode}
                                 onChange={(v) => {
+                                    if (v !== msMode) setMsFeeData(null);
                                     setMsMode(v);
                                     setMsSelectedPureProxy(null);
                                     setLabel('');
-                                    setMsFeeData(null);
                                     clearDeviceError();
                                 }}
                             />

@@ -392,6 +392,23 @@ describe('PureProxyCreate — multisig inline form', () => {
     });
 });
 
+describe('PureProxyCreate — a choice made again', () => {
+    it.each([
+        ['signatory', 'select-signatory'],
+        ['mode', 'segment-create'],
+    ])('keeps the fee when the %s is the one already chosen', async (_, choice) => {
+        walletState.value = makeState([regularAccount, multisigAccount]);
+        render(<PureProxyCreate />);
+        fireEvent.click(screen.getByText('Select delegate account...'));
+        fireEvent.click(screen.getByTestId(`account-item-${ADDR_MULTISIG}`));
+        fireEvent.click(await screen.findByTestId('select-signatory'));
+        const isPriced = () => screen.queryByTestId('fee-breakdown') !== null;
+        await waitFor(() => expect(isPriced()).toBe(true));
+        await act(async () => void fireEvent.click(screen.getByTestId(choice)));
+        expect(isPriced()).toBe(true);
+    });
+});
+
 describe('PureProxyCreate — lockedDelegate via signal', () => {
     it('locks delegate when pureProxySetupMultisigAddress is set', async () => {
         walletState.value = makeState([regularAccount, multisigAccount]);
