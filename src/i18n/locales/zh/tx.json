@@ -24,7 +24,7 @@
     "error.innerNotIncluded": "您的交易没有执行：没有区块及时收录它。只支付了 MEV Shield 的手续费。您可以重试。",
     "earlier.running": "交易仍在进行中",
     "earlier.started": "发起于 {{time}}",
-    "earlier.wait": "如果再次发起，两笔都会执行。",
+    "earlier.wait": "请等它结束后再重新发起：两笔都可能执行。",
     "earlier.done": "交易已完成",
     "earlier.failed": "交易失败",
     "status.ready": "已被节点接受。",

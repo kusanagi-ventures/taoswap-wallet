@@ -24,7 +24,7 @@
     "error.innerNotIncluded": "트랜잭션이 실행되지 않았습니다. 제시간에 어떤 블록에도 포함되지 않았습니다. MEV Shield 수수료만 지불되었습니다. 다시 시도해도 됩니다.",
     "earlier.running": "트랜잭션이 아직 진행 중입니다",
     "earlier.started": "시작: {{time}}",
-    "earlier.wait": "다시 시작하면 둘 다 실행됩니다.",
+    "earlier.wait": "끝난 뒤에 다시 시작하세요. 둘 다 실행될 수 있습니다.",
     "earlier.done": "트랜잭션이 완료되었습니다",
     "earlier.failed": "트랜잭션이 실패했습니다",
     "status.ready": "노드에서 수락됨.",

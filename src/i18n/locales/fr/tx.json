@@ -24,7 +24,7 @@
     "error.innerNotIncluded": "Votre transaction n’est pas passée : aucun bloc ne l’a prise à temps. Seuls les frais MEV Shield ont été payés. Vous pouvez réessayer.",
     "earlier.running": "Votre transaction est toujours en cours",
     "earlier.started": "Lancée le {{time}}",
-    "earlier.wait": "Si vous la relancez, les deux passeront.",
+    "earlier.wait": "Attendez sa fin avant de la relancer : les deux peuvent passer.",
     "earlier.done": "Votre transaction est passée",
     "earlier.failed": "Votre transaction a échoué",
     "status.ready": "Accepté par le nœud.",

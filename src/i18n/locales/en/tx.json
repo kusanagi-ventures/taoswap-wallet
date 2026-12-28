@@ -24,7 +24,7 @@
     "error.innerNotIncluded": "Your transaction did not go through: no block took it in time. Only the MEV Shield fee was paid. You can try again.",
     "earlier.running": "Your transaction is still running",
     "earlier.started": "Started {{time}}",
-    "earlier.wait": "If you start it again, both will go through.",
+    "earlier.wait": "Wait for its end before you start it again: both may go through.",
     "earlier.done": "Your transaction went through",
     "earlier.failed": "Your transaction failed",
     "status.ready": "Accepted by node.",

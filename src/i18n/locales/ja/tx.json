@@ -24,7 +24,7 @@
     "error.innerNotIncluded": "トランザクションは実行されませんでした。期限内にどのブロックにも取り込まれなかったためです。支払われたのはMEV Shieldの手数料のみです。もう一度お試しいただけます。",
     "earlier.running": "トランザクションはまだ処理中です",
     "earlier.started": "開始: {{time}}",
-    "earlier.wait": "もう一度開始すると、両方とも実行されます。",
+    "earlier.wait": "終了を待ってから再度開始してください。両方とも実行される可能性があります。",
     "earlier.done": "トランザクションは完了しました",
     "earlier.failed": "トランザクションは失敗しました",
     "status.ready": "ノードに受理されました。",

@@ -66,7 +66,7 @@ it('follows the order asked before the window opened, up to its end', async () =
     render(<EarlierOrderSheet />);
     await polled();
     expect(title()).toBe(RUNNING);
-    expect(text()).toContain('If you start it again, both will go through.');
+    expect(text()).toContain('Wait for its end before you start it again: both may go through.');
     expect(text()).toContain('Broadcasting to network.');
     expect(document.querySelector('.tx-progress-blocker')).toBeNull();
 

@@ -24,7 +24,7 @@
     "error.innerNotIncluded": "Sua transação não foi executada: nenhum bloco a incluiu a tempo. Só a taxa do MEV Shield foi paga. Você pode tentar de novo.",
     "earlier.running": "Sua transação ainda está em andamento",
     "earlier.started": "Iniciada em {{time}}",
-    "earlier.wait": "Se repetir, as duas serão executadas.",
+    "earlier.wait": "Espere ela terminar antes de repetir: as duas podem ser executadas.",
     "earlier.done": "Sua transação foi concluída",
     "earlier.failed": "Sua transação falhou",
     "status.ready": "Aceito pelo nó.",
